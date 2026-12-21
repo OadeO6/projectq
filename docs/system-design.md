@@ -1,0 +1,142 @@
+# System design
+
+The current best design, not a contract. Each part carries a mark that says how firmly it stands:
+
+- **[tested]** we ran it and it held. Evidence: `../spikes/hatchet/README.md`.
+- **[decided]** settled in a decision record (`adr/`), named beside it.
+- **[proposed]** reasoned, not yet tried or agreed. Expect to change it.
+
+Changing it is expected (R24): see "Changing the design" in `../AGENTS.md`. Words with a capital (Audio, Recognition, Job, Node) are defined in `../GLOSSARY.md`; R-numbers are in `requirements.md`.
+
+## The whole
+
+```
+ client app ──► product backend            (users, tiers, notifications; not in this system)
+                    │  API: job + mode + priority          ▲ events: progress, completed, failed
+                    ▼                                      │
+        ┌───────────────────────── control plane (Go) ─────┴──────────┐
+        │ jobs · events · Recognitions · reconciler · step logic      │──► our Postgres
+        └───────┬───────────────────────────────▲─────────────────────┘
+                │ start / cancel a task          │ stages, results (HTTPS + node token)
+                ▼                                │
+             Hatchet ──► its own Postgres        │
+                │ gRPC, opened by the nodes      │
+     ┌──────────┼─────────────────┐              │
+     ▼          ▼                 ▼              │
+  light      pull nodes        GPU adapter ──────┤
+  workers    (VPS, main        │ start / collect / cancel a call
+  (prepare,   server; later    ▼
+  render)     a GPU box)     Modal account A, B, another provider
+
+  object storage: uploads, normalised audio, Recognitions, Renderings ──► CDN ──► viewers
+```
+
+Three rules hold it together:
+
+1. **Our database is the record; Hatchet only moves work.** [decided 0003]
+2. **Everything can be repeated.** Any task may run twice; the first accepted result wins. [tested]
+3. **Viewers never touch this system.** They read files. [proposed, 0009]
+
+## The path of a job
+
+| Step | Who | What happens |
+|---|---|---|
+| 1 Accept | control plane | Stores the job (mode, priority, user key, sources), then answers. From here it cannot be lost [tested] |
+| 2 Prepare | light worker | Reads the upload; from a video it takes the audio. Checks it, measures its length, hashes its sound, stores normalised audio. 0.7–1.5 s for recordings of about a minute; 46 s for one of an hour, which is too slow and needs a look [measured] |
+| 3 Reuse? | control plane | A Recognition for this Audio exists: go to 6. One is being made: wait on it [tested, 0010] |
+| 4 Recognise | a node | Task `recognize-cpu` or `recognize-gpu`. Reports its stages, stores the Recognition [tested without 2, 3] |
+| 5 Accept result | control plane | First one wins; a late copy is refused and noted [tested] |
+| 6 Render | light worker | The main Source, plus any the job asked for [decided 0002] |
+| 7 Tell | control plane | Event to the product backend, which notifies the user |
+
+The **reconciler** compares every open job with Hatchet: one Hatchet does not know is sent again, one whose run failed for good is marked failed. Without it both would hang forever [tested]. The spike asks about one job at a time; the real one must ask for many at once.
+
+The control plane starts each step when the one before it is recorded; there is no parent workflow [decided 0004]. Classifiers (R3) will be further tasks started after step 2, side by side with recognition; the job completes when all its required steps have.
+
+**The upload is the sound, not the video.** The client copies the audio track out of the video without re-encoding and sends that. On the test clip it was 250 KB against 5.7 MB; the decoded samples and the captions were identical [tested, one clip]. Re-encoding on the phone could change words and needs a measurement before it is allowed.
+
+## What we store [core tested, record 0010]
+
+`data-model.md`. In one sentence: a Job waits on Work, Work is done once per Audio, its result is a Recognition, and Renderings are made from that. Large content lives in object storage and the database holds addresses; Hatchet's inputs carry ids only.
+
+## Nodes [tested, decided 0006]
+
+**Pull node.** One Python process connected to Hatchet, with one engine process per slot.
+- The engine is loaded once, by the main process only. Hatchet's SDK starts a helper process that imports the worker file again: an engine loaded at import time was loaded twice (4 GB and 55 s wasted in the test).
+- An engine dies with its node (`PR_SET_PDEATHSIG`).
+- Cancel means killing the engine process. The next job then pays the reload (about 70 s on CPU), so a node should keep a spare or reload at once [proposed].
+- Without network, a node finishes its work and delivers it when the connection returns.
+- On the main server the node runs under CPU and memory limits, so that it cannot starve the API: an engine can reach 6 GB [proposed].
+- Adding a node: install, give it a token, start it. Removing one: stop it with enough grace; it takes no new work, finishes what it has, and leaves [tested].
+
+**One image per engine build**, made from one lockfile, in a CPU and a GPU variant. Servers and Modal run that image, so "which code made this" has one answer everywhere, and a node says which build it runs. [proposed]
+
+**When to add a server.** The measure is the seconds of audio waiting, divided by what the nodes process per second, not the number of jobs: one hour-long recording is not one 30-second clip. A 4-vCPU server with two engines does about 3.7 hours of audio per hour. The owner adds and removes servers by hand for now. [proposed]
+
+**Adapter.** Follows many provider calls at once. The spending limit is a rule in Hatchet with one fixed key, shared by all adapters of that provider account, never the adapter's slot count.
+
+## Limits, failures, stuck work
+
+Every task sets its own limits, because Hatchet's defaults would hurt us (`research/orchestrator.md`).
+
+| What goes wrong | What happens | |
+|---|---|---|
+| No node online | The job waits and runs when one arrives | tested |
+| Hatchet drops or never got the job | The reconciler sends it again | tested |
+| A node dies mid-job | Restarted elsewhere after about 28 s | tested |
+| A node loses its network for a short time | Nothing; it carries on | tested, 12 s |
+| ... for longer | Another node runs the job too; the late copy is refused; the node works again afterwards | tested, 120 s |
+| The adapter dies mid-call | The next one collects the same call after about 28 s; paid once | tested on live Modal |
+| Hatchet restarts | Running and waiting jobs all complete, none twice | tested |
+| The control plane restarts | Same | tested |
+| The user cancels | Engine stopped within 0.1 s, slot free at once; a waiting job never starts | tested |
+| A recording crashes the engine again and again | After 3 attempts the reconciler marks the job failed; the next job is unharmed | tested, without an error code yet |
+| The provider is down | Retry; use the other mode only if the job allows it (R8) | proposed |
+| A stage takes far longer than its history | Marked slow, alert | proposed |
+| Our Postgres or Hatchet's is lost | Backups and restore | open |
+
+The 28 s after a dead adapter is long for someone watching the screen (R9). Two adapters would halve the exposure, not the delay; shortening it needs our own quicker check. Accept for now.
+
+## Progress and timing (R13)
+
+Every change is an event with two times: when it happened and when we heard of it. A duration is the difference of two events, so time in the queue is measured like any stage: `queued → started → extract → acoustic → decode_repair → captions → result → rendered → completed`. In the spike all 800 completed jobs had every time recorded [tested].
+
+- **Shown to the user:** the current step, and an estimate from the history of that mode and length. [proposed]
+- **Stuck:** no heartbeat (Hatchet, 30 s); a stage beyond several times its usual length; the oldest waiting job of a mode beyond its target.
+- The engine must learn to report its stages while it works; today it reports them only at the end (`engine.md`).
+- The client reads progress as a stream of events (SSE), or asks for the job. [proposed, `api.md`]
+
+## How fast it is (R9)
+
+Measured with a 30 s recording, real engine, everything but the upload and rendering:
+
+| | Total | of which engine |
+|---|---|---|
+| GPU, container already running | **3.0 s** | 1.5 s |
+| GPU, no container running, restored from Modal's snapshot | 8–13 s (5 of 8 starts) | 3.3 s |
+| GPU, no container running, no usable snapshot | 37–56 s (3 of 8 starts) | 3–4 s |
+| CPU, node idle (this shared 4-vCPU server) | 14 s | 14 s |
+
+Of the 3.0 s, 1.3 s went into handing the audio to Modal (up to 2.3 s for an adapter's first call): the first place to look for time. Hashing takes no measurable time; preparing adds about 1 s that the table does not include.
+
+Handing a job to an idle node takes 44 ms (median; 62 ms at the 95th percentile). The orchestrator is not what a user waits for: a cold container is. We live with that and keep nothing running (R27).
+
+**Making the 7-second start the normal one.** Modal's snapshot fits only the type of machine it was made on, and its documentation says a GPU app needs 2–3 of them per GPU type before starts are reliably fast; every deployment throws them away. Our 8 starts fit that: the 3 slow ones each made a new snapshot, the other 5 reused one. So a deployment ends by starting cold containers until several in a row are fast, a few cents each time, instead of leaving the slow starts to the first users. [proposed: the explanation fits what we saw, but has not been tested by a fresh deployment]
+
+Rejected by the owner on 12-21 for its cost: starting a container before a job exists, and keeping one alive between jobs (5 minutes $0.12, all day $34).
+
+## Priority and fairness
+
+Three priorities, set by the backend: someone is waiting / normal / background. A waiting user's job overtook a backlog of 30 at the next free slot [tested].
+
+Fairness between users works only when each user's limit is **below** the number of slots. With a limit of 2 on 4 slots, a second user started in 0.05 s behind another user's 300 jobs; with no effective limit they waited 15 s [tested]. A fixed low limit wastes slots when only one user is active. Proposed: the control plane sets the limit per job (Hatchet allows an expression) and raises it when nobody else is waiting. [not tested]
+
+## Security [proposed]
+
+- Nodes hold one revocable token each, limited to reporting on their own jobs, and short-lived addresses for the files they need. No database credentials, no storage keys.
+- Uploads come from strangers: reading them (`ffmpeg`) runs with limits on time, memory and network.
+- Hatchet's gRPC needs TLS before any node outside the main server connects. The spike runs without it, on localhost.
+
+## Left for later, with room kept (R21)
+
+Billing; Kubernetes; the monitoring stack (the event log is made to feed it); acoustic fingerprints for re-encoded copies (0008); NATS as the social platform's event backbone; links as input (a new kind of Upload; everything after step 2 is unchanged).

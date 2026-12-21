@@ -1,0 +1,69 @@
+# projectq
+
+The processing platform: it takes the audio of a possible Quran recitation and produces timed captions, for a caption app first and a social platform later.
+
+## Language
+
+### What goes in and comes out
+
+**Audio**:
+The sound of an upload, identified by its content. Two uploads with the same sound are one Audio.
+_Avoid_: file, media, video (an upload may be a video; what we process is its Audio)
+
+**Upload**:
+One file a client sent. It leads to exactly one Audio.
+
+**Recognition**:
+What was recited in an Audio and when: verses, word ranges, times, caption cuts, confidence. It contains no translation.
+_Avoid_: transcript, result, analysis
+
+**Source**:
+One published translation of the Quran, with a licence status.
+_Avoid_: translation (ambiguous between the Source and the text on a caption)
+
+**Main source / Enabled source**:
+The Source rendered by default for a product / a Source its users may ask for.
+
+**Rendering**:
+A Recognition written out as captions in one or more Sources. It can always be made again from the Recognition.
+_Avoid_: timeline, translated result
+
+### How work moves
+
+**Job**:
+One request to process an Upload, from acceptance to completion. It may be satisfied by an existing Recognition.
+_Avoid_: task, run (those are the orchestrator's words)
+
+**Work**:
+The one piece of processing for an Audio and a kind of output. Any number of Jobs wait on it.
+
+**Dispatch**:
+One sending of a Work to the orchestrator, in a mode and with a priority. A Work can be sent more than once.
+
+**Attempt**:
+One try at a Dispatch, on one node. Only the first result for a Work is accepted.
+
+**Mode**:
+`cpu` or `gpu`, chosen by the backend for each Job.
+_Avoid_: tier (a tier belongs to the backend; it is never known here)
+
+**Control plane**:
+Our own service that owns Jobs, Recognitions and their history.
+
+**Orchestrator**:
+The system that moves tasks to nodes (Hatchet). It is not the record of anything.
+
+**Node**:
+Any place that runs Attempts, with a number of slots.
+
+**Pull node**:
+A machine of ours that connects out and takes work.
+
+**Provider**:
+A company that runs Attempts for us on request (Modal), reached through an **Adapter**.
+
+**Slot**:
+Room for one Attempt on a Node.
+
+**Product backend**:
+A client of this platform that has users, tiers and notifications (the caption app's backend, later the social platform's).

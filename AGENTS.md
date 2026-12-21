@@ -1,0 +1,49 @@
+# projectq: start here
+
+The processing platform that turns uploads into captioned Quran recitations (see `README.md`). We are in the **system design phase**: the design is discussed with the owner, tested where a claim is risky, and written down. The code so far is one spike.
+
+## Read
+
+1. `docs/status.md`: what is done, what is next, what waits for the owner. **Always.**
+2. `docs/requirements.md`: what the owner wants, numbered. **Before proposing or deciding anything.**
+3. `docs/system-design.md`: the current design, each part marked tested, decided or proposed. **Before designing or building any part.**
+4. `GLOSSARY.md`: the words to use in code, docs and conversation.
+
+Then, when the work touches it:
+
+- `docs/adr/README.md`: why a choice was made, before questioning or changing it.
+- `docs/data-model.md`: before touching what is stored, reused, shared or cancelled.
+- `docs/api.md`: before touching what a caller sends or gets back.
+- `docs/engine.md`: before running, packaging or changing the caption engine.
+- `docs/research/orchestrator.md`: before configuring, upgrading or replacing Hatchet. Its defaults lose jobs.
+- `spikes/hatchet/README.md`: the evidence behind "tested", and how to run it again.
+
+## Changing the design
+
+The design is meant to change (R24). When something in it is wrong, or you find something better, change it; building around a flaw you have seen is the failure. The steps:
+
+1. **Evidence.** State what is wrong with something checkable: a test, a measurement, a source, the owner's words. A risky claim gets a small test first; most of what this design got wrong looked right on paper.
+2. **Requirements.** Go through `docs/requirements.md` line by line for what the change touches.
+3. **Who decides.** You do, when it is marked proposed, or was settled by a test and you have a better one. The **owner** does, when it conflicts with a requirement, reverses a decision marked `decided-by: owner`, adds a running cost, or adds a system to operate. Bring the evidence and one recommendation.
+4. **Write it down in the same change:** the design text and its mark; a new decision record if it is costly to undo (`docs/adr/README.md` says how one replaces another); the rejected option with its numbers, so that nobody tries it again blind.
+
+Done means: a new agent reading only these files would reach your conclusion and see why.
+
+## Working with the owner
+
+- They write quickly and informally. Work out the intent; ask only when a wrong guess would be costly.
+- Discuss and recommend: one recommendation with its reasons, plainly worded, starting with what matters to a user of the product.
+- Technical choices are yours: make them, with reasons and numbers. Bring back the business questions (money, how the product behaves, how much risk), as plain questions with a recommendation, not a menu.
+- In this phase, talk design. Building starts when the owner says so; small tests that settle a design question are part of designing.
+- New wishes go into `docs/requirements.md` the moment they are said, with the date.
+- Report what was run and what was not. A stand-in proves the plumbing only; run the real path before calling something working.
+- Say it when you were wrong, with the correction.
+- Ask before anything that leaves this machine or costs money beyond a few cents: deploying, pushing, new accounts. Modal: only the profile in `engine1-fork/modal_settings.json`.
+- The engine has its own standing rules: `/home/ubuntu/quran_exp/engine1-fork/docs/WORKING_AGREEMENTS.md`.
+
+## Working here
+
+- The machine is shared: other projects' containers and processes run on it. Stop only what you started, by name or id; bind ports to localhost; check `vmstat` before trusting a timing.
+- Secrets stay in ignored `.env` files.
+- Commit when the owner asks, with explicit paths.
+- At the end of a session, update `docs/status.md`: replace what is no longer true instead of adding below it.

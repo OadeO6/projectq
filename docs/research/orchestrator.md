@@ -1,0 +1,62 @@
+# Choosing the orchestrator: options, sources, and what Hatchet really does
+
+Read this before replacing, upgrading or configuring Hatchet. The decision itself is ADR 0003. Product facts were read on 2026-12-19 and 12-21; check them again before relying on them.
+
+## What we need
+
+| Need | Requirement |
+|---|---|
+| Nodes connect out and take work, each with a slot count | R5, R6 |
+| Separate work by mode; later by classifier | R3, R8 |
+| Serverless GPU behind a spending limit | R7 |
+| Priority, and fairness between users | R3, R9 |
+| Retries, time limits, dead-node detection, cancel | R13 |
+| Start well under a second | R9 |
+| Python workers, control code in another language | R22 |
+| Runs without Kubernetes | R21 |
+
+Load to plan for: one million uploads a day is about 12 a second, perhaps 60 at peak; at about 5 tasks each, a few hundred tasks a second. Compute is the bottleneck, not the queue.
+
+## The options
+
+| Option | For | Against, for us |
+|---|---|---|
+| Postgres queue libraries (River, pg-boss, Procrastinate, DBOS) | One database, simplest | Every node would hold database credentials over the internet; mostly one language each; no fairness or view of the work |
+| Redis queues (Celery, RQ, BullMQ) | Familiar, fast | One language each; Redis durability; long jobs collide with visibility timeouts |
+| NATS JetStream or RabbitMQ, plus our own logic | NATS is one small binary with "in progress" acknowledgements and good authentication for remote nodes | We would build retries, priority, fairness and visibility |
+| Temporal | Complete | Ruled out by the owner (R20): heavy to run, strict determinism |
+| Inngest | Strong flow control | TypeScript first; server under SSPL; its connected workers were listed as beta |
+| Restate | Light, durable, good with serverless | Pushes work to addresses; our nodes would have to be reachable, and it does not hand out work by slots |
+| Trigger.dev | Pleasant to use | TypeScript first; tasks run in its own containers |
+| **Hatchet** | Workers dial out over gRPC with slots; priority; fairness by key; retries, limits, cancel; dashboard; Python, Go, TypeScript | Young company; at least once; see the surprises below |
+| Our own, completely | Exact fit | Months, on the most critical path |
+
+Hatchet's own figures: hundreds of tasks a second on a 4-CPU database, 2 000 a second in their benchmark on an 8-CPU one.
+
+## How Hatchet behaves: read before configuring it
+
+Version 0.124.6, Python SDK 2.1.1. "Tested" refers to `spikes/hatchet/README.md`.
+
+**Would hurt us by default**
+- A task still queued after **5 minutes is cancelled**, and one running longer than **60 seconds** is stopped. Every task sets both limits; `refresh_timeout` extends the second once the recording's length is known.
+- A run for a task name that was never registered is accepted, then **dropped without a trace** (tested). Once a name has been registered, runs wait even when no node is online (tested). The first deployment, and any new task name, are the dangerous moments.
+- Cancelling a parent does **not** cancel its running children (tested).
+- When a run fails for good, nobody tells us; our reconciler has to look (tested).
+- The Python SDK starts a helper process that imports the worker's file again: load nothing heavy at import time (tested).
+- A task must notice its own cancellation: the flag is set, and our code has to stop the engine.
+
+**Good to know**
+- Heartbeat every 4 s; after 30 s of silence the node is dead and its tasks go elsewhere (tested: about 28 s).
+- After its database was unreachable, Hatchet stops reassigning for one minute.
+- Priority has three levels and orders runs of the **same task name only**.
+- A concurrency limit with a fixed key holds across all workers, including while a dead worker's tasks wait to be reassigned.
+- Worker affinity is marked beta. We route by task name instead.
+- Serverless endpoints exist as a "Labs" feature: public HTTPS only, 10 minutes at most. We use adapters, which also let us keep the call's id and enforce a spending limit.
+
+## Sources
+
+- Hatchet: [architecture and guarantees](https://docs.hatchet.run/llms/v1/architecture-and-guarantees.md), [timeouts](https://docs.hatchet.run/v1/timeouts), [concurrency](https://docs.hatchet.run/v1/concurrency), [priority](https://docs.hatchet.run/v1/priority), [worker affinity](https://docs.hatchet.run/v1/advanced-assignment/worker-affinity), [performance](https://docs.hatchet.run/self-hosting/improving-performance), [benchmarks](https://docs.hatchet.run/self-hosting/benchmarking), [Docker Compose](https://docs.hatchet.run/self-hosting/docker-compose), [everything in one file](https://docs.hatchet.run/llms-full.txt), [source](https://github.com/hatchet-dev/hatchet)
+- NATS: [acknowledgements](https://docs.nats.io/learn/jetstream/acknowledgment), [worker pools](https://docs.nats.io/learn/jetstream/worker-pool)
+- Modal: [Go and JavaScript SDKs](https://modal.com/docs/guide/sdk-javascript-go)
+- Inngest: [connected workers](https://www.inngest.com/docs/setup/connect), [self-hosting](https://www.inngest.com/docs/self-hosting)
+- Restate: [serverless](https://restate.dev/blog/resilient-serverless-agents)

@@ -1,0 +1,120 @@
+# The API between a product backend and this platform
+
+Read this before building the control plane or anything that calls it. All of it is **[proposed]** unless marked; it has been reasoned through, not run. It settles what is promised to callers; how it works inside is `system-design.md`.
+
+## What it is
+
+An ordinary API: a caller sends audio (or a video, whose audio we take out) and gets back what was recited, when, with a translation. **What the caller does with the result is not ours**: showing it, burning it into a video, notifying its users (R17). Nothing here should assume a particular app or screen.
+
+- **The caller** is a product backend with an API key. It knows its users and tiers; we do not (R8).
+- **Files go straight to storage**, not through the API: creating a job returns a short-lived address for its file. The caller uses it, or hands it to whoever holds the file. It works for that job only and carries no key.
+- **Finished captions are plain files** (record 0009). Reading one is not an API call.
+
+## The usual flow
+
+```
+caller                                   platform                    storage
+  │ POST /v1/jobs ──────────────────────►│ stores the job
+  │◄── job id, upload address ───────────│
+  │ puts the file ──────────────────────────────────────────────────────►│
+  │ POST /v1/jobs/{id}/uploaded ────────►│ checks it, starts work
+  │ GET /v1/jobs/{id}  or  /events ─────►│ state and progress, if wanted
+  │◄── event: job.completed ─────────────│
+  │ reads the captions ◄─────────────────────────────────────────────────│
+```
+
+The job exists **before** the upload, so one call is enough to begin, and an upload that never arrives is a visible job rather than a silence. When nobody says "uploaded", we look for the file ourselves every so often; after an hour without it the job expires.
+
+**No compute is started before a job is ready to run.** The GPU container starts when the job does.
+
+## The calls
+
+| Call | Does |
+|---|---|
+| `POST /v1/jobs` | Creates a job |
+| `GET /v1/jobs/{id}` | The job now: state, times, estimate, outputs or error |
+| `GET /v1/jobs/{id}/events` | The same, live (SSE). Resumes where a dropped connection stopped. Also open to a read-only address for that one job, so a caller can let its own client follow it |
+| `POST /v1/jobs/{id}/uploaded` | The file is in storage |
+| `POST /v1/jobs/{id}/cancel` | Stops waiting for it |
+| `GET /v1/recognitions/{id}/captions?source=…` | The captions in any enabled Source; made on the first request, a file afterwards (R14) |
+| `GET /v1/sources` | The enabled Sources: id, language, translator, the credit line that must be shown |
+| `GET /v1/capacity` | Expected wait per mode, and the longest recording accepted |
+| `GET /v1/events?after=…` | Every event since a point, for a backend that was down |
+
+Creating a job:
+
+```json
+{
+  "reference": "post_8812",
+  "user": "u_193",
+  "mode": "gpu",
+  "allow_other_mode": true,
+  "priority": "waiting",
+  "file": { "bytes": 250098, "type": "audio/mp4" },
+  "outputs": { "captions": { "sources": ["yusuf_ali"] } }
+}
+```
+
+- `reference` is the backend's own name for it, returned in every event.
+- `user` is any stable text. We use it only for fairness and never learn who it is.
+- `priority`: `waiting` (someone is looking at the screen), `normal`, `background`.
+- `audio` may stand in place of `file`: the id of an Audio we already have. Nothing is uploaded; useful with `force`, or for a new kind of output.
+- `outputs` names what is wanted. Today only `captions`. A classifier (R3) becomes one more name beside it with its own state and result: the calls stay the same.
+- `force: true` processes the Audio again even if it is known (R11). Needs a key that is allowed to.
+
+A finished job:
+
+```json
+{
+  "id": "job_7Q…", "reference": "post_8812", "state": "completed", "mode": "gpu",
+  "outputs": { "captions": {
+    "state": "completed",
+    "recognition": "rec_4M…",
+    "files": { "yusuf_ali": "https://…/rec_4M…/yusuf_ali.1.json" },
+    "recitation_percent": 95.3, "surahs": [17],
+    "review_needed": false, "warnings": []
+  } },
+  "times": { "created": "…", "uploaded": "…", "queued": "…", "started": "…", "completed": "…" },
+  "made_by": { "engine": "0+f5d375c", "mode": "gpu", "reused": false }
+}
+```
+
+## States
+
+`waiting_for_upload → checking → queued → recognising → finishing → completed`, or `failed`, `cancelled`, `expired`.
+
+Each carries `since` and, once history allows it, `expected_seconds`. A known Audio goes from `checking` straight to `finishing`: a repeat takes a second or so in either mode.
+
+**No recitation in the file is a completed job** with no captions, `recitation_percent` 0 and the warning `no_recitation_found`. On a social platform that is an ordinary answer, not a fault.
+
+## When it goes wrong
+
+- **The request is wrong** (unknown Source, no permission for `force`): refused at once, nothing is created.
+- **The file is wrong**: the job fails with a code the caller can turn into a sentence. From the engine's checks: `empty_file`, `not_audio`, `no_audio_stream`, `no_audio_samples`, `audio_too_short`, `decode_failed`; ours: `too_long`, `too_big`.
+- **We are at fault**: retried by ourselves first. If it still fails, the code is `processing_failed`, and `retryable` says whether sending it again makes sense.
+
+## Rules callers can rely on
+
+1. **Creating twice is safe.** Every create carries an `Idempotency-Key`. The same key returns the same job, so a backend whose connection dropped just sends it again.
+2. **Events arrive at least once, in any order.** `job.completed`, `job.failed`, `job.cancelled`, `job.expired`, each with its own id and signed. We retry for a day. An event only says "look"; the job itself is the truth, and `GET /v1/events` fills any gap.
+3. **Cancelling affects one job.** Two jobs can wait on the same Audio (record 0008). Cancelling one leaves the other alone; the engine stops only when nobody waits any more.
+4. **A caption file never changes** under its address. A corrected translation gets a new address, and asking for the captions returns the newest.
+5. **Version 1 only grows.** New fields and new outputs may appear and callers ignore what they do not know. Anything that would break a caller is a version 2.
+
+## Limits and keeping
+
+- **Longest recording:** one setting per mode, 60 minutes to begin with, changed without a release (R26). Longer ones fail with `too_long` before any engine time is spent. Raising it is a question of node memory: a 58-minute recording peaked at 6 GB, and nothing longer has been measured.
+- **Nothing is deleted for now** (R25): uploads, normalised audio and results all stay. The data model still records where every file of a job is, so that deleting on request can be added without a search. App stores require an account to be deletable, so that request will come.
+
+## The caption file
+
+The engine's present format (`quran-translation-timeline/1`), with one change to make at this border: the main translation sits in a field named `en` whatever its language. A caller showing Urdu should not read a field called `en`; it becomes `text`, beside the Source's id and language. The engine's own output stays as it is until its move here is proven identical (`engine.md`).
+
+## Why REST with JSON
+
+Callers may be written in anything. The contract is one OpenAPI file; client libraries and checks are generated from it. gRPC would gain nothing measurable: a call takes milliseconds, and the work behind it takes seconds.
+
+## Open
+
+- What each product may do and spend: number of keys, limits per product. Waits for a second product.
+- Large video uploads that resume after a lost connection. The normal path is a small audio file (R16).

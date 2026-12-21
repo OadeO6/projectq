@@ -1,0 +1,50 @@
+# What the owner wants
+
+The owner's requirements, numbered so that a decision can name the ones it serves. This file is the measure for every design choice: **a choice that conflicts with a line here goes to the owner before it is made.** The design may change freely; this file changes only when the owner says something new. Add the date and, where the wording matters, the owner's own words.
+
+Marks: **[owner]** said by the owner. **[derived]** our reading of what the owner said; correct it when the owner does.
+
+## The product
+
+- **R1 [owner 12-19]** First product: a simple auto-caption mobile app, the MVP, with low traffic.
+- **R2 [owner 12-19]** Then, soon after: a social platform for sharing Quranic videos, used from many countries. "the processing will run on every single video that is to be posted", and every user scrolling the reels gets the result of each video they see.
+- **R3 [owner 12-19]** On the social platform each upload also goes through various classifiers. Most processing must be quick, and users are often waiting for it.
+- **R4 [owner, engine rules]** Paying users read the captions: nothing obviously wrong and nothing misleading may reach them. A caption under the wrong verse is the worst case.
+
+## Processing
+
+- **R5 [owner 12-14]** GPU mode runs on Modal. CPU mode runs on a number of servers that can be added and removed.
+- **R6 [owner 12-19]** A CPU node is an ordinary server the owner already runs (a VPS or similar), connected as a node with a capacity. The main server can be one too when it has room.
+- **R7 [owner 12-19]** Modal is just another node, of the GPU kind. Another Modal account or another GPU provider must be addable. "make everything modular"
+- **R8 [owner 12-19]** The backend decides CPU or GPU. Free and paid tiers are the backend's logic, never the orchestrator's.
+- **R9 [owner 12-19]** GPU mode: the user waits on the screen and expects the result "almost instantly". A cold start of about 7 s, which Modal's memory snapshot gives, is "manageable" [12-21].
+- **R10 [owner 12-19]** CPU mode: also fast. For long audio the user can leave and is notified when it is ready.
+- **R11 [owner 12-19]** Audio that was already processed is not processed again, whether CPU or GPU did it, unless forced.
+- **R12 [owner 12-19]** Every result can be traced to the engine version that made it. The version stays 0 until the first official deployment.
+- **R13 [owner 12-19]** Progress can be followed, even if coarse. Stuck work is visible. The time spent in each place is measured, including time in the queue.
+
+## Translations
+
+- **R14 [owner 12-19]** One main translation source, plus a list of enabled alternatives. A user can ask for another source than the one first used. Producing every source for every audio is wasteful.
+- **R15 [owner, engine rules]** Only published, named, standard translations; never generated ones. Licence status per source: `engine1-fork/docs/LICENCES.md`.
+
+## Input and output
+
+- **R16 [owner 12-19, 12-21]** Input is an upload, audio or video. Normally the client app extracts the audio and sends only that. When a video arrives, we extract the audio ourselves. Other ways in (links) may be added later.
+- **R17 [owner 12-19, 12-21]** Burning captions into the video is not part of this system. "Big no". "we are just providing the result just like a normal API"
+- **R25 [owner 12-21]** Uploads and results are kept: "no plan to delete for now".
+- **R26 [owner 12-21]** There is a longest accepted recording, a reasonable number for now, and it is configurable.
+
+## Money
+
+- **R27 [owner 12-21]** No container is kept running on Modal, or started before there is a job: "we are just starting out and not much traffic yet so I don't want unnecessary credit to waste".
+
+## How it is built
+
+- **R18 [owner 12-14]** The existing engine is an experiment's product. It is restructured into a proper package, and its inefficient flows may be fixed. "be careful and don't emulate poor design of the existing processing engine"
+- **R19 [owner 12-21]** One monorepo for now; it can be split later.
+- **R20 [owner 12-19, 12-21]** The orchestrator may be an extra system or our own, whatever fits best after research. Temporal is not suitable. Hatchet was chosen on 12-21.
+- **R21 [owner 12-19]** Not yet: billing, Kubernetes, and the full monitoring / tracing setup. The design must leave room for them.
+- **R22 [owner 12-19]** Any of Python, TypeScript, Go or Rust is possible; choose what suits the system.
+- **R23 [owner 12-21]** Conclusions, designs, decisions, considerations and references are documented so that a new agent gets the full context and does not decide against what we want.
+- **R24 [owner 12-21]** The design is not stiff. "it is meant to evolve and be updated": when something is not right, the agent reviews it, fixes it, or takes another approach.
