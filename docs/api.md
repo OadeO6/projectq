@@ -116,5 +116,4 @@ Callers may be written in anything. The contract is one OpenAPI file; client lib
 
 ## Open
 
-- What each product may do and spend: number of keys, limits per product. Waits for a second product.
 - Large video uploads that resume after a lost connection. The normal path is a small audio file (R16).

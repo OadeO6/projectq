@@ -1,0 +1,58 @@
+# Keys, limits, and files from strangers
+
+Who may do what, how much anyone may spend, and how we read files we did not make. Read before adding a key, a permission, a limit, or anything that opens an uploaded file. **[proposed]** unless marked.
+
+## Who proves what
+
+| Who | Proves itself with | May |
+|---|---|---|
+| A product's backend | an API key: several per product so one can be replaced while the other works | create and read its own jobs and events; `gpu` and `force` only if its key allows them |
+| That product's app (phone, browser) | the two addresses of one job: putting its file (1 hour), following it (read-only) | exactly that, for that job |
+| A viewer | nothing | read caption files through the CDN |
+| A CPU node | a Hatchet token with the `worker` capability only, and a node token for the control plane; one pair per node | take tasks; report on the attempts it holds; read sound through addresses it is given |
+| Prepare step, renderer, GPU adapter | the same, plus storage keys for their own prefixes; the Modal token only in the adapter | their own work |
+| The owner and their team | accounts on Hatchet's dashboard and our admin pages, reachable only over the private network, with two-factor login | everything. Deleting files needs a separate administrator key, and bucket locks still apply |
+
+- **API keys** look like `pq_live_` followed by 32 random characters. We store only their SHA-256 and show the key once. The prefix identifies it in logs; the last time each was used is recorded; revoking takes effect at once.
+- **Events to a product** carry an HMAC-SHA256 signature over the time and the body. Older than 5 minutes is refused. Two secrets can be active while one is being replaced.
+- **Hatchet tokens can be limited** (checked in its documentation): a node's holds `worker` and nothing else, so a stolen one cannot start, cancel or read anyone's runs.
+- **Secrets on servers** live in files only root can read, loaded by Compose. Never in the repository unencrypted. The Modal token exists only on the main server.
+
+## Limits
+
+Set per product by the owner and changed without a release:
+
+| Limit | When reached |
+|---|---|
+| Requests a minute | refused with `429` and when to try again |
+| Jobs waiting at once | refused the same way |
+| Minutes of audio a day, per mode | refused with `limit_reached` |
+| GPU spending a day, in dollars | the job runs on CPU if it allows the other mode, otherwise `gpu_budget_reached` |
+
+Besides these, for everyone together:
+
+- **A ceiling on GPU spending a day** (R27). Modal's bill arrives hours late, so we count ourselves: the seconds each container lived, times the price. At 80 % the owner is told; at 100 % no new GPU work starts. The number of calls running at once is capped as well (tested, record 0006).
+- **Fairness between a product's users** (tested, `system-design.md`). A quota per user is the product's business (R8): it knows its tiers, we do not.
+- **Files:** a size limit per kind, the longest recording (R26), the formats below.
+
+One GPU job alone costs about one or two cents: the container lives 25–30 s for a short recording (start, work, idle wait, shutdown) at $1.42 an hour. $5 a day therefore covers roughly 250–400 GPU jobs.
+
+## Reading files from strangers
+
+Uploads are hostile until proven otherwise. A media tool reads many formats, and some of them can point at other files.
+
+**Tested 12-22** with three disguised uploads (an HLS playlist and an `ffconcat` list pointing at a local web address and at a local file), run through engine1-fork's audio extraction:
+- Nothing reached the web server, in any variant.
+- **A playlist named `.m3u8` and pointing at a local file was accepted: its sound was taken from that other file.** On a server holding other users' uploads, that is a leak. Named `.mp4`, or with no extension at all, it was refused.
+- With the formats limited to a list (MP4 family, Matroska/WebM, MP3, Ogg, WAV, FLAC, AAC) and only the `file` protocol allowed, the playlist was refused and a real video still read.
+
+The rules, all of them, because no single one is enough:
+1. **Allowed formats and protocols are listed** on every `ffprobe` and `ffmpeg` call; anything else is refused. Never trust a file's name.
+2. **The prepare step runs in its own container** with no network, a read-only system, a user without privileges, only that one file visible, and limits on CPU, memory and time.
+3. **Decoding stops at the longest accepted length** (R26), whatever the file claims about itself. A small file can unpack into hours of sound.
+4. **`ffmpeg` is pinned to one version** and updated deliberately: security fixes matter, and a different version can change the decoded samples, hence the hash (record 0008).
+
+## Still open
+
+- What we store includes videos (R29), so we host whatever callers send. Taking down unlawful content on request needs a procedure; the bucket locks allow it for the account owner.
+- Users' voices are personal data under the laws of their countries. A lawyer should look at this with `licences.md` before launch, and deleting on request will be needed (`storage.md`).
