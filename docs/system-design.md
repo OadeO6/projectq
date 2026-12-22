@@ -42,7 +42,7 @@ Three rules hold it together:
 | Step | Who | What happens |
 |---|---|---|
 | 1 Accept | control plane | Stores the job (mode, priority, user key, sources), then answers. From here it cannot be lost [tested] |
-| 2 Prepare | light worker | Reads the upload; from a video it takes the audio. Checks it, measures its length, hashes its sound, stores normalised audio. 0.7–1.5 s for recordings of about a minute; 46 s for one of an hour, which is too slow and needs a look [measured] |
+| 2 Prepare | light worker | Reads the upload; from a video it copies the sound out unchanged and stores it beside the video (R29). Checks it, measures its length, hashes its sound, stores normalised audio. 0.7–1.5 s for recordings of about a minute; 46 s for one of an hour, which is too slow and needs a look [measured] |
 | 3 Reuse? | control plane | A Recognition for this Audio exists: go to 6. One is being made: wait on it [tested, 0010] |
 | 4 Recognise | a node | Task `recognize-cpu` or `recognize-gpu`. Reports its stages, stores the Recognition [tested without 2, 3] |
 | 5 Accept result | control plane | First one wins; a late copy is refused and noted [tested] |

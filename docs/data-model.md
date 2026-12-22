@@ -16,7 +16,7 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 
 | Record | One per | Holds | Notes |
 |---|---|---|---|
-| Upload | file received | where it is, bytes, type, its Audio | Kept (R25) |
+| Upload | file received | where it is, bytes, type, its Audio; for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
 | Audio | distinct sound | hash of the decoded sound, length, warnings | Unique on the hash. Shared by all products |
 | Work | piece of processing | Audio, kind (`recognition`, later classifiers), engine build, mode, priority, state | At most **one open** per Audio and kind, enforced by the database |
 | Dispatch | time we sent a Work to Hatchet | mode, priority, Hatchet's run id, the provider's call id | Several per Work: sent again, or sent better placed |
@@ -69,7 +69,7 @@ Measured on four recordings:
 | Recognition | 0.003 MB |
 
 - The normalised copy is **bigger than the original track** and can be remade from it, so it is a working file, removed after a day. What users uploaded is kept (R25).
-- Video costs 10–20 times as much to keep as sound. Another reason for callers to send sound.
+- Video costs 10–20 times as much to keep as sound. Both are kept all the same (R29); `storage.md` has the bill.
 - Events are the fastest-growing table: about 12 rows a job. They are split by month from the start, so that old months can be summarised and moved without touching the rest. [proposed]
 
 ## How it was tested

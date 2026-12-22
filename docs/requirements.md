@@ -33,6 +33,7 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 - **R16 [owner 12-19, 12-21]** Input is an upload, audio or video. Normally the client app extracts the audio and sends only that. When a video arrives, we extract the audio ourselves. Other ways in (links) may be added later.
 - **R17 [owner 12-19, 12-21]** Burning captions into the video is not part of this system. "Big no". "we are just providing the result just like a normal API"
 - **R25 [owner 12-21]** Uploads and results are kept: "no plan to delete for now".
+- **R29 [owner 12-22]** What a caller sends is stored: an audio file as it is; a video as it is **and** its sound as a separate file.
 - **R26 [owner 12-21]** There is a longest accepted recording, a reasonable number for now, and it is configurable.
 
 ## Money and rights

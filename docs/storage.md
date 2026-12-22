@@ -6,7 +6,8 @@ Where every file lives, who may touch it, and what it costs. Read before writing
 
 | Kind | Key | Written by | Read by | Kept | Public |
 |---|---|---|---|---|---|
-| Upload, as received | `uploads/{upload id}` | the caller, through a one-time address | the prepare step; again only when reprocessing | for good (R25); after 30 days in the cheaper class | no |
+| Upload, as received (audio or video) | `uploads/{upload id}` | the caller, through a one-time address | the prepare step; again only when reprocessing | for good (R25); after 30 days in the cheaper class | no |
+| Sound of a video | `sound/{upload id}.{container}` | the prepare step: the video's audio track copied out unchanged, no re-encoding | reprocessing, and any product that wants the sound alone | for good, like the upload (R29) | no |
 | Normalised sound | `work/{audio id}.flac` | the prepare step | a node or provider, through a short-lived address | 1 day; it can be made again from the upload | no |
 | Recognition | `recognitions/{recognition id}.json.gz` | the control plane, from what a node reports | the renderer | for good | no |
 | Caption file | `captions/{recognition id}/{source}-{renderer version}.json` | the renderer | anyone, through the CDN | until replaced by a newer renderer version | yes |
@@ -15,6 +16,7 @@ Where every file lives, who may touch it, and what it costs. Read before writing
 - **Uploads are named by id, not by file name.** File names stay in the database.
 - **Public addresses use the Recognition's id, never the sound's hash.** A hash in a public address would let anyone check whether a given recording has been uploaded.
 - **Caption files never change.** They are served with `Cache-Control: public, max-age=31536000, immutable`, so the CDN keeps them and readers never ask us twice.
+- **A video is stored once.** A product can show it from our storage (through the CDN, with an address we sign), so the social platform need not keep a copy of its own. [proposed]
 - An upload refused before any processing (not audio, too big, never finished) is not a user's recitation and is removed after 7 days. Our reading of R25; the owner may say otherwise.
 
 ## Provider: Cloudflare R2 [proposed; nothing created yet]
@@ -29,13 +31,13 @@ One provider, reached only through the S3 API, so that another one is a configur
 
 R2 wins on what grows fastest for us: caption files read by viewers worldwide (R2), and uploads coming from everywhere. Old uploads move to its cheaper class after 30 days by a lifecycle rule.
 
-What it costs, sound only, after a year of growth:
+What it costs after a year of growth:
 
 | | Stored | A month |
 |---|---|---|
 | Caption app: 1 000 uploads a day, 1.5 minutes each | 0.4 TB | about $4, nearly all inside the free tier |
 | Social platform: 100 000 a day, 1 minute, 10 million caption views a day | 27 TB | about $370; $410 if the CDN catches only half the reads |
-| The same, keeping whole videos | 324 TB | about $3 500 |
+| The same with every upload a video, which we keep with its sound (R29) | about 350 TB | about $3 800 |
 
 Storage then grows by about $25 a month every month. The point at which a second, cheaper provider for old uploads pays for its extra complexity: around 50 TB, which saves about a third of the storage bill. B2 would hold the same 27 TB for $188.
 

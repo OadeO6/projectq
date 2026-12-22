@@ -6,7 +6,7 @@
 
 ## Waits for the owner
 
-**When a caller sends a video, do we keep the video, or only its sound?** We recommend keeping only the sound: the audio track copied out of the video unchanged, so nothing is lost for reprocessing. The video stays with whoever sent it; on the social platform the platform stores it anyway. Keeping videos costs 10–20 times more: on the social platform's numbers after a year, about $3 500 a month instead of $370 (`storage.md`).
+Nothing now.
 
 ## What is left of the design
 
