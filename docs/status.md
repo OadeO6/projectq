@@ -1,20 +1,16 @@
 # Status
 
-*2026-12-21. Replace what is no longer true; history is in git and in the decision records.*
+*2026-12-22. Replace what is no longer true; history is in git and in the decision records.*
 
-**Phase:** system design. The orchestrator is chosen and tested; the design up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal. The data model and the format of results are written and tested; files, servers, releases, keys and limits are planned. No product code exists.
+**Phase:** system design, complete enough to build. The orchestrator is chosen and tested; the design up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal. The data model and the format of results are written and tested; files, servers, releases, keys, limits and the handling of trouble are planned. No product code exists.
 
 ## Waits for the owner
 
 Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
-## What is left of the design
+## The design is complete enough to build
 
-1. **Seeing trouble.** What counts as stuck or slow, who is told and how, how the estimate shown to users is made, and the steps to follow when something breaks.
-
-After this there is enough to build from.
-
-Beside these, without waiting for them: the engine as a package (`engine.md`), together with the replacements in `licences.md`.
+Every part has a design; what was risky has been tested. Building starts when the owner says so. Until then: the engine as a package (`engine.md`) with the replacements in `licences.md` can go on, and so can anything under "Not known yet" below.
 
 ## Not known yet
 

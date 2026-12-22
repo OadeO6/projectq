@@ -16,12 +16,12 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 
 | Record | One per | Holds | Notes |
 |---|---|---|---|
-| Upload | file received | where it is, bytes, type, its Audio; for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
+| Upload | file received | its key, bytes, type, its Audio; for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
 | Audio | distinct sound | hash of the decoded sound, length, warnings | Unique on the hash. Shared by all products |
 | Work | piece of processing | Audio, kind (`recognition`, later classifiers), engine build, mode, priority, state | At most **one open** per Audio and kind, enforced by the database |
 | Dispatch | time we sent a Work to Hatchet | mode, priority, Hatchet's run id, the provider's call id | Several per Work: sent again, or sent better placed |
-| Recognition | accepted result | Audio, Work, build, mode, node, address of the file | Never changed once written |
-| Rendering | caption file | Recognition, Source, options, renderer version, address | Can always be remade |
+| Recognition | accepted result | Audio, Work, build, mode, node, key of the file | Never changed once written |
+| Rendering | caption file | Recognition, Source, options, renderer version, key of the file | Can always be remade |
 | Job | caller's request | product, its reference, idempotency key, mode, priority, state, error | |
 | Job output | thing a job asked for | kind, options, the Work it waits on, the result it got | A job completes when all of them have |
 | Event | change | job or Work, stage, node, attempt, both times | Only appended |

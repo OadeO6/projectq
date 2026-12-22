@@ -35,7 +35,7 @@ Three rules hold it together:
 
 1. **Our database is the record; Hatchet only moves work.** [decided 0003]
 2. **Everything can be repeated.** Any task may run twice; the first accepted result wins. [tested]
-3. **Viewers never touch this system.** They read files. [proposed, 0009]
+3. **Viewers never touch this system.** They read files. [decided 0009]
 
 ## The path of a job
 
@@ -44,7 +44,7 @@ Three rules hold it together:
 | 1 Accept | control plane | Stores the job (mode, priority, user key, sources), then answers. From here it cannot be lost [tested] |
 | 2 Prepare | light worker | Reads the upload; from a video it copies the sound out unchanged and stores it beside the video (R29). Checks it, measures its length, hashes its sound, stores normalised audio. 0.7–1.5 s for recordings of about a minute; 46 s for one of an hour, which is too slow and needs a look [measured] |
 | 3 Reuse? | control plane | A Recognition for this Audio exists: go to 6. One is being made: wait on it [tested, 0010] |
-| 4 Recognise | a node | Task `recognize-cpu` or `recognize-gpu`. Reports its stages, stores the Recognition [tested without 2, 3] |
+| 4 Recognise | a node | Task `recognize-cpu` or `recognize-gpu`. Reports its stages and its result; the control plane stores the Recognition [tested without 2, 3] |
 | 5 Accept result | control plane | First one wins; a late copy is refused and noted [tested] |
 | 6 Render | light worker | The main Source, plus any the job asked for [decided 0002] |
 | 7 Tell | control plane | Event to the product backend, which notifies the user |
@@ -53,11 +53,11 @@ The **reconciler** compares every open job with Hatchet: one Hatchet does not kn
 
 The control plane starts each step when the one before it is recorded; there is no parent workflow [decided 0004]. Classifiers (R3) will be further tasks started after step 2, side by side with recognition; the job completes when all its required steps have.
 
-**The upload is the sound, not the video.** The client copies the audio track out of the video without re-encoding and sends that. On the test clip it was 250 KB against 5.7 MB; the decoded samples and the captions were identical [tested, one clip]. Re-encoding on the phone could change words and needs a measurement before it is allowed.
+**Usually the upload is the sound** (R16): the client copies the audio track out of the video without re-encoding. On the test clip it was 250 KB against 5.7 MB; the decoded samples and the captions were identical [tested, one clip]. Re-encoding on the phone could change words and needs a measurement before it is allowed. A video is accepted too, and kept with its sound (R29).
 
 ## What we store [core tested, record 0010]
 
-`data-model.md`. In one sentence: a Job waits on Work, Work is done once per Audio, its result is a Recognition, and Renderings are made from that. Large content lives in object storage and the database holds addresses; Hatchet's inputs carry ids only.
+`data-model.md`. In one sentence: a Job waits on Work, Work is done once per Audio, its result is a Recognition, and Renderings are made from that. Large content lives in object storage and the database holds its keys (`storage.md`); Hatchet's inputs carry ids only.
 
 ## Nodes [tested, decided 0006]
 
@@ -92,8 +92,10 @@ Every task sets its own limits, because Hatchet's defaults would hurt us (`resea
 | The user cancels | Engine stopped within 0.1 s, slot free at once; a waiting job never starts | tested |
 | A recording crashes the engine again and again | After 3 attempts the reconciler marks the job failed; the next job is unharmed | tested, without an error code yet |
 | The provider is down | Retry; use the other mode only if the job allows it (R8) | proposed |
-| A stage takes far longer than its history | Marked slow, alert | proposed |
-| Our Postgres or Hatchet's is lost | Backups and restore | open |
+| Modal refuses for its own budget | As a provider outage | proposed (`security.md`) |
+| A stage takes far longer than its history | Marked slow, the owner told | proposed (`operations.md`) |
+| Hatchet's database is lost | Set up again empty; every open job completes from our records | tested (0014) |
+| Our database is lost | Restored from continuous backup; minutes lost at most | proposed (`deployment.md`) |
 
 The 28 s after a dead adapter is long for someone watching the screen (R9). Two adapters would halve the exposure, not the delay; shortening it needs our own quicker check. Accept for now.
 
@@ -101,7 +103,7 @@ The 28 s after a dead adapter is long for someone watching the screen (R9). Two 
 
 Every change is an event with two times: when it happened and when we heard of it. A duration is the difference of two events, so time in the queue is measured like any stage: `queued → started → extract → acoustic → decode_repair → captions → result → rendered → completed`. In the spike all 800 completed jobs had every time recorded [tested].
 
-- **Shown to the user:** the current step, and an estimate from the history of that mode and length. [proposed]
+- **Shown to the user:** the current step, and an estimate from the history of that mode and length. [proposed, `operations.md`]
 - **Stuck:** no heartbeat (Hatchet, 30 s); a stage beyond several times its usual length; the oldest waiting job of a mode beyond its target.
 - The engine must learn to report its stages while it works; today it reports them only at the end (`engine.md`).
 - The client reads progress as a stream of events (SSE), or asks for the job. [proposed, `api.md`]
@@ -131,12 +133,10 @@ Three priorities, set by the backend: someone is waiting / normal / background. 
 
 Fairness between users works only when each user's limit is **below** the number of slots. With a limit of 2 on 4 slots, a second user started in 0.05 s behind another user's 300 jobs; with no effective limit they waited 15 s [tested]. A fixed low limit wastes slots when only one user is active. Proposed: the control plane sets the limit per job (Hatchet allows an expression) and raises it when nobody else is waiting. [not tested]
 
-## Security [proposed]
+## Security
 
-- Nodes hold one revocable token each, limited to reporting on their own jobs, and short-lived addresses for the files they need. No database credentials, no storage keys.
-- Uploads come from strangers: reading them (`ffmpeg`) runs with limits on time, memory and network.
-- Hatchet's gRPC needs TLS before any node outside the main server connects. The spike runs without it, on localhost.
+`security.md`: keys and what each may do, limits and the GPU spending ceiling, and reading uploads safely (a disguised upload was tested there). Hatchet's gRPC needs TLS before any node outside the main server connects; the spike runs without it, on localhost.
 
 ## Left for later, with room kept (R21)
 
-Billing; Kubernetes; the monitoring stack (the event log is made to feed it); acoustic fingerprints for re-encoded copies (0008); NATS as the social platform's event backbone; links as input (a new kind of Upload; everything after step 2 is unchanged).
+Billing; Kubernetes; the monitoring stack (the event log is made to feed it, and a checker in the control plane stands in until then: `operations.md`); acoustic fingerprints for re-encoded copies (0008); NATS as the social platform's event backbone; links as input (a new kind of Upload; everything after step 2 is unchanged).
