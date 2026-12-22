@@ -108,7 +108,7 @@ Each carries `since` and, once history allows it, `expected_seconds`. A known Au
 
 ## The caption file
 
-The engine's present format (`quran-translation-timeline/1`), with one change to make at this border: the main translation sits in a field named `en` whatever its language. A caller showing Urdu should not read a field called `en`; it becomes `text`, beside the Source's id and language. The engine's own output stays as it is until its move here is proven identical (`engine.md`).
+One file per Source, complete in itself: times, Arabic, translation, the credit that must be shown. Its format is in `recognition-format.md`.
 
 ## Why REST with JSON
 

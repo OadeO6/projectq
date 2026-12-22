@@ -12,8 +12,10 @@ The processing platform that turns uploads into captioned Quran recitations (see
 Then, when the work touches it:
 
 - `docs/adr/README.md`: why a choice was made, before questioning or changing it.
+- `docs/recognition-format.md`: before writing or reading a result, or changing what a caption file contains.
 - `docs/data-model.md`: before touching what is stored, reused, shared or cancelled.
 - `docs/api.md`: before touching what a caller sends or gets back.
+- `docs/licences.md`: before adding any text, translation, model or data set, and before launch.
 - `docs/engine.md`: before running, packaging or changing the caption engine.
 - `docs/research/orchestrator.md`: before configuring, upgrading or replacing Hatchet. Its defaults lose jobs.
 - `spikes/hatchet/README.md`: the evidence behind "tested", and how to run it again.
@@ -45,5 +47,5 @@ Done means: a new agent reading only these files would reach your conclusion and
 
 - The machine is shared: other projects' containers and processes run on it. Stop only what you started, by name or id; bind ports to localhost; check `vmstat` before trusting a timing.
 - Secrets stay in ignored `.env` files.
-- Commit when the owner asks, with explicit paths.
+- Commit locally at the end of each design step, with explicit paths (the owner wants everything "locked into file"). Push only when asked.
 - At the end of a session, update `docs/status.md`: replace what is no longer true instead of adding below it.

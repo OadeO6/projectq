@@ -49,9 +49,7 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 
 ## What a Recognition contains
 
-Everything needed to write captions in any Source, and no Source. Checked: with every translated field removed, 102 real results (1 097 captions) rendered in three Sources exactly as before, 306 of 306. About 4 KB per minute of audio, 1.3 KB compressed.
-
-It is the longest-lived data here, so its exact format is the next thing to settle (`status.md`).
+What was heard and nothing that can be looked up: `recognition-format.md`, record 0011. About 2.6 KB per minute of audio, 0.6 KB compressed.
 
 ## Versions and corrections
 
@@ -68,7 +66,7 @@ Measured on four recordings:
 | A video | 5–14 MB |
 | Its audio track | 0.5–1.0 MB |
 | Our normalised copy (FLAC, 16 kHz) | 1.0–1.3 MB |
-| Recognition | 0.004 MB |
+| Recognition | 0.003 MB |
 
 - The normalised copy is **bigger than the original track** and can be remade from it, so it is a working file, removed after a day. What users uploaded is kept (R25).
 - Video costs 10–20 times as much to keep as sound. Another reason for callers to send sound.

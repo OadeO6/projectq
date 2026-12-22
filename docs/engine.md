@@ -19,22 +19,32 @@ Measured in engine1-fork (`docs/CONCURRENCY.md`, `docs/TIMING.md`, `docs/PLATFOR
 | Burstable servers | a t3 lost 30–60 % of its CPU to throttling | CPU nodes need steady CPU |
 | Cost | about $0.04 per hour of audio on Modal at 2 jobs per container, in batch; a container up all day about $34 | A rented CPU server comes to about the same per hour of audio only while it is busy, and is some 10 times slower. CPU nodes pay off because the servers are there anyway (R6) |
 
-## The two functions
+## The contract
 
+Three calls, and nothing else crosses the border. The engine knows no job, user, queue, database or cloud.
+
+```python
+prepare(file, out)                  -> Prepared       # ffmpeg only: the normalised sound, its hash, length, warnings
+Engine(models, device).listen(sound, on_progress) -> Recognition    # the models; loaded once, many calls, one at a time
+render(recognition, source, style)  -> Captions       # texts and tables only; about 10 ms
 ```
-listen(audio, on_stage) -> Recognition        expensive, needs models, runs on nodes
-render(Recognition, sources, options) -> Rendering      about 10 ms, needs only translation tables, no models
-```
 
-That the split is sound was checked on 2026-12-19: a finished result re-rendered from Yusuf Ali to Pickthall was identical to running the engine directly with Pickthall (one 30 s recording, 7 captions). First use of a source loads its tables in 1.5–2.4 s; three sources held about 0.9 GB. **Still to do:** the same check over the whole corpus, as part of the migration.
+- **`prepare` belongs to the engine** although it needs no model: how a file is decoded changes what is heard (edit lists, inverted stereo), and the hash is taken from its output (record 0008).
+- **`listen` takes no options** (record 0011). One Audio and one build give one Recognition. Following the stop signs of the mushaf, which engine1-fork offers as a switch, would be a `style` of `render`.
+- **`on_progress(stage, part)`** is called while it works. The engine knows the size of its work: the sound is heard in windows of 40 s, and about 35 checking passes follow. Today it reports only at the end.
+- **Failures** are one error type with a code and `retryable`. Codes a caller may see are in `api.md`.
+- **Stopping** is killing its process. It keeps nothing that a kill could damage.
+- **Repeatable:** the same sound, build and mode give the same Recognition. Reuse and the parity test both rest on it.
 
-`on_stage` does not exist yet: today's worker reports its stage times only when the job ends. Live progress needs it.
+Formats of `Recognition` and `Captions`: `recognition-format.md`.
+
+That rendering apart from listening is sound was checked twice: a result re-rendered from Yusuf Ali to Pickthall was identical to a direct run (one recording), and 102 results stripped of their translation rendered the same in three Sources. The first use of a Source loads its tables in 1.5–2.4 s; three Sources held about 0.9 GB.
 
 ## Moving it
 
 1. Freeze engine1-fork at a tag. It is the reference.
-2. Move only the runtime (about 60 of its 230 modules) behind `listen` and `render`.
-3. Acceptance: **identical JSON** on the census (716 recordings), the 101 real videos and the QAB excerpts. Only after that, clean up, one step at a time, each step checked the same way.
+2. Move only the runtime (about 60 of its 230 modules) behind these three calls.
+3. Acceptance: **identical captions**, compared through the conversion in `../spikes/recognition-format/`, on the census (716 recordings), the 101 real videos and the QAB excerpts. Only after that, clean up, one step at a time, each step checked the same way.
 4. Models become versioned, checksummed files in object storage.
 
 Accuracy work follows the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`, wherever the code lives.

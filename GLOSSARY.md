@@ -14,7 +14,7 @@ _Avoid_: file, media, video (an upload may be a video; what we process is its Au
 One file a client sent. It leads to exactly one Audio.
 
 **Recognition**:
-What was recited in an Audio and when: verses, word ranges, times, caption cuts, confidence. It contains no translation.
+What was recited in an Audio and when, as references to words of the Quran with times, caption cuts and doubts. It contains no text: neither Arabic nor translation.
 _Avoid_: transcript, result, analysis
 
 **Source**:

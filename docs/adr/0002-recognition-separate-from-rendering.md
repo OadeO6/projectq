@@ -8,7 +8,7 @@ serves: R11, R14
 
 Users may ask for a Source other than the one first used (R14). We store a language-free Recognition as the truth and treat every Rendering as a cache that can be made again. The main Source is rendered when a job completes; any other enabled Source is rendered the first time someone asks, stored, and served from storage afterwards. A Source that is not enabled is refused with the list of enabled ones.
 
-It works because caption cuts and times are decided from the sound alone. Test, 2026-12-19: a finished result re-rendered in another Source was identical to a direct run with it, in about 10 ms (details in `../engine.md`).
+It works because caption cuts and times never depend on the Source that was asked for. (Corrected 12-21: we had written "from the sound alone". They also depend on the Arabic grammar and on one fixed English text inside the engine, the same for every request; what that costs other languages is in `../recognition-format.md`.) Test, 2026-12-19: a finished result re-rendered in another Source was identical to a direct run with it, in about 10 ms (details in `../engine.md`).
 
 ## Considered options
 - **Every enabled Source for every Audio, up front.** Wasteful, as the owner said, and every newly enabled Source would need a run over everything.

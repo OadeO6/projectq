@@ -35,9 +35,10 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 - **R25 [owner 12-21]** Uploads and results are kept: "no plan to delete for now".
 - **R26 [owner 12-21]** There is a longest accepted recording, a reasonable number for now, and it is configurable.
 
-## Money
+## Money and rights
 
 - **R27 [owner 12-21]** No container is kept running on Modal, or started before there is a job: "we are just starting out and not much traffic yet so I don't want unnecessary credit to waste".
+- **R28 [owner 12-21]** The texts we build on must be usable without a licence problem: "getting something we can use without issue shouldn't be difficult".
 
 ## How it is built
 
