@@ -6,7 +6,7 @@
 
 ## Waits for the owner
 
-**How much may GPU work cost a day, at most?** (R27) When the ceiling is reached, no new GPU work starts; jobs that allow it run on CPU instead. We recommend **$5 a day** to begin with: about 250–400 GPU jobs at one or two cents each. The owner is told at 80 % (`security.md`).
+**Two spending limits for GPU work** (R27, `security.md`). Ours, per day: we recommend $5 to begin with (250–400 GPU jobs). Modal's own, per month, set by the owner on Modal's billing page: we suggest about $100 at launch traffic. Both can be changed at any time.
 
 ## What is left of the design
 

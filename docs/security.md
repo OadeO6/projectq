@@ -35,6 +35,17 @@ Besides these, for everyone together:
 - **Fairness between a product's users** (tested, `system-design.md`). A quota per user is the product's business (R8): it knows its tiers, we do not.
 - **Files:** a size limit per kind, the longest recording (R26), the formats below.
 
+**Two walls, because each covers the other's weakness:**
+
+| | Ours | Modal's own ([budgets](https://modal.com/docs/guide/budgets)) |
+|---|---|---|
+| Counted | per day, per product, as jobs run | per month, the whole account |
+| When reached | jobs that allow it go to CPU; the others are refused with a code; the owner was warned at 80 % | Modal stops everything that would cost more: GPU jobs fail |
+| Depends on | our code working | nothing of ours |
+| Set by | the owner, in our configuration | the owner, on Modal's Usage & Billing page |
+
+The adapter treats "Modal refused for its budget" like any provider outage: the job goes to CPU if allowed, and the owner is told.
+
 One GPU job alone costs about one or two cents: the container lives 25–30 s for a short recording (start, work, idle wait, shutdown) at $1.42 an hour. $5 a day therefore covers roughly 250–400 GPU jobs.
 
 ## Reading files from strangers
