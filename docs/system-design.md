@@ -49,7 +49,7 @@ Three rules hold it together:
 | 6 Render | light worker | The main Source, plus any the job asked for [decided 0002] |
 | 7 Tell | control plane | Event to the product backend, which notifies the user |
 
-The **reconciler** compares every open job with Hatchet: one Hatchet does not know is sent again, one whose run failed for good is marked failed. Without it both would hang forever [tested]. The spike asks about one job at a time; the real one must ask for many at once.
+The **reconciler** compares every open job with Hatchet: one Hatchet does not know is sent again, one whose run failed for good is marked failed. Without it both would hang forever [tested]. The spike asks about one job at a time; the real one must ask for many at once, and wait a while after sending before it asks again.
 
 The control plane starts each step when the one before it is recorded; there is no parent workflow [decided 0004]. Classifiers (R3) will be further tasks started after step 2, side by side with recognition; the job completes when all its required steps have.
 

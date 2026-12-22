@@ -24,3 +24,4 @@ One file per decision that is costly to undo, would puzzle a newcomer, and had r
 | [0011](0011-a-recognition-holds-only-what-was-heard.md) | A Recognition holds only what was heard | accepted (tested) |
 | [0012](0012-arabic-from-tanzil.md) | The Arabic comes from Tanzil; word numbers stay | accepted (tested) |
 | [0013](0013-files-on-r2.md) | Files on Cloudflare R2, through the S3 API only | proposed |
+| [0014](0014-no-backup-of-hatchet.md) | Hatchet's database is not backed up | accepted (tested) |

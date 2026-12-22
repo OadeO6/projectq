@@ -28,6 +28,7 @@ Throwaway code that answered one question, kept because the decision records cit
 | 10 | Hatchet restarted with 2 jobs running, 2 waiting | 4 jobs, 4 attempts, 4 results | pass |
 | 11 | Control plane restarted, same | Same | pass |
 | 12 | Node stopped while working | Took no new work, finished its job, gone after 22 s | pass |
+| 14 | Hatchet's database deleted with 5 jobs running or waiting; Hatchet set up again from nothing | Rebuilt in 28 s; all 5 completed, one result each; the reconciler sent jobs again 12 times (see `docs/deployment.md`) | pass |
 | 13 | A recording that crashes the engine every time | 3 attempts, job marked failed after 7 s, next job unharmed | pass, **only with the reconciler** |
 
 What stands in for the real thing: tests 0–8 and 10–13 use an engine that only sleeps (`workers/fake_engine.py`), and test 4 a pretend provider except where it says real. Everything ran on one machine, so real network delay to a VPS, and separate clocks, are not covered.
@@ -61,7 +62,7 @@ docker compose exec postgres psql -U hatchet -c 'create database projectq'
 docker build -t projectq-spike-node . ; (cd control && CGO_ENABLED=0 go build -o control .)
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python hatchet-sdk==2.1.1 'psycopg[binary]' requests modal
 .venv/bin/python -c 'from lib import *; control()'
-.venv/bin/python tests_0.py ; .venv/bin/python tests_a.py [1 5 6 8] ; .venv/bin/python tests_b.py [2 3 4 10 11 12 13]
+.venv/bin/python tests_0.py ; .venv/bin/python tests_a.py [1 5 6 8] ; .venv/bin/python tests_b.py [2 3 4 10 11 12 13]; tests_c.py (14, deletes Hatchet's database)
 .venv/bin/python tests_real.py AUDIO [cpu|gpu|crash]        # gpu and crash cost a few cents on Modal
 ```
 Results collect in `out/results.json`. Remove everything: `docker compose down -v` and `docker rm -f $(docker ps -aq --filter name=projectq-spike)`.

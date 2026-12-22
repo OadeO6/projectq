@@ -1,0 +1,59 @@
+# What runs where, and how a new version goes out
+
+Read this before setting up a server, deploying, or upgrading any part. **[proposed]** unless marked: nothing is set up yet. Sizes come from measurements cited in the text.
+
+## Day one
+
+```
+                    internet
+                       │ HTTPS (API)                        Cloudflare: R2 + CDN (caption files, uploads)
+                       ▼
+  ┌──── main server ──────────────────────────────┐            ▲ signed addresses
+  │ Caddy (TLS) → control plane (Go)               │            │
+  │ Postgres: ours          Postgres: Hatchet's    │──── Modal (GPU), called by the adapter
+  │ Hatchet engine + dashboard                     │
+  │ light worker: prepare, renderer                │
+  │ GPU adapter                                    │
+  └──────────────────────┬─────────────────────────┘
+          private network│(WireGuard): Hatchet gRPC, control plane
+              ┌──────────┴──────────┐
+         CPU node 1   …   CPU node N        (servers the owner has; R6)
+```
+
+| Machine | Runs | Size |
+|---|---|---|
+| Main server | everything but the engines | 4 vCPU, 16 GB, steady CPU (not burstable). Its parts need about 5–7 GB; the rest may hold one engine under limits (R6) |
+| CPU node | 2 engines per 4 vCPU / 16 GB | as many as the owner adds; one is enough to start |
+| Modal | the GPU engine, as today | nothing kept running (R27) |
+| Cloudflare | files and the CDN | needs the product's domain on Cloudflare |
+
+- **One private network** (WireGuard) joins our servers. Hatchet and the control plane's node side listen only on it. From outside, only the API on port 443 is reachable, behind Caddy, which also gets TLS certificates by itself.
+- **Modal needs nothing from us**: it reads its sound through a signed address and answers the adapter.
+- **The renderer** loads a translation the first time it is asked for one and keeps the most used. Each takes about 250 MB, all 13 together 3.6 GB (measured 12-22); a render takes 13 ms once loaded, the first load of one about 2 s.
+
+## How parts are shipped
+
+- **Every part is a container image**, tagged with the git commit. Each machine has one Compose file for its role. Deploying is: set the tag, pull, restart. No Kubernetes (R21).
+- **Models are not in the image.** They are versioned files in R2 under their checksum; a node keeps a local copy and fetches a set only when it changes. Most releases change code, not 5 GB of models. Modal keeps its own copy in its volume, as today.
+- **One lockfile builds both engine images** (CPU and GPU), so both modes run the same code. Whether Modal can start from our image and keep its memory snapshots has to be tried.
+
+## A new engine version: the careful one
+
+1. **Test before anything else.** Replay the census, the 101 real videos and the QAB excerpts on our CPU servers against the build in use, and read every changed caption: the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`. Never whole sets on Modal (cost). A build that passes is marked `accepted`.
+2. **Roll out.** One CPU node first: stop it gracefully (it finishes its jobs, tested), start the new build. Then the others. Then Modal, followed by cold starts until its snapshots are made (`system-design.md`).
+3. **Old and new side by side is safe.** Work is not tied to a build: every Recognition records the build that made it, and any `accepted` build's result is reused.
+4. **If it turns out wrong**, mark the build `replaced`: its results stop being reused, and the next request for such a sound gets a new one. Deploy the previous tag. Files already handed out stay as they were.
+
+## Other upgrades
+
+- **Control plane.** A restart loses nothing (tested); a caller sees a few seconds of errors and retries with the same idempotency key. Database changes are made in two steps, adding first and removing in a later release, so old and new code can run at the same time. Two instances behind Caddy when a few seconds matter.
+- **Hatchet.** The version is pinned. Before upgrading, the spike's tests run against the new version (`spikes/hatchet/`): they are the upgrade check.
+
+## Backups and restoring [decided 0014 for Hatchet's part]
+
+- **Our Postgres**: continuous archiving of its log plus a nightly base backup, to the second provider (B2). At most a few minutes are lost. A restore is rehearsed before launch.
+- **Hatchet's Postgres: no backup.** Tested 12-22: we deleted its database while 5 jobs were running or waiting, set Hatchet up again from nothing (28 s), gave the control plane and the node new tokens, and all 5 completed, each once, from our records alone.
+- **Files**: bucket locks, and the nightly copy of Recognitions (`storage.md`).
+- **Main server lost**: a new server, our database restored, Hatchet started empty, new tokens for the nodes, which then reconnect. Target: under an hour. Written out as steps before launch.
+
+Learned in that test: the reconciler sent jobs again 12 times for 5 jobs, because right after sending, Hatchet does not yet report the new run. Harmless (first result wins) but wasteful. The real one waits a while after each sending before it asks again.
