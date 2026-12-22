@@ -15,6 +15,7 @@ Then, when the work touches it:
 - `docs/recognition-format.md`: before writing or reading a result, or changing what a caption file contains.
 - `docs/data-model.md`: before touching what is stored, reused, shared or cancelled.
 - `docs/api.md`: before touching what a caller sends or gets back.
+- `docs/operations.md`: before adding a check or an alert, and whenever something is wrong.
 - `docs/security.md`: before adding a key, a permission or a limit, or touching anything that opens an uploaded file.
 - `docs/deployment.md`: before setting up a server, deploying, upgrading, or touching backups.
 - `docs/storage.md`: before storing or reading a file, or changing provider.
