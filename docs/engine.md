@@ -29,6 +29,7 @@ Engine(models, device).listen(sound, on_progress) -> Recognition    # the models
 render(recognition, source, style)  -> Captions       # texts and tables only; about 10 ms
 ```
 
+- **`prepare` decodes once.** engine1-fork decodes a file in full twice, by two methods (one honours the file's edit list): 22 s each for an hour of audio. Decide from the probe which one applies, then decode.
 - **`prepare` belongs to the engine** although it needs no model: how a file is decoded changes what is heard (edit lists, inverted stereo), and the hash is taken from its output (record 0008).
 - **`listen` takes no options** (record 0011). One Audio and one build give one Recognition. Following the stop signs of the mushaf, which engine1-fork offers as a switch, would be a `style` of `render`.
 - **`on_progress(stage, part)`** is called while it works. The engine knows the size of its work: the sound is heard in windows of 40 s, and about 35 checking passes follow. Today it reports only at the end.

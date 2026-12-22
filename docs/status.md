@@ -15,9 +15,6 @@ Every part has a design; what was risky has been tested. Building starts when th
 ## Not known yet
 
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
-- Whether a per-user limit that adapts to demand works in Hatchet as documented (fairness, `system-design.md`).
-- Why preparing an hour-long recording takes 46 s.
-- Why handing audio to Modal takes over a second.
 - `render` against direct runs over the whole corpus; one recording was checked.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
 - engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. The new renderer shows the right ones.

@@ -18,6 +18,7 @@ Throwaway code that answered one question, kept because the decision records cit
 | 4 | Adapter killed during a **real** Modal call | Collected by the next adapter, one call paid, done 28.7 s after the kill | pass |
 | 5 | 300 jobs from one user, then 1 from another, limit 100 per user on 4 slots | Second user waited 15.5 s | **fail**: needs a limit below the slot count |
 | 5 | Same, limit 2 per user | 0.05 s | pass |
+| 5b | 120 jobs from one user, limit 4 per user on 4 slots, then 1 from another | First user used all 4 slots; second started after 0.08 s | pass: the rule kept (`docs/system-design.md`) |
 | 6 | Urgent job behind a backlog of 30 | Next to start, after 1.1 s | pass |
 | 7 | Queue and stage times present | All 800 completed jobs; the other 6 of 806 are those the tests cancelled | pass |
 | 8 | Cancel through a parent workflow | The engine kept running | **fail**: parent dropped (ADR 0004) |
@@ -62,7 +63,7 @@ docker compose exec postgres psql -U hatchet -c 'create database projectq'
 docker build -t projectq-spike-node . ; (cd control && CGO_ENABLED=0 go build -o control .)
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python hatchet-sdk==2.1.1 'psycopg[binary]' requests modal
 .venv/bin/python -c 'from lib import *; control()'
-.venv/bin/python tests_0.py ; .venv/bin/python tests_a.py [1 5 6 8] ; .venv/bin/python tests_b.py [2 3 4 10 11 12 13]; tests_c.py (14, deletes Hatchet's database)
+.venv/bin/python tests_0.py ; .venv/bin/python tests_a.py [1 5 6 8]; tests_d.py (5b) ; .venv/bin/python tests_b.py [2 3 4 10 11 12 13]; tests_c.py (14, deletes Hatchet's database)
 .venv/bin/python tests_real.py AUDIO [cpu|gpu|crash]        # gpu and crash cost a few cents on Modal
 ```
 Results collect in `out/results.json`. Remove everything: `docker compose down -v` and `docker rm -f $(docker ps -aq --filter name=projectq-spike)`.

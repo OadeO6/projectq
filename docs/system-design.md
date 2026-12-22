@@ -42,7 +42,7 @@ Three rules hold it together:
 | Step | Who | What happens |
 |---|---|---|
 | 1 Accept | control plane | Stores the job (mode, priority, user key, sources), then answers. From here it cannot be lost [tested] |
-| 2 Prepare | light worker | Reads the upload; from a video it copies the sound out unchanged and stores it beside the video (R29). Checks it, measures its length, hashes its sound, stores normalised audio. 0.7–1.5 s for recordings of about a minute; 46 s for one of an hour, which is too slow and needs a look [measured] |
+| 2 Prepare | light worker | Reads the upload; from a video it copies the sound out unchanged and stores it beside the video (R29). Checks it, measures its length, hashes its sound, stores normalised audio. 0.7–1.5 s for recordings of about a minute; 46 s for one of an hour, because the engine's extraction decodes the whole file twice (22 s each): deciding first which way to decode halves it (`engine.md`) [measured] |
 | 3 Reuse? | control plane | A Recognition for this Audio exists: go to 6. One is being made: wait on it [tested, 0010] |
 | 4 Recognise | a node | Task `recognize-cpu` or `recognize-gpu`. Reports its stages and its result; the control plane stores the Recognition [tested without 2, 3] |
 | 5 Accept result | control plane | First one wins; a late copy is refused and noted [tested] |
@@ -119,7 +119,7 @@ Measured with a 30 s recording, real engine, everything but the upload and rende
 | GPU, no container running, no usable snapshot | 37–56 s (3 of 8 starts) | 3–4 s |
 | CPU, node idle (this shared 4-vCPU server) | 14 s | 14 s |
 
-Of the 3.0 s, 1.3 s went into handing the audio to Modal (up to 2.3 s for an adapter's first call): the first place to look for time. Hashing takes no measurable time; preparing adds about 1 s that the table does not include.
+Of the 3.0 s, 1.3 s went into handing the audio to Modal. Measured alone on a warm container (12-22): sending the call takes about 0.4 s (0.8 s the first time), collecting the result about 0.5 s after the engine is done; `import modal` costs 0.85 s once per adapter process. About 0.9 s is Modal's own; the rest was the spike's polling. A warm short job should come to about 2.5 s. Hashing takes no measurable time; preparing adds about 1 s that the table does not include.
 
 Handing a job to an idle node takes 44 ms (median; 62 ms at the 95th percentile). The orchestrator is not what a user waits for: a cold container is. We live with that and keep nothing running (R27).
 
@@ -131,7 +131,7 @@ Rejected by the owner on 12-21 for its cost: starting a container before a job e
 
 Three priorities, set by the backend: someone is waiting / normal / background. A waiting user's job overtook a backlog of 30 at the next free slot [tested].
 
-Fairness between users works only when each user's limit is **below** the number of slots. With a limit of 2 on 4 slots, a second user started in 0.05 s behind another user's 300 jobs; with no effective limit they waited 15 s [tested]. A fixed low limit wastes slots when only one user is active. Proposed: the control plane sets the limit per job (Hatchet allows an expression) and raises it when nobody else is waiting. [not tested]
+Fairness between users needs each user's limit to be **at most the number of slots of that pool**. Equal to it is best: a user alone used all 4 slots (10 jobs started in 2 s), and a second user still started 0.08 s after arriving behind 120 of them [tested]. With a limit far above the slots (100 on 4), the second user waited 15 s, because Hatchet had already handed the first user's jobs on; with 2 on 4 they started at once, but a lone user used only half the pool [tested]. So the limit is the pool's slot count, kept up to date as nodes join and leave.
 
 ## Security
 
