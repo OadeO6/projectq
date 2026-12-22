@@ -31,7 +31,7 @@ Set per product by the owner and changed without a release:
 
 Besides these, for everyone together:
 
-- **A ceiling on GPU spending a day** (R27). Modal's bill arrives hours late, so we count ourselves: the seconds each container lived, times the price. At 80 % the owner is told; at 100 % no new GPU work starts. The number of calls running at once is capped as well (tested, record 0006).
+- **A ceiling on GPU spending a day** (R27): **$10 before production** (R30). Modal's bill arrives hours late, so we count ourselves: the seconds each container lived, times the price. At 80 % the owner is told; at 100 % no new GPU work starts. The number of calls running at once is capped as well (tested, record 0006).
 - **Fairness between a product's users** (tested, `system-design.md`). A quota per user is the product's business (R8): it knows its tiers, we do not.
 - **Files:** a size limit per kind, the longest recording (R26), the formats below.
 

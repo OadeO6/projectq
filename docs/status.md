@@ -6,7 +6,7 @@
 
 ## Waits for the owner
 
-**Two spending limits for GPU work** (R27, `security.md`). Ours, per day: we recommend $5 to begin with (250–400 GPU jobs). Modal's own, per month, set by the owner on Modal's billing page: we suggest about $100 at launch traffic. Both can be changed at any time.
+Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## What is left of the design
 
