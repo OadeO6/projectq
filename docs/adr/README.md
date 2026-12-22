@@ -19,7 +19,8 @@ One file per decision that is costly to undo, would puzzle a newcomer, and had r
 | [0006](0006-pull-nodes-and-provider-adapters.md) | Our servers pull work; providers sit behind adapters | accepted (tested) |
 | [0007](0007-go-platform-python-engine.md) | Go for the platform, Python for the engine | accepted (owner) |
 | [0008](0008-audio-identity-and-reuse.md) | An Audio is its decoded sound; one Recognition is reused | accepted (owner, tested) |
-| [0009](0009-captions-are-static-files.md) | Viewers read static files, never this system | proposed |
+| [0009](0009-captions-are-static-files.md) | Viewers read static files, never this system | accepted |
 | [0010](0010-jobs-wait-on-work.md) | Jobs wait on Work; each Audio is locked while its Work changes | accepted (tested) |
 | [0011](0011-a-recognition-holds-only-what-was-heard.md) | A Recognition holds only what was heard | accepted (tested) |
 | [0012](0012-arabic-from-tanzil.md) | The Arabic comes from Tanzil; word numbers stay | accepted (tested) |
+| [0013](0013-files-on-r2.md) | Files on Cloudflare R2, through the S3 API only | proposed |

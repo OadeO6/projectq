@@ -28,7 +28,7 @@ Changing it is expected (R24): see "Changing the design" in `../AGENTS.md`. Word
   (prepare,   server; later    ▼
   render)     a GPU box)     Modal account A, B, another provider
 
-  object storage: uploads, normalised audio, Recognitions, Renderings ──► CDN ──► viewers
+  object storage (R2): uploads, normalised sound, Recognitions, caption files ──► CDN ──► viewers   (`storage.md`)
 ```
 
 Three rules hold it together:

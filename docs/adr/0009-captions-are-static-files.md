@@ -1,6 +1,7 @@
 ---
-status: proposed
-date: 2026-12-19
+status: accepted
+date: 2026-12-22
+decided-by: reasoning; the costs that support it are in ../storage.md
 serves: R2
 ---
 # Viewers read static files, never this system

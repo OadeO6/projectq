@@ -15,6 +15,7 @@ Then, when the work touches it:
 - `docs/recognition-format.md`: before writing or reading a result, or changing what a caption file contains.
 - `docs/data-model.md`: before touching what is stored, reused, shared or cancelled.
 - `docs/api.md`: before touching what a caller sends or gets back.
+- `docs/storage.md`: before storing or reading a file, or changing provider.
 - `docs/licences.md`: before adding any text, translation, model or data set, and before launch.
 - `docs/engine.md`: before running, packaging or changing the caption engine.
 - `docs/research/orchestrator.md`: before configuring, upgrading or replacing Hatchet. Its defaults lose jobs.
