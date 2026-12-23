@@ -42,6 +42,13 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 - **R30 [owner 12-22]** Before production, our own limit on GPU spending is **$10 a day**. Modal's monthly limit is the owner's to set on their account.
 - **R28 [owner 12-21]** The texts we build on must be usable without a licence problem: "getting something we can use without issue shouldn't be difficult".
 
+## The present phase [owner 12-23]
+
+- **R31** No user features yet: "the backend should just contain plain standard endpoints" without user access control. The focus is "a solid foundation for the whole system flow", the processing flow and the infrastructure. Per-user fairness, quotas and per-product limits wait.
+- **R32** This server is the main machine and the processing server for now.
+- **R33** Object storage is Cloudflare R2. The credentials are in `~/.env.r2`, which the owner rotates from time to time: read them when needed, never copy them.
+- **R34** Alerts: build what lies underneath; Telegram, Slack and the like are connected later.
+
 ## How it is built
 
 - **R18 [owner 12-14]** The existing engine is an experiment's product. It is restructured into a proper package, and its inefficient flows may be fixed. "be careful and don't emulate poor design of the existing processing engine"

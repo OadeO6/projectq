@@ -1,5 +1,7 @@
 # Keys, limits, and files from strangers
 
+> **For now (R31, owner 12-23):** one API key shared by all callers, and no per-user or per-product features. What concerns users and products below is the later design; what concerns nodes, money (the GPU ceiling, R30) and files from strangers applies now.
+
 Who may do what, how much anyone may spend, and how we read files we did not make. Read before adding a key, a permission, a limit, or anything that opens an uploaded file. **[proposed]** unless marked.
 
 ## Who proves what

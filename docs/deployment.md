@@ -4,6 +4,8 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
 
 ## Day one
 
+> **For now (R32):** this one server is the main machine and the processing server. It is shared with other projects and burstable (it loses CPU under long loads), so timings taken on it are not production numbers.
+
 ```
                     internet
                        │ HTTPS (API)                        Cloudflare: R2 + CDN (caption files, uploads)

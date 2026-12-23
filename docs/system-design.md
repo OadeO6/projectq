@@ -129,6 +129,8 @@ Rejected by the owner on 12-21 for its cost: starting a container before a job e
 
 ## Priority and fairness
 
+> Fairness between users waits (R31). Priorities stay: they are about the flow, not about users.
+
 Three priorities, set by the backend: someone is waiting / normal / background. A waiting user's job overtook a backlog of 30 at the next free slot [tested].
 
 Fairness between users needs each user's limit to be **at most the number of slots of that pool**. Equal to it is best: a user alone used all 4 slots (10 jobs started in 2 s), and a second user still started 0.08 s after arriving behind 120 of them [tested]. With a limit far above the slots (100 on 4), the second user waited 15 s, because Hatchet had already handed the first user's jobs on; with 2 on 4 they started at once, but a lone user used only half the pool [tested]. So the limit is the pool's slot count, kept up to date as nodes join and leave.
