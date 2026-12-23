@@ -24,11 +24,12 @@ In order:
    - examples from real data (Recognitions converted from real engine1-fork results, as the converter did for 707; caption files from the tested renderer), plus wrong ones that must be refused;
    - in Go and in Python, the types for the contracts each side uses, tested on the examples.
    This is where the last field-level design happens: the task inputs and node reports are described in `docs/system-design.md`, but not yet field by field.
-6. **The docs:** the commands in `AGENTS.md`, the state in `docs/status.md`.
+6. **The control plane runs** (R35): it starts with its settings, logs in the agreed form, stops cleanly, and answers `/healthz` and `/readyz` as `docs/operations.md` describes (Postgres, Hatchet, R2). `make up` starts it with the rest of `dev/`.
+7. **The docs:** the commands in `AGENTS.md`, the state in `docs/status.md`.
 
 Taken from the untested draft, each piece read and tested rather than copied: its Compose file and token bootstrap (for `dev/`), its settings code, its Recognition and caption code (for the contracts).
 
-Done when, from a fresh clone: `make up` and then `make check` both pass; the check turns red on a forbidden import and on a wrong example; the dev Hatchet accepts a worker with its token, and the control plane's token can start and cancel a run.
+Done when, from a fresh clone: `make up` and then `make check` both pass; the check turns red on a forbidden import and on a wrong example; the dev Hatchet accepts a worker with its token, and the control plane's token can start and cancel a run. `/healthz` and `/readyz` answer `200`. With our Postgres stopped, `/readyz` answers `503` and names the database while `/healthz` stays `200`; the same with Hatchet stopped, and with a wrong R2 key.
 
 ## Then: the streams, at the same time
 

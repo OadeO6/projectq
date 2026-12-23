@@ -58,3 +58,4 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 - **R22 [owner 12-19]** Any of Python, TypeScript, Go or Rust is possible; choose what suits the system.
 - **R23 [owner 12-21]** Conclusions, designs, decisions, considerations and references are documented so that a new agent gets the full context and does not decide against what we want.
 - **R24 [owner 12-21]** The design is not stiff. "it is meant to evolve and be updated": when something is not right, the agent reviews it, fixes it, or takes another approach.
+- **R35 [owner 12-23]** The first milestone includes the backend's basic setup: it runs and answers a basic request. It has two health endpoints: a plain one, and one that checks that what the backend depends on, such as the database, is connected and reachable.

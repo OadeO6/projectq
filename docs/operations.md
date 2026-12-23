@@ -6,6 +6,26 @@ What counts as trouble, how the owner hears of it, what a waiting user is told, 
 
 A full monitoring and tracing stack comes later (R21). Until then a **checker inside the control plane** runs every minute: SQL over our own tables (jobs, events, Work, Dispatches), plus Hatchet's metrics endpoint for slots and reassignments. It writes what it finds as events and sends alerts. The event log already holds every time and stage (R13), so a stack added later reads the same facts; nothing is thrown away.
 
+## Health endpoints [proposed; R35]
+
+The control plane answers two questions, separately:
+
+| Endpoint | Answers | Checks | Answer |
+|---|---|---|---|
+| `GET /healthz` | is the program alive and serving? | nothing outside the program | `200` and `{"status":"ok"}` |
+| `GET /readyz` | can it do its work? | each dependency, at the same time, each with a 2 s limit | `200` when all pass, `503` when any fails, and one line per dependency: passed or not, how long it took, what went wrong |
+
+What `/readyz` checks:
+- **our Postgres:** a query answers, and its migrations are the ones this build expects;
+- **Hatchet:** reachable with the control plane's token;
+- **R2:** the bucket answers with the current credentials. They are read from `~/.env.r2`, which the owner rotates (R33), so a rotation that went wrong shows up here.
+
+Rules:
+- **Restarts look only at `/healthz`.** If the database is briefly unreachable, restarting the control plane mends nothing; `/readyz` tells people and checks, not the restart policy.
+- **`/readyz` answers from a result at most 5 s old**, so frequent probes do not hit the database, Hatchet and R2 each time.
+- **`/readyz` answers only on the internal side** (localhost, later the private network), never through the public address: its detail describes our insides. Neither endpoint shows a secret.
+- The workers get the same pair when they are built; Hatchet already sees whether a worker is connected.
+
 ## What counts as trouble
 
 | Check | Trouble when | Why this number |
