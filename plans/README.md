@@ -8,6 +8,14 @@ Each step is accepted when its test passes against the real code. Mark a milesto
 
 What every stream builds on. It comes first and from one agent because some of it is shared: the streams would each create it their own way, and collide. Example: the Python workspace's root and lockfile are shared by the workers and the engine, and whichever stream came second would rewrite them.
 
+**Under way**, authorised by the owner on 2026-12-23 and handed to one agent. How it is run:
+- **Where:** a git worktree, `/home/ubuntu/projectq-m0`, on the branch `m0-foundation`; the design session keeps committing docs on `main` in `/home/ubuntu/projectq`. Merged into `main` when "Done when" below passes and the owner agrees.
+- **Scope:** M0 only. M1 and later each need the owner's own go. No new cloud resources, no Modal, no deployments, no pushes.
+- **The draft:** untracked, so it exists only in `/home/ubuntu/projectq` (`platform/`, `workers/`, `deploy/`), not in the worktree. Read it from there.
+- **Real examples for the contracts:** engine1-fork results in `/home/ubuntu/quran_exp_r25/runs/census49/*.json` and `/home/ubuntu/quran_exp_r25/runs/reg101_r29d/json/*.json`, converted by `to_recognition` in `spikes/recognition-format/recognition.py` (see `test.py` there). Caption examples carry Arabic and translation text: follow `docs/licences.md` before committing them.
+- **Hatchet:** the tested setup is `spikes/hatchet/` (compose and README); the draft's `deploy/compose.yml` and `deploy/init.sh` add the scoped-token bootstrap, untested. Read `docs/research/orchestrator.md` first: Hatchet's defaults lose jobs.
+- **Design left to this milestone:** the task inputs and node reports field by field. Technical calls, written into the docs with their reasons (`AGENTS.md`, "Changing the design").
+
 In order:
 
 1. **The skeleton** of `docs/code-structure.md`. The Go module in `platform/` (Go 1.26, installed: 1.26.5), with a `cmd/control` that starts and stops cleanly. The Python workspace at the root (`pyproject.toml`, `uv.lock`; Python 3.12, as engine1-fork), whose members `packages/contracts`, `packages/engine` and `workers/` start as empty src-layout packages. Ruff comes through uv as a development dependency; it is not installed on this server.

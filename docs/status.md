@@ -2,7 +2,7 @@
 
 *2026-12-23. Replace what is no longer true; history is in git and in the decision records.*
 
-**Phase:** system design, complete enough to build. The orchestrator is chosen and tested; the design up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal. The data model and the format of results are written and tested; files, servers, releases, keys, limits and the handling of trouble are planned. No product code exists in git (see the draft below).
+**Phase:** system design, complete enough to build; the first milestone of the build (M0) is under way. The orchestrator is chosen and tested; the design up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal. The data model and the format of results are written and tested; files, servers, releases, keys, limits and the handling of trouble are planned. No product code exists in git (see the draft below).
 
 ## Waits for the owner
 
@@ -10,6 +10,8 @@
 - A machine for heavy runs (the engine's identical-captions check, `engine.md`). This server loses CPU under long loads and will also run the platform; engine1-fork's server `regular` has not answered since mid-December; whole-corpus runs on Modal are against the owner's rule.
 
 ## Next
+
+**M0, the foundation, is under way** (the owner's go, 2026-12-23): branch `m0-foundation` in the worktree `/home/ubuntu/projectq-m0` (`plans/README.md`). Later milestones wait for their own go.
 
 Every part has a design; what was risky has been tested. **Building starts only when the owner says so**; until then only design work and measurements (below). The proposed build, in milestones: `plans/README.md`. How the code will be organised: `docs/code-structure.md`.
 

@@ -42,7 +42,8 @@ Done means: a new agent reading only these files would reach your conclusion and
 - They write quickly and informally. Work out the intent; ask only when a wrong guess would be costly.
 - Discuss and recommend: one recommendation with its reasons, plainly worded, starting with what matters to a user of the product.
 - Technical choices are yours: make them, with reasons and numbers. Bring back the business questions (money, how the product behaves, how much risk), as plain questions with a recommendation, not a menu.
-- In this phase, talk design. Building starts when the owner says so; small tests that settle a design question are part of designing.
+- Building goes milestone by milestone (`plans/README.md`), each started only when the owner says so; `docs/status.md` says which one is under way. Answers to setup questions are not a go-ahead. Small tests that settle a design question are part of designing.
+- When the owner asks a question, answer it in text only: no checks, edits or commits. Write into the docs when they ask for it, or once they agree to a conclusion.
 - New wishes go into `docs/requirements.md` the moment they are said, with the date.
 - Report what was run and what was not. A stand-in proves the plumbing only; run the real path before calling something working.
 - Say it when you were wrong, with the correction.
