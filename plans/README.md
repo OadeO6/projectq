@@ -18,7 +18,7 @@ What every stream builds on. It comes first and from one agent because some of i
 
 In order:
 
-1. **The skeleton** of `docs/code-structure.md`. The Go module in `platform/` (Go 1.26, installed: 1.26.5), with a `cmd/control` that starts and stops cleanly. The Python workspace at the root (`pyproject.toml`, `uv.lock`; Python 3.12, as engine1-fork), whose members `packages/contracts`, `packages/engine` and `workers/` start as empty src-layout packages. Ruff comes through uv as a development dependency; it is not installed on this server.
+1. **The skeleton** of `docs/code-structure.md`. The Go module in `backend/` (Go 1.26, installed: 1.26.5), with a `cmd/server` that starts and stops cleanly; libraries and tools as decision 0016 lists them, tools pinned as it says. The Python workspace at the root (`pyproject.toml`, `uv.lock`; Python 3.12, as engine1-fork), whose members `packages/contracts`, `packages/engine` and `workers/` start as empty src-layout packages. Ruff comes through uv as a development dependency; it is not installed on this server.
 2. **The local setup** in `dev/`:
    - our Postgres 18, and Hatchet v0.124.6 with its own Postgres and its dashboard;
    - everything on 127.0.0.1, ports 18100–18199 (free on 2026-12-23; this server runs about twenty containers of other projects);
@@ -45,7 +45,7 @@ Each stream owns its folders, so parallel agents rarely touch the same file. Eac
 
 | Stream | Owns | Starts with | Waits for |
 |---|---|---|---|
-| **S1 Platform (Go)** | `platform/` | M1 step 1: the data model and job rules | M0 |
+| **S1 Backend (Go)** | `backend/` | M1 step 1: the data model and job rules | M0 |
 | **S2 Workers (Python)** | `workers/`, `deploy/` | M1 step 4: the light worker and the CPU node; then the GPU adapter | M0; S1's node endpoints and dispatch for the end-to-end test |
 | **S3 Engine** | `packages/engine/` | M3: the move behind prepare / listen / render, and the comparison harness | M0; a machine for the heavy checks (`docs/status.md`) |
 | **S4 Measurements and research** | `spikes/`, notes in `docs/` | day one, during M0 too: it touches no product folder | nothing |
@@ -70,7 +70,7 @@ Limits:
 The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole system flow and solidifying the processing flow and infra"). In order:
 
 1. Data model and job rules. Done when the trial's concurrency test (24 callers, 8 nodes, 2,400 jobs, 3 runs) passes against this code with all seven rules holding.
-2. Hatchet's setup, the sender and the reconciler. Done when the trial's failure tests pass against this code.
+2. Hatchet's setup, the sender and the reconciler, each behind its leader lock (decision 0015). Done when the trial's failure tests pass against this code, and also with two copies of the backend running.
 3. Storage: signed addresses, keys, results in R2 (`projectq-dev`).
 4. The light worker and a CPU node. Until the engine package passes M3, engine1-fork stands in behind the contract, through the converter in `spikes/recognition-format/`.
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.

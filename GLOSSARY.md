@@ -44,11 +44,17 @@ One sending of a Work to the orchestrator, in a mode and with a priority. A Work
 One try at a Dispatch, on one node. Only the first result for a Work is accepted.
 
 **Mode**:
-`cpu` or `gpu`, chosen by the backend for each Job.
-_Avoid_: tier (a tier belongs to the backend; it is never known here)
+`cpu` or `gpu`, chosen by a Product module for each Job.
+_Avoid_: tier (a tier belongs to the Product module; Processing never knows it)
+
+**Backend**:
+Our one Go program, made of Modules: Processing now, the social platform's Modules later (R36). Split into services only when needed.
+
+**Module**:
+A part of the Backend that owns its own tables and offers one service; other Modules reach it only through that service.
 
 **Control plane**:
-Our own service that owns Jobs, Recognitions and their history.
+The Processing Module of the Backend: it owns Jobs, Recognitions and their history.
 
 **Orchestrator**:
 The system that moves tasks to nodes (Hatchet). It is not the record of anything.
@@ -65,5 +71,6 @@ A company that runs Attempts for us on request (Modal), reached through an **Ada
 **Slot**:
 Room for one Attempt on a Node.
 
-**Product backend**:
-A client of this platform that has users, tiers and notifications (the caption app's backend, later the social platform's).
+**Product module**:
+A Module of the Backend that has users, tiers and notifications (the caption app's, later the social platform's). It chooses the Mode; Processing never sees users or tiers.
+_Avoid_: product backend (until 2026-12-23 these were separate systems calling our API; since R36 they are Modules of the same Backend)

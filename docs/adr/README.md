@@ -25,3 +25,5 @@ One file per decision that is costly to undo, would puzzle a newcomer, and had r
 | [0012](0012-arabic-from-tanzil.md) | The Arabic comes from Tanzil; word numbers stay | accepted (tested) |
 | [0013](0013-files-on-r2.md) | Files on Cloudflare R2, through the S3 API only | proposed |
 | [0014](0014-no-backup-of-hatchet.md) | Hatchet's database is not backed up | accepted (tested) |
+| [0015](0015-one-backend-in-modules.md) | One backend, in modules; split only when needed | accepted (owner) |
+| [0016](0016-backend-libraries-and-tools.md) | The backend's libraries and tools | accepted |

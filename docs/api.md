@@ -1,4 +1,4 @@
-# The API between a product backend and this platform
+# The processing API
 
 Read this before building the control plane or anything that calls it. All of it is **[proposed]** unless marked; it has been reasoned through, not run. It settles what is promised to callers; how it works inside is `system-design.md`.
 
@@ -6,7 +6,7 @@ Read this before building the control plane or anything that calls it. All of it
 
 An ordinary API: a caller sends audio (or a video, whose audio we take out) and gets back what was recited, when, with a translation. **What the caller does with the result is not ours**: showing it, burning it into a video, notifying its users (R17). Nothing here should assume a particular app or screen.
 
-- **The caller** is a product backend with an API key. It knows its users and tiers; we do not (R8).
+- **The caller** holds an API key. Today that is whoever sends recordings, with plain endpoints (R31). Once the product modules exist inside the backend (decision 0015), they call the processing service directly and their own endpoints face the app; this API stays for them to share its services, and for any product outside the backend. Callers know their users and tiers; processing does not (R8).
 - **Files go straight to storage**, not through the API: creating a job returns a short-lived address for its file. The caller uses it, or hands it to whoever holds the file. It works for that job only and carries no key.
 - **Finished captions are plain files** (record 0009). Reading one is not an API call.
 

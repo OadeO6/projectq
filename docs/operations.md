@@ -66,7 +66,7 @@ An alert says what is wrong, since when, how many jobs it touches, and which ste
 |---|---|---|
 | GPU jobs failing | Modal's status page; our and Modal's spending limits; the last deployment | jobs that allow it are already on CPU; roll back the deployment, or raise a limit |
 | Cold starts slow | was there a deployment? | fill the snapshots (`deployment.md`) |
-| CPU queue growing | nodes online, engine restarts | start or add a node; ask product backends to use GPU for waiting users |
+| CPU queue growing | nodes online, engine restarts | start or add a node; ask the product modules or callers to use GPU for waiting users |
 | A node offline | the server, its private network, its token | its jobs have already moved; repair or replace it |
 | Hatchet dropping jobs | Hatchet's logs and database | the reconciler covers it; if it continues, rebuild Hatchet (`deployment.md`) |
 | Quality moved after a release | the changed results, read against the build before | mark the build `replaced` and roll back (`deployment.md`) |

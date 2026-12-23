@@ -11,7 +11,7 @@ Changing it is expected (R24): see "Changing the design" in `../AGENTS.md`. Word
 ## The whole
 
 ```
- client app ──► product backend            (users, tiers, notifications; not in this system)
+ client app ──► product modules           (users, tiers, notifications; later, in the same backend: 0015)
                     │  API: job + mode + priority          ▲ events: progress, completed, failed
                     ▼                                      │
         ┌───────────────────────── control plane (Go) ─────┴──────────┐
@@ -47,9 +47,9 @@ Three rules hold it together:
 | 4 Recognise | a node | Task `recognize-cpu` or `recognize-gpu`. Reports its stages and its result; the control plane stores the Recognition [tested without 2, 3] |
 | 5 Accept result | control plane | First one wins; a late copy is refused and noted [tested] |
 | 6 Render | light worker | The main Source, plus any the job asked for [decided 0002] |
-| 7 Tell | control plane | Event to the product backend, which notifies the user |
+| 7 Tell | control plane | Event to the product module or caller, which notifies the user |
 
-The **reconciler** compares every open job with Hatchet: one Hatchet does not know is sent again, one whose run failed for good is marked failed. Without it both would hang forever [tested]. The spike asks about one job at a time; the real one must ask for many at once, and wait a while after sending before it asks again.
+The background loops (the sender, the **reconciler**, the checker) run as one copy at a time, each behind a Postgres advisory lock, so that several copies of the backend can serve traffic [decided 0015]. The reconciler compares every open job with Hatchet: one Hatchet does not know is sent again, one whose run failed for good is marked failed. Without it both would hang forever [tested]. The spike asks about one job at a time; the real one must ask for many at once, and wait a while after sending before it asks again.
 
 The control plane starts each step when the one before it is recorded; there is no parent workflow [decided 0004]. Classifiers (R3) will be further tasks started after step 2, side by side with recognition; the job completes when all its required steps have.
 

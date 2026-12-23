@@ -1,12 +1,12 @@
 # How the code is organised
 
-Read this before writing, moving or reviewing code. These are technical choices, **[decided]** by us unless marked; they change by the steps in `AGENTS.md`. Some came from another project's layout that the owner showed on 2026-12-23; what was taken from it, and what was not, is at the end.
+Read this before writing, moving or reviewing code. These are technical choices, **[decided]** by us unless marked; they change by the steps in `AGENTS.md`. Some came from another project's layout that the owner showed on 2026-12-23; what was taken from it, and what was not, is at the end. The owner asked for a design that is standard, professional and maintainable, with intentional patterns and technology: each choice here says why. Libraries and tools, with the alternatives and why not: decision 0016.
 
 ## Folders
 
 | Folder | What | Language |
 |---|---|---|
-| `platform/` | the control plane: API, job rules, sending work to Hatchet, the reconciler, checks, alerts | Go |
+| `backend/` | the backend, in modules (decision 0015): processing now (the control plane: API, job rules, sending work to Hatchet, the reconciler, checks, alerts); the social platform's modules later | Go |
 | `workers/` | the light worker, the CPU node, the GPU adapter: each one deployable | Python |
 | `packages/engine/` | the engine: prepare, listen, render (`engine.md`). Imported by workers, never run on its own | Python |
 | `packages/contracts/` | what the parts exchange, as language-neutral schemas with example documents | JSON Schema, OpenAPI |
@@ -18,15 +18,14 @@ Read this before writing, moving or reviewing code. These are technical choices,
 
 - `packages/` holds code that others import; everything else at the top level runs or is run.
 - A folder is created when its first code arrives, not before.
-- If product backends join this repo, they go in `apps/`.
-- It is `platform/`, not `backend/`: here a product backend is the *caller* of our API (`GLOSSARY.md`).
+- The social platform's backend is not a separate folder: it grows as modules of `backend/` (R36, decision 0015). Client apps, if they join this repo, go in `apps/`.
 - `dev/` is for one machine and a person; `deploy/` is for servers. They share images, not Compose files: development opens ports and uses throwaway secrets, servers do neither.
 
 ## Keeping parts apart
 
 Parts meet only through `packages/contracts` and the engine's three calls, never through each other's internals (decision 0001). This is checked by tools, not left to care:
 
-- **Go:** `internal/` makes it a compile error to import the platform's insides from elsewhere.
+- **Go:** `internal/` makes it a compile error to import the backend's insides from elsewhere, and a module's insides from another module (below).
 - **Python:** an import check (import-linter) in the test command fails when a worker imports anything of the engine beyond its public calls.
 - **Contracts:** every example document in `packages/contracts` is read and written back by the Go side and the Python side in their tests. A change on one side that the other does not follow fails a test.
 
@@ -42,39 +41,52 @@ Set up once in M0 (`plans/README.md`), so that Go and Python agree from the firs
 
 - **Ids:** `uuidv7`, made by Postgres 18 (`data-model.md`); they sort by time. Hatchet's inputs carry ids only.
 - **Times:** UTC. In JSON, a moment is an RFC 3339 string and a duration is whole milliseconds, as in the Recognition.
-- **Logs:** one JSON object per line, written to standard output; every line about a job carries its job, Work and attempt ids, so one job can be followed across the control plane, Hatchet and the workers (R12, R13). Go: `log/slog`. Python: the standard `logging` with a JSON formatter.
-- **Settings:** one typed settings object per program, read once at start from a file, with secrets from the environment or a secrets file. Nothing else reads the environment: engine1-fork's dozens of scattered environment switches are what this replaces.
+- **Logs:** one JSON object per line, written to standard output; every line about a job carries its job, Work and attempt ids, so one job can be followed across the backend, Hatchet and the workers (R12, R13). Go: `log/slog`. Python: the standard `logging` with a JSON formatter.
+- **Settings:** environment variables, read once at start into one typed settings object per program (the usual container convention, twelve-factor); secrets come as files, so a rotated file is read again without a restart. Nothing else reads the environment: engine1-fork's dozens of scattered environment switches are what this replaces.
 - **Errors:** callers get the error shapes of `api.md`; inside, an error carries enough to say which job, which step and whether trying again can help.
 
-## The control plane inside
+## The backend inside
 
-Organised by feature, with the same layers in each:
+A modular monolith (decision 0015): one program, made of modules that could each become a service of its own. Processing is the first module; the social platform's come later.
 
 ```
-platform/
-  cmd/control/    starts the API, the node endpoints and the background loops
-  cmd/qctl/       an operator's command line, when one is needed (e.g. mark a build replaced)
+backend/
+  cmd/server/       the one program: the public API, the workers' endpoints, the background loops
+  cmd/qctl/         an operator's command line, when one is needed (e.g. mark a build replaced)
   internal/
-    api/          HTTP for callers: read the request, check the key, call a service, write the answer
-    nodes/        HTTP for workers: progress, results
-    jobs/         jobs, Work, reuse, cancelling: the rules of data-model.md
-    uploads/      uploads and the identity of Audio
-    renderings/   caption files on request
-    dispatch/     sending to Hatchet, the reconciler, the GPU spending cap
-    events/       events and progress
-    alerts/       the checker and where alerts go
-    store/        object storage: keys and signed addresses
-    db/           connection, transactions, migrations, generated queries
-    config/
+    processing/     module: Audio, Uploads, Jobs, Work, Recognitions, Renderings (the control plane)
+      service.go    what other modules and the entry points may call
+      internal/     invisible outside processing/
+        jobs/         jobs, Work, reuse, cancelling: the rules of data-model.md
+        uploads/      uploads and the identity of Audio
+        renderings/   caption files on request
+        dispatch/     sending to Hatchet, the reconciler, the GPU spending cap
+        events/       events and progress
+        checker/      the checks of operations.md
+    httpapi/        the public HTTP API: generated from the contract, routes, middleware
+    nodeapi/        HTTP for workers: progress, results
+    health/         /healthz and /readyz (operations.md)
+    alerts/         where alerts go
+    store/          object storage: keys and signed addresses
+    db/             the pool, transactions, migrations, the leader lock
+    config/  logging/
+  (later) internal/accounts/, internal/videos/, internal/feed/, ...: each shaped like processing/
 ```
 
-The exact feature folders follow the code; these are the expected ones.
+The exact folders follow the code; these are the expected ones.
 
-**Layers.** Whatever starts an operation (an API call, a node's report, a background loop, the operator's command line) only translates it and calls a **service** of the feature. Services hold the operations. Inside a service, the **rules** are plain functions that take the current state and return what to do, with no database in them, so each rule is tested on its own. Below them are the **queries**.
+**Modules.**
+- A module exports one service; its insides sit in its own `internal/`, which Go forbids other modules to import.
+- A module owns its tables, in its own Postgres schema (`processing.jobs`, ...). No other module reads them, joins across schemas or keeps a foreign key into them: it keeps ids and asks the service.
+- Shared infrastructure (`db/`, `store/`, `alerts/`, `config/`, `logging/`) holds no product rules.
+
+**Layers.** Whatever starts an operation (an API call, a worker's report, a background loop, the operator's command line) only translates it and calls a module's **service**. Services hold the operations. Inside a service, the **rules** are plain functions that take the current state and return what to do, with no database in them, so each rule is tested on its own. Below them are the **queries**.
 
 **Transactions: the service owns them.** A service opens the transaction, takes the lock on the Audio's row first (`data-model.md`), runs the queries inside it, and commits. Queries receive the transaction and never commit. This is what makes the job rules hold: without the Audio lock, 22 of 2,400 jobs waited forever in the trial.
 
-**Database code: SQL as written, not an ORM.** pgx as the driver; sqlc turns plain SQL files into typed Go functions; migrations are numbered SQL files applied by goose. The rules depend on exactly which rows are locked and in what order, and an ORM hides both.
+**Background loops run as one copy at a time.** The sender, the reconciler and the checker each hold a Postgres advisory lock while they run. A second copy of the backend serves requests but leaves the loops to the lock holder, and takes over when that copy stops. Social traffic will need several copies of the backend long before processing does.
+
+**Database code: SQL as written, not an ORM** (pgx, sqlc, goose; decision 0016). The rules depend on exactly which rows are locked and in what order, and an ORM hides both.
 
 Interfaces only where something real is swapped: the object store, Hatchet, the alert destinations. A service does not get an interface for its own queries.
 
@@ -90,7 +102,7 @@ packages/engine/src/<package>/
   runtime/     loading models, the device, progress reports
 ```
 
-It knows nothing of Postgres, Hatchet, R2, Modal or the platform (`engine.md`, "What stays behind").
+It knows nothing of Postgres, Hatchet, R2, Modal or the backend (`engine.md`, "What stays behind").
 
 **Optional parts.** The base install covers `prepare` and `render`; `listen` and its model libraries are an extra, in a CPU and a GPU form. Then the light worker, which only prepares and renders, needs none of the model stack, and its image stays far smaller than the 3.4 GB engine image. Whether render really runs without it is checked when the package is cut.
 
@@ -102,12 +114,12 @@ Two languages read and write the same documents, so neither language's types can
 |---|---|---|
 | Recognition, format 1 | engine → storage → renderer | `recognition-format.md` |
 | Caption file, `captions/1` | renderer → callers | `recognition-format.md` |
-| The API | product backends ↔ control plane | `api.md` (OpenAPI 3.1 here is the exact form) |
-| Task inputs and outputs | control plane ↔ workers, through Hatchet: ids only | `system-design.md` |
-| Node reports | workers → control plane: progress, results | `system-design.md` |
-| Events | control plane → callers | `api.md` |
+| The API | callers and apps ↔ backend | `api.md` (OpenAPI 3.0.3 here is the exact form; decision 0016) |
+| Task inputs and outputs | backend ↔ workers, through Hatchet: ids only | `system-design.md` |
+| Node reports | workers → backend: progress, results | `system-design.md` |
+| Events | backend → callers | `api.md` |
 
-Each contract is a schema plus example documents. The docs say what and why; the schema is the exact shape. Each side writes its own types and proves them on the examples, with no code generation across languages.
+Each contract is a schema plus example documents. The docs say what and why; the schema is the exact shape. For the API, the Go server's types and the apps' clients are generated from its OpenAPI file (decision 0016). For the rest, each side writes its own types (Go structs, pydantic models) and proves them on the examples.
 
 ## Taken from the other layout, and not
 
@@ -121,8 +133,8 @@ Each contract is a schema plus example documents. The docs say what and why; the
 | Repository and unit of work: services own the transaction | **Taken**, in Go: queries receive the transaction |
 | Engine as one package with optional dependencies | **Taken** |
 | Directories only when needed; no speculative abstractions | **Taken** |
-| `backend/` as a name | Not taken: "product backend" means the caller here |
-| Python, FastAPI, SQLAlchemy, Alembic for the backend | Not taken: the control plane is Go (decision 0007); pgx, sqlc and goose play those roles |
+| `backend/` as a name | **Taken** since R36: the social platform's backend grows inside it (decision 0015). It had first been refused while product backends were separate callers |
+| Python, FastAPI, SQLAlchemy, Alembic for the backend | Not taken: the backend is Go (decision 0007); `net/http` with oapi-codegen, pgx, sqlc and goose play those roles (decision 0016) |
 | Redis, RabbitMQ with Dramatiq | Not taken: Hatchet moves the work (decision 0003) and Postgres holds the state. Each would be one more system to run, for nothing we lack |
 | gRPC between our own parts | Not taken for now: workers talk to Hatchet, and report to the control plane over HTTPS. Reconsidered if that traffic grows |
 | Rust for hot paths | Not taken: the limit is model compute, not our code (decision 0007) |

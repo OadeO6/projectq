@@ -23,7 +23,7 @@ Every part has a design; what was risky has been tested. **Building starts only 
 - engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. The new renderer shows the right ones.
 - What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch.
 - Whether audio re-encoded on a phone changes words. Until measured, clients send the original audio track.
-- How the platform tells product backends apart, and what each may do.
+- How outside callers of the processing API, if any, are told apart, and what each may do. The product modules inside the backend need no key (decision 0015).
 
 ## Running now, and what exists outside git
 
