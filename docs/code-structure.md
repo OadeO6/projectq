@@ -63,7 +63,7 @@ backend/
         dispatch/     sending to Hatchet, the reconciler, the GPU spending cap
         events/       events and progress
         checker/      the checks of operations.md
-    httpapi/        the public HTTP API: generated from the contract, routes, middleware
+    httpapi/        the public HTTP API: chi routes generated from the contract, middleware; each module mounts its own group
     nodeapi/        HTTP for workers: progress, results
     health/         /healthz and /readyz (operations.md)
     alerts/         where alerts go
@@ -134,7 +134,7 @@ Each contract is a schema plus example documents. The docs say what and why; the
 | Engine as one package with optional dependencies | **Taken** |
 | Directories only when needed; no speculative abstractions | **Taken** |
 | `backend/` as a name | **Taken** since R36: the social platform's backend grows inside it (decision 0015). It had first been refused while product backends were separate callers |
-| Python, FastAPI, SQLAlchemy, Alembic for the backend | Not taken: the backend is Go (decision 0007); `net/http` with oapi-codegen, pgx, sqlc and goose play those roles (decision 0016) |
+| Python, FastAPI, SQLAlchemy, Alembic for the backend | Not taken: the backend is Go (decision 0007); chi with oapi-codegen, pgx, sqlc and goose play those roles (decision 0016) |
 | Redis, RabbitMQ with Dramatiq | Not taken: Hatchet moves the work (decision 0003) and Postgres holds the state. Each would be one more system to run, for nothing we lack |
 | gRPC between our own parts | Not taken for now: workers talk to Hatchet, and report to the control plane over HTTPS. Reconsidered if that traffic grows |
 | Rust for hot paths | Not taken: the limit is model compute, not our code (decision 0007) |

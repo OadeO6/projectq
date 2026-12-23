@@ -12,10 +12,10 @@ serves: R18, R21, R22, R36
 
 | Need | Choice | Why | Not chosen |
 |---|---|---|---|
-| HTTP server and routes | standard `net/http`; since Go 1.22 its router matches methods and path parts (`GET /v1/jobs/{id}`) | covers every route we have; every middleware and tool works with it; there is no framework to outlive us or to upgrade | **Gin, Echo:** their own handler and context types tie every handler to them. **Fiber:** built on fasthttp instead of `net/http`, so standard middleware and HTTP/2 do not apply. **chi:** good and `net/http`-compatible, but since Go 1.22 the standard router does what we need |
-| Middleware | our own, small, plain `func(http.Handler) http.Handler`: request id, recovery from panics, access log, body-size limit, timeouts, the API key | each is a few lines; standard shape | a framework's middleware set |
-| The API from its contract | **oapi-codegen** v2: types and a strict server interface for `net/http`, generated from the OpenAPI file in `packages/contracts` | contract first: a server that drifts from the contract does not compile, and mobile clients are generated from the same file | **ogen:** strong, but brings its own router and wrapper types, and is less widely used. **Huma:** code first: the contract would come out of Go code, while here the contract is shared with apps in other languages |
-| Checking requests | oapi-codegen's `net/http` validator middleware (kin-openapi) | requests are checked against the same contract | checks written by hand in each handler |
+| HTTP routes and middleware | **chi** v5: a router and middleware set built on `net/http` | route groups and sub-routers, so each module mounts its own routes with its own middleware; a maintained middleware set (request id, real IP, recovery, timeouts; httprate and cors when needed); handlers stay standard `net/http`, so nothing is tied to it; no dependencies beyond the standard library | **Plain `net/http`:** our first choice; we would write route groups and the middleware ourselves (below). **Gin:** the most popular Go framework, but handlers take its own context type, and its middleware works only with Gin. **Echo:** the same tie, smaller community. **Fiber:** built on fasthttp instead of `net/http`, so standard middleware and HTTP/2 do not apply |
+| Access log | through slog: go-chi/httplog, which is built on slog, if M0 finds it fits; otherwise a short middleware of our own | one log format for everything | chi's default text logger |
+| The API from its contract | **oapi-codegen** v2: types and a strict server interface for chi, generated from the OpenAPI file in `packages/contracts` | contract first: a server that drifts from the contract does not compile, and mobile clients are generated from the same file | **ogen:** strong, but brings its own router and wrapper types, and is less widely used. **Huma:** code first: the contract would come out of Go code, while here the contract is shared with apps in other languages |
+| Checking requests | oapi-codegen's validator middleware for `net/http` handlers (kin-openapi), which chi takes as it is | requests are checked against the same contract | checks written by hand in each handler |
 | OpenAPI version | **3.0.3** | fully supported by oapi-codegen and by mobile client generators. oapi-codegen's 3.1 support is new (v2.8.0, called "initial" in its release notes). Move to 3.1 once both sides support it fully | 3.1 now |
 | Database driver | **pgx** v5 with its pool | the standard Postgres driver for Go; row locks, `LISTEN`/`NOTIFY`, `COPY` | `database/sql` with lib/pq: lib/pq is in maintenance mode |
 | Queries | **sqlc**: typed Go functions generated from plain SQL files | the SQL stays visible: the job rules depend on which rows are locked, and in what order | **GORM, ent:** an ORM hides both. **Query builders:** SQL assembled at run time |
@@ -27,6 +27,10 @@ serves: R18, R21, R22, R36
 | Tests | standard `testing`, go-cmp for differences, the dev Postgres | standard | testify: not needed |
 | Lint | gofmt, go vet, **golangci-lint** (staticcheck, errcheck and its default set) | the common Go set | |
 | Pinning tools | Go tools (sqlc, goose, oapi-codegen) in `go.mod` as `tool` lines (`go get -tool`, Go 1.24+); golangci-lint as a pinned release binary, as its authors recommend | one version for everyone, no global installs | |
+
+## Changed the same day
+
+The first version of this record chose plain `net/http`, with no framework, and called it the most maintainable. The owner questioned that, and the claim was too strong: plain `net/http` is a respected choice in Go, not the only professional one. For a backend that grows into a social platform, module by module, a router with groups and a maintained middleware set does real work: route groups per module, middleware that others keep up, a shape new developers know. chi gives that while handlers stay standard, so the choice can be reversed. Gin was the other honest candidate; its own handler type tipped it.
 
 ## Python (the engine, the contracts, the workers)
 
