@@ -4,6 +4,32 @@ The build in milestones: what each covers and how we know it is done. **Proposed
 
 Each step is accepted when its test passes against the real code. Mark a milestone done here with the date and the evidence.
 
+## Streams: what can run at the same time
+
+Four streams, each owning its folders, so that parallel agents rarely touch the same file. Each works in its own git worktree and branch, merged into main at the milestone points.
+
+| Stream | Owns | Starts | Waits for |
+|---|---|---|---|
+| **S1 Platform (Go)** | `platform/` | day one: data model and job rules need only a Postgres | nothing for M1 step 1; the contracts for steps 2–5 |
+| **S2 Foundation, then workers (Python)** | `dev/`, `packages/contracts/`, `workers/`, `deploy/` | day one: the local setup and the contracts, which S1 and S2 both build on; then the light worker, the CPU node, the GPU adapter | S1's node endpoints and dispatch for the end-to-end test |
+| **S3 Engine** | `packages/engine/` | day one: the move behind prepare / listen / render, and the comparison harness | a machine for the heavy checks (`docs/status.md`) |
+| **S4 Measurements and research** | `spikes/`, `docs/` notes | day one, as machine time beside the others | nothing |
+
+S4 covers, with no product code: whether audio re-encoded on a phone changes words; render against direct runs over the corpus; finding the replacements in `docs/licences.md` (applying them is S3's, after its identical-captions check).
+
+Where they meet:
+- **The contracts** are S2's first output, and S1 and the workers build against them. A later change to a contract updates both sides and the examples in one commit, and the other stream is told.
+- **M1** is where S1 and S2 join: `tests/` runs a recording through the real path.
+- **M2** joins S2's GPU adapter to S1's dispatch and spending cap.
+- **M3** is where S3 replaces the stand-in engine.
+- **M4** splits: S2 takes the setup per machine and backups, S1 the checker and alerts.
+
+Limits:
+- **This server** has 4 burstable vCPUs and other projects on it. The heavy runs of S3 and S4 slow everyone and distort timings: one at a time, in the background, until a machine for heavy runs exists.
+- **No more than three coding streams.** More would cost more coordination than it saves.
+- **Shared files:** each stream updates only its own milestone here and its own line in `docs/status.md`.
+- S1 and S2 take over their part of the untested draft piece by piece (`docs/status.md`).
+
 ## M0: the layout and shared tooling
 
 The folders in `docs/code-structure.md`, the local setup in `dev/`, one command that runs every test.
