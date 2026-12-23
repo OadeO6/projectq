@@ -82,7 +82,34 @@ The exact folders follow the code; these are the expected ones.
 
 **Layers.** Whatever starts an operation (an API call, a worker's report, a background loop, the operator's command line) only translates it and calls a module's **service**. Services hold the operations. Inside a service, the **rules** are plain functions that take the current state and return what to do, with no database in them, so each rule is tested on its own. Below them are the **queries**.
 
-**Transactions: the service owns them.** A service opens the transaction, takes the lock on the Audio's row first (`data-model.md`), runs the queries inside it, and commits. Queries receive the transaction and never commit. This is what makes the job rules hold: without the Audio lock, 22 of 2,400 jobs waited forever in the trial.
+**Database work, by pattern name.** The usual patterns, in the form Go projects give them:
+
+| Pattern | Here |
+|---|---|
+| **Repository** | each module's queries: plain SQL files that sqlc turns into typed Go functions (`LockAudio`, `InsertJob`, ...), one set per module, over that module's schema only |
+| **Unit of work** | the database transaction itself. The service opens it through one helper, `db.InTx`: begin, run, commit when the function succeeds, roll back when it fails, and try again up to twice when Postgres reports a deadlock or a serialization failure (`40P01`, `40001`) |
+| **Repositories cannot commit** | enforced by types: the query functions receive sqlc's `DBTX`, which runs statements and has no commit |
+| **Transactional outbox** | what must leave the database, a Dispatch to Hatchet or a notice to a caller, is first a row written in the same transaction as the change. A background sender delivers it after the commit (`data-model.md`). A crash can delay a delivery; it cannot lose one, or deliver one for a change that was rolled back |
+
+Inside a transaction the service takes the lock on the Audio's row first (`data-model.md`). This is what makes the job rules hold: without the Audio lock, 22 of 2,400 jobs waited forever in the trial. A sketch:
+
+```go
+func (s *Service) CreateJob(ctx context.Context, in CreateJobInput) (Job, error) {
+    return db.InTx(ctx, s.pool, func(q *queries.Queries) (Job, error) {
+        audio, err := q.LockAudio(ctx, in.AudioID) // always first
+        if err != nil {
+            return Job{}, err
+        }
+        decision := rules.Admit(audio, in) // a plain function: no database
+        // ... open Work if none, insert the Job, insert the Dispatch (the outbox row)
+    })
+}
+```
+
+Not used, on purpose:
+- **An ORM's unit of work that tracks changed objects** (a SQLAlchemy session, GORM). It hides which rows are locked and in what order, which is exactly what the rules depend on.
+- **A repository interface written for mocking.** The rules are plain functions, tested without a database. The services are tested against the real dev Postgres, because the locks are what needs testing.
+- **Repositories as the boundary between modules.** Another module calls `processing.Service`, never processing's queries (decision 0015).
 
 **Background loops run as one copy at a time.** The sender, the reconciler and the checker each hold a Postgres advisory lock while they run. A second copy of the backend serves requests but leaves the loops to the lock holder, and takes over when that copy stops. Social traffic will need several copies of the backend long before processing does.
 
