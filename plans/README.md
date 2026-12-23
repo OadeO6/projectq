@@ -8,13 +8,27 @@ Each step is accepted when its test passes against the real code. Mark a milesto
 
 What every stream builds on. It comes first and from one agent because some of it is shared: the streams would each create it their own way, and collide. Example: the Python workspace's root and lockfile are shared by the workers and the engine, and whichever stream came second would rewrite them.
 
-- **The skeleton** of `docs/code-structure.md`: the Go module in `platform/`; the Python workspace at the root (`pyproject.toml`, `uv.lock`) with `packages/engine`, `packages/contracts` and `workers/` as members.
-- **The local setup** in `dev/`: our Postgres; Hatchet with its own Postgres and its scoped tokens; ports on localhost only; the dev bucket through `~/.env.r2` (R33).
-- **One test command** for everything: Go and Python tests, format and lint (gofmt, go vet, ruff), the import check, the contract examples.
-- **The contracts** in `packages/contracts`: a schema and examples for each row of the table in `docs/code-structure.md`.
-- **The conventions** of `docs/code-structure.md`, set up once: ids, times, logs that carry the job's id, settings, errors.
+In order:
 
-Done when, from a fresh clone: one command starts `dev/`, one command runs the tests, and both pass, including the contract examples in Go and in Python.
+1. **The skeleton** of `docs/code-structure.md`. The Go module in `platform/` (Go 1.26, installed: 1.26.5), with a `cmd/control` that starts and stops cleanly. The Python workspace at the root (`pyproject.toml`, `uv.lock`; Python 3.12, as engine1-fork), whose members `packages/contracts`, `packages/engine` and `workers/` start as empty src-layout packages. Ruff comes through uv as a development dependency; it is not installed on this server.
+2. **The local setup** in `dev/`:
+   - our Postgres 18, and Hatchet v0.124.6 with its own Postgres and its dashboard;
+   - everything on 127.0.0.1, ports 18100–18199 (free on 2026-12-23; this server runs about twenty containers of other projects);
+   - a bootstrap that creates Hatchet's scoped tokens: one for workers, one for the control plane that can read, start and cancel runs (the exact name of the cancel permission is still unverified: check it here);
+   - generated secrets in an ignored `dev/.env`; R2 credentials read from `~/.env.r2` when needed, never copied (R33);
+   - `make up`, `make down`, `make reset`.
+3. **One test command, `make check`:** gofmt, go vet and go test; ruff and pytest; the import check (workers may use only the engine's public calls); the contract examples in both languages. Tests that need Postgres use the dev one, with a throwaway database per run. The check is proven by breaking it: a forbidden import and a wrong example must each turn it red.
+4. **The conventions** of `docs/code-structure.md`, as the small shared code: in Go, logs through slog carrying the job, Work and attempt ids, typed settings read once, an error that says the job, the step and whether a retry can help; in the workers, the same in Python. The engine uses plain logging and knows nothing of the platform.
+5. **The contracts** in `packages/contracts`, the largest piece:
+   - a JSON Schema and examples for: Recognition format 1; `captions/1`; the inputs and outputs of the tasks prepare, recognize-cpu, recognize-gpu and render; the node reports (progress, result, failure); the events; the API as OpenAPI 3.1, from `docs/api.md`;
+   - examples from real data (Recognitions converted from real engine1-fork results, as the converter did for 707; caption files from the tested renderer), plus wrong ones that must be refused;
+   - in Go and in Python, the types for the contracts each side uses, tested on the examples.
+   This is where the last field-level design happens: the task inputs and node reports are described in `docs/system-design.md`, but not yet field by field.
+6. **The docs:** the commands in `AGENTS.md`, the state in `docs/status.md`.
+
+Taken from the untested draft, each piece read and tested rather than copied: its Compose file and token bootstrap (for `dev/`), its settings code, its Recognition and caption code (for the contracts).
+
+Done when, from a fresh clone: `make up` and then `make check` both pass; the check turns red on a forbidden import and on a wrong example; the dev Hatchet accepts a worker with its token, and the control plane's token can start and cancel a run.
 
 ## Then: the streams, at the same time
 
