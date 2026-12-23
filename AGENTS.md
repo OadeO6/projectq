@@ -1,6 +1,6 @@
 # projectq: start here
 
-The processing platform that turns uploads into captioned Quran recitations (see `README.md`). We are in the **system design phase**: the design is discussed with the owner, tested where a claim is risky, and written down. The code so far is one spike.
+The processing platform that turns uploads into captioned Quran recitations (see `README.md`). We are in the **system design phase**: the design is discussed with the owner, tested where a claim is risky, and written down. The code so far is the spikes; the build is planned in milestones and starts when the owner says so.
 
 ## Read
 
@@ -12,6 +12,8 @@ The processing platform that turns uploads into captioned Quran recitations (see
 Then, when the work touches it:
 
 - `docs/adr/README.md`: why a choice was made, before questioning or changing it.
+- `docs/code-structure.md`: before writing, moving or reviewing code, or adding a folder.
+- `plans/README.md`: before starting the next piece of the build, and when one is done.
 - `docs/recognition-format.md`: before writing or reading a result, or changing what a caption file contains.
 - `docs/data-model.md`: before touching what is stored, reused, shared or cancelled.
 - `docs/api.md`: before touching what a caller sends or gets back.

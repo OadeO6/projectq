@@ -9,17 +9,9 @@
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 - A machine for heavy runs (the engine's identical-captions check, `engine.md`). This server loses CPU under long loads and will also run the platform; engine1-fork's server `regular` has not answered since mid-December; whole-corpus runs on Modal are against the owner's rule.
 
-## Build order [proposed 2026-12-23]
+## Next
 
-Every part has a design; what was risky has been tested. **Building starts only when the owner says so**; until then only design work and measurements (the items under "Not known yet").
-
-0. **The layout and shared tooling first**: the folders in `README.md`, a local database in a container, one command that runs every test.
-1. **The processing spine, the main focus** (the owner, 12-22: "laying a solid foundation for the whole system flow and solidifying the processing flow and infra"): data model and job rules, then Hatchet's setup with the sender and reconciler, then storage, then the light worker and a CPU node, then the API, a thin layer over the tested rules whose contract is already written (`api.md`). If someone needs to build against the API sooner, a stand-in server with that contract comes first. Until the engine package passes, engine1-fork stands in behind the contract, through the converter in `spikes/recognition-format/`. Each step is accepted by its spike test run against the real code: the data-model concurrency test, the Hatchet failure tests. **Milestone 1**, on this server: a recording in, a caption file out, on CPU; the same sound again is reused, another Source is only rendered.
-2. **The GPU adapter**, calling the Modal app engine1-fork already has deployed (no new deployment), under the daily cap. **Milestone 2:** the same captions as on CPU.
-3. **Alongside 1 and 2: the engine package** (`engine.md` "Moving it"). It is the longest chain before launch: identical captions, then the replacements in `licences.md` one at a time, each checked the same way, then a new Modal deployment (the owner's call). It starts early so launch does not wait on it. **Milestone 3:** the package replaces engine1-fork behind the contract.
-4. **Before launch:** the setup per machine with HTTPS (`deployment.md`), backups with one restore rehearsed, the checks and alerts (`operations.md`), and the drills listed there. **Milestone 4:** the MVP can go live.
-
-Later on purpose, because none of them changes the spine: the private network and remote nodes (one server today), the CDN domain, Telegram or Slack, anything about users (R31), the second copy of files.
+Every part has a design; what was risky has been tested. **Building starts only when the owner says so**; until then only design work and measurements (below). The proposed build, in milestones: `plans/README.md`. How the code will be organised: `docs/code-structure.md`.
 
 ## Not known yet
 
