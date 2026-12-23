@@ -2,7 +2,7 @@
 
 The build in milestones: what each covers and how we know it is done. **Proposed 2026-12-23; building starts only when the owner says so.** Until then, only design work and measurements (`docs/status.md`, "Not known yet").
 
-Each step is accepted when its test passes against the real code. Mark a milestone done here with the date and the evidence.
+The milestones, their order and their steps can be re-cut when the work shows a better way (R37). Each step is accepted when its test passes against the real code and a subagent has reviewed it (R38). Mark a milestone done here with the date and the evidence.
 
 ## M0 first: the foundation, by one agent, before the streams split
 

@@ -60,3 +60,5 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 - **R24 [owner 12-21]** The design is not stiff. "it is meant to evolve and be updated": when something is not right, the agent reviews it, fixes it, or takes another approach.
 - **R35 [owner 12-23]** The first milestone includes the backend's basic setup: it runs and answers a basic request. It has two health endpoints: a plain one, and one that checks that what the backend depends on, such as the database, is connected and reachable.
 - **R36 [owner 12-23]** The backend being built now is the one the rest of the social media backend will be built on; it is split into separate services only when that becomes necessary. "the backend is what i plan to build the remaining social media backend on and only split when necessary"
+- **R37 [owner 12-23]** Everything planned, the architecture and the design choices included, can change when an agent or a session has a justifiable reason. "i dont want our preplaning to affect the qulity and creativity of our system"
+- **R38 [owner 12-23]** Each part of the work is reviewed by a subagent before it is considered good to go.

@@ -1,6 +1,6 @@
 # How the code is organised
 
-Read this before writing, moving or reviewing code. These are technical choices, **[decided]** by us unless marked; they change by the steps in `AGENTS.md`. Some came from another project's layout that the owner showed on 2026-12-23; what was taken from it, and what was not, is at the end. The owner asked for a design that is standard, professional and maintainable, with intentional patterns and technology: each choice here says why. Libraries and tools, with the alternatives and why not: decision 0016.
+Read this before writing, moving or reviewing code. These are the current best choices, not fixed rules: any agent with a justifiable reason changes them, by the steps in `AGENTS.md` (R37). Some came from another project's layout that the owner showed on 2026-12-23; what was taken from it, and what was not, is at the end. The owner asked for a design that is standard, professional and maintainable, with intentional patterns and technology: each choice here says why. Libraries and tools, with the alternatives and why not: decision 0016.
 
 ## Folders
 

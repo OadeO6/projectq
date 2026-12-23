@@ -7,6 +7,8 @@ One file per decision that is costly to undo, would puzzle a newcomer, and had r
 - `accepted`: settled. Name who settled it: the owner, or a test.
 - `superseded by NNNN`: kept for its reasoning. Follow the newer one.
 
+A record explains why; it is not a wall. Any of them can be replaced when there is a better reason (R37); the owner settles those marked as theirs (`../AGENTS.md`, "Who decides").
+
 **To change a decision**, write a new record saying what was learned, set the old one to `superseded by NNNN`, and update `../system-design.md` in the same change. Fixing a wrong fact inside a record is fine; rewriting what was decided is not.
 
 | | Decision | Status |
