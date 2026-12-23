@@ -36,6 +36,16 @@ Parts meet only through `packages/contracts` and the engine's three calls, never
 - **Python** uses the src layout (`packaging.python.org`, "src layout vs flat layout"): tests import the installed package, never a stray copy beside it. A copy importing the original cost hours in engine1-fork.
 - **All Python parts share one lockfile** (a uv workspace), so the CPU and GPU images run the same versions (`deployment.md`).
 
+## Conventions in both languages
+
+Set up once in M0 (`plans/README.md`), so that Go and Python agree from the first line:
+
+- **Ids:** `uuidv7`, made by Postgres 18 (`data-model.md`); they sort by time. Hatchet's inputs carry ids only.
+- **Times:** UTC. In JSON, a moment is an RFC 3339 string and a duration is whole milliseconds, as in the Recognition.
+- **Logs:** one JSON object per line, written to standard output; every line about a job carries its job, Work and attempt ids, so one job can be followed across the control plane, Hatchet and the workers (R12, R13). Go: `log/slog`. Python: the standard `logging` with a JSON formatter.
+- **Settings:** one typed settings object per program, read once at start from a file, with secrets from the environment or a secrets file. Nothing else reads the environment: engine1-fork's dozens of scattered environment switches are what this replaces.
+- **Errors:** callers get the error shapes of `api.md`; inside, an error carries enough to say which job, which step and whether trying again can help.
+
 ## The control plane inside
 
 Organised by feature, with the same layers in each:

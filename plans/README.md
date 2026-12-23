@@ -4,21 +4,33 @@ The build in milestones: what each covers and how we know it is done. **Proposed
 
 Each step is accepted when its test passes against the real code. Mark a milestone done here with the date and the evidence.
 
-## Streams: what can run at the same time
+## M0 first: the foundation, by one agent, before the streams split
 
-Four streams, each owning its folders, so that parallel agents rarely touch the same file. Each works in its own git worktree and branch, merged into main at the milestone points.
+What every stream builds on. It comes first and from one agent because some of it is shared: the streams would each create it their own way, and collide. Example: the Python workspace's root and lockfile are shared by the workers and the engine, and whichever stream came second would rewrite them.
 
-| Stream | Owns | Starts | Waits for |
+- **The skeleton** of `docs/code-structure.md`: the Go module in `platform/`; the Python workspace at the root (`pyproject.toml`, `uv.lock`) with `packages/engine`, `packages/contracts` and `workers/` as members.
+- **The local setup** in `dev/`: our Postgres; Hatchet with its own Postgres and its scoped tokens; ports on localhost only; the dev bucket through `~/.env.r2` (R33).
+- **One test command** for everything: Go and Python tests, format and lint (gofmt, go vet, ruff), the import check, the contract examples.
+- **The contracts** in `packages/contracts`: a schema and examples for each row of the table in `docs/code-structure.md`.
+- **The conventions** of `docs/code-structure.md`, set up once: ids, times, logs that carry the job's id, settings, errors.
+
+Done when, from a fresh clone: one command starts `dev/`, one command runs the tests, and both pass, including the contract examples in Go and in Python.
+
+## Then: the streams, at the same time
+
+Each stream owns its folders, so parallel agents rarely touch the same file. Each works in its own git worktree and branch, merged into main at the milestones.
+
+| Stream | Owns | Starts with | Waits for |
 |---|---|---|---|
-| **S1 Platform (Go)** | `platform/` | day one: data model and job rules need only a Postgres | nothing for M1 step 1; the contracts for steps 2–5 |
-| **S2 Foundation, then workers (Python)** | `dev/`, `packages/contracts/`, `workers/`, `deploy/` | day one: the local setup and the contracts, which S1 and S2 both build on; then the light worker, the CPU node, the GPU adapter | S1's node endpoints and dispatch for the end-to-end test |
-| **S3 Engine** | `packages/engine/` | day one: the move behind prepare / listen / render, and the comparison harness | a machine for the heavy checks (`docs/status.md`) |
-| **S4 Measurements and research** | `spikes/`, `docs/` notes | day one, as machine time beside the others | nothing |
+| **S1 Platform (Go)** | `platform/` | M1 step 1: the data model and job rules | M0 |
+| **S2 Workers (Python)** | `workers/`, `deploy/` | M1 step 4: the light worker and the CPU node; then the GPU adapter | M0; S1's node endpoints and dispatch for the end-to-end test |
+| **S3 Engine** | `packages/engine/` | M3: the move behind prepare / listen / render, and the comparison harness | M0; a machine for the heavy checks (`docs/status.md`) |
+| **S4 Measurements and research** | `spikes/`, notes in `docs/` | day one, during M0 too: it touches no product folder | nothing |
 
 S4 covers, with no product code: whether audio re-encoded on a phone changes words; render against direct runs over the corpus; finding the replacements in `docs/licences.md` (applying them is S3's, after its identical-captions check).
 
 Where they meet:
-- **The contracts** are S2's first output, and S1 and the workers build against them. A later change to a contract updates both sides and the examples in one commit, and the other stream is told.
+- **The contracts** come out of M0, and S1 and S2 build against them. A later change to a contract updates both sides and the examples in one commit, and the other stream is told.
 - **M1** is where S1 and S2 join: `tests/` runs a recording through the real path.
 - **M2** joins S2's GPU adapter to S1's dispatch and spending cap.
 - **M3** is where S3 replaces the stand-in engine.
@@ -27,12 +39,8 @@ Where they meet:
 Limits:
 - **This server** has 4 burstable vCPUs and other projects on it. The heavy runs of S3 and S4 slow everyone and distort timings: one at a time, in the background, until a machine for heavy runs exists.
 - **No more than three coding streams.** More would cost more coordination than it saves.
-- **Shared files:** each stream updates only its own milestone here and its own line in `docs/status.md`.
+- **Shared files:** each stream updates only its own milestone here and its own line in `docs/status.md`. The workspace root, the lockfile and `dev/` change through one stream at a time, merged before the others continue.
 - S1 and S2 take over their part of the untested draft piece by piece (`docs/status.md`).
-
-## M0: the layout and shared tooling
-
-The folders in `docs/code-structure.md`, the local setup in `dev/`, one command that runs every test.
 
 ## M1: a recording in, captions out, on CPU, on this server
 
