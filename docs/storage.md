@@ -52,9 +52,12 @@ Storage then grows by about $25 a month every month. The point at which a second
 
 Every night the Recognitions and a dump of both databases are copied to a second provider (B2). They are small: about 2 GB a year at the social platform's size. Uploads are not copied: R2 keeps several copies itself, and what remains is the risk of losing the account. That is accepted while they are cheap to replace (the client still has them); look again before the social platform launches.
 
+## Checked
+
+- **R2 refuses an upload that differs from its address** (tested 12-23): an address signed for 10 bytes of `audio/mp4` took exactly that (200) and refused 1 000 bytes (403) and another type (403).
+
 ## Not checked yet
 
-- Whether R2 refuses a file bigger than the size written into its upload address. Its documentation does not say. Until a test says yes, the prepare step checks the size before anything else.
 - Reading time from R2 into a Modal container, in the GPU path. To measure when the account exists.
 - Whether reads served from Cloudflare's cache are counted as R2 operations. The cost table assumes not.
 - Browsers need a CORS rule on the bucket to upload directly.
