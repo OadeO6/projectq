@@ -18,14 +18,14 @@ services:
     environment: { POSTGRES_USER: projectq, POSTGRES_PASSWORD: "${DATABASE_PASSWORD}", POSTGRES_DB: projectq }
     ports: ["127.0.0.1:${PG_PORT}:5432"]
     volumes: [pg:/var/lib/postgresql]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U projectq"], interval: 2s, timeout: 5s, retries: 30 }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U projectq"], interval: 2s, timeout: 5s, retries: 30 }
 
   hatchet-pg:
     image: postgres:15.6
     command: postgres -c max_connections=200
     environment: { POSTGRES_USER: hatchet, POSTGRES_PASSWORD: "${HATCHET_PG_PASSWORD}", POSTGRES_DB: hatchet }
     volumes: [hatchet-pg:/var/lib/postgresql/data]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -d hatchet -U hatchet"], interval: 2s, timeout: 5s, retries: 30 }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -d hatchet -U hatchet"], interval: 2s, timeout: 5s, retries: 30 }
   hatchet-migrate:
     image: ghcr.io/hatchet-dev/hatchet/hatchet-migrate:v0.124.6
     command: /hatchet/hatchet-migrate

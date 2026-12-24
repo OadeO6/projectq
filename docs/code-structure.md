@@ -41,7 +41,7 @@ Set up once in M0 (`plans/README.md`), so that Go and Python agree from the firs
 
 - **Ids:** `uuidv7`, made by Postgres 18 (`data-model.md`); they sort by time. Hatchet's inputs carry ids only.
 - **Times:** UTC. In JSON, a moment is an RFC 3339 string and a duration is whole milliseconds, as in the Recognition.
-- **Logs:** one JSON object per line, written to standard output; every line about a job carries its job, Work and attempt ids, so one job can be followed across the backend, Hatchet and the workers (R12, R13). Both write `time`, `level`, `msg`, `part` (which program), the ids, then the line's own fields; a test on each side holds the form. Go: `log/slog` (`internal/logging`). Python: the standard `logging` with a JSON formatter (`projectq_workers.logs`).
+- **Logs:** one JSON object per line, written to standard output; every line about a job carries its job, Work and attempt ids, so one job can be followed across the backend, Hatchet and the workers (R12, R13). Both write `time`, `level`, `msg`, `part` (which program), the line's own fields, and the ids; a test on each side holds the form. Go: `log/slog` (`internal/logging`). Python: the standard `logging` with a JSON formatter (`projectq_workers.logs`).
 - **Settings:** environment variables, read once at start into one typed settings object per program (the usual container convention, twelve-factor); secrets come as files, so a rotated file is read again without a restart. Nothing else reads the environment: engine1-fork's dozens of scattered environment switches are what this replaces.
 - **Errors:** callers get the error shapes of `api.md`; inside, an error carries enough to say which job, which step and whether trying again can help (`internal/fault`, `projectq_workers.fault`).
 - **Unknown fields:** a reader ignores them in documents and reports, because a contract grows by new fields and the other side may be newer. In a caller's *request* they are refused: a misspelled option must not be ignored.
@@ -126,11 +126,14 @@ One installable package, organised by the three calls:
 
 ```
 packages/engine/src/<package>/
-  prepare/     probe with the allowlists, decode once, the sound's hash, the stored copy
-  listen/      the models, the decode, the repair passes: sound to Recognition
-  render/      Recognition plus a Source to captions
+  __init__.py  the three calls, prepare, listen and render: all that others may import
+  preparing/   probe with the allowlists, decode once, the sound's hash, the stored copy
+  listening/   the models, the decode, the repair passes: sound to Recognition
+  rendering/   Recognition plus a Source to captions
   runtime/     loading models, the device, progress reports
 ```
+
+A folder never has the name of a call: `from projectq_engine import prepare` could then mean either, and the import check refuses the call as if it were the folder (tried).
 
 It knows nothing of Postgres, Hatchet, R2, Modal or the backend (`engine.md`, "What stays behind").
 

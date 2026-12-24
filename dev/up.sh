@@ -15,8 +15,9 @@ if [ ! -s "$ENV" ]; then
     exit 1
   fi
   secret() { openssl rand -hex 20; }
-  (umask 077; cat > "$ENV" <<EOF
+  (umask 077; cat > "$ENV.new" <<EOF
 # Made by dev/up.sh for this machine only. Never committed.
+SLOT=$slot
 DEV_NAME=projectq-dev-$slot
 PUBLIC_PORT=$p
 INTERNAL_PORT=$((p + 1))
@@ -28,6 +29,12 @@ HATCHET_PG_PASSWORD=$(secret)
 HATCHET_ADMIN_PASSWORD=Dev1$(secret)
 EOF
 )
+  # The data's volume first, then the file that says it is ours: stopped in between, the slot counts as taken.
+  docker compose --env-file "$ENV.new" -f dev/compose.yml create --quiet-pull pg
+  mv "$ENV.new" "$ENV"
+elif [ -n "${SLOT:-}" ] && ! grep -qx "SLOT=$SLOT" "$ENV"; then
+  echo "this folder has slot $(sed -n 's/^SLOT=//p' "$ENV") already. To change it: make reset, which deletes its data, then make up SLOT=$SLOT" >&2
+  exit 1
 fi
 set -a; . "$ENV"; set +a
 
@@ -35,16 +42,16 @@ compose up -d --quiet-pull --wait pg hatchet-pg
 compose up -d --quiet-pull hatchet-engine hatchet-dashboard
 
 # One token per role, holding only what the role needs (docs/security.md). Hatchet accepts them as soon as they are made.
-token() { # name, capabilities
-  compose run --rm --no-deps -T hatchet-setup /hatchet/hatchet-admin token create --config /hatchet/config --name "$1" --capabilities "$2" --expiresIn 8760h | tail -1
+token() { # its name in dev/.env, its name in Hatchet, its capabilities
+  [ -z "${!1:-}" ] || return 0
+  local made
+  made=$(compose run --rm --no-deps -T hatchet-setup /hatchet/hatchet-admin token create --config /hatchet/config --name "$2" --capabilities "$3" --expiresIn 8760h | tail -1)
+  case "$made" in ey*.*.*) ;; *) echo "Hatchet gave no token for $2; see: docker logs $DEV_NAME-hatchet-setup-1" >&2; exit 1 ;; esac
+  printf '# Valid for a year. To renew it: take out the next line and run make up.\n%s=%s\n' "$1" "$made" >> "$ENV"
 }
-if [ -z "${HATCHET_CONTROL_TOKEN:-}" ]; then
-  control=$(token control runs:trigger,runs:read,runs:manage) # manage: cancel and replay
-  worker=$(token workers worker)
-  case "$control$worker" in ey*ey*) ;; *) echo "Hatchet gave no token; see: docker logs $DEV_NAME-hatchet-setup-1" >&2; exit 1 ;; esac
-  printf 'HATCHET_CONTROL_TOKEN=%s\nHATCHET_WORKER_TOKEN=%s\n' "$control" "$worker" >> "$ENV"
-  set -a; . "$ENV"; set +a
-fi
+token HATCHET_CONTROL_TOKEN control runs:trigger,runs:read,runs:manage # manage: cancel and replay
+token HATCHET_WORKER_TOKEN workers worker
+set -a; . "$ENV"; set +a
 
 # The backend's settings, as environment variables; the secrets as files (backend/internal/config/config.go).
 (umask 077; mkdir -p "$RUN/secrets"
@@ -68,10 +75,14 @@ EOF
 # a container that mounts one file keeps reading the file it was started with.
 (cd backend && go build -o "../$RUN/server.new" ./cmd/server)
 stop_backend
+if curl -s -o /dev/null -m 2 "http://127.0.0.1:$INTERNAL_PORT/healthz"; then
+  echo "something else answers on port $INTERNAL_PORT, perhaps an older backend of this folder: ss -ltnp | grep $INTERNAL_PORT" >&2
+  exit 1
+fi
 mv "$RUN/server.new" "$RUN/server"
 mapfile -t settings < "$RUN/backend.env"
 env -i "${settings[@]}" "$RUN/server" migrate
-env -i "${settings[@]}" setsid nohup "$PWD/$RUN/server" >> "$RUN/backend.log" 2>&1 < /dev/null &
+env -i "${settings[@]}" setsid nohup "$PWD/$RUN/server" >> "$RUN/backend.log" 2>&1 < /dev/null 9>&- & # 9: it must not keep the lock
 echo $! > "$RUN/backend.pid"
 
 # Up means ready: every dependency answers, not only the program.

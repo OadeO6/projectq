@@ -1,51 +1,20 @@
 """One JSON object per line, in the form of the backend's logs (backend/internal/logging).
 
-What a line is about, its job, Work and attempt, is said once and then carried by every line written on the way:
-
     with about(work=order.work, attempt=order.attempt):
         log.info("stage began", extra={"stage": "read"})
 
-A new thread starts without it: say it again there.
+`extra` holds the line's own fields. `time`, `level`, `msg`, `part`, `job`, `work`, `attempt`, `error` and `stack` are
+taken, and logging itself refuses the names of its own record, such as `name` and `module`.
 """
 
 import json
 import logging
 import sys
-from collections.abc import Iterator
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TextIO
 
+from projectq_workers.about import current
 from projectq_workers.fault import Fault
-
-
-@dataclass(frozen=True)
-class About:
-    job: str | None = None
-    work: str | None = None
-    attempt: str | None = None
-
-
-_NOTHING = About()
-_about: ContextVar[About] = ContextVar("about", default=_NOTHING)
-
-
-def current() -> About:
-    return _about.get()
-
-
-@contextmanager
-def about(*, job: str | None = None, work: str | None = None, attempt: str | None = None) -> Iterator[None]:
-    """Lines written inside carry these ids, and those already known."""
-    known = _about.get()
-    token = _about.set(replace(known, job=job or known.job, work=work or known.work, attempt=attempt or known.attempt))
-    try:
-        yield
-    finally:
-        _about.reset(token)
-
 
 _LEVELS = {"WARNING": "WARN", "CRITICAL": "ERROR"}
 _STANDARD = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
@@ -64,12 +33,17 @@ class JsonLine(logging.Formatter):
             "part": self.part,
         }
         line |= {k: v for k, v in vars(record).items() if k not in _STANDARD and k not in line}
-        line |= {k: v for k, v in vars(current()).items() if v is not None}
-        if record.exc_info and record.exc_info[1]:
-            error = record.exc_info[1]
+        error = record.exc_info[1] if record.exc_info else None
+        if isinstance(error, Fault):
+            line |= error.about.ids()
+        line |= current().ids()
+        if error and record.exc_info:
             line["error"] = error.fields() if isinstance(error, Fault) else f"{type(error).__name__}: {error}"
             line["stack"] = self.formatException(record.exc_info)
-        return json.dumps(line, ensure_ascii=False, default=str)
+        try:
+            return json.dumps(line, ensure_ascii=False, allow_nan=False, default=str)
+        except (TypeError, ValueError):  # a field JSON cannot hold must not cost the line
+            return json.dumps({k: v if isinstance(v, str | int) else str(v) for k, v in line.items()})
 
 
 def moment(seconds: float) -> str:

@@ -1,3 +1,5 @@
+import base64
+import json
 from pathlib import Path
 
 import pytest
@@ -16,5 +18,23 @@ def test_everything_missing_is_named_at_once(monkeypatch: pytest.MonkeyPatch) ->
 def test_settings_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NODE_NAME", "cpu-1")
     monkeypatch.setenv("HATCHET_TOKEN_FILE", "/run/secrets/token")
+    monkeypatch.setenv("HATCHET_TLS", "")  # empty is not set
     s = Settings()
     assert (s.node_name, s.hatchet_token_file, s.hatchet_tls) == ("cpu-1", Path("/run/secrets/token"), True)
+
+
+@pytest.mark.parametrize(("tls", "strategy"), [(True, "tls"), (False, "none")])
+def test_the_hatchet_client(tmp_path: Path, tls: bool, strategy: str) -> None:
+    claims = {
+        "sub": "707d0855-80ab-4e1f-a156-f1c4546cbf52",
+        "server_url": "http://127.0.0.1:1",
+        "grpc_broadcast_address": "127.0.0.1:2",
+        "exp": 4102444800,
+    }
+    token = tmp_path / "token"
+    token.write_text(
+        "eyJhbGciOiJFUzI1NiJ9." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".c2ln\n"
+    )
+    config = Settings(node_name="cpu-1", hatchet_token_file=token, hatchet_tls=tls).hatchet().config
+    assert (config.host_port, config.tls_config.strategy) == ("127.0.0.1:2", strategy)
+    assert config.disable_log_capture

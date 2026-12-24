@@ -6,7 +6,6 @@ version=2.16.0
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)  build=linux-amd64  sum=9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758 ;;
   Linux-aarch64) build=linux-arm64  sum=528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066 ;;
-  Darwin-arm64)  build=darwin-arm64 sum=8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf ;;
   *) echo "no pinned golangci-lint for $(uname -sm): add its checksum to $0" >&2; exit 1 ;;
 esac
 name=golangci-lint-$version-$build

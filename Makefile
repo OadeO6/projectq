@@ -1,5 +1,7 @@
 # Everything a developer runs. `make up`, then `make check`.
 .DEFAULT_GOAL := help
+# It could send the `cd` of a recipe into another worktree.
+unexport CDPATH
 .PHONY: help up down reset check go go-lint generated python python-lint imports generate
 
 help: ## this list
@@ -27,9 +29,10 @@ go:
 python: .venv
 	@$(DEV) uv run --quiet pytest
 
+GO_MODULES = backend packages/contracts
 go-lint: .tools/golangci-lint
-	@cd backend && test -z "$$(gofmt -l .)" || { echo "not formatted (gofmt -w backend):"; gofmt -l backend; exit 1; }
-	@cd backend && go vet ./... && ../.tools/golangci-lint run ./...
+	@bad=$$(gofmt -l $(GO_MODULES)); test -z "$$bad" || { echo "not formatted (gofmt -w $(GO_MODULES)):"; echo "$$bad"; exit 1; }
+	@for m in $(GO_MODULES); do (cd $$m && go vet ./... && $(CURDIR)/.tools/golangci-lint run --allow-serial-runners ./...) || exit 1; done
 python-lint: .venv
 	@uv run --quiet ruff format --check --quiet . && uv run --quiet ruff check --quiet . && uv run --quiet mypy --no-error-summary
 imports: .venv

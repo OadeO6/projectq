@@ -14,9 +14,9 @@ ROOT = Path(__file__).parents[1]
 @pytest.mark.parametrize(
     ("file", "line", "broken"),
     [
-        ("projectq_workers/x.py", "from projectq_engine import thing", None),
-        ("projectq_workers/x.py", "from projectq_engine.listen.decode import thing", "insides"),
-        ("projectq_engine/listen/x.py", "import hatchet_sdk", "knows nothing"),
+        ("projectq_workers/x.py", "from projectq_engine import prepare", None),
+        ("projectq_workers/x.py", "from projectq_engine.preparing.decode import prepare", "insides"),
+        ("projectq_engine/preparing/x.py", "import hatchet_sdk", "knows nothing"),
         ("projectq_engine/x.py", "from projectq_workers import logs", "knows nothing"),
         ("projectq_contracts/x.py", "import projectq_engine", "depend on no part"),
     ],
@@ -26,9 +26,9 @@ def test_rule(tmp_path: Path, file: str, line: str, broken: str | None) -> None:
     shutil.copy(ROOT / "pyproject.toml", tmp_path)
     sources = {
         "projectq_contracts/__init__.py": "",
-        "projectq_engine/__init__.py": "from projectq_engine.listen.decode import thing\n",
-        "projectq_engine/listen/__init__.py": "",
-        "projectq_engine/listen/decode.py": "thing = 1\n",
+        "projectq_engine/__init__.py": "from projectq_engine.preparing.decode import prepare as prepare\n",
+        "projectq_engine/preparing/__init__.py": "",
+        "projectq_engine/preparing/decode.py": "def prepare() -> None: ...\n",
         "projectq_workers/__init__.py": "",
         "projectq_workers/logs.py": "",
         file: line + "\n",

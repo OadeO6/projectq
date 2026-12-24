@@ -46,17 +46,13 @@ def worker(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     with log.open("w") as out:
         script = str(Path(__file__).with_name("hatchet_worker.py"))
         process = subprocess.Popen([sys.executable, script], env=env, stdout=out, stderr=out)
+    yield log
+    process.terminate()
     try:
-        yield log
-    except BaseException:
-        print(log.read_text())
-        raise
-    finally:
-        process.terminate()
-        try:
-            process.wait(20)
-        except subprocess.TimeoutExpired:
-            process.kill()
+        process.wait(20)
+    except subprocess.TimeoutExpired:
+        process.kill()
+    print(log.read_text())  # pytest shows it when a test failed
 
 
 def test_the_control_token_starts_follows_and_cancels_what_the_worker_runs(worker: Path) -> None:

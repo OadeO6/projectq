@@ -57,7 +57,7 @@ Done means: a new agent reading only these files would reach your conclusion and
 - `make generate`: after changing `packages/contracts/openapi/api.json`. How to change any contract: `packages/contracts/README.md`.
 - `make down` stops the setup and keeps its data; `make reset` deletes its data and secrets.
 - **Each git worktree has a setup of its own.** The first time in another worktree: `make up SLOT=1` (0 to 4; ports 18100 + 20 × the slot).
-- Go tests run through `make go`, Python tests through `uv run pytest PATH`. Format with `gofmt -w backend` and `uv run ruff format .`
+- One part alone: `make go`, `make python`, or, once `make check` has run in this folder, `uv run pytest PATH`. Format with `gofmt -w backend packages/contracts` and `uv run ruff format .`
 
 ## Working here
 
