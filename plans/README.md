@@ -71,6 +71,23 @@ Limits:
 - **Shared files:** each stream updates only its own milestone here and its own line in `docs/status.md`. The workspace root, the lockfile and `dev/` change through one stream at a time, merged before the others continue.
 - S1 and S2 take over their part of the untested draft piece by piece (`docs/status.md`).
 
+## M0b: traces and metrics, the groundwork (R39)
+
+**Under way** from 2026-12-24, with the owner's go, by the agent that built M0, on a new branch from main. The design is in `docs/operations.md`, "Traces and metrics"; the libraries are in decision 0016. Both can change with a reason (R37).
+
+1. **Traces** in the backend and the workers: OpenTelemetry set up once per program from the settings, off unless an exporter is set; the incoming `traceparent` taken; `trace` and `span` on every log line written inside a trace.
+2. **Carried across:** from the backend into Hatchet's run metadata, out to a worker, and back on its reports. Shown with the test worker of `tests/`.
+3. **Metrics:** `/metrics` on the internal side of the backend and of a worker: requests by route and status with their times, the database pool, each readiness check, the build, the runtimes.
+4. **In `dev/`:** a local trace receiver, on localhost only, so that traces can be seen whole.
+5. **The docs:** what was built, the settings, how to look at a trace in `dev/`.
+
+Done when:
+- a request to the backend gives one trace in the dev receiver, and its log lines carry that trace's id;
+- a run handed through Hatchet to the test worker continues the same trace, in the worker's spans and log lines;
+- `/metrics` answers on the internal side, and from the public side it is not found;
+- with no exporter set, nothing is sent and every test passes;
+- `make check` passes, and each part has been reviewed by a subagent (R38).
+
 ## M1: a recording in, captions out, on CPU, on this server
 
 The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole system flow and solidifying the processing flow and infra"). In order:

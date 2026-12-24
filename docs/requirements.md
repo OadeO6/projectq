@@ -62,3 +62,4 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 - **R36 [owner 12-23]** The backend being built now is the one the rest of the social media backend will be built on; it is split into separate services only when that becomes necessary. "the backend is what i plan to build the remaining social media backend on and only split when necessary"
 - **R37 [owner 12-23]** Everything planned, the architecture and the design choices included, can change when an agent or a session has a justifiable reason. "i dont want our preplaning to affect the qulity and creativity of our system"
 - **R38 [owner 12-23]** Each part of the work is reviewed by a subagent before it is considered good to go.
+- **R39 [owner 12-24]** Before M1, the groundwork for traces and metrics is laid: the code is instrumented and exposes them. Where they are kept and viewed (dashboards, alert rules, error tracking) comes later (R21).

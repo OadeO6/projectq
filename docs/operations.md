@@ -6,6 +6,23 @@ What counts as trouble, how the owner hears of it, what a waiting user is told, 
 
 A full monitoring and tracing stack comes later (R21). Until then a **checker inside the control plane** runs every minute: SQL over our own tables (jobs, events, Work, Dispatches), plus Hatchet's metrics endpoint for slots and reassignments. It writes what it finds as events and sends alerts. The event log already holds every time and stage (R13), so a stack added later reads the same facts; nothing is thrown away.
 
+## Traces and metrics: the groundwork [proposed; R39, built in M0b]
+
+Laid now, while the code is small, so that M1 is written with it rather than retrofitted. Where traces and metrics are kept and looked at comes later (R21).
+
+**Traces** follow one request or one job through every part.
+- **OpenTelemetry**, the standard, in the backend and the workers.
+- **The trace travels with the work:** in HTTP as the W3C `traceparent` header; into Hatchet in the run's metadata (Hatchet's SDKs have OpenTelemetry support: check what they carry by themselves); back from a worker on its reports to the backend.
+- **Every log line written inside a trace carries `trace` and `span`** next to the job's ids, so a log line leads to its trace and back.
+- **Sent nowhere by default.** With no exporter set, nothing leaves the program and nothing breaks. One setting points it at any OTLP receiver later. In `dev/`, a local receiver on localhost proves that the traces arrive whole.
+
+**Metrics** are counts and times, scraped from an endpoint.
+- **`/metrics` in the Prometheus format**, which every monitoring stack reads. On the internal side only, like `/readyz`.
+- **From now:** requests by route and status, with their times; the database pool; each readiness check; the build; the Go and Python runtimes.
+- **From M1, added as each part is built:** jobs by state, time waiting per mode, time per stage, the reconciler's resends, Hatchet's slots, the day's GPU spending.
+- **Workers expose theirs too,** on their internal side. Hatchet's engine has its own.
+- **Labels stay few and bounded:** a route pattern, a status, a mode, never an id. An id per label would grow without end.
+
 ## Health endpoints [built and tested; R35]
 
 The control plane answers two questions, separately:

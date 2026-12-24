@@ -21,6 +21,8 @@ serves: R18, R21, R22, R36
 | Queries | **sqlc**: typed Go functions generated from plain SQL files | the SQL stays visible: the job rules depend on which rows are locked, and in what order | **GORM, ent:** an ORM hides both. **Query builders:** SQL assembled at run time |
 | Migrations | **goose**: numbered SQL files, embedded in the program | plain SQL; run by `server migrate`, a step of its own when deploying: the serving program never changes the schema, and `/readyz` says when the two do not fit | golang-migrate: equally sound; goose embeds its files and allows a Go step when one is needed |
 | Settings | environment variables, read once at start into one typed struct (**caarlos0/env**); secrets as files | the usual convention for containers (twelve-factor); one place reads the environment | **viper:** large, many sources, invites reading settings anywhere. Scattered `os.Getenv` calls: engine1-fork's mistake |
+| Traces | **OpenTelemetry** Go SDK, OTLP exporter, off unless set (M0b) | the standard; any later stack reads it | a vendor's own SDK |
+| Metrics | **prometheus/client_golang**, `/metrics` on the internal side (M0b) | the most widely used metrics library in Go; its format is read by every monitoring stack | OpenTelemetry metrics with a Prometheus exporter: workable, less settled; revisit if one API for both pays off |
 | Logs | **log/slog**, JSON | standard library | zap, zerolog: faster, which we do not need |
 | Object storage | **AWS SDK for Go v2** (s3, presign) | S3 API only (0013); the reference client | minio-go: fine; the AWS SDK is the reference |
 | Hatchet | Hatchet's Go SDK, at the server's version | | |
@@ -55,4 +57,5 @@ The first version of this record chose plain `net/http`, with no framework, and 
 | Tests | **pytest** | |
 | Boundaries | **import-linter** | `../code-structure.md` |
 | Object storage | none: workers get signed addresses and use plain HTTP | they hold no storage key (`../security.md`). boto3 only if that changes |
-| Hatchet | hatchet-sdk, at the server's version | |
+| Hatchet | hatchet-sdk, at the server's version |
+| Traces and metrics | **opentelemetry-sdk** with OTLP, off unless set; **prometheus-client** for `/metrics` (M0b) | the same choices as the backend | |
