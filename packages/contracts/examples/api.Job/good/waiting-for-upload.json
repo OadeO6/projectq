@@ -1,0 +1,28 @@
+{
+ "id": "019b4a10-7c00-7a11-8000-000000000011",
+ "reference": "post_8812",
+ "state": "waiting_for_upload",
+ "since": "2026-12-24T09:15:02.120Z",
+ "mode": "gpu",
+ "priority": "waiting",
+ "upload": {
+  "method": "PUT",
+  "url": "https://example.r2.cloudflarestorage.com/projectq-dev/uploads/019b4a10-7c00-7a12-8000-000000000012?X-Amz-Signature=example",
+  "headers": {
+   "Content-Type": "audio/mp4",
+   "Content-Length": "250098"
+  },
+  "expires": "2026-12-24T10:15:02.120Z"
+ },
+ "outputs": {
+  "captions": {
+   "state": "pending",
+   "sources": [
+    "yusuf_ali"
+   ]
+  }
+ },
+ "times": {
+  "created": "2026-12-24T09:15:02.120Z"
+ }
+}

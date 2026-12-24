@@ -1,0 +1,10 @@
+{
+ "because": "moments are UTC, written with Z",
+ "at": "/at",
+ "document": {
+  "n": 4,
+  "at": "2026-12-24T10:15:03.480+01:00",
+  "stage": "acoustic",
+  "part": 0.25
+ }
+}

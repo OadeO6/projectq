@@ -1,0 +1,1188 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "projectq processing API",
+    "version": "1",
+    "description": "Audio in; what was recited, when, and its translation out. The reasons are in docs/api.md. Version 1 only grows: new fields and codes may appear in answers, and a caller ignores what it does not know. Durations are whole milliseconds."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "key": []
+    }
+  ],
+  "paths": {
+    "/v1/jobs": {
+      "post": {
+        "operationId": "createJob",
+        "summary": "Create a job",
+        "description": "The job exists before its file: the answer says where to put it. Creating twice with the same Idempotency-Key gives the same job.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Any text of the caller's, new for each job. The same key with another request is refused (idempotency_conflict).",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "This key was used before: the job it made, as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/JobId"
+        }
+      ],
+      "get": {
+        "operationId": "getJob",
+        "summary": "The job now",
+        "responses": {
+          "200": {
+            "description": "The job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}/events": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/JobId"
+        }
+      ],
+      "get": {
+        "operationId": "followJob",
+        "summary": "The same, live",
+        "description": "Server-sent events. Each has the name job and the whole Job as its data, first as it is now and then at every change; the stream ends after a final state. Nothing is missed by connecting again, because each event is complete.",
+        "responses": {
+          "200": {
+            "description": "The stream.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}/uploaded": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/JobId"
+        }
+      ],
+      "post": {
+        "operationId": "confirmUpload",
+        "summary": "The file is in storage",
+        "description": "Starts the work. Saying it twice is harmless; when nobody says it, we look for the file ourselves after a while.",
+        "responses": {
+          "200": {
+            "description": "The job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}/cancel": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/JobId"
+        }
+      ],
+      "post": {
+        "operationId": "cancelJob",
+        "summary": "Stop waiting for it",
+        "description": "Another job for the same sound is not touched. A job that has ended stays as it is.",
+        "responses": {
+          "200": {
+            "description": "The job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/recognitions/{id}/captions": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Id"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getCaptions",
+        "summary": "The captions in any enabled Source",
+        "description": "Leads to a CaptionFile. It is made on the first request and is a plain file afterwards.",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Without it: the main Source.",
+            "schema": {
+              "$ref": "#/components/schemas/SourceId"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "The file is at Location.",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "It is being made: ask again after Retry-After seconds.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "operationId": "listSources",
+        "summary": "The enabled Sources",
+        "responses": {
+          "200": {
+            "description": "The Sources.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/capacity": {
+      "get": {
+        "operationId": "getCapacity",
+        "summary": "The expected wait per mode, and what is accepted",
+        "responses": {
+          "200": {
+            "description": "Now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capacity"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    },
+    "/v1/events": {
+      "get": {
+        "operationId": "listEvents",
+        "summary": "Every event since a point, for a caller that was away",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "next of the page before. Without it: from the first event we keep.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page; empty when there is nothing new.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "key": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key."
+      }
+    },
+    "parameters": {
+      "JobId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        }
+      }
+    },
+    "responses": {
+      "Refused": {
+        "description": "Refused, or something went wrong.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorAnswer"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Id": {
+        "description": "Sorts by time.",
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      },
+      "Time": {
+        "description": "UTC, always with milliseconds and Z.",
+        "type": "string",
+        "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$"
+      },
+      "Milliseconds": {
+        "type": "integer",
+        "format": "int64",
+        "minimum": 0
+      },
+      "Code": {
+        "description": "A name for programs. New ones may appear: treat an unknown one as the general case.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "SourceId": {
+        "description": "A published translation, e.g. pickthall.",
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "cpu",
+          "gpu"
+        ]
+      },
+      "Priority": {
+        "description": "waiting: someone is looking at the screen.",
+        "type": "string",
+        "enum": [
+          "waiting",
+          "normal",
+          "background"
+        ],
+        "default": "normal"
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Code"
+          },
+          "message": {
+            "description": "For the caller's developers, not for its users.",
+            "type": "string"
+          },
+          "retryable": {
+            "description": "Would sending the same again have a chance?",
+            "type": "boolean"
+          }
+        }
+      },
+      "ErrorAnswer": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      },
+      "Review": {
+        "description": "Should a person look before this is published, and why.",
+        "type": "object",
+        "required": [
+          "needed",
+          "reasons"
+        ],
+        "properties": {
+          "needed": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Code"
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "SurahRecited": {
+        "type": "object",
+        "required": [
+          "surah",
+          "name",
+          "ayahs"
+        ],
+        "properties": {
+          "surah": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 114
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ayahs": {
+            "description": "The first and the last ayah recited.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 286
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "Source": {
+        "description": "A translation as a reader must see it named.",
+        "type": "object",
+        "required": [
+          "id",
+          "language",
+          "direction",
+          "translator",
+          "credit"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "language": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)*$"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "ltr",
+              "rtl"
+            ]
+          },
+          "translator": {
+            "type": "string",
+            "minLength": 1
+          },
+          "credit": {
+            "description": "Must be shown wherever the text is.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "Range": {
+        "description": "An estimate from past jobs, not a promise: the usual time, and the time nine in ten stay under.",
+        "type": "object",
+        "required": [
+          "low",
+          "high"
+        ],
+        "properties": {
+          "low": {
+            "$ref": "#/components/schemas/Milliseconds"
+          },
+          "high": {
+            "$ref": "#/components/schemas/Milliseconds"
+          }
+        }
+      },
+      "JobRequest": {
+        "description": "Exactly one of file (to be uploaded) and audio (an Audio we already have); neither is refused too. A field we do not know is refused: a misspelled option must not be ignored.",
+        "type": "object",
+        "required": [
+          "mode",
+          "outputs"
+        ],
+        "properties": {
+          "reference": {
+            "description": "The caller's own name for it, returned with the job and in every event.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "user": {
+            "description": "Any stable text for the user behind it. Used only to share the capacity fairly.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "allow_other_mode": {
+            "description": "Run it on the other mode when the chosen one cannot serve.",
+            "type": "boolean",
+            "default": false
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "file": {
+            "$ref": "#/components/schemas/FileRequest"
+          },
+          "audio": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "outputs": {
+            "$ref": "#/components/schemas/OutputsRequest"
+          },
+          "force": {
+            "description": "Process the sound again even if it is known. Needs a key that is allowed to.",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "not": {
+          "required": [
+            "file",
+            "audio"
+          ]
+        }
+      },
+      "FileRequest": {
+        "description": "The upload address takes exactly this size and type.",
+        "type": "object",
+        "required": [
+          "bytes",
+          "type"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "type": {
+            "type": "string",
+            "pattern": "^(audio|video)/[a-z0-9.+-]+$"
+          },
+          "name": {
+            "description": "As the user knows it. Never used to decide what the file is.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "additionalProperties": false
+      },
+      "OutputsRequest": {
+        "description": "What is wanted. Later outputs become further names here.",
+        "type": "object",
+        "required": [
+          "captions"
+        ],
+        "properties": {
+          "captions": {
+            "$ref": "#/components/schemas/CaptionsRequest"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CaptionsRequest": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "description": "Without it: the main Source.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceId"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "JobState": {
+        "description": "completed, failed, cancelled and expired are final.",
+        "type": "string",
+        "enum": [
+          "waiting_for_upload",
+          "checking",
+          "queued",
+          "recognising",
+          "finishing",
+          "completed",
+          "failed",
+          "cancelled",
+          "expired"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "since",
+          "mode",
+          "priority",
+          "outputs",
+          "times"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "since": {
+            "description": "When it entered this state.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Time"
+              }
+            ]
+          },
+          "remaining": {
+            "description": "Until it is finished. Absent when the job has ended, or while there is too little history.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Range"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "audio": {
+            "description": "Known once the file was checked. Two uploads with the same sound have the same.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              }
+            ]
+          },
+          "upload": {
+            "$ref": "#/components/schemas/UploadAddress"
+          },
+          "outputs": {
+            "$ref": "#/components/schemas/Outputs"
+          },
+          "error": {
+            "description": "Present when it failed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Error"
+              }
+            ]
+          },
+          "times": {
+            "$ref": "#/components/schemas/JobTimes"
+          }
+        }
+      },
+      "UploadAddress": {
+        "description": "Where the file goes. Present while the job waits for it.",
+        "type": "object",
+        "required": [
+          "method",
+          "url",
+          "headers",
+          "expires"
+        ],
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "PUT"
+            ]
+          },
+          "url": {
+            "description": "Works for this one file only, and needs no key.",
+            "type": "string",
+            "pattern": "^https?://"
+          },
+          "headers": {
+            "description": "To be sent exactly so.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "expires": {
+            "$ref": "#/components/schemas/Time"
+          }
+        }
+      },
+      "JobTimes": {
+        "type": "object",
+        "required": [
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "uploaded": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "queued": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "started": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "ended": {
+            "description": "When it reached its final state, whichever that is.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Time"
+              }
+            ]
+          }
+        }
+      },
+      "Outputs": {
+        "type": "object",
+        "properties": {
+          "captions": {
+            "$ref": "#/components/schemas/CaptionsOutput"
+          }
+        }
+      },
+      "CaptionsOutput": {
+        "description": "Everything after sources is present once the state is completed.",
+        "type": "object",
+        "required": [
+          "state",
+          "sources"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceId"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "recognition": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "files": {
+            "description": "The caption file of each Source, by its id. A file never changes under its address.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^https?://"
+            }
+          },
+          "recitation_percent": {
+            "description": "How much of the recording is recitation.",
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "surahs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SurahRecited"
+            }
+          },
+          "review": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "warnings": {
+            "description": "E.g. no_recitation_found: a completed job without captions, an ordinary answer.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Code"
+            },
+            "uniqueItems": true
+          },
+          "made_by": {
+            "$ref": "#/components/schemas/MadeBy"
+          }
+        }
+      },
+      "MadeBy": {
+        "type": "object",
+        "required": [
+          "engine",
+          "build",
+          "mode",
+          "reused"
+        ],
+        "properties": {
+          "engine": {
+            "type": "string",
+            "minLength": 1
+          },
+          "build": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "reused": {
+            "description": "The sound was known, and nothing was processed for this job.",
+            "type": "boolean"
+          }
+        }
+      },
+      "SourceList": {
+        "type": "object",
+        "required": [
+          "main",
+          "sources"
+        ],
+        "properties": {
+          "main": {
+            "description": "Used when a request names none.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SourceId"
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            }
+          }
+        }
+      },
+      "Capacity": {
+        "type": "object",
+        "required": [
+          "cpu",
+          "gpu"
+        ],
+        "properties": {
+          "cpu": {
+            "$ref": "#/components/schemas/ModeCapacity"
+          },
+          "gpu": {
+            "$ref": "#/components/schemas/ModeCapacity"
+          }
+        }
+      },
+      "ModeCapacity": {
+        "type": "object",
+        "required": [
+          "available",
+          "longest",
+          "largest"
+        ],
+        "properties": {
+          "available": {
+            "description": "false: this mode takes no work now, e.g. the day's GPU budget is used up.",
+            "type": "boolean"
+          },
+          "wait": {
+            "description": "Until a job sent now would start.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Range"
+              }
+            ]
+          },
+          "longest": {
+            "description": "The longest recording accepted.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Milliseconds"
+              }
+            ]
+          },
+          "largest": {
+            "description": "The largest file accepted, in bytes.",
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      },
+      "Event": {
+        "description": "It only says: look. The job itself is the truth. Sent at least once and in any order; the body of each delivery is one of these.",
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "at",
+          "job"
+        ],
+        "properties": {
+          "id": {
+            "description": "The same when it is sent again: a receiver that saw it ignores it.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Id"
+              }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "job.completed",
+              "job.failed",
+              "job.cancelled",
+              "job.expired"
+            ]
+          },
+          "at": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "EventPage": {
+        "description": "Oldest first.",
+        "type": "object",
+        "required": [
+          "events",
+          "next"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            }
+          },
+          "next": {
+            "description": "Give this as after to go on from here. Not meant to be read or computed with.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "CaptionFile": {
+        "description": "What a caller reads: one Recognition in one Source, complete in itself (docs/recognition-format.md). It never changes under its address.",
+        "type": "object",
+        "required": [
+          "format",
+          "recognition",
+          "renderer",
+          "duration",
+          "source",
+          "arabic_credit",
+          "captions",
+          "surahs",
+          "recitation_percent",
+          "review"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "captions/1"
+            ]
+          },
+          "recognition": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "renderer": {
+            "description": "The version of the renderer that wrote this file.",
+            "type": "string",
+            "minLength": 1
+          },
+          "duration": {
+            "$ref": "#/components/schemas/Milliseconds"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "arabic_credit": {
+            "description": "Must be shown where the product shows its credits.",
+            "type": "string",
+            "minLength": 1
+          },
+          "captions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Caption"
+            }
+          },
+          "surahs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SurahRecited"
+            }
+          },
+          "recitation_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "review": {
+            "$ref": "#/components/schemas/Review"
+          }
+        }
+      },
+      "Caption": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "arabic",
+          "text",
+          "words"
+        ],
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/Milliseconds"
+          },
+          "end": {
+            "$ref": "#/components/schemas/Milliseconds"
+          },
+          "verses": {
+            "description": "Usually one; two when the caption crosses into the next verse.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/VerseWords"
+            }
+          },
+          "formula": {
+            "description": "An opening formula, in place of verses.",
+            "enum": [
+              "basmala",
+              "istiadha"
+            ],
+            "type": "string"
+          },
+          "arabic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "description": "The translation. \"…\" where this Source has no words of its own for the caption.",
+            "type": "string",
+            "minLength": 1
+          },
+          "words": {
+            "description": "Start and end of each Arabic word.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Milliseconds"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "uncertain": {
+            "description": "The evidence is weak. Only written when true, like the next two.",
+            "type": "boolean"
+          },
+          "quoted": {
+            "description": "A verse quoted inside speech.",
+            "type": "boolean"
+          },
+          "repeated": {
+            "description": "These words were recited before in this recording.",
+            "type": "boolean"
+          }
+        },
+        "not": {
+          "required": [
+            "verses",
+            "formula"
+          ]
+        },
+        "description": "Either verses or formula."
+      },
+      "VerseWords": {
+        "type": "object",
+        "required": [
+          "surah",
+          "ayah",
+          "words"
+        ],
+        "properties": {
+          "surah": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 114
+          },
+          "ayah": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 286
+          },
+          "words": {
+            "description": "The first and the last word, counted from 1.",
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    }
+  }
+}

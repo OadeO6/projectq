@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What travels through Hatchet",
+  "description": "Ids only (docs/system-design.md, Tasks and reports). Any node's token can read every run's input, so no address, text or secret is ever put here; a worker asks the control plane for the rest when it starts.",
+  "$defs": {
+    "prepare_input": {
+      "description": "Task prepare.",
+      "type": "object",
+      "required": ["dispatch", "job", "upload"],
+      "properties": {
+        "dispatch": { "$ref": "common.schema.json#/$defs/id" },
+        "job": { "$ref": "common.schema.json#/$defs/id" },
+        "upload": { "$ref": "common.schema.json#/$defs/id" }
+      }
+    },
+    "recognize_input": {
+      "description": "Tasks recognize-cpu and recognize-gpu. No job: several may wait on one Work, and more may join.",
+      "type": "object",
+      "required": ["dispatch", "work", "audio"],
+      "properties": {
+        "dispatch": { "$ref": "common.schema.json#/$defs/id" },
+        "work": { "$ref": "common.schema.json#/$defs/id" },
+        "audio": { "$ref": "common.schema.json#/$defs/id" }
+      }
+    },
+    "render_input": {
+      "description": "Task render: one Source.",
+      "type": "object",
+      "required": ["dispatch", "rendering", "recognition", "source"],
+      "properties": {
+        "dispatch": { "$ref": "common.schema.json#/$defs/id" },
+        "rendering": { "$ref": "common.schema.json#/$defs/id" },
+        "recognition": { "$ref": "common.schema.json#/$defs/id" },
+        "source": { "$ref": "common.schema.json#/$defs/source_id" }
+      }
+    },
+    "output": {
+      "description": "What every task returns to Hatchet. It is for people looking at the dashboard: the result itself went to the control plane.",
+      "type": "object",
+      "required": ["outcome"],
+      "properties": {
+        "attempt": { "$ref": "common.schema.json#/$defs/id" },
+        "outcome": { "enum": ["accepted", "late", "kept", "unwanted"] }
+      }
+    }
+  }
+}

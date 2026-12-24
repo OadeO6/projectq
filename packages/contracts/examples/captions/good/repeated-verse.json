@@ -1,0 +1,164 @@
+{
+ "format": "captions/1",
+ "recognition": "019b4a10-7c00-7a01-8000-000000000001",
+ "renderer": "1",
+ "duration": 22860,
+ "source": {
+  "id": "pickthall",
+  "language": "en",
+  "direction": "ltr",
+  "translator": "Mohammed Marmaduke William Pickthall",
+  "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+ },
+ "arabic_credit": "Quran text: Tanzil Project, tanzil.net",
+ "captions": [
+  {
+   "start": 620,
+   "end": 6310,
+   "verses": [
+    {
+     "surah": 26,
+     "ayah": 217,
+     "words": [
+      1,
+      4
+     ]
+    }
+   ],
+   "arabic": "وَتَوَكَّلْ عَلَى ٱلْعَزِيزِ ٱلرَّحِيمِ",
+   "text": "And put thy trust in the Mighty, the Merciful.",
+   "words": [
+    [
+     620,
+     1760
+    ],
+    [
+     2080,
+     2320
+    ],
+    [
+     2320,
+     3280
+    ],
+    [
+     3280,
+     5160
+    ]
+   ]
+  },
+  {
+   "start": 7600,
+   "end": 12200,
+   "verses": [
+    {
+     "surah": 26,
+     "ayah": 217,
+     "words": [
+      1,
+      4
+     ]
+    }
+   ],
+   "arabic": "وَتَوَكَّلْ عَلَى ٱلْعَزِيزِ ٱلرَّحِيمِ",
+   "text": "And put thy trust in the Mighty, the Merciful.",
+   "words": [
+    [
+     7600,
+     8200
+    ],
+    [
+     9060,
+     9380
+    ],
+    [
+     9440,
+     10780
+    ],
+    [
+     10860,
+     12120
+    ]
+   ],
+   "repeated": true
+  },
+  {
+   "start": 12200,
+   "end": 16590,
+   "verses": [
+    {
+     "surah": 26,
+     "ayah": 218,
+     "words": [
+      1,
+      4
+     ]
+    }
+   ],
+   "arabic": "ٱلَّذِى يَرَىٰكَ حِينَ تَقُومُ",
+   "text": "Who seeth thee when thou standest up (to pray)",
+   "words": [
+    [
+     12200,
+     12820
+    ],
+    [
+     13140,
+     14000
+    ],
+    [
+     14160,
+     14720
+    ],
+    [
+     14880,
+     16320
+    ]
+   ]
+  },
+  {
+   "start": 16800,
+   "end": 21630,
+   "verses": [
+    {
+     "surah": 26,
+     "ayah": 219,
+     "words": [
+      1,
+      3
+     ]
+    }
+   ],
+   "arabic": "وَتَقَلُّبَكَ فِى ٱلسَّـٰجِدِينَ",
+   "text": "And (seeth) thine abasement among those who fall prostrate (in worship).",
+   "words": [
+    [
+     16800,
+     18260
+    ],
+    [
+     18380,
+     18500
+    ],
+    [
+     18540,
+     21080
+    ]
+   ]
+  }
+ ],
+ "surahs": [
+  {
+   "surah": 26,
+   "name": "Ash-Shu'ara",
+   "ayahs": [
+    217,
+    219
+   ]
+  }
+ ],
+ "recitation_percent": 85.3,
+ "review": {
+  "needed": false,
+  "reasons": []
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "because": "a misspelled option must not be ignored",
+ "at": "",
+ "document": {
+  "reference": "post_8812",
+  "user": "u_193",
+  "mode": "gpu",
+  "priority": "waiting",
+  "file": {
+   "bytes": 250098,
+   "type": "audio/mp4",
+   "name": "recitation.m4a"
+  },
+  "outputs": {
+   "captions": {
+    "sources": [
+     "yusuf_ali"
+    ]
+   }
+  },
+  "allow_other_mod": true
+ }
+}

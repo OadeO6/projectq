@@ -1,0 +1,15 @@
+{
+ "because": "true or false",
+ "at": "/retryable",
+ "document": {
+  "at": "2026-12-24T09:15:03.480Z",
+  "code": "provider_failed",
+  "retryable": "yes",
+  "stage": "provider",
+  "detail": "modal: the container was lost",
+  "usage": {
+   "provider": "modal",
+   "container": 12000
+  }
+ }
+}

@@ -1,0 +1,202 @@
+{
+ "format": 1,
+ "text": {
+  "edition": "tanzil uthmani 1.1",
+  "checksum": "aa0bf9278a17"
+ },
+ "made_by": {
+  "engine": "0",
+  "build": "6948987",
+  "models": "3f9a1c07b2de",
+  "mode": "cpu"
+ },
+ "duration": 142000,
+ "sound": 109340,
+ "unexplained": 81890,
+ "words": [
+  {
+   "ref": "27:53:1",
+   "start": 33300,
+   "end": 34940
+  },
+  {
+   "ref": "27:53:2",
+   "start": 34980,
+   "end": 35880
+  },
+  {
+   "ref": "27:53:3",
+   "start": 36020,
+   "end": 36720
+  },
+  {
+   "ref": "27:53:4",
+   "start": 37060,
+   "end": 38000
+  },
+  {
+   "ref": "27:53:5",
+   "start": 38280,
+   "end": 40780
+  },
+  {
+   "ref": "35:15:1",
+   "start": 64220,
+   "end": 66480
+  },
+  {
+   "ref": "35:15:2",
+   "start": 66520,
+   "end": 67720
+  },
+  {
+   "ref": "35:15:3",
+   "start": 67840,
+   "end": 68960
+  },
+  {
+   "ref": "35:15:4",
+   "start": 69060,
+   "end": 71660
+  },
+  {
+   "ref": "35:15:5",
+   "start": 71780,
+   "end": 72060
+  },
+  {
+   "ref": "35:15:6",
+   "start": 72100,
+   "end": 73380
+  },
+  {
+   "ref": "35:15:7",
+   "start": 74560,
+   "end": 75420
+  },
+  {
+   "ref": "35:15:8",
+   "start": 75520,
+   "end": 75780
+  },
+  {
+   "ref": "35:15:9",
+   "start": 75840,
+   "end": 76700
+  },
+  {
+   "ref": "35:15:10",
+   "start": 76760,
+   "end": 78540
+  },
+  {
+   "ref": "65:9:1",
+   "start": 107740,
+   "end": 108620
+  },
+  {
+   "ref": "65:9:2",
+   "start": 108740,
+   "end": 109380
+  },
+  {
+   "ref": "65:9:3",
+   "start": 109480,
+   "end": 110120
+  },
+  {
+   "ref": "65:9:4",
+   "start": 110320,
+   "end": 111020
+  },
+  {
+   "ref": "65:9:5",
+   "start": 111120,
+   "end": 112020
+  },
+  {
+   "ref": "65:9:6",
+   "start": 112120,
+   "end": 112740
+  },
+  {
+   "ref": "65:9:7",
+   "start": 113020,
+   "end": 113520
+  }
+ ],
+ "captions": [
+  {
+   "first": 0,
+   "last": 4,
+   "start": 33300,
+   "end": 41940,
+   "quoted": true
+  },
+  {
+   "first": 5,
+   "last": 10,
+   "start": 64220,
+   "end": 74000,
+   "quoted": true
+  },
+  {
+   "first": 11,
+   "last": 14,
+   "start": 74560,
+   "end": 79370,
+   "quoted": true
+  },
+  {
+   "first": 15,
+   "last": 21,
+   "start": 107740,
+   "end": 114720,
+   "quoted": true
+  }
+ ],
+ "notes": [
+  {
+   "code": "mostly_unexplained"
+  },
+  {
+   "code": "sound_not_captioned",
+   "start": 0,
+   "end": 33300,
+   "voiced": 24610
+  },
+  {
+   "code": "sound_not_captioned",
+   "start": 40780,
+   "end": 64220,
+   "voiced": 18140
+  },
+  {
+   "code": "sound_not_captioned",
+   "start": 78540,
+   "end": 107740,
+   "voiced": 21250
+  },
+  {
+   "code": "sound_not_captioned",
+   "start": 113520,
+   "end": 142000,
+   "voiced": 18670
+  },
+  {
+   "code": "quoted_in_speech",
+   "start": 33300,
+   "end": 40780
+  },
+  {
+   "code": "quoted_in_speech",
+   "start": 64220,
+   "end": 78540
+  },
+  {
+   "code": "quoted_in_speech",
+   "start": 107740,
+   "end": 113520
+  }
+ ]
+}

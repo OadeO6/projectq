@@ -11,6 +11,34 @@ FORMULA = {n: [g for g, w in enumerate(WORDS) if w[0] <= 0 and QJ.phrase_text([d
 ms = lambda s: int(round(s * 1000))
 sec = lambda m: round(m / 1000, 2)
 
+def to_note(w):
+    """one engine warning -> notes in the format's own units: whole milliseconds, and words as refs"""
+    if "ranges" in w: return [{"code": w["code"], "start": ms(a), "end": ms(b)} for a, b in w["ranges"]]
+    n = {"code": w["code"]}
+    if "from_s" in w: n.update(start=ms(w["from_s"]), end=ms(w["to_s"]))
+    if "voiced_s" in w: n["voiced"] = ms(w["voiced_s"])
+    if ws := w.get("missing") or w.get("words"): n["words"] = [":".join(map(str, x)) for x in ws]
+    if "probably_recited" in w: n["probably_recited"] = w["probably_recited"]
+    return [n]
+
+def from_notes(notes):
+    out = []
+    for n in notes:
+        if n["code"] == "quoted_in_speech":
+            r = [sec(n["start"]), sec(n["end"])]
+            if out and out[-1]["code"] == n["code"]: out[-1]["ranges"].append(r)
+            else: out.append(dict(code=n["code"], ranges=[r]))
+            continue
+        w = dict(code=n["code"])
+        if "words" in n:
+            ws = [[int(x) for x in r.split(":")] for r in n["words"]]
+            w.update(surah=ws[0][0], ayah=ws[0][1]); w["words" if n["code"] in ("words_inferred", "words_skipped") else "missing"] = ws
+        if "start" in n: w.update(from_s=sec(n["start"]), to_s=sec(n["end"]))
+        if "voiced" in n: w["voiced_s"] = sec(n["voiced"])
+        if "probably_recited" in n: w["probably_recited"] = n["probably_recited"]
+        out.append(w)
+    return out
+
 def to_recognition(J, made_by=None):
     words, caps = [], []
     for s in J["segments"]:
@@ -23,7 +51,7 @@ def to_recognition(J, made_by=None):
         words += [{"ref": r, "start": ms(a), "end": ms(b)} for r, (a, b) in zip(refs, s["words"])]; caps.append(c)
     S = J["summary"]
     return {"format": 1, "text": TEXT, "made_by": made_by or {}, "duration": ms(S["duration"]), "sound": ms(S["sound_seconds"]), "unexplained": ms(S["unexplained_sound_seconds"]),
-            "words": words, "captions": caps, "notes": [{k: v for k, v in w.items() if k != "message"} for w in S["warnings"]]}
+            "words": words, "captions": caps, "notes": [n for w in S["warnings"] for n in to_note(w)]}
 
 def _g(ref):
     p = ref.split(":")
@@ -60,5 +88,5 @@ def from_recognition(R, source="yusuf_ali", file=None):
              surahs=[dict(surah=a, name_en=Q[str(a)]["name_en"], name_ar=Q[str(a)]["name_ar"], ayahs=[min(q["ayahs"]), max(q["ayahs"])], segments=q["segs"], seconds=round(q["secs"], 2), percent_of_video=pct(q["secs"], dur), percent_of_recitation=pct(q["secs"], tot)) for a, q in secs.items()],
              verses=[dict(surah=a, ayah=b, words_recited=len(w), words_total=len(Q[str(a)]["verses"][b - 1]["words"]), complete=len(w) == len(Q[str(a)]["verses"][b - 1]["words"])) for (a, b), w in seen.items()],
              repeated_segments=sum("repeat" in d for d in out), has_basmala=any(d["type"] == "basmala" for d in out), has_istiadha=any(d["type"] == "istiadha" for d in out),
-             sound_seconds=sec(R["sound"]), unexplained_sound_seconds=sec(R["unexplained"]), warnings=R["notes"], review_needed=bool(reasons), review_reasons=reasons)
+             sound_seconds=sec(R["sound"]), unexplained_sound_seconds=sec(R["unexplained"]), warnings=from_notes(R["notes"]), review_needed=bool(reasons), review_reasons=reasons)
     return dict(schema="quran-translation-timeline/1", input=dict(file=file, duration=dur), translation=TRN.get(source).meta(), summary=S, segments=out)

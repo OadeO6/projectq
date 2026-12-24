@@ -1,0 +1,11 @@
+{
+ "because": "not one of the types",
+ "at": "/type",
+ "document": {
+  "id": "019b4a10-7c00-7a18-8000-000000000018",
+  "type": "job.done",
+  "at": "2026-12-24T09:15:03.480Z",
+  "job": "019b4a10-7c00-7a11-8000-000000000011",
+  "reference": "post_8812"
+ }
+}

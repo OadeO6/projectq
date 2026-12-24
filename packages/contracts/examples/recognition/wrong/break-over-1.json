@@ -1,0 +1,104 @@
+{
+ "because": "break goes from 0 to 1",
+ "at": "/words/0/break",
+ "document": {
+  "format": 1,
+  "text": {
+   "edition": "tanzil uthmani 1.1",
+   "checksum": "aa0bf9278a17"
+  },
+  "made_by": {
+   "engine": "0",
+   "build": "6948987",
+   "models": "3f9a1c07b2de",
+   "mode": "cpu"
+  },
+  "duration": 9000,
+  "sound": 8200,
+  "unexplained": 0,
+  "words": [
+   {
+    "ref": "112:3:1",
+    "start": 200,
+    "end": 700,
+    "break": 1.5
+   },
+   {
+    "ref": "112:3:2",
+    "start": 750,
+    "end": 1500,
+    "break": 0.41
+   },
+   {
+    "ref": "112:3:3",
+    "start": 1600,
+    "end": 2000,
+    "break": 0.02
+   },
+   {
+    "ref": "112:3:4",
+    "start": 2050,
+    "end": 2900,
+    "break": 0.88
+   },
+   {
+    "ref": "112:4:1",
+    "start": 3000,
+    "end": 3300,
+    "break": 0.01
+   },
+   {
+    "ref": "112:4:2",
+    "start": 3350,
+    "end": 3700,
+    "break": 0.03
+   },
+   {
+    "ref": "112:4:3",
+    "start": 3750,
+    "end": 4100,
+    "break": 0.1
+   },
+   {
+    "ref": "112:4:4",
+    "start": 4200,
+    "end": 5000,
+    "break": 0.2
+   },
+   {
+    "ref": "112:4:5",
+    "start": 5100,
+    "end": 6400,
+    "break": 1
+   }
+  ],
+  "captions": [
+   {
+    "first": 0,
+    "last": 5,
+    "start": 200,
+    "end": 3700
+   },
+   {
+    "first": 6,
+    "last": 8,
+    "start": 3750,
+    "end": 6900,
+    "doubt": [
+     "too_fast"
+    ]
+   }
+  ],
+  "notes": [
+   {
+    "code": "words_inferred",
+    "start": 3000,
+    "end": 3700,
+    "words": [
+     "112:4:1",
+     "112:4:2"
+    ]
+   }
+  ]
+ }
+}

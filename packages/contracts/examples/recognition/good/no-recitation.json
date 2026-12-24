@@ -1,0 +1,23 @@
+{
+ "format": 1,
+ "text": {
+  "edition": "tanzil uthmani 1.1",
+  "checksum": "aa0bf9278a17"
+ },
+ "made_by": {
+  "engine": "0",
+  "build": "6948987",
+  "models": "3f9a1c07b2de",
+  "mode": "cpu"
+ },
+ "duration": 63000,
+ "sound": 56490,
+ "unexplained": 56490,
+ "words": [],
+ "captions": [],
+ "notes": [
+  {
+   "code": "no_recitation_found"
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+{
+ "error": {
+  "code": "source_not_enabled",
+  "message": "sahih is not enabled: see GET /v1/sources",
+  "retryable": false
+ }
+}

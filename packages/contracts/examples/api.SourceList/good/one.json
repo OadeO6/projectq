@@ -1,0 +1,12 @@
+{
+ "main": "pickthall",
+ "sources": [
+  {
+   "id": "pickthall",
+   "language": "en",
+   "direction": "ltr",
+   "translator": "Mohammed Marmaduke William Pickthall",
+   "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+  }
+ ]
+}

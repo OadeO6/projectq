@@ -1,0 +1,25 @@
+{
+ "id": "019b4a10-7c00-7a11-8000-000000000011",
+ "state": "failed",
+ "since": "2026-12-24T09:15:03.480Z",
+ "mode": "cpu",
+ "priority": "normal",
+ "outputs": {
+  "captions": {
+   "state": "failed",
+   "sources": [
+    "yusuf_ali"
+   ]
+  }
+ },
+ "error": {
+  "code": "no_audio_stream",
+  "message": "the file has no sound",
+  "retryable": false
+ },
+ "times": {
+  "created": "2026-12-24T09:15:02.120Z",
+  "uploaded": "2026-12-24T09:15:02.120Z",
+  "ended": "2026-12-24T09:15:03.480Z"
+ }
+}

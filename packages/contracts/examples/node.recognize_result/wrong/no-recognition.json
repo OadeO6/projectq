@@ -1,0 +1,12 @@
+{
+ "because": "the result is the Recognition",
+ "at": "",
+ "document": {
+  "at": "2026-12-24T09:15:03.480Z",
+  "usage": {
+   "provider": "modal",
+   "container": 27300,
+   "cold_start": 8100
+  }
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "because": "a job is for something",
+ "at": "/outputs",
+ "document": {
+  "reference": "post_8812",
+  "user": "u_193",
+  "mode": "gpu",
+  "allow_other_mode": true,
+  "priority": "waiting",
+  "file": {
+   "bytes": 250098,
+   "type": "audio/mp4",
+   "name": "recitation.m4a"
+  },
+  "outputs": {}
+ }
+}

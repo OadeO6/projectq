@@ -1,0 +1,24 @@
+{
+ "because": "one or the other",
+ "at": "",
+ "document": {
+  "reference": "post_8812",
+  "user": "u_193",
+  "mode": "gpu",
+  "allow_other_mode": true,
+  "priority": "waiting",
+  "file": {
+   "bytes": 250098,
+   "type": "audio/mp4",
+   "name": "recitation.m4a"
+  },
+  "outputs": {
+   "captions": {
+    "sources": [
+     "yusuf_ali"
+    ]
+   }
+  },
+  "audio": "019b4a10-7c00-7a14-8000-000000000014"
+ }
+}

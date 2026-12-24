@@ -59,6 +59,34 @@ The control plane starts each step when the one before it is recorded; there is 
 
 `data-model.md`. In one sentence: a Job waits on Work, Work is done once per Audio, its result is a Recognition, and Renderings are made from that. Large content lives in object storage and the database holds its keys (`storage.md`); Hatchet's inputs carry ids only.
 
+## Tasks and reports [contract tested on examples; the exchange itself is M1]
+
+What the control plane and a worker say to each other, step by step. The exact fields are in `../packages/contracts/schemas/` (`tasks`, `node`), with examples beside them.
+
+```
+control plane                 Hatchet                    worker
+  │ stores a Dispatch           │                          │
+  │ run(ids) ──────────────────►│ hands over the ids ─────►│
+  │◄──────── start: dispatch, a random key, node, build ───│   POST /node/v1/start
+  │ makes an Attempt ─── the order, or "unwanted" ────────►│
+  │◄──────── progress: stage began, or how far ────────────│   POST /node/v1/attempts/{id}/progress
+  │◄──────── call: the provider's call id (GPU only) ──────│   PUT  /node/v1/attempts/{id}/call
+  │◄──────── exactly one result or failure ────────────────│   POST /node/v1/attempts/{id}/result | failure
+  │ the answer: accepted, late or kept ───────────────────►│
+```
+
+- **Hatchet carries ids and nothing else.** Every node's token can read the input of every run (`security.md`), so an address in an input would be readable by all of them; and a run may wait longer than an address lives.
+- **`start` fetches the order**: signed addresses made at that moment, the length, the longest accepted recording. This is also where the control plane learns that an Attempt began, so there is no separate "started" report.
+- **The key makes `start` repeatable.** The worker makes it once each time Hatchet hands it the task. The same key gives the same Attempt with fresh addresses, which is also how a worker renews addresses that ran out.
+- **`unwanted`** answers a start whose Work is done or cancelled already. The worker ends the task without working; Hatchet's delivery of old runs then costs nothing.
+- **Progress is counted (`n`)**, so one sent twice is stored once. A stage ends when the next begins, so durations come from the times alone (R13). A stage is any code; the ones known today are listed in the schema.
+- **A result can be sent again** after a lost connection and gets the same answer. `accepted`: it is the result. `late`: another came first. `kept`: nobody waits any more, but it was paid for and the next who asks gets it (`data-model.md`).
+- **`usage` comes with a failure too**: a GPU call that failed costs money like one that worked (R30).
+- **Warnings about the file belong to the Upload**, not to the Recognition: two uploads with the same sound share one Recognition, and only one of them may be cut short.
+- **A render's result repeats what a job shows** (percent, surahs, review), so the control plane needs neither the file nor the Quran text.
+
+Both sides check every document against its schema and its rules. A result is kept for years, so the control plane does not rely on the worker having checked it.
+
 ## Nodes [tested, decided 0006]
 
 **Pull node.** One Python process connected to Hatchet, with one engine process per slot.

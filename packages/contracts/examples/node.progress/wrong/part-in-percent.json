@@ -1,0 +1,10 @@
+{
+ "because": "a part goes from 0 to 1",
+ "at": "/part",
+ "document": {
+  "n": 4,
+  "at": "2026-12-24T09:15:03.480Z",
+  "stage": "acoustic",
+  "part": 25
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "because": "a code is a name for programs",
+ "at": "/code",
+ "document": {
+  "at": "2026-12-24T09:15:03.480Z",
+  "code": "The provider failed",
+  "retryable": true,
+  "stage": "provider",
+  "detail": "modal: the container was lost",
+  "usage": {
+   "provider": "modal",
+   "container": 12000
+  }
+ }
+}

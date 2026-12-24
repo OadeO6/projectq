@@ -1,0 +1,235 @@
+{
+ "format": "captions/1",
+ "recognition": "019b4a10-7c00-7a01-8000-000000000002",
+ "renderer": "1",
+ "duration": 30020,
+ "source": {
+  "id": "pickthall",
+  "language": "en",
+  "direction": "ltr",
+  "translator": "Mohammed Marmaduke William Pickthall",
+  "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+ },
+ "arabic_credit": "Quran text: Tanzil Project, tanzil.net",
+ "captions": [
+  {
+   "start": 120,
+   "end": 2000,
+   "verses": [
+    {
+     "surah": 18,
+     "ayah": 1,
+     "words": [
+      1,
+      2
+     ]
+    }
+   ],
+   "arabic": "ٱلْحَمْدُ لِلَّهِ",
+   "text": "Praise be to Allah",
+   "words": [
+    [
+     120,
+     880
+    ],
+    [
+     1040,
+     1960
+    ]
+   ]
+  },
+  {
+   "start": 2000,
+   "end": 9130,
+   "verses": [
+    {
+     "surah": 18,
+     "ayah": 1,
+     "words": [
+      3,
+      7
+     ]
+    }
+   ],
+   "arabic": "ٱلَّذِىٓ أَنزَلَ عَلَىٰ عَبْدِهِ ٱلْكِتَـٰبَ",
+   "text": "Who hath revealed the Scripture unto His slave,",
+   "words": [
+    [
+     2000,
+     2600
+    ],
+    [
+     4700,
+     6200
+    ],
+    [
+     6340,
+     6700
+    ],
+    [
+     7000,
+     7800
+    ],
+    [
+     7880,
+     9000
+    ]
+   ]
+  },
+  {
+   "start": 9180,
+   "end": 13340,
+   "verses": [
+    {
+     "surah": 18,
+     "ayah": 1,
+     "words": [
+      8,
+      11
+     ]
+    }
+   ],
+   "arabic": "وَلَمْ يَجْعَل لَّهُۥ عِوَجَاۜ",
+   "text": "and hath not placed therein any crookedness,",
+   "words": [
+    [
+     9180,
+     9820
+    ],
+    [
+     9940,
+     10820
+    ],
+    [
+     10920,
+     11280
+    ],
+    [
+     11720,
+     12420
+    ]
+   ]
+  },
+  {
+   "start": 13750,
+   "end": 21110,
+   "verses": [
+    {
+     "surah": 18,
+     "ayah": 2,
+     "words": [
+      1,
+      6
+     ]
+    }
+   ],
+   "arabic": "قَيِّمًۭا لِّيُنذِرَ بَأْسًۭا شَدِيدًۭا مِّن لَّدُنْهُ",
+   "text": "(But hath made it) straight, to give warning of stern punishment from Him,",
+   "words": [
+    [
+     13750,
+     14460
+    ],
+    [
+     14600,
+     16220
+    ],
+    [
+     16400,
+     16900
+    ],
+    [
+     18000,
+     18780
+    ],
+    [
+     19720,
+     20080
+    ],
+    [
+     20160,
+     20660
+    ]
+   ]
+  },
+  {
+   "start": 21360,
+   "end": 28970,
+   "verses": [
+    {
+     "surah": 18,
+     "ayah": 2,
+     "words": [
+      7,
+      11
+     ]
+    }
+   ],
+   "arabic": "وَيُبَشِّرَ ٱلْمُؤْمِنِينَ ٱلَّذِينَ يَعْمَلُونَ ٱلصَّـٰلِحَـٰتِ",
+   "text": "and to bring unto the believers who do good works the news",
+   "words": [
+    [
+     21360,
+     22480
+    ],
+    [
+     22580,
+     23980
+    ],
+    [
+     24040,
+     25000
+    ],
+    [
+     25120,
+     26360
+    ],
+    [
+     26440,
+     28590
+    ]
+   ]
+  },
+  {
+   "start": 29250,
+   "end": 30020,
+   "verses": [
+    {
+     "surah": 18,
+     "ayah": 2,
+     "words": [
+      4,
+      4
+     ]
+    }
+   ],
+   "arabic": "شَدِيدًۭا",
+   "text": "of stern punishment",
+   "words": [
+    [
+     29250,
+     30060
+    ]
+   ],
+   "uncertain": true,
+   "repeated": true
+  }
+ ],
+ "surahs": [
+  {
+   "surah": 18,
+   "name": "Al-Kahf",
+   "ayahs": [
+    1,
+    2
+   ]
+  }
+ ],
+ "recitation_percent": 96.3,
+ "review": {
+  "needed": true,
+  "reasons": [
+   "low_confidence"
+  ]
+ }
+}

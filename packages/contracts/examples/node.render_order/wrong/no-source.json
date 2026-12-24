@@ -1,0 +1,17 @@
+{
+ "because": "a render is for one Source",
+ "at": "",
+ "document": {
+  "step": "render",
+  "attempt": "019b4a10-7c00-7a17-8000-000000000017",
+  "recognition": "019b4a10-7c00-7a15-8000-000000000015",
+  "read": {
+   "url": "https://example.r2.cloudflarestorage.com/projectq-dev/recognitions/019b4a10-7c00-7a15-8000-000000000015.json.gz?X-Amz-Signature=example",
+   "expires": "2026-12-24T10:15:02.120Z"
+  },
+  "write": {
+   "url": "https://example.r2.cloudflarestorage.com/projectq-dev/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json?X-Amz-Signature=example",
+   "expires": "2026-12-24T10:15:02.120Z"
+  }
+ }
+}

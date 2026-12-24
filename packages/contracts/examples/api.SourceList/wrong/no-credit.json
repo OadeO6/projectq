@@ -1,0 +1,15 @@
+{
+ "because": "the credit must be shown wherever the text is (R15)",
+ "at": "/sources/0",
+ "document": {
+  "main": "pickthall",
+  "sources": [
+   {
+    "id": "pickthall",
+    "language": "en",
+    "direction": "ltr",
+    "translator": "Mohammed Marmaduke William Pickthall"
+   }
+  ]
+ }
+}

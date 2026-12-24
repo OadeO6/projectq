@@ -1,0 +1,23 @@
+{
+ "format": "captions/1",
+ "recognition": "019b4a10-7c00-7a01-8000-000000000006",
+ "renderer": "1",
+ "duration": 63000,
+ "source": {
+  "id": "pickthall",
+  "language": "en",
+  "direction": "ltr",
+  "translator": "Mohammed Marmaduke William Pickthall",
+  "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+ },
+ "arabic_credit": "Quran text: Tanzil Project, tanzil.net",
+ "captions": [],
+ "surahs": [],
+ "recitation_percent": 0.0,
+ "review": {
+  "needed": true,
+  "reasons": [
+   "no_recitation_found"
+  ]
+ }
+}

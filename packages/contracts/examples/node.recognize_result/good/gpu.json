@@ -1,0 +1,55 @@
+{
+ "at": "2026-12-24T09:15:03.480Z",
+ "recognition": {
+  "format": 1,
+  "text": {
+   "edition": "tanzil uthmani 1.1",
+   "checksum": "aa0bf9278a17"
+  },
+  "made_by": {
+   "engine": "0",
+   "build": "6948987",
+   "models": "3f9a1c07b2de",
+   "mode": "gpu"
+  },
+  "duration": 6840,
+  "sound": 5780,
+  "unexplained": 0,
+  "words": [
+   {
+    "ref": "basmala:1",
+    "start": 540,
+    "end": 940
+   },
+   {
+    "ref": "basmala:2",
+    "start": 1020,
+    "end": 1740
+   },
+   {
+    "ref": "basmala:3",
+    "start": 1820,
+    "end": 2880
+   },
+   {
+    "ref": "basmala:4",
+    "start": 2940,
+    "end": 6100
+   }
+  ],
+  "captions": [
+   {
+    "first": 0,
+    "last": 3,
+    "start": 540,
+    "end": 6530
+   }
+  ],
+  "notes": []
+ },
+ "usage": {
+  "provider": "modal",
+  "container": 27300,
+  "cold_start": 8100
+ }
+}

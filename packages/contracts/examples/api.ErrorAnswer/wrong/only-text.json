@@ -1,0 +1,7 @@
+{
+ "because": "callers need a code, not a sentence",
+ "at": "/error",
+ "document": {
+  "error": "source not enabled"
+ }
+}

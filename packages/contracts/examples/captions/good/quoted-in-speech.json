@@ -1,0 +1,214 @@
+{
+ "format": "captions/1",
+ "recognition": "019b4a10-7c00-7a01-8000-000000000003",
+ "renderer": "1",
+ "duration": 142000,
+ "source": {
+  "id": "pickthall",
+  "language": "en",
+  "direction": "ltr",
+  "translator": "Mohammed Marmaduke William Pickthall",
+  "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+ },
+ "arabic_credit": "Quran text: Tanzil Project, tanzil.net",
+ "captions": [
+  {
+   "start": 33300,
+   "end": 41940,
+   "verses": [
+    {
+     "surah": 27,
+     "ayah": 53,
+     "words": [
+      1,
+      5
+     ]
+    }
+   ],
+   "arabic": "وَأَنجَيْنَا ٱلَّذِينَ ءَامَنُوا۟ وَكَانُوا۟ يَتَّقُونَ",
+   "text": "And we saved those who believed and used to ward off (evil).",
+   "words": [
+    [
+     33300,
+     34940
+    ],
+    [
+     34980,
+     35880
+    ],
+    [
+     36020,
+     36720
+    ],
+    [
+     37060,
+     38000
+    ],
+    [
+     38280,
+     40780
+    ]
+   ],
+   "quoted": true
+  },
+  {
+   "start": 64220,
+   "end": 74000,
+   "verses": [
+    {
+     "surah": 35,
+     "ayah": 15,
+     "words": [
+      1,
+      6
+     ]
+    }
+   ],
+   "arabic": "۞ يَـٰٓأَيُّهَا ٱلنَّاسُ أَنتُمُ ٱلْفُقَرَآءُ إِلَى ٱللَّهِۖ",
+   "text": "O mankind! Ye are the poor in your relation to Allah.",
+   "words": [
+    [
+     64220,
+     66480
+    ],
+    [
+     66520,
+     67720
+    ],
+    [
+     67840,
+     68960
+    ],
+    [
+     69060,
+     71660
+    ],
+    [
+     71780,
+     72060
+    ],
+    [
+     72100,
+     73380
+    ]
+   ],
+   "quoted": true
+  },
+  {
+   "start": 74560,
+   "end": 79370,
+   "verses": [
+    {
+     "surah": 35,
+     "ayah": 15,
+     "words": [
+      7,
+      10
+     ]
+    }
+   ],
+   "arabic": "وَٱللَّهُ هُوَ ٱلْغَنِىُّ ٱلْحَمِيدُ",
+   "text": "And Allah! He is the Absolute, the Owner of Praise.",
+   "words": [
+    [
+     74560,
+     75420
+    ],
+    [
+     75520,
+     75780
+    ],
+    [
+     75840,
+     76700
+    ],
+    [
+     76760,
+     78540
+    ]
+   ],
+   "quoted": true
+  },
+  {
+   "start": 107740,
+   "end": 114720,
+   "verses": [
+    {
+     "surah": 65,
+     "ayah": 9,
+     "words": [
+      1,
+      7
+     ]
+    }
+   ],
+   "arabic": "فَذَاقَتْ وَبَالَ أَمْرِهَا وَكَانَ عَـٰقِبَةُ أَمْرِهَا خُسْرًا",
+   "text": "So that it tasted the ill-effects of its conduct, and the consequence of its conduct was loss.",
+   "words": [
+    [
+     107740,
+     108620
+    ],
+    [
+     108740,
+     109380
+    ],
+    [
+     109480,
+     110120
+    ],
+    [
+     110320,
+     111020
+    ],
+    [
+     111120,
+     112020
+    ],
+    [
+     112120,
+     112740
+    ],
+    [
+     113020,
+     113520
+    ]
+   ],
+   "quoted": true
+  }
+ ],
+ "surahs": [
+  {
+   "surah": 27,
+   "name": "An-Naml",
+   "ayahs": [
+    53,
+    53
+   ]
+  },
+  {
+   "surah": 35,
+   "name": "Fatir",
+   "ayahs": [
+    15,
+    15
+   ]
+  },
+  {
+   "surah": 65,
+   "name": "At-Talaq",
+   "ayahs": [
+    9,
+    9
+   ]
+  }
+ ],
+ "recitation_percent": 21.3,
+ "review": {
+  "needed": true,
+  "reasons": [
+   "mostly_unexplained",
+   "sound_not_captioned"
+  ]
+ }
+}

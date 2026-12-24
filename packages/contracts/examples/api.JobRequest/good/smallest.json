@@ -1,0 +1,10 @@
+{
+ "mode": "cpu",
+ "file": {
+  "bytes": 1,
+  "type": "audio/ogg"
+ },
+ "outputs": {
+  "captions": {}
+ }
+}

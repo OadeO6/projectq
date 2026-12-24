@@ -1,0 +1,26 @@
+{
+ "because": "a percentage",
+ "at": "/recitation_percent",
+ "document": {
+  "at": "2026-12-24T09:15:03.480Z",
+  "bytes": 1408,
+  "sha256": "1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e1b7e",
+  "recitation_percent": 104.2,
+  "surahs": [
+   {
+    "surah": 53,
+    "name": "An-Najm",
+    "ayahs": [
+     24,
+     25
+    ]
+   }
+  ],
+  "review": {
+   "needed": true,
+   "reasons": [
+    "verse_open_start"
+   ]
+  }
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "because": "the Source's id, not its translator",
+ "at": "/source",
+ "document": {
+  "dispatch": "019b4a10-7c00-7a10-8000-000000000010",
+  "rendering": "019b4a10-7c00-7a16-8000-000000000016",
+  "recognition": "019b4a10-7c00-7a15-8000-000000000015",
+  "source": "Marmaduke Pickthall"
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "format": "captions/1",
+ "recognition": "019b4a10-7c00-7a01-8000-000000000005",
+ "renderer": "1",
+ "duration": 6840,
+ "source": {
+  "id": "pickthall",
+  "language": "en",
+  "direction": "ltr",
+  "translator": "Mohammed Marmaduke William Pickthall",
+  "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+ },
+ "arabic_credit": "Quran text: Tanzil Project, tanzil.net",
+ "captions": [
+  {
+   "start": 540,
+   "end": 6530,
+   "formula": "basmala",
+   "arabic": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+   "text": "In the name of Allah, the Beneficent, the Merciful.",
+   "words": [
+    [
+     540,
+     940
+    ],
+    [
+     1020,
+     1740
+    ],
+    [
+     1820,
+     2880
+    ],
+    [
+     2940,
+     6100
+    ]
+   ]
+  }
+ ],
+ "surahs": [],
+ "recitation_percent": 87.6,
+ "review": {
+  "needed": false,
+  "reasons": []
+ }
+}

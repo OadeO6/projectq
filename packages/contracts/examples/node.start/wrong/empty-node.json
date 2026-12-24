@@ -1,0 +1,10 @@
+{
+ "because": "a worker has a name",
+ "at": "/node",
+ "document": {
+  "dispatch": "019b4a10-7c00-7a10-8000-000000000010",
+  "key": "5f0c9d5e-3b1a-4c57-9a42-0d9b8f6e2c11",
+  "node": "",
+  "build": "6948987"
+ }
+}

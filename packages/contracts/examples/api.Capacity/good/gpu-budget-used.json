@@ -1,0 +1,16 @@
+{
+ "cpu": {
+  "available": true,
+  "wait": {
+   "low": 0,
+   "high": 14000
+  },
+  "longest": 3600000,
+  "largest": 524288000
+ },
+ "gpu": {
+  "available": false,
+  "longest": 3600000,
+  "largest": 524288000
+ }
+}

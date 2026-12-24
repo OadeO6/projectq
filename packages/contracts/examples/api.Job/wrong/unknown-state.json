@@ -1,0 +1,55 @@
+{
+ "because": "not one of the states",
+ "at": "/state",
+ "document": {
+  "id": "019b4a10-7c00-7a11-8000-000000000011",
+  "reference": "post_8812",
+  "state": "done",
+  "since": "2026-12-24T09:15:03.480Z",
+  "mode": "gpu",
+  "priority": "waiting",
+  "audio": "019b4a10-7c00-7a14-8000-000000000014",
+  "outputs": {
+   "captions": {
+    "state": "completed",
+    "sources": [
+     "pickthall"
+    ],
+    "recognition": "019b4a10-7c00-7a15-8000-000000000015",
+    "files": {
+     "pickthall": "https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json"
+    },
+    "recitation_percent": 95.7,
+    "surahs": [
+     {
+      "surah": 53,
+      "name": "An-Najm",
+      "ayahs": [
+       24,
+       25
+      ]
+     }
+    ],
+    "review": {
+     "needed": true,
+     "reasons": [
+      "verse_open_start"
+     ]
+    },
+    "warnings": [],
+    "made_by": {
+     "engine": "0",
+     "build": "6948987",
+     "mode": "cpu",
+     "reused": true
+    }
+   }
+  },
+  "times": {
+   "created": "2026-12-24T09:15:02.120Z",
+   "uploaded": "2026-12-24T09:15:02.120Z",
+   "queued": "2026-12-24T09:15:02.120Z",
+   "ended": "2026-12-24T09:15:03.480Z"
+  }
+ }
+}

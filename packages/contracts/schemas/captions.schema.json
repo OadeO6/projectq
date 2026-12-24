@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Caption file, captions/1",
+  "description": "What a caller reads: one Recognition in one Source, complete in itself (docs/recognition-format.md). It never changes under its address.",
+  "type": "object",
+  "required": ["format", "recognition", "renderer", "duration", "source", "arabic_credit", "captions", "surahs", "recitation_percent", "review"],
+  "properties": {
+    "format": { "const": "captions/1" },
+    "recognition": { "$ref": "common.schema.json#/$defs/id" },
+    "renderer": { "description": "The version of the renderer that wrote this file.", "type": "string", "minLength": 1 },
+    "duration": { "$ref": "common.schema.json#/$defs/ms" },
+    "source": { "$ref": "common.schema.json#/$defs/source" },
+    "arabic_credit": { "description": "Must be shown where the product shows its credits.", "type": "string", "minLength": 1 },
+    "captions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["start", "end", "arabic", "text", "words"],
+        "oneOf": [{ "required": ["verses"] }, { "required": ["formula"] }],
+        "properties": {
+          "start": { "$ref": "common.schema.json#/$defs/ms" },
+          "end": { "$ref": "common.schema.json#/$defs/ms" },
+          "verses": {
+            "description": "Usually one; two when the caption crosses into the next verse.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["surah", "ayah", "words"],
+              "properties": {
+                "surah": { "$ref": "common.schema.json#/$defs/surah" },
+                "ayah": { "$ref": "common.schema.json#/$defs/ayah" },
+                "words": {
+                  "description": "The first and the last word, counted from 1.",
+                  "type": "array",
+                  "items": { "type": "integer", "minimum": 1 },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          },
+          "formula": { "description": "An opening formula, in place of verses.", "enum": ["basmala", "istiadha"] },
+          "arabic": { "type": "string", "minLength": 1 },
+          "text": { "description": "The translation. \"…\" where this Source has no words of its own for the caption.", "type": "string", "minLength": 1 },
+          "words": {
+            "description": "Start and end of each Arabic word.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/ms" }, "minItems": 2, "maxItems": 2 }
+          },
+          "uncertain": { "description": "The evidence is weak. Only written when true, like the next two.", "const": true },
+          "quoted": { "description": "A verse quoted inside speech.", "const": true },
+          "repeated": { "description": "These words were recited before in this recording.", "const": true }
+        }
+      }
+    },
+    "surahs": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/surah_recited" } },
+    "recitation_percent": { "$ref": "common.schema.json#/$defs/percent" },
+    "review": { "$ref": "common.schema.json#/$defs/review" }
+  }
+}

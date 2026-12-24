@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Recognition, format 1",
+  "description": "What was heard in an Audio, and nothing that can be looked up (docs/recognition-format.md, record 0011). Kept for good: a field never changes its meaning. Rules a schema cannot say: the captions take the words in order, each word in exactly one caption; words are in the order they were said; nothing starts after the recording and no caption ends after it (a word may, by up to a second); unexplained <= sound <= duration.",
+  "type": "object",
+  "required": ["format", "text", "made_by", "duration", "sound", "unexplained", "words", "captions", "notes"],
+  "properties": {
+    "format": { "const": 1 },
+    "text": {
+      "description": "The edition of the Quran text whose word numbers ref uses.",
+      "type": "object",
+      "required": ["edition", "checksum"],
+      "properties": {
+        "edition": { "type": "string", "minLength": 1 },
+        "checksum": { "description": "The first 12 digits of the file's SHA-256.", "type": "string", "pattern": "^[0-9a-f]{12}$" }
+      }
+    },
+    "made_by": {
+      "type": "object",
+      "required": ["engine", "build", "models", "mode"],
+      "properties": {
+        "engine": { "description": "The engine's version; 0 until the first official deployment (R12).", "type": "string", "minLength": 1 },
+        "build": { "description": "The commit it was built from.", "type": "string", "minLength": 1 },
+        "models": { "description": "Which set of models, by checksum.", "type": "string", "minLength": 1 },
+        "mode": { "$ref": "common.schema.json#/$defs/mode" }
+      }
+    },
+    "duration": { "$ref": "common.schema.json#/$defs/ms" },
+    "sound": { "description": "How long there is sound.", "$ref": "common.schema.json#/$defs/ms" },
+    "unexplained": { "description": "How much of the sound no caption covers.", "$ref": "common.schema.json#/$defs/ms" },
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ref", "start", "end"],
+        "properties": {
+          "ref": { "$ref": "common.schema.json#/$defs/word_ref" },
+          "start": { "$ref": "common.schema.json#/$defs/ms" },
+          "end": { "$ref": "common.schema.json#/$defs/ms" },
+          "break": { "description": "How likely a caption should end after this word; 1 = always.", "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "captions": {
+      "description": "The engine's own cut.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["first", "last", "start", "end"],
+        "properties": {
+          "first": { "description": "Index in words, from 0.", "type": "integer", "minimum": 0 },
+          "last": { "description": "Index in words, included.", "type": "integer", "minimum": 0 },
+          "start": { "$ref": "common.schema.json#/$defs/ms" },
+          "end": { "$ref": "common.schema.json#/$defs/ms" },
+          "doubt": {
+            "description": "The evidence is weak, for these reasons.",
+            "type": "array",
+            "items": { "$ref": "common.schema.json#/$defs/code" },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "quoted": { "description": "A verse quoted inside speech. Only written when true.", "const": true }
+        }
+      }
+    },
+    "notes": {
+      "description": "Where something may be missing or was inferred.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": { "$ref": "common.schema.json#/$defs/code" },
+          "start": { "$ref": "common.schema.json#/$defs/ms" },
+          "end": { "$ref": "common.schema.json#/$defs/ms" },
+          "voiced": { "description": "How much of that stretch is voice.", "$ref": "common.schema.json#/$defs/ms" },
+          "words": { "description": "The words concerned.", "type": "array", "items": { "$ref": "common.schema.json#/$defs/word_ref" }, "minItems": 1 },
+          "probably_recited": { "type": "boolean" }
+        },
+        "dependentRequired": { "start": ["end"], "end": ["start"] }
+      }
+    }
+  }
+}

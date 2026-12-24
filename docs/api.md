@@ -1,6 +1,6 @@
 # The processing API
 
-Read this before building the control plane or anything that calls it. All of it is **[proposed]** unless marked; it has been reasoned through, not run. It settles what is promised to callers; how it works inside is `system-design.md`.
+Read this before building the control plane or anything that calls it. All of it is **[proposed]** unless marked; the contract exists and its examples are tested, but no call is answered yet (M1). It settles what is promised to callers; how it works inside is `system-design.md`.
 
 ## What it is
 
@@ -33,7 +33,7 @@ The job exists **before** the upload, so one call is enough to begin, and an upl
 |---|---|
 | `POST /v1/jobs` | Creates a job |
 | `GET /v1/jobs/{id}` | The job now: state, times, estimate, outputs or error |
-| `GET /v1/jobs/{id}/events` | The same, live (SSE). Resumes where a dropped connection stopped. Also open to a read-only address for that one job, so a caller can let its own client follow it |
+| `GET /v1/jobs/{id}/events` | The same, live (SSE): the whole job at every change. Also open to a read-only address for that one job, so a caller can let its own client follow it |
 | `POST /v1/jobs/{id}/uploaded` | The file is in storage |
 | `POST /v1/jobs/{id}/cancel` | Stops waiting for it |
 | `GET /v1/recognitions/{id}/captions?source=…` | The captions in any enabled Source; made on the first request, a file afterwards (R14) |
@@ -66,18 +66,28 @@ A finished job:
 
 ```json
 {
-  "id": "job_7Q…", "reference": "post_8812", "state": "completed", "mode": "gpu",
+  "id": "019b4a10-…", "reference": "post_8812", "state": "completed", "since": "2026-12-24T09:15:03.480Z", "mode": "gpu", "priority": "waiting", "audio": "019b4a10-…",
   "outputs": { "captions": {
-    "state": "completed",
-    "recognition": "rec_4M…",
-    "files": { "yusuf_ali": "https://…/rec_4M…/yusuf_ali.1.json" },
-    "recitation_percent": 95.3, "surahs": [17],
-    "review_needed": false, "warnings": []
+    "state": "completed", "sources": ["yusuf_ali"],
+    "recognition": "019b4a10-…",
+    "files": { "yusuf_ali": "https://…/captions/019b4a10-…/yusuf_ali-1.json" },
+    "recitation_percent": 95.3, "surahs": [ { "surah": 17, "name": "Al-Isra", "ayahs": [9, 10] } ],
+    "review": { "needed": false, "reasons": [] }, "warnings": [],
+    "made_by": { "engine": "0", "build": "f5d375c", "mode": "gpu", "reused": false }
   } },
-  "times": { "created": "…", "uploaded": "…", "queued": "…", "started": "…", "completed": "…" },
-  "made_by": { "engine": "0+f5d375c", "mode": "gpu", "reused": false }
+  "times": { "created": "…", "uploaded": "…", "queued": "…", "started": "…", "ended": "…" }
 }
 ```
+
+**The exact form is `../packages/contracts/openapi/api.json`**, with examples in `../packages/contracts/examples/api.*`. Settled there on 2026-12-24, and why:
+- **Ids are plain UUIDs** (`uuidv7`), not `job_7Q…`: one form in the API, the files, the logs and the database, so an id can be searched everywhere as it is.
+- **`made_by` belongs to the output**: with a second kind of output (R3), each has its own maker. `engine` and `build` are two fields.
+- **`review` and `surahs` look as in the caption file**, so a caller reads one shape.
+- **`times.ended`** for every way a job can end, instead of one name per state.
+- **`remaining`** is a range, `low` and `high`: the usual time and the one nine in ten stay under (`operations.md`, "What a waiting user is told").
+- **The live stream sends the whole job each time**, so a client that reconnects has missed nothing and there is nothing to resume.
+- **The same `Idempotency-Key` with a different request is refused** (`idempotency_conflict`): answering with the first job would hide a caller's mistake.
+- **A field we do not know in a request is refused**; one a caller does not know in an answer is to be ignored (rule 5).
 
 ## States
 

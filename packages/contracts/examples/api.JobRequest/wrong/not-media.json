@@ -1,0 +1,23 @@
+{
+ "because": "audio or video",
+ "at": "/file/type",
+ "document": {
+  "reference": "post_8812",
+  "user": "u_193",
+  "mode": "gpu",
+  "allow_other_mode": true,
+  "priority": "waiting",
+  "file": {
+   "bytes": 250098,
+   "type": "application/pdf",
+   "name": "recitation.m4a"
+  },
+  "outputs": {
+   "captions": {
+    "sources": [
+     "yusuf_ali"
+    ]
+   }
+  }
+ }
+}

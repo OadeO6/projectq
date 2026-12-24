@@ -1,0 +1,41 @@
+{
+ "id": "019b4a10-7c00-7a11-8000-000000000011",
+ "state": "completed",
+ "since": "2026-12-24T09:15:03.480Z",
+ "mode": "cpu",
+ "priority": "background",
+ "audio": "019b4a10-7c00-7a14-8000-000000000014",
+ "outputs": {
+  "captions": {
+   "state": "completed",
+   "sources": [
+    "pickthall"
+   ],
+   "recognition": "019b4a10-7c00-7a15-8000-000000000015",
+   "files": {
+    "pickthall": "https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json"
+   },
+   "recitation_percent": 0,
+   "surahs": [],
+   "review": {
+    "needed": true,
+    "reasons": [
+     "no_recitation_found"
+    ]
+   },
+   "warnings": [
+    "no_recitation_found"
+   ],
+   "made_by": {
+    "engine": "0",
+    "build": "6948987",
+    "mode": "cpu",
+    "reused": false
+   }
+  }
+ },
+ "times": {
+  "created": "2026-12-24T09:15:02.120Z",
+  "ended": "2026-12-24T09:15:03.480Z"
+ }
+}

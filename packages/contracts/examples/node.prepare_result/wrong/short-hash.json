@@ -1,0 +1,17 @@
+{
+ "because": "the whole SHA-256: this is what makes two uploads one Audio",
+ "at": "/sound_hash",
+ "document": {
+  "at": "2026-12-24T09:15:03.480Z",
+  "sound_hash": "9f2c9f2c",
+  "duration": 30020,
+  "decoder": "ffmpeg 6.1.1",
+  "track": {
+   "type": "audio/mp4",
+   "bytes": 250098
+  },
+  "warnings": [
+   "audio_shorter_than_declared"
+  ]
+ }
+}

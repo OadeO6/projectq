@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Between a worker and the control plane",
+  "description": "A worker that took a task asks for its order (start), says where it is (progress), and ends with exactly one result or failure. Every message may be sent again after a lost connection. docs/system-design.md, Tasks and reports.",
+  "$defs": {
+    "address": {
+      "description": "A signed address for one file. It is a secret while it lasts: never log it.",
+      "type": "object",
+      "required": ["url", "expires"],
+      "properties": {
+        "url": { "$ref": "common.schema.json#/$defs/url" },
+        "expires": { "$ref": "common.schema.json#/$defs/time" }
+      }
+    },
+    "start": {
+      "description": "A worker begins a task. Sent again with the same key, it gives the same Attempt, with fresh addresses: also the way to renew addresses that ran out.",
+      "type": "object",
+      "required": ["dispatch", "key", "node", "build"],
+      "properties": {
+        "dispatch": { "$ref": "common.schema.json#/$defs/id" },
+        "key": { "description": "A random UUID the worker makes once each time Hatchet hands it the task.", "type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
+        "node": { "description": "The worker's name.", "type": "string", "minLength": 1, "maxLength": 100 },
+        "build": { "description": "The build it runs: the engine's, or the renderer's version.", "type": "string", "minLength": 1 }
+      }
+    },
+    "order": {
+      "description": "The answer to start: what to do. unwanted when nobody waits for it any more, or it is done already: the worker ends the task without working.",
+      "oneOf": [
+        { "$ref": "#/$defs/unwanted" },
+        { "$ref": "#/$defs/prepare_order" },
+        { "$ref": "#/$defs/recognize_order" },
+        { "$ref": "#/$defs/render_order" }
+      ]
+    },
+    "unwanted": {
+      "type": "object",
+      "required": ["step"],
+      "properties": { "step": { "const": "none" } }
+    },
+    "prepare_order": {
+      "type": "object",
+      "required": ["step", "attempt", "read", "longest", "write_sound", "write_track"],
+      "properties": {
+        "step": { "const": "prepare" },
+        "attempt": { "$ref": "common.schema.json#/$defs/id" },
+        "read": { "description": "The upload.", "$ref": "#/$defs/address" },
+        "longest": { "description": "The longest accepted recording (R26). Decoding stops there, whatever the file claims.", "$ref": "common.schema.json#/$defs/ms" },
+        "write_sound": { "description": "For the normalised sound.", "$ref": "#/$defs/address" },
+        "write_track": { "description": "For a video's own sound track, copied unchanged (R29). Not used when the upload is audio.", "$ref": "#/$defs/address" }
+      }
+    },
+    "recognize_order": {
+      "type": "object",
+      "required": ["step", "attempt", "mode", "read", "duration"],
+      "properties": {
+        "step": { "const": "recognize" },
+        "attempt": { "$ref": "common.schema.json#/$defs/id" },
+        "mode": { "$ref": "common.schema.json#/$defs/mode" },
+        "read": { "description": "The normalised sound.", "$ref": "#/$defs/address" },
+        "duration": { "description": "Its length: the worker sets its time limit from it.", "$ref": "common.schema.json#/$defs/ms" },
+        "call": { "description": "A call an earlier Attempt already made to the provider: collect it instead of paying again.", "$ref": "#/$defs/call" }
+      }
+    },
+    "render_order": {
+      "type": "object",
+      "required": ["step", "attempt", "recognition", "source", "read", "write"],
+      "properties": {
+        "step": { "const": "render" },
+        "attempt": { "$ref": "common.schema.json#/$defs/id" },
+        "recognition": { "$ref": "common.schema.json#/$defs/id" },
+        "source": { "$ref": "common.schema.json#/$defs/source_id" },
+        "read": { "description": "The Recognition.", "$ref": "#/$defs/address" },
+        "write": { "description": "For the caption file.", "$ref": "#/$defs/address" }
+      }
+    },
+    "call": {
+      "description": "A provider's call that is under way. Reported as soon as it is made, so that a restarted adapter collects it (tested: paid once).",
+      "type": "object",
+      "required": ["provider", "id"],
+      "properties": {
+        "provider": { "type": "string", "minLength": 1 },
+        "id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "progress": {
+      "description": "A stage began, or how far it is. A stage ends when the next one begins, so durations come from these times.",
+      "type": "object",
+      "required": ["n", "at", "stage"],
+      "properties": {
+        "n": { "description": "Counts this Attempt's reports from 1, so that one sent twice is stored once.", "type": "integer", "minimum": 1 },
+        "at": { "description": "When it happened, by the worker's clock.", "$ref": "common.schema.json#/$defs/time" },
+        "stage": { "description": "Known today: see known_stage.", "$ref": "common.schema.json#/$defs/code" },
+        "part": { "description": "How much of the stage is done.", "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "known_stage": {
+      "description": "read and write move files; probe and decode belong to prepare; acoustic, decode_repair and captions are the engine's; provider is the wait for a provider's call.",
+      "enum": ["read", "probe", "decode", "provider", "acoustic", "decode_repair", "captions", "render", "write"]
+    },
+    "usage": {
+      "description": "What a provider's call used, sent with a result and with a failure: a failed call costs money too. We count from this, because the bill comes hours later (R30).",
+      "type": "object",
+      "required": ["provider", "container"],
+      "properties": {
+        "provider": { "type": "string", "minLength": 1 },
+        "container": { "description": "How long the container lived for this call, as far as we can tell.", "$ref": "common.schema.json#/$defs/ms" },
+        "cold_start": { "description": "How long it took to start, if it had to.", "$ref": "common.schema.json#/$defs/ms" }
+      }
+    },
+    "prepare_result": {
+      "type": "object",
+      "required": ["at", "sound_hash", "duration", "decoder", "warnings"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/time" },
+        "sound_hash": { "description": "SHA-256 of the decoded samples: what makes two uploads one Audio (record 0008).", "$ref": "common.schema.json#/$defs/sha256" },
+        "duration": { "$ref": "common.schema.json#/$defs/ms" },
+        "decoder": { "description": "The ffmpeg that decoded it: another version may give other samples, hence another hash.", "type": "string", "minLength": 1 },
+        "track": {
+          "description": "Present when the upload is a video: its sound track, now stored beside it.",
+          "type": "object",
+          "required": ["type", "bytes"],
+          "properties": {
+            "type": { "type": "string", "pattern": "^audio/[a-z0-9.+-]+$" },
+            "bytes": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "warnings": { "description": "About the file, not the sound: they belong to the Upload.", "type": "array", "items": { "$ref": "common.schema.json#/$defs/code" }, "uniqueItems": true }
+      }
+    },
+    "recognize_result": {
+      "type": "object",
+      "required": ["at", "recognition"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/time" },
+        "recognition": { "$ref": "recognition.schema.json" },
+        "usage": { "$ref": "#/$defs/usage" }
+      }
+    },
+    "render_result": {
+      "description": "The file is in storage already. The facts a job shows come along, so that the control plane needs neither the file nor the Quran text.",
+      "type": "object",
+      "required": ["at", "bytes", "sha256", "recitation_percent", "surahs", "review"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/time" },
+        "bytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+        "recitation_percent": { "$ref": "common.schema.json#/$defs/percent" },
+        "surahs": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/surah_recited" } },
+        "review": { "$ref": "common.schema.json#/$defs/review" }
+      }
+    },
+    "failure": {
+      "description": "The Attempt ended without a result.",
+      "type": "object",
+      "required": ["at", "code", "retryable"],
+      "properties": {
+        "at": { "$ref": "common.schema.json#/$defs/time" },
+        "code": { "description": "Known today: see file_code and node_code. An unknown one counts as processing_failed.", "$ref": "common.schema.json#/$defs/code" },
+        "retryable": { "description": "false: no other try can succeed, so the job fails now.", "type": "boolean" },
+        "stage": { "$ref": "common.schema.json#/$defs/code" },
+        "detail": { "description": "For our logs. Never shown to a caller.", "type": "string", "maxLength": 4000 },
+        "usage": { "$ref": "#/$defs/usage" }
+      }
+    },
+    "file_code": {
+      "description": "The file is wrong. The caller sees these as they are (docs/api.md).",
+      "enum": ["empty_file", "not_audio", "no_audio_stream", "no_audio_samples", "audio_too_short", "decode_failed", "too_long", "too_big"]
+    },
+    "node_code": {
+      "description": "We are at fault, or we stopped it ourselves. A caller sees processing_failed, or nothing.",
+      "enum": ["engine_crashed", "engine_failed", "timed_out", "provider_failed", "provider_budget", "storage_failed", "render_failed", "cancelled", "internal"]
+    },
+    "receipt": {
+      "description": "The answer to a result. accepted: it is the result. late: another came first, this one was dropped. kept: nobody waits for it any more, it is stored for the next who asks.",
+      "type": "object",
+      "required": ["outcome"],
+      "properties": { "outcome": { "enum": ["accepted", "late", "kept"] } }
+    }
+  }
+}

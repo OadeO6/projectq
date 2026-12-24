@@ -1,0 +1,21 @@
+{
+ "because": "durations are whole milliseconds",
+ "at": "/longest",
+ "document": {
+  "step": "prepare",
+  "attempt": "019b4a10-7c00-7a17-8000-000000000017",
+  "read": {
+   "url": "https://example.r2.cloudflarestorage.com/projectq-dev/uploads/019b4a10-7c00-7a12-8000-000000000012?X-Amz-Signature=example",
+   "expires": "2026-12-24T10:15:02.120Z"
+  },
+  "longest": "1h",
+  "write_sound": {
+   "url": "https://example.r2.cloudflarestorage.com/projectq-dev/work/019b4a10-7c00-7a17-8000-000000000017.flac?X-Amz-Signature=example",
+   "expires": "2026-12-24T10:15:02.120Z"
+  },
+  "write_track": {
+   "url": "https://example.r2.cloudflarestorage.com/projectq-dev/sound/019b4a10-7c00-7a12-8000-000000000012?X-Amz-Signature=example",
+   "expires": "2026-12-24T10:15:02.120Z"
+  }
+ }
+}

@@ -19,7 +19,7 @@ Shortened, and with made-up `break` values:
     { "ref": "17:9:5", "start": 4140, "end": 4960, "break": 0.31 }
   ],
   "captions": [ { "first": 3, "last": 6, "start": 3240, "end": 6570 } ],
-  "notes": []
+  "notes": [ { "code": "words_missing", "start": 13780, "end": 15200, "voiced": 1170, "words": ["41:30:14", "41:30:15"], "probably_recited": false } ]
 }
 ```
 
@@ -31,7 +31,7 @@ Shortened, and with made-up `break` values:
 | `break` | how likely a caption should end after this word, from the sound and the grammar; 1 = always (a clear pause) |
 | `captions` | the engine's own cut: ranges of `words`, and when each is on screen (a little longer than its words) |
 | `doubt`, `quoted` on a caption | weak evidence, with the reasons; a verse quoted inside speech |
-| `notes` | where something may be missing or was inferred: a code, a place, the words concerned. No sentences |
+| `notes` | where something may be missing or was inferred: a code, a place (`start`, `end`), how much of it is voice (`voiced`), the words concerned as `ref`s. No sentences, and the same units as everywhere else: the engine writes seconds and separate surah and ayah numbers, the converter turns them into these |
 | `sound`, `unexplained` | how long there is sound, and how much of it no caption covers |
 
 **Tested** on 707 real engine results (23 hours, 14 218 captions, 62 964 words): turned into this and back, every caption was identical in every field, Arabic and English included. Only totals differ, by rounding. Size: 2.6 KB per minute of audio, 0.6 KB compressed. Not covered: a caption that crosses into the next verse (none of the 707 has one) and `break`, which the engine computes but does not write yet.
@@ -49,14 +49,17 @@ Today's cuts are not neutral. The engine cuts by sound and Arabic grammar, but a
 - **The raw output of the main model**, which would allow deciding again without the first step: 56 values, 50 times a second, about 330 KB a minute even in half precision, a third to two thirds of the audio track itself, and only useful with the other models' output. We keep the audio.
 - **Anything about a Source**, and the Arabic text.
 
-## The caption file: what a caller reads [proposed]
+**Rules besides the schema**, checked by whoever writes one and again by the control plane: each word is in exactly one caption, in order; words are in the order they were said; `unexplained` ≤ `sound` ≤ `duration`; no caption ends after the recording. A *word* or a note may, by up to a second (0.92 s at most, in 20 of the 707), because the models hear the end padded. All 707 results pass. Captions may overlap in time (8 do) and may end before their last word does (43 do): do not assume otherwise.
+
+## The caption file: what a caller reads [contract tested on examples]
 
 One file per Source, complete in itself.
 
 ```json
 {
   "format": "captions/1",
-  "recognition": "rec_4M…",
+  "recognition": "019b4a10-…",
+  "renderer": "1",
   "duration": 30020,
   "source": { "id": "yusuf_ali", "language": "en", "direction": "ltr", "translator": "Abdullah Yusuf Ali", "credit": "Translation: Abdullah Yusuf Ali, …" },
   "captions": [
@@ -78,6 +81,7 @@ What changes against the engine's present file, and why:
 - `text` instead of `en`, which today holds Urdu as well.
 - `verses` is always a list, instead of three fields and a fourth for the rare caption that crosses verses. `formula: "basmala"` stands in its place for an opening formula.
 - `direction`, because Urdu and Persian run right to left and a caller should not have to know that.
+- `renderer`, the version that wrote the file: a file that leaves our storage must still say what made it (R12).
 - `uncertain: true`, `quoted: true`, `repeated: true` appear only when true.
 - `credit` must be shown wherever the text is; that is a condition of using most Sources (R15). The Arabic has its own: `"arabic_credit": "Quran text: Tanzil Project, tanzil.net"`.
 
@@ -87,4 +91,6 @@ What changes against the engine's present file, and why:
 2. **New facts are new fields.** A field never changes its meaning.
 3. **If the Quran text edition changes**, old Recognitions keep naming theirs and are read through a word-to-word table. They are not rewritten.
 
-Code: `../spikes/recognition-format/` (`recognition.py` the conversion, `test.py` the 707 results, `recut.py` cutting again, `tanzil.py` the Arabic from Tanzil's file). It uses engine1-fork and its saved results, on this machine only.
+The exact shapes: `../packages/contracts/schemas/recognition.schema.json` and `captions.schema.json`, with real and made-up examples.
+
+Code: `../spikes/recognition-format/` (`recognition.py` the conversion, `examples.py` the contract's real examples, `test.py` the 707 results, `recut.py` cutting again, `tanzil.py` the Arabic from Tanzil's file). It uses engine1-fork and its saved results, on this machine only.
