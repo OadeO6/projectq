@@ -1,0 +1,134 @@
+// The backend: one program made of modules (docs/adr/0015-one-backend-in-modules.md). Its settings are environment
+// variables, listed in internal/config.
+//
+//	server            serve, until SIGTERM or Ctrl-C
+//	server migrate    bring the database to this build's migrations, then stop
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"projectq/backend/internal/config"
+	"projectq/backend/internal/db"
+	"projectq/backend/internal/health"
+	"projectq/backend/internal/httpapi"
+	"projectq/backend/internal/logging"
+	"projectq/backend/internal/processing"
+	"projectq/backend/internal/store"
+)
+
+func main() {
+	log := logging.New(os.Stdout, "backend")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Environ(), log, os.Stdout); err != nil {
+		log.Error("stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args, environ []string, log *slog.Logger, out io.Writer) error {
+	s, err := config.Load(environ)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 0:
+		return serve(ctx, s, log, out)
+	case len(args) == 1 && args[0] == "migrate":
+		return migrate(ctx, s, log)
+	}
+	return fmt.Errorf("unknown command %q: only migrate, or nothing to serve", args)
+}
+
+func migrate(ctx context.Context, s config.Settings, log *slog.Logger) error {
+	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	done, err := db.Migrate(ctx, pool)
+	if err != nil {
+		return err
+	}
+	log.Info("database migrated", "applied", done)
+	return nil
+}
+
+// serve starts even when a dependency is away: /healthz says the program lives, /readyz says what is missing, and it
+// recovers by itself when the dependency is back.
+func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writer) error {
+	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	proc, err := processing.New(s.Hatchet, out)
+	if err != nil {
+		return err
+	}
+	files := store.New(s.Storage.CredentialsFile, s.Storage.Bucket)
+	ready := health.New(log,
+		health.Check{Name: "database", Run: func(ctx context.Context) error { return db.Check(ctx, pool) }},
+		health.Check{Name: "hatchet", Run: proc.CheckHatchet},
+		health.Check{Name: "storage", Run: files.Check},
+	)
+
+	public, internal := httpapi.NewRouter(log), httpapi.NewRouter(log)
+	public.Get("/healthz", health.Alive)
+	internal.Get("/healthz", health.Alive)
+	internal.Method(http.MethodGet, "/readyz", ready) // never on the public side: it describes our insides
+
+	return listen(ctx, log, side{"public", s.Listen.Public, public}, side{"internal", s.Listen.Internal, internal})
+}
+
+type side struct {
+	name, address string
+	handler       http.Handler
+}
+
+// listen serves both sides until ctx ends, then lets the open requests finish.
+func listen(ctx context.Context, log *slog.Logger, sides ...side) error {
+	var servers []*http.Server
+	failed := make(chan error, len(sides))
+	for _, s := range sides {
+		l, err := new(net.ListenConfig).Listen(ctx, "tcp", s.address)
+		if err != nil {
+			return err // the program ends here, and with it whatever listened already
+		}
+		srv := &http.Server{Handler: s.handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+		servers = append(servers, srv)
+		go func() {
+			if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+				failed <- err
+			}
+		}()
+		log.Info("listening", "side", s.name, "address", l.Addr().String())
+	}
+	var err error
+	select {
+	case <-ctx.Done():
+		log.Info("stopping")
+	case err = <-failed:
+	}
+	end, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	for _, srv := range servers {
+		err = errors.Join(err, srv.Shutdown(end))
+	}
+	if err == nil {
+		log.Info("stopped")
+	}
+	return err
+}

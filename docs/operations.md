@@ -6,7 +6,7 @@ What counts as trouble, how the owner hears of it, what a waiting user is told, 
 
 A full monitoring and tracing stack comes later (R21). Until then a **checker inside the control plane** runs every minute: SQL over our own tables (jobs, events, Work, Dispatches), plus Hatchet's metrics endpoint for slots and reassignments. It writes what it finds as events and sends alerts. The event log already holds every time and stage (R13), so a stack added later reads the same facts; nothing is thrown away.
 
-## Health endpoints [proposed; R35]
+## Health endpoints [built and tested; R35]
 
 The control plane answers two questions, separately:
 
@@ -17,7 +17,7 @@ The control plane answers two questions, separately:
 
 What `/readyz` checks:
 - **our Postgres:** a query answers, and its migrations are the ones this build expects;
-- **Hatchet:** reachable with the control plane's token;
+- **Hatchet:** both of its servers answer to the control plane's token: the engine, which starts runs, and the API, which reads and cancels them. They can be away one without the other;
 - **R2:** the bucket answers with the current credentials. They are read from `~/.env.r2`, which the owner rotates (R33), so a rotation that went wrong shows up here.
 
 Rules:

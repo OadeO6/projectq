@@ -1,0 +1,91 @@
+// Package config holds the backend's settings: environment variables, read once at start into one typed struct
+// (docs/code-structure.md, Conventions). Nothing else in the backend reads the environment.
+//
+// Secrets are files, and the settings name them. A secret is read when it is used, so that a replaced file counts
+// without a restart; its value is never kept in a struct that could be logged.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/caarlos0/env/v11"
+)
+
+// Settings is everything the backend can be told.
+type Settings struct {
+	Listen   Listen   `envPrefix:"LISTEN_"`
+	Database Database `envPrefix:"DATABASE_"`
+	Hatchet  Hatchet  `envPrefix:"HATCHET_"`
+	Storage  Storage  `envPrefix:"STORAGE_"`
+}
+
+// Listen has two addresses because /readyz, and later the workers' endpoints, are never reachable from outside
+// (docs/operations.md, docs/deployment.md).
+type Listen struct {
+	Public   string `env:"PUBLIC,required,notEmpty"`   // what callers reach, host:port
+	Internal string `env:"INTERNAL,required,notEmpty"` // localhost, later the private network
+}
+
+// Database is our own Postgres.
+type Database struct {
+	Address  string     `env:"ADDRESS,required,notEmpty"` // host:port
+	Name     string     `env:"NAME,required,notEmpty"`
+	User     string     `env:"USER,required,notEmpty"`
+	Password SecretFile `env:"PASSWORD_FILE,required,notEmpty"` // read for every new connection
+}
+
+// URL is the address without the password.
+func (d Database) URL() string {
+	u := url.URL{Scheme: "postgres", User: url.User(d.User), Host: d.Address, Path: d.Name}
+	return u.String()
+}
+
+// Hatchet is reached at the addresses written in the token when it was made.
+type Hatchet struct {
+	Token SecretFile `env:"TOKEN_FILE,required,notEmpty"` // read at start: a new token needs a restart
+	TLS   bool       `env:"TLS" envDefault:"true"`        // off only where everything is on one machine
+}
+
+// Storage is the bucket on R2. The credentials file is the owner's, who rotates it (R33): looked at on every use.
+type Storage struct {
+	CredentialsFile string `env:"CREDENTIALS_FILE,required,notEmpty"`
+	Bucket          string `env:"BUCKET,required,notEmpty"`
+}
+
+// SecretFile is the path of a file that holds one secret.
+type SecretFile string
+
+// Read returns the secret as it is now.
+func (f SecretFile) Read() (string, error) {
+	b, err := os.ReadFile(string(f))
+	if err != nil {
+		return "", fmt.Errorf("secret: %w", err)
+	}
+	s := strings.TrimSpace(string(b))
+	if s == "" {
+		return "", fmt.Errorf("secret: %s is empty", string(f))
+	}
+	return s, nil
+}
+
+// Load reads the settings from the given variables ("NAME=value", as os.Environ gives them), and names everything that
+// is missing or wrong at once.
+func Load(environ []string) (Settings, error) {
+	s, err := env.ParseAsWithOptions[Settings](env.Options{Environment: env.ToMap(environ)})
+	var all env.AggregateError
+	if errors.As(err, &all) {
+		lines := make([]string, len(all.Errors))
+		for i, e := range all.Errors {
+			lines[i] = e.Error()
+		}
+		err = errors.New(strings.Join(lines, "; "))
+	}
+	if err != nil {
+		return Settings{}, fmt.Errorf("settings: %w", err)
+	}
+	return s, nil
+}

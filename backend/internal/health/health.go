@@ -1,0 +1,129 @@
+// Package health answers two questions apart from each other: is the program alive (/healthz), and can it do its work
+// (/readyz)? docs/operations.md, "Health endpoints".
+package health
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"projectq/backend/internal/logging"
+)
+
+const (
+	limit = 2 * time.Second // for each check
+	fresh = 5 * time.Second // an answer this old is given again, so that frequent probes do not reach the dependencies
+)
+
+// Check is one thing the backend cannot work without. Its error is shown on /readyz: it must not hold a secret.
+type Check struct {
+	Name string
+	Run  func(context.Context) error
+}
+
+// Result is what /readyz says about one dependency.
+type Result struct {
+	Name  string `json:"name"`
+	OK    bool   `json:"ok"`
+	Took  int64  `json:"took"` // milliseconds
+	Error string `json:"error,omitempty"`
+}
+
+// Report is the answer of /readyz.
+type Report struct {
+	Status string   `json:"status"` // "ready" or "not_ready"
+	At     string   `json:"at"`     // when the dependencies were asked
+	Checks []Result `json:"checks"`
+}
+
+// Ready runs the checks and remembers their answer for a few seconds.
+type Ready struct {
+	log    *slog.Logger
+	checks []Check
+
+	mu   sync.Mutex
+	at   time.Time
+	last Report
+}
+
+// New makes the /readyz handler.
+func New(log *slog.Logger, checks ...Check) *Ready {
+	return &Ready{log: log, checks: checks}
+}
+
+// Report asks every dependency at the same time, unless the last answer is fresh.
+func (r *Ready) Report() Report {
+	r.mu.Lock() // probes that arrive meanwhile wait for this answer instead of asking again
+	defer r.mu.Unlock()
+	if !r.at.IsZero() && time.Since(r.at) < fresh {
+		return r.last
+	}
+	out := Report{Status: "ready", At: time.Now().UTC().Format(logging.TimeFormat), Checks: make([]Result, len(r.checks))}
+	var wg sync.WaitGroup
+	for i, c := range r.checks {
+		wg.Go(func() { out.Checks[i] = run(c) })
+	}
+	wg.Wait()
+	for _, c := range out.Checks {
+		if !c.OK {
+			out.Status = "not_ready"
+		}
+	}
+	if out.Status != r.last.Status { // one line when it changes, not one per probe
+		level := slog.LevelInfo
+		if out.Status != "ready" {
+			level = slog.LevelWarn
+		}
+		r.log.Log(context.Background(), level, "readiness changed", "status", out.Status, "checks", out.Checks)
+	}
+	r.at, r.last = time.Now(), out
+	return out
+}
+
+// run ends after the limit even if the check itself does not. The context is not the probe's: the answer is for
+// everyone who asks in the next seconds, also when the first one hangs up.
+func run(c Check) Result {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	start := time.Now()
+	done := make(chan error, 1)
+	go func() { done <- c.Run(ctx) }()
+	var err error
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	res := Result{Name: c.Name, OK: err == nil, Took: logging.Since(start)}
+	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil && err != nil {
+		res.Error = "no answer within " + limit.String()
+	} else if err != nil {
+		res.Error = err.Error()
+	}
+	return res
+}
+
+func (r *Ready) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	rep := r.Report()
+	code := http.StatusOK
+	if rep.Status != "ready" {
+		code = http.StatusServiceUnavailable
+	}
+	answer(w, code, rep)
+}
+
+// Alive is /healthz: it looks at nothing outside the program. Restarts look only at this.
+func Alive(w http.ResponseWriter, _ *http.Request) {
+	answer(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func answer(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}

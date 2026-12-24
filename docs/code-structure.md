@@ -41,9 +41,10 @@ Set up once in M0 (`plans/README.md`), so that Go and Python agree from the firs
 
 - **Ids:** `uuidv7`, made by Postgres 18 (`data-model.md`); they sort by time. Hatchet's inputs carry ids only.
 - **Times:** UTC. In JSON, a moment is an RFC 3339 string and a duration is whole milliseconds, as in the Recognition.
-- **Logs:** one JSON object per line, written to standard output; every line about a job carries its job, Work and attempt ids, so one job can be followed across the backend, Hatchet and the workers (R12, R13). Go: `log/slog`. Python: the standard `logging` with a JSON formatter.
+- **Logs:** one JSON object per line, written to standard output; every line about a job carries its job, Work and attempt ids, so one job can be followed across the backend, Hatchet and the workers (R12, R13). Both write `time`, `level`, `msg`, `part` (which program), the ids, then the line's own fields; a test on each side holds the form. Go: `log/slog` (`internal/logging`). Python: the standard `logging` with a JSON formatter (`projectq_workers.logs`).
 - **Settings:** environment variables, read once at start into one typed settings object per program (the usual container convention, twelve-factor); secrets come as files, so a rotated file is read again without a restart. Nothing else reads the environment: engine1-fork's dozens of scattered environment switches are what this replaces.
-- **Errors:** callers get the error shapes of `api.md`; inside, an error carries enough to say which job, which step and whether trying again can help.
+- **Errors:** callers get the error shapes of `api.md`; inside, an error carries enough to say which job, which step and whether trying again can help (`internal/fault`, `projectq_workers.fault`).
+- **Unknown fields:** a reader ignores them in documents and reports, because a contract grows by new fields and the other side may be newer. In a caller's *request* they are refused: a misspelled option must not be ignored.
 
 ## The backend inside
 
@@ -51,7 +52,8 @@ A modular monolith (decision 0015): one program, made of modules that could each
 
 ```
 backend/
-  cmd/server/       the one program: the public API, the workers' endpoints, the background loops
+  cmd/server/       the one program: the public API, the workers' endpoints, the background loops; `server migrate`
+  tools/            the code generators, pinned, in a module of their own (decision 0016)
   cmd/qctl/         an operator's command line, when one is needed (e.g. mark a build replaced)
   internal/
     processing/     module: Audio, Uploads, Jobs, Work, Recognitions, Renderings (the control plane)
@@ -65,11 +67,12 @@ backend/
         checker/      the checks of operations.md
     httpapi/        the public HTTP API: chi routes generated from the contract, middleware; each module mounts its own group
     nodeapi/        HTTP for workers: progress, results
+    contract/       what is exchanged with the workers: tasks, reports, the Recognition; read against the schemas
     health/         /healthz and /readyz (operations.md)
     alerts/         where alerts go
     store/          object storage: keys and signed addresses
     db/             the pool, transactions, migrations, the leader lock
-    config/  logging/
+    config/  logging/  fault/  dbtest/ (a database of its own for each test)
   (later) internal/accounts/, internal/videos/, internal/feed/, ...: each shaped like processing/
 ```
 
@@ -146,7 +149,7 @@ Two languages read and write the same documents, so neither language's types can
 | Node reports | workers → backend: progress, results | `system-design.md` |
 | Events | backend → callers | `api.md` |
 
-Each contract is a schema plus example documents. The docs say what and why; the schema is the exact shape. For the API, the Go server's types and the apps' clients are generated from its OpenAPI file (decision 0016). For the rest, each side writes its own types (Go structs, pydantic models) and proves them on the examples.
+Each contract is a schema plus example documents, good ones and wrong ones: a wrong example names the place where it is wrong, and both languages must refuse it. `packages/contracts/README.md` says how to change one. The docs say what and why; the schema is the exact shape. For the API, the Go server's types and the apps' clients are generated from its OpenAPI file (decision 0016). For the rest, each side writes its own types (Go structs, pydantic models) and proves them on the examples.
 
 ## Taken from the other layout, and not
 

@@ -1,0 +1,70 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+var full = []string{
+	"LISTEN_PUBLIC=127.0.0.1:1", "LISTEN_INTERNAL=127.0.0.1:2",
+	"DATABASE_ADDRESS=127.0.0.1:3", "DATABASE_NAME=n", "DATABASE_USER=u ser", "DATABASE_PASSWORD_FILE=/run/pw",
+	"HATCHET_TOKEN_FILE=/run/token", "STORAGE_CREDENTIALS_FILE=/run/r2", "STORAGE_BUCKET=b", "SOMETHING_ELSE=x",
+}
+
+func TestLoad(t *testing.T) {
+	got, err := Load(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Settings{
+		Listen:   Listen{Public: "127.0.0.1:1", Internal: "127.0.0.1:2"},
+		Database: Database{Address: "127.0.0.1:3", Name: "n", User: "u ser", Password: "/run/pw"},
+		Hatchet:  Hatchet{Token: "/run/token", TLS: true}, // on unless somebody says otherwise
+		Storage:  Storage{CredentialsFile: "/run/r2", Bucket: "b"},
+	}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Error(d)
+	}
+	if u := got.Database.URL(); u != "postgres://u%20ser@127.0.0.1:3/n" {
+		t.Error(u)
+	}
+}
+
+func TestLoadNamesEverythingThatIsWrong(t *testing.T) {
+	t.Setenv("STORAGE_BUCKET", "only what is passed in counts")
+	_, err := Load([]string{"LISTEN_PUBLIC=x", "LISTEN_INTERNAL=", "HATCHET_TLS=perhaps"})
+	if err == nil {
+		t.Fatal("taken")
+	}
+	for _, name := range []string{"LISTEN_INTERNAL", "DATABASE_ADDRESS", "DATABASE_PASSWORD_FILE", "HATCHET_TOKEN_FILE", "TLS", "STORAGE_BUCKET"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("%s is not named in: %v", name, err)
+		}
+	}
+}
+
+func TestSecretFileIsReadEachTime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret")
+	f := SecretFile(path)
+	if _, err := f.Read(); err == nil {
+		t.Error("a missing file was taken")
+	}
+	for _, v := range []string{"first\n", "second"} {
+		if err := os.WriteFile(path, []byte(v), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := f.Read(); err != nil || got != strings.TrimSpace(v) {
+			t.Errorf("got %q, %v", got, err)
+		}
+	}
+	if err := os.WriteFile(path, []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Read(); err == nil {
+		t.Error("an empty file was taken")
+	}
+}

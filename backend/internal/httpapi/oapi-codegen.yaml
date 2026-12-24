@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+# Run by `make generate`. The contract is packages/contracts/openapi/api.json.
+package: httpapi
+generate:
+  chi-server: true
+  strict-server: true
+  models: true
+output-options:
+  skip-prune: true # Event and CaptionFile are sent or stored, not answered, and still belong to the contract

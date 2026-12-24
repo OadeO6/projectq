@@ -1,0 +1,12 @@
+# golangci-lint's own default set (staticcheck, errcheck, govet, ineffassign, unused) and a few that catch real mistakes.
+version: "2"
+linters:
+  enable: [bodyclose, errorlint, gosec, noctx, sqlclosecheck]
+  settings:
+    gosec:
+      excludes: [G304] # opening a file named by a variable: our paths come from the settings only
+  exclusions:
+    generated: strict
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx]

@@ -13,31 +13,41 @@ serves: R18, R21, R22, R36
 | Need | Choice | Why | Not chosen |
 |---|---|---|---|
 | HTTP routes and middleware | **chi** v5: a router and middleware set built on `net/http` | route groups and sub-routers, so each module mounts its own routes with its own middleware; a maintained middleware set (request id, real IP, recovery, timeouts; httprate and cors when needed); handlers stay standard `net/http`, so nothing is tied to it; no dependencies beyond the standard library | **Plain `net/http`:** our first choice; we would write route groups and the middleware ourselves (below). **Gin:** the most popular Go framework, but handlers take its own context type, and its middleware works only with Gin. **Echo:** the same tie, smaller community. **Fiber:** built on fasthttp instead of `net/http`, so standard middleware and HTTP/2 do not apply |
-| Access log | through slog: go-chi/httplog, which is built on slog, if M0 finds it fits; otherwise a short middleware of our own | one log format for everything | chi's default text logger |
+| Access log, recovery from panics | one short middleware of our own (`internal/httpapi/router.go`), through slog | one log format for everything; see "What M0 found" | **go-chi/httplog:** always writes the whole address, and one of ours carries a job's key in the query. **chi's Recoverer:** answers with an empty body, not the error shape of `api.md` |
 | The API from its contract | **oapi-codegen** v2: types and a strict server interface for chi, generated from the OpenAPI file in `packages/contracts` | contract first: a server that drifts from the contract does not compile, and mobile clients are generated from the same file | **ogen:** strong, but brings its own router and wrapper types, and is less widely used. **Huma:** code first: the contract would come out of Go code, while here the contract is shared with apps in other languages |
 | Checking requests | oapi-codegen's validator middleware for `net/http` handlers (kin-openapi), which chi takes as it is | requests are checked against the same contract | checks written by hand in each handler |
 | OpenAPI version | **3.0.3** | fully supported by oapi-codegen and by mobile client generators. oapi-codegen's 3.1 support is new (v2.8.0, called "initial" in its release notes). Move to 3.1 once both sides support it fully | 3.1 now |
 | Database driver | **pgx** v5 with its pool | the standard Postgres driver for Go; row locks, `LISTEN`/`NOTIFY`, `COPY` | `database/sql` with lib/pq: lib/pq is in maintenance mode |
 | Queries | **sqlc**: typed Go functions generated from plain SQL files | the SQL stays visible: the job rules depend on which rows are locked, and in what order | **GORM, ent:** an ORM hides both. **Query builders:** SQL assembled at run time |
-| Migrations | **goose**: numbered SQL files, embedded in the program | plain SQL; runs at start or from the command line | golang-migrate: equally sound; goose embeds its files and allows a Go step when one is needed |
+| Migrations | **goose**: numbered SQL files, embedded in the program | plain SQL; run by `server migrate`, a step of its own when deploying: the serving program never changes the schema, and `/readyz` says when the two do not fit | golang-migrate: equally sound; goose embeds its files and allows a Go step when one is needed |
 | Settings | environment variables, read once at start into one typed struct (**caarlos0/env**); secrets as files | the usual convention for containers (twelve-factor); one place reads the environment | **viper:** large, many sources, invites reading settings anywhere. Scattered `os.Getenv` calls: engine1-fork's mistake |
 | Logs | **log/slog**, JSON | standard library | zap, zerolog: faster, which we do not need |
 | Object storage | **AWS SDK for Go v2** (s3, presign) | S3 API only (0013); the reference client | minio-go: fine; the AWS SDK is the reference |
 | Hatchet | Hatchet's Go SDK, at the server's version | | |
 | Tests | standard `testing`, go-cmp for differences, the dev Postgres | standard | testify: not needed |
 | Lint | gofmt, go vet, **golangci-lint** (staticcheck, errcheck and its default set) | the common Go set | |
-| Pinning tools | Go tools (sqlc, goose, oapi-codegen) in `go.mod` as `tool` lines (`go get -tool`, Go 1.24+); golangci-lint as a pinned release binary, as its authors recommend | one version for everyone, no global installs | |
+| Schemas of the other contracts | **santhosh-tekuri/jsonschema** v6 | what workers send is held against the same schema files the workers use; Hatchet's SDK brings it already | checks written by hand |
+| Pinning tools | Go tools (sqlc, oapi-codegen) as `tool` lines (`go get -tool`, Go 1.24+) in a module of their own, `backend/tools/go.mod`; golangci-lint as a pinned release binary, by version and checksum | one version for everyone, no global installs | `tool` lines in the backend's own `go.mod`: see "What M0 found" |
 
 ## Changed the same day
 
 The first version of this record chose plain `net/http`, with no framework, and called it the most maintainable. The owner questioned that, and the claim was too strong: plain `net/http` is a respected choice in Go, not the only professional one. For a backend that grows into a social platform, module by module, a router with groups and a maintained middleware set does real work: route groups per module, middleware that others keep up, a shape new developers know. chi gives that while handlers stay standard, so the choice can be reversed. Gin was the other honest candidate; its own handler type tipped it.
+
+## What M0 found (2026-12-24)
+
+- **Tools need a module of their own.** With sqlc 1.32 as a `tool` line in the backend's `go.mod`, Go raised the backend itself from Go 1.26 to 1.27 and moved gRPC, `golang.org/x/net` and others past the versions Hatchet's SDK was tested with. A generator must not decide what the program runs on.
+- **goose is used as a library**, inside `server migrate`; its command line is not needed, so it is not pinned as a tool.
+- **`oneOf` is avoided in the OpenAPI file.** oapi-codegen turns "exactly one of `file` and `audio`" into a union type with its own accessors, and client generators do similar. The file says "not both" (`not`), and the service refuses neither.
+- **The contracts are a small Go module too** (`packages/contracts/go.mod`), because Go embeds files only from inside a module. The backend finds it by a `replace` line.
+- **An address from a header is not believed.** chi's older `RealIP` is deprecated for that reason; the caller's address is the connection's until Caddy stands in front (M4), then `ClientIPFromXFF` with Caddy's address.
 
 ## Python (the engine, the contracts, the workers)
 
 | Need | Choice | Why |
 |---|---|---|
 | Packaging, one lockfile | **uv** workspace | `../code-structure.md` |
-| Contract types | **pydantic** v2 | the standard for typed, validated data in Python |
+| Contract types | **pydantic** v2, strict: `"520"` is not a number | the standard for typed, validated data in Python |
+| Settings | **pydantic-settings** | the same conventions as the backend, with the library we have |
 | Lint and format | **ruff** | the common choice; replaces several tools |
 | Types | **mypy**, strict for the contracts and the workers. The engine arrives from engine1-fork untyped, and is tightened as it is cleaned | |
 | Tests | **pytest** | |
