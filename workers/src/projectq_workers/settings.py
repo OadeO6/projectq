@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 from hatchet_sdk import ClientConfig, Hatchet
-from hatchet_sdk.config import ClientTLSConfig
+from hatchet_sdk.config import ClientTLSConfig, HealthcheckConfig, OpenTelemetryConfig, TenacityConfig
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,9 +30,12 @@ class Settings(BaseSettings):
             raise ValueError(f"unset {', '.join(theirs)}: Hatchet's SDK would follow it past our settings")
         return Hatchet(
             config=ClientConfig(
-                _env_file=None,
+                _env_file=None,  # each part of the SDK's settings reads the files by itself
+                healthcheck=HealthcheckConfig(_env_file=None),
+                otel=OpenTelemetryConfig(_env_file=None),
+                tenacity=TenacityConfig(_env_file=None),
                 token=self.hatchet_token_file.read_text().strip(),
-                tls_config=ClientTLSConfig(strategy="tls" if self.hatchet_tls else "none"),
+                tls_config=ClientTLSConfig(_env_file=None, strategy="tls" if self.hatchet_tls else "none"),
                 # The SDK would send every line a task logs to Hatchet, where any node's token can read it.
                 disable_log_capture=True,
             )

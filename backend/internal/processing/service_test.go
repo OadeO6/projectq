@@ -68,10 +68,12 @@ func TestCheckHatchetWhenItIsAway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if s.CheckHatchetEngine(ctx) == nil || s.CheckHatchetAPI(ctx) == nil {
-		t.Error("nobody is there, and a check passed")
+	for name, check := range map[string]func(context.Context) error{"the engine": s.CheckHatchetEngine, "the API": s.CheckHatchetAPI} {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		if check(ctx) == nil {
+			t.Errorf("%s is not there, and its check passed", name)
+		}
+		cancel()
 	}
 }
 

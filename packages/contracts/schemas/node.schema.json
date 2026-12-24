@@ -85,7 +85,7 @@
       }
     },
     "standing": {
-      "description": "The answer to progress and to call. wanted false: stop now, kill the engine or cancel the provider's call, send the failure cancelled with its usage, and end the task.",
+      "description": "The answer to progress and to call. wanted false: stop now, kill the engine or cancel the provider's call, send the failure cancelled (with the usage of a call, if there was one), and return unwanted to Hatchet.",
       "type": "object",
       "required": ["wanted"],
       "properties": { "wanted": { "type": "boolean" } }
@@ -164,13 +164,13 @@
       }
     },
     "failure": {
-      "description": "The Attempt ended without a result. The worker then ends the Hatchet task with an error: one that Hatchet tries again when retryable is true, one that it does not when false.",
+      "description": "The Attempt ended without a result. The worker then ends the Hatchet task with an error: one that Hatchet tries again when retryable is true, one that it does not when false. Except cancelled after wanted false: that fails no Work, and the task returns unwanted.",
       "type": "object",
       "required": ["at", "code", "retryable"],
       "properties": {
         "at": { "$ref": "common.schema.json#/$defs/time" },
         "code": { "description": "Known today: see file_code and node_code. An unknown one counts as processing_failed.", "$ref": "common.schema.json#/$defs/code" },
-        "retryable": { "description": "false: no other try can succeed, so the job fails now.", "type": "boolean" },
+        "retryable": { "description": "false: no other try can succeed, so the job fails now (cancelled after wanted false excepted).", "type": "boolean" },
         "stage": { "$ref": "common.schema.json#/$defs/code" },
         "detail": { "description": "For our logs. Never shown to a caller.", "type": "string", "maxLength": 4000 },
         "usage": { "$ref": "#/$defs/usage" }

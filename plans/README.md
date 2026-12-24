@@ -14,13 +14,13 @@ Evidence, each run on this server:
 - **From a fresh clone** `make up` and `make check` pass (24 s and about 40 s, with the tools' build caches warm), beside a second setup in another slot.
 - **The check turns red** on a worker importing the engine's insides and on a wrong document among the good examples, and is green again without them. The import rules are also broken on purpose in every run (`tests/test_boundaries.py`).
 - **Hatchet's tokens** (`tests/test_hatchet.py`): a worker connects with its token; the control plane's token starts, follows and cancels a run, and cannot act as a worker; the worker's token cannot cancel.
-- **`/healthz` and `/readyz`:** 200 with everything up. With our Postgres stopped, with it hanging, with Hatchet's engine stopped, with its API stopped, and with a wrong key against the real R2: `/readyz` answers 503 and names what is missing, `/healthz` stays 200, and it recovers by itself.
+- **`/healthz` and `/readyz`:** 200 with everything up. With our Postgres stopped, with it hanging, with Hatchet's engine stopped, with its API stopped, and with a wrong key against the real R2: `/readyz` answers 503 and names what is missing, `/healthz` stays 200, and it recovers by itself. Done by hand, with `docker stop`, `pause` and a second settings file; the same as tests come with M4's drills.
 - **The contracts** hold on 707 real results: every one becomes a Recognition both languages take, and turns back into identical captions.
-- **Reviewed** by fresh subagents (R38): the three parts, then all fixes, then the last ones. What they found and what became of it is in the commits "after its review".
+- **Reviewed** by fresh subagents (R38): the three parts, then all fixes, then the changes after that, until nothing real was left. What was changed for it is in the commits that name a review.
 
-What came out differently than planned, with the reasons in decision 0016 ("What M0 found") and the documents named there: the code generators in a module of their own; our own access log; Hatchet as two dependencies on `/readyz`; the backend runs as a process in `dev/`, not in a container, so that a rotated R2 file counts.
+What came out differently than planned, with the reasons in decision 0016 ("What M0 found"): the code generators in a module of their own; our own access log and recovery; the backend as a process in `dev/`, not in a container. And in `docs/operations.md`: Hatchet as two dependencies on `/readyz`.
 
-What M1 finds ready, and what it must still decide or build, is marked "(M1)" in `docs/system-design.md`, "Tasks and reports". The untested draft in `/home/ubuntu/projectq` (`platform/`, `workers/pq/`, `deploy/`) stays a starting point for its steps; M0 took over its Compose file, token bootstrap, storage client and caption conversion, rewritten and tested.
+For M1: the messages between the control plane and the workers are defined and tested as documents; nothing sends or answers them yet, nor the API's calls. `docs/system-design.md`, "Tasks and reports", says what each side does with them. The untested draft in `/home/ubuntu/projectq` (`platform/`, `workers/pq/`, `deploy/`) stays a starting point for its steps; M0 took over its Compose file, token bootstrap, storage client and caption conversion, rewritten and tested.
 
 What was asked for, in order:
 

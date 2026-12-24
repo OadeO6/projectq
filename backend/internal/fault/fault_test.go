@@ -30,12 +30,15 @@ func TestFault(t *testing.T) {
 
 	var out bytes.Buffer
 	logging.New(&out, "backend").Error("failed", "error", f) // further up, where the context knows no job
-	var line struct{ Error map[string]any }
+	var line struct {
+		Job, Attempt string
+		Error        map[string]any
+	}
 	if err := json.Unmarshal(out.Bytes(), &line); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"step": "send", "code": "hatchet_unreachable", "retryable": true, "job": "j1", "attempt": "a1", "cause": "unexpected EOF"}
-	if d := cmp.Diff(want, line.Error); d != "" {
+	want := map[string]any{"step": "send", "code": "hatchet_unreachable", "retryable": true, "cause": "unexpected EOF"}
+	if d := cmp.Diff(want, line.Error); d != "" || line.Job != "j1" || line.Attempt != "a1" {
 		t.Errorf("%s: %s", out.String(), d)
 	}
 }

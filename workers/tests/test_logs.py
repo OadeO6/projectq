@@ -100,7 +100,10 @@ def test_what_cannot_be_json_is_written_as_text(out: io.StringIO) -> None:
         log.exception("other error")
     log.info("not a number", extra={"part_done": float("nan"), "n": 3})
     log.info("a key", extra={"thing": {(1, 2): 3}})
-    odd, other, nan, key = lines(out)
+    log.info("a file name that is not UTF-8: %s", b"\xff.mp3".decode(errors="surrogateescape"))
+    out.getvalue().encode()  # what a real stream does with it
+    odd, other, nan, key, name = lines(out)
+    assert name["msg"].endswith(".mp3")
     assert (nan["part_done"], nan["n"], nan["msg"]) == ("nan", 3, "not a number")
     assert key["thing"] == "{(1, 2): 3}"
     assert odd["thing"] == "{1}"

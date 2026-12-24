@@ -32,7 +32,14 @@ def test_the_hatchet_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tls
         "exp": 4102444800,
     }
     monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text("HATCHET_CLIENT_HOST_PORT=elsewhere:1\n")
+    stray = [
+        "HATCHET_CLIENT_HOST_PORT=elsewhere:1",
+        "HATCHET_CLIENT_TLS_ROOT_CA_FILE=/tmp/theirs.pem",
+        "HATCHET_CLIENT_TLS_SERVER_NAME=elsewhere",
+        "HATCHET_CLIENT_TENACITY_MAX_ATTEMPTS=1",
+        "HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED=true",
+    ]
+    (tmp_path / ".env").write_text("\n".join(stray))
     token = tmp_path / "token"
     token.write_text(
         "eyJhbGciOiJFUzI1NiJ9." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".c2ln\n"
@@ -41,6 +48,9 @@ def test_the_hatchet_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tls
     config = settings.hatchet().config
     assert (config.host_port, config.tls_config.strategy) == ("127.0.0.1:2", strategy)
     assert config.disable_log_capture
-    monkeypatch.setenv("HATCHET_CLIENT_HOST_PORT", "elsewhere:1")
-    with pytest.raises(ValueError, match="HATCHET_CLIENT_HOST_PORT"):
-        settings.hatchet()
+    assert "theirs" not in repr(config) and "elsewhere" not in repr(config)
+    assert not config.healthcheck.enabled and config.tenacity.max_attempts != 1
+    for name in ("HATCHET_CLIENT_HOST_PORT", "hatchet_client_host_port"):  # the SDK takes both
+        with monkeypatch.context() as patch, pytest.raises(ValueError, match=name):
+            patch.setenv(name, "elsewhere:1")
+            settings.hatchet()

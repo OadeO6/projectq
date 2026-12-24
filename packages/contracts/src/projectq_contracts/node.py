@@ -93,7 +93,7 @@ Stage = Literal["read", "probe", "decode", "provider", "acoustic", "decode_repai
 
 class Standing(Model):
     """The answer to `Progress` and to `Call`. Not wanted: kill the engine or cancel the call,
-    send the failure `cancelled` with its usage, and end the task."""
+    send the failure `cancelled`, and return `unwanted` to Hatchet."""
 
     wanted: bool
 

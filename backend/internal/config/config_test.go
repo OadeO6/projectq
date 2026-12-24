@@ -12,7 +12,7 @@ import (
 var full = []string{
 	"LISTEN_PUBLIC=127.0.0.1:1", "LISTEN_INTERNAL=127.0.0.1:2",
 	"DATABASE_ADDRESS=127.0.0.1:3", "DATABASE_NAME=n", "DATABASE_USER=u ser", "DATABASE_PASSWORD_FILE=/run/pw",
-	"HATCHET_TOKEN_FILE=/run/token", "STORAGE_CREDENTIALS_FILE=/run/r2", "STORAGE_BUCKET=b", "SOMETHING_ELSE=x",
+	"HATCHET_TOKEN_FILE=/run/token", "STORAGE_CREDENTIALS_FILE=/run/r2", "STORAGE_BUCKET=b", "SOMETHING_ELSE=x", "PG_PORT=our own, no library reads it",
 }
 
 func TestLoad(t *testing.T) {

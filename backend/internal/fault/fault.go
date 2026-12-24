@@ -30,30 +30,18 @@ func (f *Fault) Error() string {
 	if f.Err != nil {
 		s += ": " + f.Err.Error()
 	}
-	for _, v := range f.ids() {
+	for _, v := range f.IDs() {
 		s += fmt.Sprintf(" (%s %s)", v[0], v[1])
 	}
 	return s
 }
 
-func (f *Fault) ids() (known [][2]string) {
-	for _, v := range [][2]string{{"job", f.Job}, {"work", f.Work}, {"attempt", f.Attempt}} {
-		if v[1] != "" {
-			known = append(known, v)
-		}
-	}
-	return known
-}
-
 func (f *Fault) Unwrap() error { return f.Err }
 
-// LogValue writes the parts as fields, so that lines can be searched by code. The ids too: where a fault is logged, the
-// context may know nothing of the job any more.
+// LogValue writes the parts as fields, so that lines can be searched by code. The log handler puts its ids on the line
+// itself, as on any other.
 func (f *Fault) LogValue() slog.Value {
 	as := []slog.Attr{slog.String("step", f.Step), slog.String("code", f.Code), slog.Bool("retryable", f.Retryable)}
-	for _, v := range f.ids() {
-		as = append(as, slog.String(v[0], v[1]))
-	}
 	if f.Err != nil {
 		as = append(as, slog.String("cause", f.Err.Error()))
 	}

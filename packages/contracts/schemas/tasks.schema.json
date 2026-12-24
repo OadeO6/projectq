@@ -35,7 +35,7 @@
       }
     },
     "output": {
-      "description": "What a task returns to Hatchet when it ends without an error, for people looking at the dashboard: the result itself went to the control plane. A failed or cancelled task returns nothing: it raises.",
+      "description": "What a task returns to Hatchet when it ends without an error, for people looking at the dashboard: the result itself went to the control plane. A task that failed, or that Hatchet cancelled, returns nothing: it raises. One the control plane no longer wants returns unwanted.",
       "type": "object",
       "required": ["outcome"],
       "properties": {

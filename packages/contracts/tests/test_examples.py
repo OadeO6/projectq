@@ -168,6 +168,8 @@ def shape(node: Any, document: Any) -> Any:
     if not isinstance(node, dict):
         return node
     if "$ref" in node:
+        beside = set(node) - {"$ref", "title", "description", "default"}
+        assert not beside, f"put {beside} into what {node['$ref']} names: here it would not be compared"
         file, _, way = node["$ref"].partition("#")
         found = document = SCHEMAS[file] if file else document
         for key in filter(None, way.split("/")):

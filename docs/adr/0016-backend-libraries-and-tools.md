@@ -39,6 +39,8 @@ The first version of this record chose plain `net/http`, with no framework, and 
 - **goose is used as a library**, inside `server migrate`; its command line is not needed, so it is not pinned as a tool.
 - **`oneOf` is avoided in the OpenAPI file.** oapi-codegen turns "exactly one of `file` and `audio`" into a union type with its own accessors, and client generators do similar. The file says "not both" (`not`), and the service refuses neither.
 - **The contracts are a small Go module too** (`packages/contracts/go.mod`), because Go embeds files only from inside a module. The backend finds it by a `replace` line.
+- **The access log and the recovery from panics are ours** (`internal/httpapi/router.go`, about 50 lines). go-chi/httplog always writes the whole address with its query, and the address that lets a client follow one job will carry a key there. chi's `Recoverer` answers with an empty body, and its `RequestID` takes the caller's text of any length as the id.
+- **In `dev/` the backend runs as a process, not in a container.** The owner's R2 credentials file is replaced when it is rotated (R33), and a container that mounts one file keeps reading the file it was started with. On a server the *folder* has to be mounted (M4).
 - **An address from a header is not believed.** chi's older `RealIP` is deprecated for that reason; the caller's address is the connection's until Caddy stands in front (M4), then `ClientIPFromXFF` with Caddy's address.
 
 ## Python (the engine, the contracts, the workers)

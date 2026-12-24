@@ -4,6 +4,7 @@
 package logging
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"log/slog"
@@ -15,21 +16,29 @@ type About struct {
 	Job, Work, Attempt string
 }
 
+// IDs are the names and values of what is known.
+func (a About) IDs() (known [][2]string) {
+	for _, v := range [][2]string{{"job", a.Job}, {"work", a.Work}, {"attempt", a.Attempt}} {
+		if v[1] != "" {
+			known = append(known, v)
+		}
+	}
+	return known
+}
+
+// over returns a, with what it leaves empty taken from b.
+func (a About) over(b About) About {
+	return About{Job: cmp.Or(a.Job, b.Job), Work: cmp.Or(a.Work, b.Work), Attempt: cmp.Or(a.Attempt, b.Attempt)}
+}
+
+// about lets the handler find the About inside a value that is logged, such as a fault.Fault.
+func (a About) about() About { return a }
+
 type key struct{}
 
 // With returns a context whose lines also carry a. What was already known and is not in a stays.
 func With(ctx context.Context, a About) context.Context {
-	was := Of(ctx)
-	if a.Job == "" {
-		a.Job = was.Job
-	}
-	if a.Work == "" {
-		a.Work = was.Work
-	}
-	if a.Attempt == "" {
-		a.Attempt = was.Attempt
-	}
-	return context.WithValue(ctx, key{}, a)
+	return context.WithValue(ctx, key{}, a.over(Of(ctx)))
 }
 
 // Of returns what a context is about.
@@ -59,10 +68,14 @@ type handler struct{ slog.Handler }
 
 func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	a := Of(ctx)
-	for _, v := range []struct{ name, id string }{{"job", a.Job}, {"work", a.Work}, {"attempt", a.Attempt}} {
-		if v.id != "" {
-			r.AddAttrs(slog.String(v.name, v.id))
+	r.Attrs(func(field slog.Attr) bool { // where a fault is logged, the context may know nothing of the job any more
+		if f, ok := field.Value.Any().(interface{ about() About }); ok {
+			a = a.over(f.about())
 		}
+		return true
+	})
+	for _, v := range a.IDs() {
+		r.AddAttrs(slog.String(v[0], v[1]))
 	}
 	return h.Handler.Handle(ctx, r)
 }
