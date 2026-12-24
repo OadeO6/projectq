@@ -73,7 +73,17 @@ Limits:
 
 ## M0b: traces and metrics, the groundwork (R39)
 
-**Under way** from 2026-12-24, with the owner's go, by the agent that built M0, on a new branch from main. The design is in `docs/operations.md`, "Traces and metrics"; the libraries are in decision 0016. Both can change with a reason (R37).
+**Done** on 2026-12-24, on the branch `m0b-observability`; it waits for the owner's go before it is merged. What was built and how to use it: `docs/operations.md`, "Traces and metrics". What came out differently than planned, with the reasons: decision 0016, "What M0b found".
+
+The evidence, point by point of "Done when":
+- **One request, one trace, and its log lines lead there:** `tests/test_traces.py`, against the running backend and the local receiver.
+- **Through Hatchet and back:** the same file. The request, the start of the run, the worker's task and its report to the backend are one trace of four spans without a gap, and the log lines of both programs carry its id. The request is a small program's (`startrun`) and the report goes to an address that answers "not found": the real ones are M1.
+- **`/metrics` on the internal side only:** the same file, for the backend and a worker, and `cmd/server/main_test.go`.
+- **Nothing sent without a receiver set:** tests in both languages, and by hand: a backend and a real worker without `TRACES_ENDPOINT` made no connection to the receiver, which knew nothing of their traces, while the log lines of both still had the id.
+- **A receiver that hangs** (by hand, the receiver paused): requests took 2 ms, and the backend stopped in 1.0 s. Tests hold both programs to it.
+- **`make check`** is green, also from a clean clone (27 s to set up, 54 s to check). Four reviews by subagents: the backend, the workers, the fixes, and the last fixes.
+
+For M1: a job's work starts after its request has ended, so the trace is kept in the Dispatch row (`tracing.Carry`, `tracing.Continue`). `dispatch.Client.Start` returns when its context ends, but Hatchet's SDK goes on trying for up to minutes: a run may start late or twice.
 
 1. **Traces** in the backend and the workers: OpenTelemetry set up once per program from the settings, off unless an exporter is set; the incoming `traceparent` taken; `trace` and `span` on every log line written inside a trace.
 2. **Carried across:** from the backend into Hatchet's run metadata, out to a worker, and back on its reports. Shown with the test worker of `tests/`.

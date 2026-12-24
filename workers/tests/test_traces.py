@@ -118,6 +118,19 @@ def test_a_failed_task_says_which_error_and_not_its_text(
     assert (line["job"], line["attempt"]) == ("j1", "a1")  # although nobody up there knows them any more
 
 
+def test_an_error_that_looks_empty_is_still_an_error(caplog: pytest.LogCaptureFixture) -> None:
+    class Empty(Exception):
+        def __len__(self) -> int:
+            return 0
+
+    caplog.handler.setFormatter(JsonLine("light"))
+    before = count("render", "error")
+    with pytest.raises(Empty), task("render", run()):
+        raise Empty
+    assert count("render", "error") == before + 1
+    assert "stack" in json.loads(caplog.text)
+
+
 @pytest.mark.parametrize("error", [None, RuntimeError("stopped"), asyncio.CancelledError()])
 def test_a_cancelled_task_counts_as_such_however_it_ends(
     spans: InMemorySpanExporter, caplog: pytest.LogCaptureFixture, error: BaseException | None

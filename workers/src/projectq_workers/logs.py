@@ -42,7 +42,7 @@ class JsonLine(logging.Formatter):
         span = trace.get_current_span().get_span_context()
         if span.is_valid:
             line |= {"trace": trace.format_trace_id(span.trace_id), "span": trace.format_span_id(span.span_id)}
-        if error and record.exc_info:
+        if error is not None and record.exc_info:
             line["error"] = error.fields() if isinstance(error, Fault) else f"{type(error).__name__}: {error}"
             line["stack"] = self.formatException(record.exc_info)
         try:

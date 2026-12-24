@@ -4,17 +4,20 @@
 
 **Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone. It does nothing for a caller yet: no job can be created until M1.
 
+**M0b, traces and metrics, is done on the branch `m0b-observability`** (2026-12-24, worktree `/home/ubuntu/projectq-m0`; evidence in `plans/README.md`) and not merged yet: a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side.
+
 The design is complete enough to build on: the orchestrator is chosen and tested, and the path up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal, in the spikes.
 
 ## Waits for the owner
 
-- The go for M1, after M0b.
+- The go to merge M0b into `main`.
+- The go for M1, after that.
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 - A machine for heavy runs (the engine's identical-captions check, `engine.md`). This server loses CPU under long loads and will also run the platform; engine1-fork's server `regular` has not answered since mid-December; whole-corpus runs on Modal are against the owner's rule.
 
 ## Next
 
-**M0b: traces and metrics, the groundwork, is under way** (the owner's go, 2026-12-24; R39, `plans/README.md`). Then **M1: a recording in, captions out, on CPU, on this server**, when the owner says so. Its first steps can run at the same time as S2's and S3's: the streams are in the plan. A new worktree takes its own local setup: `make up SLOT=1`.
+**M1: a recording in, captions out, on CPU, on this server**, when the owner says so. Its first steps can run at the same time as S2's and S3's: the streams are in the plan. A new worktree takes its own local setup: `make up SLOT=1`.
 
 ## Not known yet
 
@@ -30,7 +33,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 ## Running now, and what exists outside git
 
 - The spike's containers (`projectq-spike-*`) are stopped; their data is kept. `spikes/hatchet/README.md` says how to start and how to remove them.
-- **The local setup of M0** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18104 (containers `projectq-dev-0-*`). `make down` there stops it.
-- **An untested draft** of the platform and workers (`platform/`, `workers/`, `deploy/`, moved out of the repo to `/home/ubuntu/projectq-draft` on 2026-12-24 when M0 was merged; nothing deleted) was written on 2026-12-22 by mistake. It has never run. Do not commit it or trust it: it is a starting point for M1, and each piece is tested as it is taken over; M0's pieces have been. `deploy/.env` holds generated secrets: never commit it. After the merge its `workers/` lies inside the real `workers/`: move the draft out of the repo first.
+- **The local setup** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18106 (containers `projectq-dev-0-*`); traces are shown at 18106. `make down` there stops it.
+- **An untested draft** of the platform and workers (`platform/`, `workers/`, `deploy/`, moved out of the repo to `/home/ubuntu/projectq-draft` on 2026-12-24 when M0 was merged; nothing deleted) was written on 2026-12-22 by mistake. It has never run. Do not commit it or trust it: it is a starting point for M1, and each piece is tested as it is taken over; M0's pieces have been. `deploy/.env` holds generated secrets: never commit it.
 - Docker images from that draft: `projectq-engine:6948987` (and `:current`) and `projectq-adapter:current`.
 - In the owner's Cloudflare account: the R2 bucket `projectq-dev`, empty, with the lifecycle rules of `storage.md`. Credentials stay in `~/.env.r2` (R33).

@@ -29,9 +29,9 @@ def task(name: str, ctx: Context) -> Iterator[None]:
             error = raised
             raise
         finally:
-            outcome = "cancelled" if ctx.is_cancelled else "error" if error else "ok"
+            outcome = "cancelled" if ctx.is_cancelled else "ok" if error is None else "error"
             TASKS.labels(name, outcome).observe(time.monotonic() - start)
             if outcome == "error":
-                log.error("task failed", exc_info=error, extra={"task": name})
+                log.error("task failed", exc_info=True, extra={"task": name})
             elif outcome == "cancelled":
-                log.info("task cancelled", exc_info=error, extra={"task": name})
+                log.info("task cancelled", exc_info=error is not None, extra={"task": name})

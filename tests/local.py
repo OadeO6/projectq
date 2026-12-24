@@ -18,7 +18,9 @@ def dev_settings() -> dict[str, str]:
     path = ROOT / "dev/run/backend.env"
     assert path.exists(), "these tests need the local setup: run `make up`"
     found = dict(line.split("=", 1) for line in path.read_text().splitlines())
-    code = (*ROOT.glob("backend/**/*.go"), *ROOT.glob("backend/**/*.sql"), *ROOT.glob("packages/contracts/**/*.go"))
+    kinds = ("backend/**/*.go", "backend/**/*.sql", "backend/go.*", "packages/contracts/**/*.go")
+    embedded = ("packages/contracts/schemas/*.json", "packages/contracts/openapi/*.json")
+    code = (f for kind in kinds + embedded for f in ROOT.glob(kind))
     newer = [f for f in code if f.stat().st_mtime > path.stat().st_mtime and not f.name.endswith("_test.go")]
     assert not newer, f"the running backend is older than {newer[0].relative_to(ROOT)}: run `make up` again"
     return found

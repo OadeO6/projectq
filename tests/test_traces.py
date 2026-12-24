@@ -94,5 +94,6 @@ def test_metrics_are_on_the_internal_side_only(worker: Path) -> None:
     for want in (build, up, "db_pool_connections{", "http_request_duration_seconds"):
         assert want in body
     (listening,) = (x for x in log_lines(worker) if x["msg"] == "listening")
+    assert listening["build"] == dev["BUILD"]
     status, body, _ = get(listening["address"] + "/metrics")
     assert status == 200 and build in body and "task_duration_seconds" in body
