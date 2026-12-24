@@ -1,0 +1,63 @@
+# The Python workspace: one lockfile for the engine and every worker (docs/code-structure.md).
+[project]
+name = "projectq"
+version = "0"
+description = "The root of the Python workspace. Nothing is installed from here."
+requires-python = "==3.12.*"
+
+[dependency-groups]
+dev = ["import-linter", "jsonschema", "mypy", "openapi-spec-validator", "pytest", "ruff", "types-jsonschema"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/contracts", "packages/engine", "workers"]
+
+[tool.uv.sources]
+projectq-contracts = { workspace = true }
+projectq-engine = { workspace = true }
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["spikes"] # throwaway code, kept as evidence
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["packages/contracts", "packages/engine", "workers", "tests"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true # a misspelled field in our own code
+init_typed = true
+
+# Who may import whom (docs/code-structure.md, "Keeping parts apart").
+[tool.importlinter]
+root_packages = ["projectq_contracts", "projectq_engine", "projectq_workers"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "The engine's insides are its own: only `projectq_engine` itself may be imported"
+type = "protected"
+protected_modules = ["projectq_engine.**"]
+allowed_importers = ["projectq_engine"]
+
+[[tool.importlinter.contracts]]
+name = "The engine computes and knows nothing else"
+type = "forbidden"
+source_modules = ["projectq_engine"]
+forbidden_modules = ["projectq_workers", "hatchet_sdk", "modal", "boto3", "psycopg", "requests", "httpx"]
+
+[[tool.importlinter.contracts]]
+name = "The contracts depend on no part"
+type = "forbidden"
+source_modules = ["projectq_contracts"]
+forbidden_modules = ["projectq_workers", "projectq_engine", "hatchet_sdk"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages", "workers", "tests"]
+addopts = ["--import-mode=importlib", "-q"]
+filterwarnings = ["error", "ignore::DeprecationWarning:hatchet_sdk"]

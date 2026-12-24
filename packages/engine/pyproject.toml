@@ -1,0 +1,10 @@
+[project]
+name = "projectq-engine"
+version = "0"
+description = "The engine: prepare, listen, render (docs/engine.md)."
+requires-python = "==3.12.*"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13,<0.15"]
+build-backend = "uv_build"

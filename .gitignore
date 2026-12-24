@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+
+# dev/: generated secrets and settings, the backend's binary and log
+dev/.env
+dev/run/
+.tools/

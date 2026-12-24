@@ -1,0 +1,10 @@
+[project]
+name = "projectq-contracts"
+version = "0"
+description = "What the parts exchange: the Python types of the schemas in this folder."
+requires-python = "==3.12.*"
+dependencies = ["pydantic>=2.13,<3"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.15"]
+build-backend = "uv_build"
