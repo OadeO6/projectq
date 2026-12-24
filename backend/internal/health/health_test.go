@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -70,7 +71,7 @@ func TestReadyzAsksAtTheSameTimeAndNotForLong(t *testing.T) {
 				case <-time.After(d):
 					return nil
 				case <-ctx.Done():
-					return ctx.Err()
+					return fmt.Errorf("the slow part: %w", ctx.Err())
 				}
 			}
 		}
@@ -78,16 +79,19 @@ func TestReadyzAsksAtTheSameTimeAndNotForLong(t *testing.T) {
 		r := New(logging.Discard(), Check{"a", slow(1500 * time.Millisecond)}, Check{"b", slow(time.Hour)}, Check{"c", deaf})
 		start := time.Now()
 		code, rep := get(t, r)
-		if took := time.Since(start); took != limit {
-			t.Errorf("took %v, want the limit of %v", took, limit)
+		if took := time.Since(start); took < limit || took > limit+200*time.Millisecond {
+			t.Errorf("took %v, want about the limit of %v", took, limit)
 		}
 		if code != 503 || !rep.Checks[0].OK || rep.Checks[0].Took != 1500 {
 			t.Errorf("%d %+v", code, rep)
 		}
 		for _, c := range rep.Checks[1:] {
-			if c.OK || c.Error != "no answer within 2s" {
+			if c.OK || !strings.HasPrefix(c.Error, "no answer within 2s: ") {
 				t.Errorf("%+v", c)
 			}
+		}
+		if !strings.Contains(rep.Checks[1].Error, "the slow part") {
+			t.Errorf("does not say what was waited for: %+v", rep.Checks[1])
 		}
 		time.Sleep(time.Minute) // let the deaf one end
 	})

@@ -22,15 +22,20 @@ ROOT = Path(__file__).parents[1]
     ],
 )
 def test_rule(tmp_path: Path, file: str, line: str, broken: str | None) -> None:
-    for src in ("packages/contracts/src", "packages/engine/src", "workers/src"):
-        shutil.copytree(ROOT / src, tmp_path, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+    """The real rules, on three packages of the same names that hold nothing else."""
     shutil.copy(ROOT / "pyproject.toml", tmp_path)
-    inside = tmp_path / "projectq_engine/listen"
-    inside.mkdir()
-    (inside / "__init__.py").touch()
-    (inside / "decode.py").write_text("thing = 1\n")
-    (tmp_path / "projectq_engine/__init__.py").write_text("from projectq_engine.listen.decode import thing\n")
-    (tmp_path / file).write_text(line + "\n")
+    sources = {
+        "projectq_contracts/__init__.py": "",
+        "projectq_engine/__init__.py": "from projectq_engine.listen.decode import thing\n",
+        "projectq_engine/listen/__init__.py": "",
+        "projectq_engine/listen/decode.py": "thing = 1\n",
+        "projectq_workers/__init__.py": "",
+        "projectq_workers/logs.py": "",
+        file: line + "\n",
+    }
+    for name, text in sources.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
 
     lint = Path(sys.executable).with_name("lint-imports")
     env = os.environ | {"PYTHONPATH": str(tmp_path)}

@@ -5,7 +5,6 @@ package health
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -84,8 +83,8 @@ func (r *Ready) Report() Report {
 	return out
 }
 
-// run ends after the limit even if the check itself does not. The context is not the probe's: the answer is for
-// everyone who asks in the next seconds, also when the first one hangs up.
+// run ends soon after the limit even if the check does not listen to its context. That context is not the probe's: the
+// answer is for everyone who asks in the next seconds, also when the first one hangs up.
 func run(c Check) Result {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
@@ -95,14 +94,16 @@ func run(c Check) Result {
 	var err error
 	select {
 	case err = <-done:
-	case <-ctx.Done():
-		err = ctx.Err()
+	case <-time.After(limit + 100*time.Millisecond): // a moment more for a check to say what it was waiting for
+		err = context.DeadlineExceeded
 	}
 	res := Result{Name: c.Name, OK: err == nil, Took: logging.Since(start)}
-	if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil && err != nil {
-		res.Error = "no answer within " + limit.String()
-	} else if err != nil {
+	switch {
+	case err == nil:
+	case ctx.Err() == nil:
 		res.Error = err.Error()
+	default:
+		res.Error = "no answer within " + limit.String() + ": " + err.Error()
 	}
 	return res
 }
