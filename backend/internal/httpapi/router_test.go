@@ -17,7 +17,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
@@ -31,7 +30,6 @@ func spans(t *testing.T) *tracetest.SpanRecorder {
 	t.Cleanup(func() { otel.SetTracerProvider(was) })
 	r := tracetest.NewSpanRecorder()
 	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(r)))
-	otel.SetTextMapPropagator(propagation.TraceContext{})
 	return r
 }
 
@@ -123,23 +121,28 @@ func TestASpanEndsHoweverTheHandlerDoes(t *testing.T) {
 
 // Spans are sent together: what one caller sends must not cost the others theirs, nor fill the memory or the receiver.
 func TestNothingACallerSendsIsInASpan(t *testing.T) {
-	recorded := spans(t)
-	r := NewRouter(Public, logging.Discard(), prometheus.NewRegistry())
-	r.Get("/healthz", func(http.ResponseWriter, *http.Request) {}) // without any route, chi skips what every route needs
-	long := strings.Repeat("x", 5000)
-	for _, req := range []*http.Request{httptest.NewRequest("GET", "/%ff", nil), httptest.NewRequest("GET", "/"+long, nil), httptest.NewRequest(long, "/", nil)} {
-		req.Header.Set("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
-		req.Header.Set("tracestate", "evil="+long[:200])
-		r.ServeHTTP(httptest.NewRecorder(), req)
-	}
-	for _, s := range recorded.Ended() {
-		all := fmt.Sprint(s.Name(), s.Attributes(), s.Links()[0].SpanContext.TraceState())
-		if !utf8.ValidString(all) || strings.Contains(all, "xxx") || len(all) > 400 {
-			t.Errorf("%d characters: %.300q", len(all), all)
+	for _, side := range []Side{Public, Internal} {
+		recorded := spans(t)
+		r := NewRouter(side, logging.Discard(), prometheus.NewRegistry())
+		r.Get("/healthz", func(http.ResponseWriter, *http.Request) {}) // without any route, chi skips what every route needs
+		long := strings.Repeat("x", 5000)
+		for _, req := range []*http.Request{httptest.NewRequest("GET", "/%ff", nil), httptest.NewRequest("GET", "/"+long, nil), httptest.NewRequest(long, "/", nil)} {
+			req.Header.Set("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
+			req.Header.Set("tracestate", "evil="+long[:200])
+			r.ServeHTTP(httptest.NewRecorder(), req)
 		}
-	}
-	if n := len(recorded.Ended()); n != 3 {
-		t.Errorf("%d spans", n)
+		for _, s := range recorded.Ended() {
+			all := fmt.Sprint(s.Name(), s.Attributes(), s.SpanContext().TraceState(), s.Parent().TraceState())
+			for _, l := range s.Links() {
+				all += l.SpanContext.TraceState().String()
+			}
+			if !utf8.ValidString(all) || strings.Contains(all, "xxx") || len(all) > 400 {
+				t.Errorf("%s, %d characters: %.300q", side, len(all), all)
+			}
+		}
+		if n := len(recorded.Ended()); n != 3 {
+			t.Errorf("%s: %d spans", side, n)
+		}
 	}
 }
 

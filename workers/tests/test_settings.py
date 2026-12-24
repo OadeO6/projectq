@@ -69,3 +69,13 @@ def test_variables_a_library_would_follow_are_refused(monkeypatch: pytest.Monkey
 def test_an_address_needs_a_host_and_a_port(address: str) -> None:
     with pytest.raises(ValidationError, match="listen_internal"):
         Settings(node_name="cpu-1", hatchet_token_file=Path("x"), listen_internal=address)
+
+
+def test_the_receiver_of_traces_is_a_whole_address() -> None:
+    with pytest.raises(ValidationError, match="traces_endpoint"):
+        Settings(
+            node_name="cpu-1",
+            hatchet_token_file=Path("x"),
+            listen_internal="127.0.0.1:0",
+            traces_endpoint="127.0.0.1:4318",
+        )

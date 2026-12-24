@@ -15,7 +15,7 @@ from typing import TextIO
 
 from opentelemetry import trace
 
-from projectq_workers.about import current
+from projectq_workers.about import About, current
 from projectq_workers.fault import Fault
 
 _LEVELS = {"WARNING": "WARN", "CRITICAL": "ERROR"}
@@ -36,8 +36,8 @@ class JsonLine(logging.Formatter):
         }
         line |= {k: v for k, v in vars(record).items() if k not in _STANDARD and k not in line}
         error = record.exc_info[1] if record.exc_info else None
-        if isinstance(error, Fault):
-            line |= error.about.ids()
+        if isinstance(was := getattr(error, "about", None), About):
+            line |= was.ids()
         line |= current().ids()
         span = trace.get_current_span().get_span_context()
         if span.is_valid:

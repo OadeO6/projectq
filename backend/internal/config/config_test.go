@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,6 +53,14 @@ func TestLoadRefusesWhatALibraryWouldFollow(t *testing.T) {
 	for _, name := range []string{"HATCHET_CLIENT_HOST_PORT", "PGSSLMODE", "OTEL_EXPORTER_OTLP_ENDPOINT"} {
 		if _, err := Load(append([]string{name + "=x"}, full...)); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("with %s set: %v", name, err)
+		}
+	}
+}
+
+func TestTheInternalSideIsNeverOnEveryInterfaceByOmission(t *testing.T) {
+	for _, address := range []string{":18101", "127.0.0.1"} {
+		if _, err := Load(append(slices.Clone(full), "LISTEN_INTERNAL="+address)); err == nil || !strings.Contains(err.Error(), "LISTEN_INTERNAL") {
+			t.Errorf("%q: %v", address, err)
 		}
 	}
 }

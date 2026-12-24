@@ -22,11 +22,11 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/propagation"
 	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
 	"go.opentelemetry.io/otel/trace"
 
 	"projectq/backend/internal/logging"
+	"projectq/backend/internal/tracing"
 )
 
 // maxBody is far above any request we take: files go straight to storage, never through the API.
@@ -130,13 +130,13 @@ func begin(side Side, r *http.Request) (context.Context, trace.Span) {
 	if probe(r.URL.Path) {
 		return ctx, trace.SpanFromContext(ctx)
 	}
-	theirs := otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(r.Header))
+	theirs := tracing.Continue(ctx, r.Header.Get("traceparent"))
 	options := []trace.SpanStartOption{trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(
 		semconv.HTTPRequestMethodKey.String(known(r.Method)), attribute.String("request", middleware.GetReqID(ctx)))}
 	if side == Internal {
 		ctx = theirs
-	} else if caller := trace.SpanContextFromContext(theirs); caller.IsValid() {
-		options = append(options, trace.WithLinks(trace.Link{SpanContext: caller.WithTraceState(trace.TraceState{})})) // it is free text
+	} else if caller := trace.LinkFromContext(theirs); caller.SpanContext.IsValid() {
+		options = append(options, trace.WithLinks(caller))
 	}
 	return otel.Tracer("projectq/backend/internal/httpapi").Start(ctx, known(r.Method), options...)
 }

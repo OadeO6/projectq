@@ -23,7 +23,6 @@ import (
 // Without one nothing is recorded and nothing leaves the program. The ids still exist and still travel, so that the log
 // lines of one request can be found in every part. The returned function sends what is waiting, and ends tracing.
 func Setup(ctx context.Context, name, build, endpoint string, log *slog.Logger) (stop func(context.Context) error, err error) {
-	otel.SetTextMapPropagator(format)
 	otel.SetErrorHandler(&errorLog{log: log})
 	options := []trace.TracerProviderOption{trace.WithResource(resource.NewSchemaless(
 		attribute.String("service.name", name), attribute.String("service.version", build)))}

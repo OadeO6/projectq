@@ -46,7 +46,7 @@ Counts and times, in the Prometheus format, which every monitoring stack reads: 
 | `http_request_duration_seconds` by `side`, `method`, `route`, `status` | requests, errors and times. `route` is the pattern, or `unmatched` |
 | `dependency_up`, `dependency_check_seconds` by `dependency` | the readiness checks. Reading the metrics asks them, at most every 5 s, so they are watched even when nobody probes |
 | `db_pool_*` | how busy the connections to our Postgres are, and how long requests waited for one |
-| `task_duration_seconds` by `task`, `outcome` (`ok`, `error`, `cancelled`) | a worker's tasks |
+| `task_duration_seconds` by `task`, `outcome` (`ok`, `error`, `cancelled`) | a worker's tasks. `cancelled` includes those that Hatchet's time limits stopped: from inside they look the same |
 | `build_info` by `build` | the commit that is running (`BUILD`, set by the image; `make up` sets it from git) |
 | `go_*`, `python_*`, `process_*` | the runtimes, memory, CPU |
 

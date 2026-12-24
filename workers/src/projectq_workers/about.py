@@ -30,12 +30,17 @@ def current() -> About:
 def about(*, job: str | None = None, work: str | None = None, attempt: str | None = None) -> Iterator[None]:
     """Everything inside is about these ids, and those already known. A new thread starts without them: say it again.
 
-    The span that is open gets them as well, so that a trace can be found by its job.
+    The span that is open gets them as well, so that a trace can be found by its job. An error that passes through takes
+    them along, whatever kind it is: it is usually logged further up, where nobody knows them any more.
     """
     known = _now.get()
     trace.get_current_span().set_attributes(About(job, work, attempt).ids())
     token = _now.set(About(job or known.job, work or known.work, attempt or known.attempt))
     try:
         yield
+    except BaseException as error:
+        if vars(error).get("about") in (None, _NOTHING):  # the innermost knows most, and is asked first
+            vars(error)["about"] = _now.get()
+        raise
     finally:
         _now.reset(token)

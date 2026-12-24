@@ -98,7 +98,13 @@ def test_a_failed_task_says_which_error_and_not_its_text(
 ) -> None:
     before = count("render", "error")
     caplog.handler.setFormatter(JsonLine("light"))
-    with pytest.raises(type(error)), task("render", run()), traces.span("a part of it"):
+    with (
+        pytest.raises(type(error)),
+        task("render", run()),
+        about(job="j1"),
+        about(attempt="a1"),
+        traces.span("a part of it"),
+    ):
         raise error
     part, whole = spans.get_finished_spans()
     for span in (part, whole):
@@ -108,7 +114,8 @@ def test_a_failed_task_says_which_error_and_not_its_text(
     # The log line has the text, and leads to the trace.
     line = json.loads(caplog.text)
     assert whole.context and line["trace"] == trace.format_trace_id(whole.context.trace_id)
-    assert (line["msg"], line["task"]) == ("task failed", "render") and "stack" in line
+    assert (line["msg"], line["level"], line["task"]) == ("task failed", "ERROR", "render") and "stack" in line
+    assert (line["job"], line["attempt"]) == ("j1", "a1")  # although nobody up there knows them any more
 
 
 @pytest.mark.parametrize("error", [None, RuntimeError("stopped"), asyncio.CancelledError()])
@@ -116,11 +123,19 @@ def test_a_cancelled_task_counts_as_such_however_it_ends(
     spans: InMemorySpanExporter, caplog: pytest.LogCaptureFixture, error: BaseException | None
 ) -> None:
     before = count("render", "cancelled")
+    caplog.set_level(logging.INFO)
+    caplog.handler.setFormatter(JsonLine("light"))
     with contextlib.suppress(RuntimeError, asyncio.CancelledError), task("render", run(cancelled=True)):
         if error:
             raise error
     assert count("render", "cancelled") == before + 1
-    assert caplog.text == ""
+    line = json.loads(caplog.text)
+    assert (line["msg"], line["level"], "trace" in line, "error" in line) == (
+        "task cancelled",
+        "INFO",
+        True,
+        bool(error),
+    )
 
 
 def test_the_time_a_task_takes_is_measured() -> None:
@@ -208,6 +223,7 @@ def test_a_receiver_that_is_away_does_not_fill_the_log() -> None:
     before = root.handlers[:]
     try:
         setup("light", out)
+        (handler,) = root.handlers
         for _ in range(5):
             logging.getLogger("opentelemetry.exporter.otlp").error("connection refused")
             logging.getLogger("projectq_workers").info("ours")
@@ -215,3 +231,5 @@ def test_a_receiver_that_is_away_does_not_fill_the_log() -> None:
         root.handlers[:] = before
     said = [json.loads(line)["msg"] for line in out.getvalue().splitlines()]
     assert (said.count("connection refused"), said.count("ours")) == (1, 5)
+    record = logging.makeLogRecord({"name": "opentelemetry.exporter", "created": time.time() + 61})
+    assert handler.filter(record)  # and a minute later it is said again

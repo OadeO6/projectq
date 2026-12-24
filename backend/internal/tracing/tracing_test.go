@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -88,7 +89,7 @@ func TestSpansArriveAtTheReceiver(t *testing.T) {
 			t.Errorf("a trace with flags %s: recorded %v", flags, !recorded)
 		}
 	}
-	if f := otel.GetTextMapPropagator().Fields(); slices.Contains(f, "baggage") {
+	if f := format.Fields(); slices.Contains(f, "baggage") {
 		t.Errorf("a caller's baggage would travel on: %v", f)
 	}
 	r := <-got
@@ -125,4 +126,18 @@ func TestSetupRefusesWhatIsNoAddress(t *testing.T) {
 			t.Errorf("%q was taken", endpoint)
 		}
 	}
+}
+
+func TestAReceiverThatStaysAwayIsLoggedAgainAfterAMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var out bytes.Buffer
+		e := &errorLog{log: logging.New(&out, "test")}
+		for range 130 { // seconds
+			e.Handle(io.ErrUnexpectedEOF)
+			time.Sleep(time.Second)
+		}
+		if n := strings.Count(out.String(), "\n"); n != 3 {
+			t.Errorf("%d lines in 130 s", n)
+		}
+	})
 }

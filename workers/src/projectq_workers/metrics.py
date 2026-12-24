@@ -29,5 +29,5 @@ def serve(address: str, build: str) -> str:
     BUILD.labels(build).set(1)
     server, _ = start_http_server(int(port), host)
     at = "{}:{}".format(*server.server_address[:2])
-    log.info("listening", extra={"side": "internal", "address": at})
+    log.info("listening", extra={"side": "internal", "address": at, "build": build})
     return at

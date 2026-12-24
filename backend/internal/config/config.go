@@ -9,6 +9,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -100,6 +101,9 @@ func Load(environ []string) (Settings, error) {
 	}
 	if err != nil {
 		return Settings{}, fmt.Errorf("settings: %w", err)
+	}
+	if host, _, err := net.SplitHostPort(s.Listen.Internal); err != nil || host == "" { // ":18101" is every interface
+		return Settings{}, fmt.Errorf("settings: LISTEN_INTERNAL is %q: it needs a host and a port", s.Listen.Internal)
 	}
 	return s, nil
 }

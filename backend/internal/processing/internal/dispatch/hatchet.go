@@ -74,8 +74,9 @@ func newClient(opts []hatchet.ClientOpt) (c *hatchet.Client, err error) {
 
 // Start starts a run and returns its id. The SDK writes the trace of ctx into the run's metadata, where the worker finds it.
 //
-// An error does not mean that no run was started: the answer may be what was lost. The SDK does not listen to ctx and
-// waits for a Hatchet that is away, so we leave it waiting and return.
+// An error does not mean that no run was started, nor that none will be. The SDK does not listen to ctx: when ctx ends we
+// return, and it goes on trying behind our back, for up to minutes while Hatchet is away. So whoever sends again must
+// make sure that a run which came twice, or late, does nothing the second time, and must not pile up calls.
 func (c *Client) Start(ctx context.Context, task string, input any) (run string, err error) {
 	type answer struct {
 		run string
