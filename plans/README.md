@@ -1,6 +1,6 @@
 # Plans
 
-The build in milestones: what each covers and how we know it is done. **Proposed 2026-12-23; building starts only when the owner says so.** Until then, only design work and measurements (`docs/status.md`, "Not known yet").
+The build in milestones: what each covers and how we know it is done. **Each milestone starts only when the owner says so.** Between them, only design work and measurements (`docs/status.md`, "Not known yet").
 
 The milestones, their order and their steps can be re-cut when the work shows a better way (R37). Each step is accepted when its test passes against the real code and a subagent has reviewed it (R38). Mark a milestone done here with the date and the evidence.
 
@@ -8,15 +8,21 @@ The milestones, their order and their steps can be re-cut when the work shows a 
 
 What every stream builds on. It comes first and from one agent because some of it is shared: the streams would each create it their own way, and collide. Example: the Python workspace's root and lockfile are shared by the workers and the engine, and whichever stream came second would rewrite them.
 
-**Under way**, authorised by the owner on 2026-12-23 and handed to one agent. How it is run:
-- **Where:** a git worktree, `/home/ubuntu/projectq-m0`, on the branch `m0-foundation`; the design session keeps committing docs on `main` in `/home/ubuntu/projectq`. Merged into `main` when "Done when" below passes and the owner agrees.
-- **Scope:** M0 only. M1 and later each need the owner's own go. No new cloud resources, no Modal, no deployments, no pushes.
-- **The draft:** untracked, so it exists only in `/home/ubuntu/projectq` (`platform/`, `workers/`, `deploy/`), not in the worktree. Read it from there.
-- **Real examples for the contracts:** engine1-fork results in `/home/ubuntu/quran_exp_r25/runs/census49/*.json` and `/home/ubuntu/quran_exp_r25/runs/reg101_r29d/json/*.json`, converted by `to_recognition` in `spikes/recognition-format/recognition.py` (see `test.py` there). Caption examples carry Arabic and translation text: follow `docs/licences.md` before committing them.
-- **Hatchet:** the tested setup is `spikes/hatchet/` (compose and README); the draft's `deploy/compose.yml` and `deploy/init.sh` add the scoped-token bootstrap, untested. Read `docs/research/orchestrator.md` first: Hatchet's defaults lose jobs.
-- **Design left to this milestone:** the task inputs and node reports field by field. Technical calls, written into the docs with their reasons (`AGENTS.md`, "Changing the design").
+**Done on 2026-12-24**, on the branch `m0-foundation` (worktree `/home/ubuntu/projectq-m0`). It is merged into `main` when the owner says so. No cloud resources, no Modal, no deployment, no push.
 
-In order:
+Evidence, each run on this server:
+- **From a fresh clone** `make up` and `make check` pass (24 s and about 40 s, with the tools' build caches warm), beside a second setup in another slot.
+- **The check turns red** on a worker importing the engine's insides and on a wrong document among the good examples, and is green again without them. The import rules are also broken on purpose in every run (`tests/test_boundaries.py`).
+- **Hatchet's tokens** (`tests/test_hatchet.py`): a worker connects with its token; the control plane's token starts, follows and cancels a run, and cannot act as a worker; the worker's token cannot cancel.
+- **`/healthz` and `/readyz`:** 200 with everything up. With our Postgres stopped, with it hanging, with Hatchet's engine stopped, with its API stopped, and with a wrong key against the real R2: `/readyz` answers 503 and names what is missing, `/healthz` stays 200, and it recovers by itself.
+- **The contracts** hold on 707 real results: every one becomes a Recognition both languages take, and turns back into identical captions.
+- **Reviewed** by fresh subagents (R38): the three parts, then all fixes, then the last ones. What they found and what became of it is in the commits "after its review".
+
+What came out differently than planned, with the reasons in decision 0016 ("What M0 found") and the documents named there: the code generators in a module of their own; our own access log; Hatchet as two dependencies on `/readyz`; the backend runs as a process in `dev/`, not in a container, so that a rotated R2 file counts.
+
+What M1 finds ready, and what it must still decide or build, is marked "(M1)" in `docs/system-design.md`, "Tasks and reports". The untested draft in `/home/ubuntu/projectq` (`platform/`, `workers/pq/`, `deploy/`) stays a starting point for its steps; M0 took over its Compose file, token bootstrap, storage client and caption conversion, rewritten and tested.
+
+What was asked for, in order:
 
 1. **The skeleton** of `docs/code-structure.md`. The Go module in `backend/` (Go 1.26, installed: 1.26.5), with a `cmd/server` that starts and stops cleanly; libraries and tools as decision 0016 lists them, tools pinned as it says. The Python workspace at the root (`pyproject.toml`, `uv.lock`; Python 3.12, as engine1-fork), whose members `packages/contracts`, `packages/engine` and `workers/` start as empty src-layout packages. Ruff comes through uv as a development dependency; it is not installed on this server.
 2. **The local setup** in `dev/`:
