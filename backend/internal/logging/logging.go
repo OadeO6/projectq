@@ -38,11 +38,14 @@ func Of(ctx context.Context) About {
 	return a
 }
 
-// New makes a logger. part says which program writes: "control".
+// New makes a logger. part says which program writes: "backend".
+//
+// time, level, msg, part, job, work and attempt are taken: a field of a line's own needs another name. Inside a group
+// (WithGroup) the ids would land in the group, so we do not use groups.
 func New(w io.Writer, part string) *slog.Logger {
-	h := slog.NewJSONHandler(w, &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-		if a.Key == slog.TimeKey && len(groups) == 0 {
-			return slog.String(slog.TimeKey, a.Value.Time().UTC().Format(TimeFormat))
+	h := slog.NewJSONHandler(w, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Value.Kind() == slog.KindTime { // the line's own time, and any other
+			return slog.String(a.Key, a.Value.Time().UTC().Format(TimeFormat))
 		}
 		return a
 	}})

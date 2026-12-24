@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,16 +17,20 @@ func TestLine(t *testing.T) {
 	log := New(&out, "backend")
 	ctx := With(context.Background(), About{Job: "j1"})
 	inner := With(ctx, About{Work: "w1", Attempt: "a1"})
-	log.InfoContext(inner, "stage began", "stage", "read", "at", time.UnixMilli(1500))
+	log.InfoContext(inner, "stage began", "stage", "read", "at", time.UnixMilli(1500).In(time.FixedZone("", 3600)), "time", 7)
 	log.With("n", 1).WarnContext(ctx, "again") // what With and an inner context add stays apart
 	log.Info("no job")
 
 	want := []map[string]any{
-		{"level": "INFO", "msg": "stage began", "part": "backend", "job": "j1", "work": "w1", "attempt": "a1", "stage": "read"},
+		{"level": "INFO", "msg": "stage began", "part": "backend", "job": "j1", "work": "w1", "attempt": "a1", "stage": "read", "at": "1970-01-01T00:00:01.500Z"},
 		{"level": "WARN", "msg": "again", "part": "backend", "job": "j1", "n": 1.0},
 		{"level": "INFO", "msg": "no job", "part": "backend"},
 	}
-	dec := json.NewDecoder(&out)
+	// A line's own field called time does not end the program, and does not replace the line's.
+	if s := out.String(); strings.Count(s, `,"time":7`) != 1 {
+		t.Fatal(s)
+	}
+	dec := json.NewDecoder(strings.NewReader(strings.Replace(out.String(), `,"time":7`, "", 1)))
 	for _, w := range want {
 		var got map[string]any
 		if err := dec.Decode(&got); err != nil {
@@ -36,7 +41,6 @@ func TestLine(t *testing.T) {
 			t.Errorf("time %v: %v", got["time"], err)
 		}
 		delete(got, "time")
-		delete(got, "at")
 		if d := cmp.Diff(w, got); d != "" {
 			t.Error(d)
 		}

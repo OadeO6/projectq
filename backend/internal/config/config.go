@@ -1,5 +1,6 @@
 // Package config holds the backend's settings: environment variables, read once at start into one typed struct
-// (docs/code-structure.md, Conventions). Nothing else in the backend reads the environment.
+// (docs/code-structure.md, Conventions). Nothing else of ours reads the environment. Two libraries do, Hatchet's SDK and
+// pgx, and would follow it past these settings: Load refuses to start with their variables set.
 //
 // Secrets are files, and the settings name them. A secret is read when it is used, so that a replaced file counts
 // without a restart; its value is never kept in a struct that could be logged.
@@ -46,7 +47,7 @@ func (d Database) URL() string {
 
 // Hatchet is reached at the addresses written in the token when it was made.
 type Hatchet struct {
-	Token SecretFile `env:"TOKEN_FILE,required,notEmpty"` // read at start: a new token needs a restart
+	Token SecretFile `env:"TOKEN_FILE,required,notEmpty"` // read at start, unlike the others: a new token needs a restart
 	TLS   bool       `env:"TLS" envDefault:"true"`        // off only where everything is on one machine
 }
 
@@ -75,7 +76,13 @@ func (f SecretFile) Read() (string, error) {
 // Load reads the settings from the given variables ("NAME=value", as os.Environ gives them), and names everything that
 // is missing or wrong at once.
 func Load(environ []string) (Settings, error) {
-	s, err := env.ParseAsWithOptions[Settings](env.Options{Environment: env.ToMap(environ)})
+	given := env.ToMap(environ)
+	for name := range given {
+		if strings.HasPrefix(name, "HATCHET_CLIENT_") || strings.HasPrefix(name, "PG") {
+			return Settings{}, fmt.Errorf("settings: %s is set: a library would follow it past our settings; unset it", name)
+		}
+	}
+	s, err := env.ParseAsWithOptions[Settings](env.Options{Environment: given})
 	var all env.AggregateError
 	if errors.As(err, &all) {
 		lines := make([]string, len(all.Errors))

@@ -45,7 +45,9 @@ Version 0.124.6, Python SDK 2.1.1. "Tested" refers to `spikes/hatchet/README.md`
 - The Python SDK starts a helper process that imports the worker's file again: load nothing heavy at import time (tested).
 - A task must notice its own cancellation: the flag is set, and our code has to stop the engine.
 
-- The Go SDK **panics** when its token cannot be read or has expired; `dispatch` turns that into an error (tested).
+- The Go SDK **panics** on a token it cannot read; `dispatch` turns that into an error (tested). An expired one it takes, and Hatchet refuses it (tested).
+- The Go SDK makes parts of its client at first use without a lock (`client.Runs()`): get them once, before starting goroutines. Found by `go test -race`.
+- Both SDKs follow `HATCHET_CLIENT_*` variables, and the Go one a `client.yaml` in the current folder, past what the program sets: our token went to another server (tested). The backend refuses to start with either.
 - The Python SDK writes its log lines in a form of its own, also from its helper process; `projectq_workers.logs.setup` takes them over, called where the worker's file is imported (tested).
 
 **Good to know**

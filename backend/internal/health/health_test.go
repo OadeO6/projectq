@@ -63,6 +63,32 @@ func TestReadyzNamesWhatIsMissingAndRecovers(t *testing.T) {
 	})
 }
 
+func TestReadinessLogSaysWhichDependencyChanged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var log bytes.Buffer
+		var database, hatchet error
+		r := New(logging.New(&log, "test"), Check{"database", func(context.Context) error { return database }},
+			Check{"hatchet", func(context.Context) error { return hatchet }})
+		r.Report()
+		database = errors.New("gone")
+		time.Sleep(fresh)
+		r.Report()
+		hatchet = errors.New("gone as well") // not ready before, not ready now, and still news
+		time.Sleep(fresh)
+		r.Report()
+		if n := strings.Count(log.String(), "readiness changed"); n != 3 {
+			t.Errorf("%d lines for 3 changes:\n%s", n, log.String())
+		}
+	})
+}
+
+func TestACheckThatPanicsIsAFailedCheck(t *testing.T) {
+	code, rep := get(t, New(logging.Discard(), Check{"a", func(context.Context) error { panic("a library's bug") }}))
+	if code != 503 || !strings.Contains(rep.Checks[0].Error, "a library's bug") {
+		t.Errorf("%d %+v", code, rep)
+	}
+}
+
 func TestReadyzAsksAtTheSameTimeAndNotForLong(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		slow := func(d time.Duration) func(context.Context) error {

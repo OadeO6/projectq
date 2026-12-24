@@ -9,6 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -29,6 +32,8 @@ func Open(ctx context.Context, url string, password func() (string, error)) (*pg
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	c.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	// pgx would wait 2 minutes for a database that hangs, with every place in the pool, and so miss that it is back.
+	c.ConnConfig.ConnectTimeout = 5 * time.Second
 	c.BeforeConnect = func(_ context.Context, cc *pgx.ConnConfig) error {
 		secret, err := password()
 		cc.Password = secret
@@ -42,7 +47,8 @@ func provider(pool *pgxpool.Pool) (*goose.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	one, err := lock.NewPostgresSessionLocker() // two deployments at once: one waits for the other
+	// Two deployments at once: one waits for the other, looking again every second, for 5 minutes.
+	one, err := lock.NewPostgresSessionLocker(lock.WithLockTimeout(1, 300))
 	if err != nil {
 		return nil, err
 	}
@@ -66,32 +72,30 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	return names, nil
 }
 
-// Expected is the number of the newest migration in this build.
-func Expected() (int64, error) {
-	names, err := fs.Glob(files, "migrations/*.sql")
-	if err != nil || len(names) == 0 {
-		return 0, errors.Join(errors.New("no migrations in this build"), err)
-	}
-	return goose.NumericComponent(names[len(names)-1]) // Glob sorts, and the numbers have a fixed width
-}
-
-// Check asks the database a question and compares its migrations with this build's.
+// Check asks the database a question: are all the migrations there that this build needs? Newer ones are fine. An older
+// build may run on a newer schema, during a deployment and after going back (docs/deployment.md).
 func Check(ctx context.Context, pool *pgxpool.Pool) error {
-	want, err := Expected()
+	p, err := provider(pool)
 	if err != nil {
 		return err
 	}
-	var have int64
-	err = pool.QueryRow(ctx, `select coalesce(max(version_id), 0) from goose_db_version where is_applied`).Scan(&have)
+	rows, _ := pool.Query(ctx, `select version_id from goose_db_version where is_applied`)
+	applied, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && pe.Code == "42P01" { // no such table: never migrated
-		have, err = 0, nil
+		err = nil
 	}
 	if err != nil {
 		return err
 	}
-	if have != want {
-		return fmt.Errorf("its migrations are at %d and this build expects %d: run `server migrate` of the build in use", have, want)
+	var missing []string
+	for _, s := range p.ListSources() {
+		if !slices.Contains(applied, s.Version) {
+			missing = append(missing, s.Path)
+		}
+	}
+	if missing != nil {
+		return fmt.Errorf("migrations missing: %s: run `server migrate`", strings.Join(missing, ", "))
 	}
 	return nil
 }

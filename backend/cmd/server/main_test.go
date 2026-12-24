@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,12 +15,15 @@ import (
 	"testing"
 	"time"
 
+	"projectq/backend/internal/db"
+	"projectq/backend/internal/dbtest"
 	"projectq/backend/internal/health"
 	"projectq/backend/internal/logging"
 )
 
-// The whole program with everything it depends on away: it starts, says so, and stops cleanly when told to.
-func TestServeWithoutItsDependencies(t *testing.T) {
+// settings are complete; Hatchet and R2 are away.
+func settings(t *testing.T, address, name, user, password string) []string {
+	t.Helper()
 	dir := t.TempDir()
 	file := func(name, content string) string {
 		p := filepath.Join(dir, name)
@@ -28,13 +32,18 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 		}
 		return p
 	}
-	claims := fmt.Sprintf(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://127.0.0.1:1","grpc_broadcast_address":"127.0.0.1:1","exp":%d}`, time.Now().Add(time.Hour).Unix())
-	environ := []string{
+	claims := fmt.Sprintf(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://127.0.0.1:2","grpc_broadcast_address":"127.0.0.1:2","exp":%d}`, time.Now().Add(time.Hour).Unix())
+	return []string{
 		"LISTEN_PUBLIC=127.0.0.1:0", "LISTEN_INTERNAL=127.0.0.1:0",
-		"DATABASE_ADDRESS=127.0.0.1:1", "DATABASE_NAME=x", "DATABASE_USER=x", "DATABASE_PASSWORD_FILE=" + file("pw", "db-secret"),
+		"DATABASE_ADDRESS=" + address, "DATABASE_NAME=" + name, "DATABASE_USER=" + user, "DATABASE_PASSWORD_FILE=" + file("pw", password),
 		"HATCHET_TOKEN_FILE=" + file("token", "e30."+base64.RawURLEncoding.EncodeToString([]byte(claims))+".c2ln"), "HATCHET_TLS=false",
-		"STORAGE_CREDENTIALS_FILE=" + file("r2", "R2_ENDPOINT=http://127.0.0.1:1\nR2_ACCESS_KEY_ID=k\nR2_SECRET_ACCESS_KEY=r2-secret\n"), "STORAGE_BUCKET=b",
+		"STORAGE_CREDENTIALS_FILE=" + file("r2", "R2_ENDPOINT=http://127.0.0.1:3\nR2_ACCESS_KEY_ID=k\nR2_SECRET_ACCESS_KEY=r2-secret\n"), "STORAGE_BUCKET=b",
 	}
+}
+
+// The whole program with everything it depends on away: it starts, says so, and stops cleanly when told to.
+func TestServeWithoutItsDependencies(t *testing.T) {
+	environ := settings(t, "127.0.0.1:1", "x", "x", "db-secret")
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	r, w := io.Pipe()
@@ -65,9 +74,9 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &rep); err != nil || code != 503 || len(rep.Checks) != 3 {
 		t.Errorf("/readyz: %d %s (%v)", code, body, err)
 	}
-	for _, c := range rep.Checks {
-		if c.OK || c.Error == "" {
-			t.Errorf("%+v", c)
+	for i, want := range []struct{ name, says string }{{"database", "127.0.0.1:1"}, {"hatchet", "(gRPC)"}, {"storage", "127.0.0.1:3"}} {
+		if c := rep.Checks[i]; c.OK || c.Name != want.name || !strings.Contains(c.Error, want.says) {
+			t.Errorf("%+v, want %+v", c, want)
 		}
 	}
 
@@ -81,7 +90,7 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 		t.Fatal("did not stop")
 	}
 	all := log.String() + body + <-rest
-	if !strings.Contains(all, `"msg":"stopped"`) || strings.Contains(all, "secret") {
+	if !strings.Contains(all, `"msg":"stopping"`) || strings.Contains(all, "secret") || strings.Contains(all, "cut off") {
 		t.Errorf("no clean end, or a secret in it:\n%s", all)
 	}
 	for _, l := range strings.Split(strings.TrimSpace(all), "\n") {
@@ -94,6 +103,92 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 func TestRunRefuses(t *testing.T) {
 	if err := run(context.Background(), nil, nil, logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "LISTEN_PUBLIC") {
 		t.Errorf("without settings: %v", err)
+	}
+	if err := run(context.Background(), []string{"migarte"}, settings(t, "127.0.0.1:1", "x", "x", "x"), logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "migarte") {
+		t.Errorf("a misspelled command: %v", err)
+	}
+	taken, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+	if err := listen(t.Context(), logging.Discard(), side{"public", taken.Addr().String(), nil}); err == nil {
+		t.Error("the address is taken, and nobody said so")
+	}
+}
+
+func TestMigrateCommand(t *testing.T) {
+	pool := dbtest.Empty(t)
+	c := pool.Config().ConnConfig
+	environ := settings(t, fmt.Sprintf("%s:%d", c.Host, c.Port), c.Database, c.User, dbtest.Password(t))
+	if err := run(t.Context(), []string{"migrate"}, environ, logging.Discard(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Check(t.Context(), pool); err != nil {
+		t.Error(err)
+	}
+}
+
+// Stopping lets a request finish, and does not wait for ever for one that does not.
+func TestStopping(t *testing.T) {
+	was := grace
+	grace = time.Second
+	defer func() { grace = was }()
+	for _, c := range []struct {
+		name  string
+		takes time.Duration
+		whole bool
+	}{{"finishes in time", 300 * time.Millisecond, true}, {"does not", time.Minute, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx, stop := context.WithCancel(t.Context())
+			inside, left := make(chan struct{}), make(chan struct{})
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer close(left)
+				close(inside)
+				select {
+				case <-time.After(c.takes):
+					_, _ = io.WriteString(w, "whole")
+				case <-r.Context().Done():
+				}
+			})
+			r, w := io.Pipe()
+			ended := make(chan error, 1)
+			go func() {
+				ended <- listen(ctx, logging.New(w, "backend"), side{"public", "127.0.0.1:0", h})
+				_ = w.Close()
+			}()
+			lines := bufio.NewScanner(r)
+			lines.Scan()
+			var l struct{ Address string }
+			if err := json.Unmarshal(lines.Bytes(), &l); err != nil {
+				t.Fatal(err)
+			}
+			go func() { _, _ = io.Copy(io.Discard, r) }()
+			answer := make(chan string, 1)
+			go func() {
+				res, err := http.Get("http://" + l.Address)
+				if err != nil {
+					answer <- ""
+					return
+				}
+				defer func() { _ = res.Body.Close() }()
+				b, _ := io.ReadAll(res.Body)
+				answer <- string(b)
+			}()
+			<-inside
+			start := time.Now()
+			stop()
+			if err := <-ended; err != nil {
+				t.Errorf("a stop is not a failure: %v", err)
+			}
+			if took := time.Since(start); took > grace+500*time.Millisecond {
+				t.Errorf("took %v", took)
+			}
+			if got := <-answer == "whole"; got != c.whole {
+				t.Errorf("answered in whole: %v, want %v", got, c.whole)
+			}
+			<-left // its context has ended
+		})
 	}
 }
 

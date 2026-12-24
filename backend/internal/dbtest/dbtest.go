@@ -51,6 +51,17 @@ func Empty(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// Password is the one of the local Postgres, for a test that starts the program itself.
+func Password(t *testing.T) string {
+	t.Helper()
+	u, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := u.User.Password()
+	return p
+}
+
 // New is a new database with every migration applied.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()

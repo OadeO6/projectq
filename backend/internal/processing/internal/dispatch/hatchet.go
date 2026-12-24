@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,9 @@ func Connect(s config.Hatchet, w io.Writer) (*hatchet.Client, error) {
 	})
 	l := zerolog.New(w).Level(zerolog.WarnLevel).With().Timestamp().Str("part", "hatchet-sdk").Logger()
 
+	if _, err := os.Stat("client.yaml"); err == nil {
+		return nil, errors.New("hatchet: its SDK would read client.yaml in this folder and follow it past our settings: remove it")
+	}
 	token, err := s.Token.Read()
 	if err != nil {
 		return nil, fmt.Errorf("hatchet: %w", err)
@@ -49,7 +53,8 @@ func Connect(s config.Hatchet, w io.Writer) (*hatchet.Client, error) {
 	return c, nil
 }
 
-// newClient makes an error of the SDK's panic: it panics on a token it cannot read, or that has expired.
+// newClient makes an error of the SDK's panic on a token it cannot read. One that has expired is taken: Hatchet refuses it,
+// and /readyz says so.
 func newClient(opts []hatchet.ClientOpt) (c *hatchet.Client, err error) {
 	defer func() {
 		if v := recover(); v != nil {
@@ -62,16 +67,17 @@ func newClient(opts []hatchet.ClientOpt) (c *hatchet.Client, err error) {
 // Check asks both of Hatchet's servers something, with our token. They are two programs: runs are started through the
 // engine (gRPC), and looked up and cancelled through the API (REST). With one of them gone we cannot do our work.
 func Check(ctx context.Context, c *hatchet.Client) error {
+	runs := c.Runs() // once: the SDK makes it at the first call, without a lock
 	engine := make(chan error, 1)
 	go func() {
-		_, err := c.Runs().GetDetails(ctx, uuid.New()) // a run that does not exist: "not found" is the good answer
+		_, err := runs.GetDetails(ctx, uuid.New()) // a run that does not exist: "not found" is the good answer
 		if status.Code(err) == codes.NotFound {
 			err = nil
 		}
 		engine <- err
 	}()
 	one := int64(1)
-	_, err := c.Runs().List(ctx, rest.V1WorkflowRunListParams{Limit: &one, Since: time.Now().Add(-time.Minute)})
+	_, err := runs.List(ctx, rest.V1WorkflowRunListParams{Limit: &one, Since: time.Now().Add(-time.Minute)})
 	if err != nil {
 		err = fmt.Errorf("the API (REST): %w", err)
 	}

@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"projectq/backend/internal/config"
 	"projectq/backend/internal/db"
 	"projectq/backend/internal/health"
@@ -31,10 +33,12 @@ func main() {
 	log := logging.New(os.Stdout, "backend")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	context.AfterFunc(ctx, stop) // a second signal kills at once
 	if err := run(ctx, os.Args[1:], os.Environ(), log, os.Stdout); err != nil {
 		log.Error("stopped", "error", err)
 		os.Exit(1)
 	}
+	log.Info("stopped")
 }
 
 func run(ctx context.Context, args, environ []string, log *slog.Logger, out io.Writer) error {
@@ -56,7 +60,7 @@ func migrate(ctx context.Context, s config.Settings, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	defer closePool(pool, log)
 	done, err := db.Migrate(ctx, pool)
 	if err != nil {
 		return err
@@ -72,7 +76,7 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
+	defer closePool(pool, log)
 	proc, err := processing.New(s.Hatchet, out)
 	if err != nil {
 		return err
@@ -97,7 +101,11 @@ type side struct {
 	handler       http.Handler
 }
 
-// listen serves both sides until ctx ends, then lets the open requests finish.
+// grace is how long open requests may take to finish when the program stops. Whoever stops us waits 10 s (Docker's
+// default, and dev/down.sh) before killing.
+var grace = 8 * time.Second
+
+// listen serves both sides until ctx ends, then lets the open requests finish, and cuts off those that do not.
 func listen(ctx context.Context, log *slog.Logger, sides ...side) error {
 	var servers []*http.Server
 	failed := make(chan error, len(sides))
@@ -106,8 +114,14 @@ func listen(ctx context.Context, log *slog.Logger, sides ...side) error {
 		if err != nil {
 			return err // the program ends here, and with it whatever listened already
 		}
-		srv := &http.Server{Handler: s.handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
-			ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+		srv := &http.Server{
+			Handler:           s.handler,
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second, // for a request's body, which is small: files never come through here
+			IdleTimeout:       2 * time.Minute,
+			MaxHeaderBytes:    64 << 10,
+			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		}
 		servers = append(servers, srv)
 		go func() {
 			if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
@@ -122,13 +136,25 @@ func listen(ctx context.Context, log *slog.Logger, sides ...side) error {
 		log.Info("stopping")
 	case err = <-failed:
 	}
-	end, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	end, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	for _, srv := range servers {
-		err = errors.Join(err, srv.Shutdown(end))
-	}
-	if err == nil {
-		log.Info("stopped")
+		if srv.Shutdown(end) != nil {
+			log.Warn("requests cut off: they did not finish in time", "waited", grace.Milliseconds())
+			_ = srv.Close() // this also ends the contexts of their handlers
+		}
 	}
 	return err
+}
+
+// closePool waits a moment for connections that are still in use, and no longer: a hanging database must not keep the
+// program from ending.
+func closePool(pool *pgxpool.Pool, log *slog.Logger) {
+	done := make(chan struct{})
+	go func() { pool.Close(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		log.Warn("database connections left open: they were still in use")
+	}
 }

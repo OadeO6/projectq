@@ -1,12 +1,13 @@
 // Package store is the only code that talks to object storage. It speaks the S3 API only, so that the provider is
 // configuration (record 0013). The credentials stay in the owner's file: it is looked at on every use, because they are
-// rotated from time to time (R33), and their values never reach a log or an error.
+// rotated from time to time (R33), and neither the key nor the secret ever reaches a log or an error.
 package store
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -40,9 +41,13 @@ func (s *Store) s3() (*s3.Client, error) {
 	if s.client != nil && os.SameFile(now, s.read) && now.ModTime().Equal(s.read.ModTime()) && now.Size() == s.read.Size() {
 		return s.client, nil
 	}
+	s.client = nil // whatever happens now, the old credentials no longer count
 	v, err := values(s.file, "R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 	if err != nil {
 		return nil, err
+	}
+	if u, err := url.Parse(v["R2_ENDPOINT"]); err != nil || u.Host == "" || !strings.HasPrefix(u.Scheme, "http") {
+		return nil, fmt.Errorf("R2_ENDPOINT in %s is not an address", s.file) // not quoted: it may be a misplaced secret
 	}
 	s.client = s3.New(s3.Options{
 		Region:       "auto",

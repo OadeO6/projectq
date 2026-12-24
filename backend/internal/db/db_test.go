@@ -6,8 +6,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/pressly/goose/v3/lock"
 
 	"projectq/backend/internal/db"
 	"projectq/backend/internal/dbtest"
@@ -15,18 +19,30 @@ import (
 
 func TestMigrateAndCheck(t *testing.T) {
 	pool, ctx := dbtest.Empty(t), context.Background()
-	if err := db.Check(ctx, pool); err == nil || !strings.Contains(err.Error(), "migrations are at 0") {
+	if err := db.Check(ctx, pool); err == nil || !strings.Contains(err.Error(), "00001_processing.sql") {
 		t.Errorf("before any migration: %v", err)
 	}
-	var wg sync.WaitGroup // two deployments at once
-	for range 2 {
-		wg.Go(func() {
-			if _, err := db.Migrate(ctx, pool); err != nil {
-				t.Error(err)
-			}
-		})
+	other, err := pool.Acquire(ctx) // another deployment is migrating: it holds goose's lock
+	if err != nil {
+		t.Fatal(err)
 	}
-	wg.Wait()
+	if _, err := other.Exec(ctx, `select pg_advisory_lock($1)`, lock.DefaultLockID); err != nil {
+		t.Fatal(err)
+	}
+	migrated := make(chan error, 1)
+	go func() { _, err := db.Migrate(ctx, pool); migrated <- err }()
+	select {
+	case err := <-migrated:
+		t.Errorf("did not wait for the other deployment: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if _, err := other.Exec(ctx, `select pg_advisory_unlock_all()`); err != nil {
+		t.Fatal(err)
+	}
+	other.Release()
+	if err := <-migrated; err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Check(ctx, pool); err != nil {
 		t.Error(err)
 	}
@@ -36,8 +52,14 @@ func TestMigrateAndCheck(t *testing.T) {
 	if _, err := pool.Exec(ctx, `insert into goose_db_version(version_id, is_applied) values (99999, true)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Check(ctx, pool); err == nil || !strings.Contains(err.Error(), "at 99999") {
-		t.Errorf("a database newer than the build: %v", err)
+	if err := db.Check(ctx, pool); err != nil {
+		t.Errorf("a newer build has migrated, and this one went back: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `delete from goose_db_version where version_id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Check(ctx, pool); err == nil {
+		t.Error("one of ours is missing behind a newer one")
 	}
 }
 
@@ -120,6 +142,69 @@ func TestInTxTriesAgainOnlyAfterAConflict(t *testing.T) {
 		if calls != c.calls || (err == nil) != c.ok {
 			t.Errorf("%s failing %d times: ran %d times, %v", c.code, c.fails, calls, err)
 		}
+	}
+}
+
+// broken stands for a connection that fails while the transaction ends.
+type broken struct {
+	pgx.Tx
+	commit   func() error
+	rollback func(context.Context)
+}
+
+func (b broken) Commit(context.Context) error { return b.commit() }
+func (b broken) Rollback(ctx context.Context) error {
+	b.rollback(ctx)
+	return nil
+}
+
+type beginner func() pgx.Tx
+
+func (b beginner) Begin(context.Context) (pgx.Tx, error) { return b(), nil }
+
+func TestInTxAtItsEnd(t *testing.T) {
+	ctx, nothing := context.Background(), func(context.Context) {}
+	one := func(db.DBTX) (int, error) { return 1, nil }
+
+	commits := 0
+	got, err := db.InTx(ctx, beginner(func() pgx.Tx {
+		return broken{rollback: nothing, commit: func() error {
+			if commits++; commits == 1 {
+				return &pgconn.PgError{Code: "40001"}
+			}
+			return nil
+		}}
+	}), same, one)
+	if got != 1 || err != nil || commits != 2 {
+		t.Errorf("a conflict found at the commit: %d, %v, %d commits", got, err, commits)
+	}
+
+	// The network is gone. The caller has left, and the transaction's end must neither be skipped nor wait for ever.
+	synctest.Test(t, func(t *testing.T) {
+		gone, cancel := context.WithCancel(t.Context())
+		hangs := broken{rollback: func(ctx context.Context) {
+			if ctx.Err() != nil {
+				t.Error("the rollback was given a context that had ended")
+			}
+			<-ctx.Done()
+		}}
+		start := time.Now()
+		_, err := db.InTx(gone, beginner(func() pgx.Tx { return hangs }), same, func(db.DBTX) (int, error) { cancel(); return 1, nil })
+		if !errors.Is(err, context.Canceled) || time.Since(start) != 5*time.Second {
+			t.Errorf("%v after %v", err, time.Since(start))
+		}
+	})
+
+	// A caller that leaves between two tries is not kept waiting, nor its work done after all.
+	gone, cancel := context.WithCancel(ctx)
+	calls := 0
+	_, err = db.InTx(gone, beginner(func() pgx.Tx { return broken{rollback: nothing} }), same, func(db.DBTX) (int, error) {
+		calls++
+		cancel()
+		return 0, &pgconn.PgError{Code: "40P01"}
+	})
+	if !errors.Is(err, context.Canceled) || calls != 1 {
+		t.Errorf("%v after %d calls", err, calls)
 	}
 }
 

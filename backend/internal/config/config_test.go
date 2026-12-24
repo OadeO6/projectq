@@ -47,6 +47,14 @@ func TestLoadNamesEverythingThatIsWrong(t *testing.T) {
 	}
 }
 
+func TestLoadRefusesWhatALibraryWouldFollow(t *testing.T) {
+	for _, name := range []string{"HATCHET_CLIENT_HOST_PORT", "PGSSLMODE"} {
+		if _, err := Load(append([]string{name + "=x"}, full...)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("with %s set: %v", name, err)
+		}
+	}
+}
+
 func TestSecretFileIsReadEachTime(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "secret")
 	f := SecretFile(path)

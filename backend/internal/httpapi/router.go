@@ -3,6 +3,8 @@
 package httpapi
 
 import (
+	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,7 +29,7 @@ const maxBody = 1 << 20
 // address: chi's older RealIP believes whatever a client writes into a header.
 func NewRouter(log *slog.Logger) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.ClientIPFromRemoteAddr, record(log), middleware.RequestSize(maxBody))
+	r.Use(requestID, middleware.ClientIPFromRemoteAddr, record(log), middleware.RequestSize(maxBody), middleware.GetHead)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusNotFound, Error{Code: "not_found", Message: "there is nothing at this address"})
 	})
@@ -35,6 +37,16 @@ func NewRouter(log *slog.Logger) *chi.Mux {
 		refuse(w, http.StatusMethodNotAllowed, Error{Code: "method_not_allowed", Message: "this address does not take that method"})
 	})
 	return r
+}
+
+// requestID gives every request an id of ours, on its log lines and in the answer, so that a caller can name it. chi's own
+// takes whatever the caller sends as X-Request-Id: any text of any length, or another request's id.
+func requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := rand.Text()
+		w.Header().Set(middleware.RequestIDHeader, id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), middleware.RequestIDKey, id)))
+	})
 }
 
 // record writes one line per request, and turns a panic into a line and an answer in the shape callers know.
@@ -50,13 +62,14 @@ func record(log *slog.Logger) func(http.Handler) http.Handler {
 			defer func() {
 				about := []slog.Attr{slog.String("request", middleware.GetReqID(ctx)), slog.String("method", r.Method),
 					slog.String("path", r.URL.Path), slog.String("from", middleware.GetClientIP(ctx))}
-				if v := recover(); v != nil {
+				v, begun := recover(), ww.Status() != 0
+				if v != nil {
 					if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) { // a handler's way of dropping the connection
 						panic(v)
 					}
 					log.LogAttrs(ctx, slog.LevelError, "panic", append(about,
 						slog.String("error", fmt.Sprint(v)), slog.String("stack", string(debug.Stack())))...)
-					if ww.Status() == 0 {
+					if !begun {
 						refuse(ww, http.StatusInternalServerError, Error{Code: "internal", Message: "something went wrong on our side", Retryable: true})
 					}
 				}
@@ -67,6 +80,9 @@ func record(log *slog.Logger) func(http.Handler) http.Handler {
 				log.LogAttrs(ctx, level(r.URL.Path, status), "request", append(about,
 					slog.String("route", chi.RouteContext(ctx).RoutePattern()), // groups lines that differ only in an id
 					slog.Int("status", status), slog.Int("bytes", ww.BytesWritten()), slog.Int64("took", logging.Since(start)))...)
+				if v != nil && begun {
+					panic(http.ErrAbortHandler) // half an answer went out: drop the connection, so that it does not look whole
+				}
 			}()
 			next.ServeHTTP(ww, r)
 		})

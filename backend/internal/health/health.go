@@ -5,8 +5,10 @@ package health
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -72,7 +74,8 @@ func (r *Ready) Report() Report {
 			out.Status = "not_ready"
 		}
 	}
-	if out.Status != r.last.Status { // one line when it changes, not one per probe
+	same := slices.EqualFunc(out.Checks, r.last.Checks, func(a, b Result) bool { return a.OK == b.OK })
+	if !same { // one line when a dependency goes or comes back, not one per probe
 		level := slog.LevelInfo
 		if out.Status != "ready" {
 			level = slog.LevelWarn
@@ -90,7 +93,14 @@ func run(c Check) Result {
 	defer cancel()
 	start := time.Now()
 	done := make(chan error, 1)
-	go func() { done <- c.Run(ctx) }()
+	go func() {
+		defer func() {
+			if v := recover(); v != nil { // a library's mistake while asking must not end the program
+				done <- fmt.Errorf("the check itself failed: %v", v)
+			}
+		}()
+		done <- c.Run(ctx)
+	}()
 	var err error
 	select {
 	case err = <-done:

@@ -16,7 +16,7 @@ The control plane answers two questions, separately:
 | `GET /readyz` | can it do its work? | each dependency, at the same time, each with a 2 s limit | `200` when all pass, `503` when any fails, and one line per dependency: passed or not, how long it took, what went wrong |
 
 What `/readyz` checks:
-- **our Postgres:** a query answers, and its migrations are the ones this build expects;
+- **our Postgres:** a query answers, and every migration this build needs is there. Newer ones are fine: an older build may run on a newer schema (`deployment.md`);
 - **Hatchet:** both of its servers answer to the control plane's token: the engine, which starts runs, and the API, which reads and cancels them. They can be away one without the other;
 - **R2:** the bucket answers with the current credentials. They are read from `~/.env.r2`, which the owner rotates (R33), so a rotation that went wrong shows up here.
 

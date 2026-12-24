@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,9 +63,7 @@ func TestCheckHatchet(t *testing.T) {
 
 func TestCheckHatchetWhenItIsAway(t *testing.T) {
 	var log bytes.Buffer
-	claims := fmt.Sprintf(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://127.0.0.1:1","grpc_broadcast_address":"127.0.0.1:1","exp":%d}`, time.Now().Add(time.Hour).Unix())
-	token := "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".c2ln"
-	s, err := New(config.Hatchet{Token: secret(t, token)}, &log) // starting must work without Hatchet
+	s, err := New(config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(time.Hour))}, &log) // starting must work without Hatchet
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +71,62 @@ func TestCheckHatchetWhenItIsAway(t *testing.T) {
 	defer cancel()
 	if err := s.CheckHatchet(ctx); err == nil {
 		t.Error("nobody is there, and the check passed")
+	}
+}
+
+// token is one that nobody signed, for a Hatchet at these addresses.
+func token(t *testing.T, grpc, rest string, expires time.Time) config.SecretFile {
+	claims := fmt.Sprintf(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://%s","grpc_broadcast_address":"%s","exp":%d}`, rest, grpc, expires.Unix())
+	return secret(t, "e30."+base64.RawURLEncoding.EncodeToString([]byte(claims))+".c2ln")
+}
+
+// The token goes over the connection to Hatchet: with TLS on, nothing may be sent in the clear.
+func TestTLSIsUsedWhenItIsOn(t *testing.T) {
+	for _, tls := range []bool{true, false} {
+		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := make(chan byte, 1)
+		go func() {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			b := make([]byte, 1)
+			_, _ = c.Read(b)
+			first <- b[0]
+			_ = c.Close()
+		}()
+		s, err := New(config.Hatchet{Token: token(t, l.Addr().String(), "127.0.0.1:1", time.Now().Add(time.Hour)), TLS: tls}, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		_ = s.CheckHatchet(ctx)
+		cancel()
+		if b := <-first; (b == 0x16) != tls { // 0x16 begins a TLS handshake
+			t.Errorf("TLS %v: the first byte is %#x", tls, b)
+		}
+		_ = l.Close()
+	}
+}
+
+// An expired token does not stop the program: /readyz says that Hatchet refuses it.
+func TestAnExpiredTokenIsTaken(t *testing.T) {
+	if _, err := New(config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(-time.Hour))}, io.Discard); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestNewRefusesASettingsFileOfTheSDK(t *testing.T) {
+	good := token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(time.Hour))
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("client.yaml", []byte("hostPort: elsewhere:1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(config.Hatchet{Token: good}, io.Discard); err == nil || !strings.Contains(err.Error(), "client.yaml") {
+		t.Errorf("beside a client.yaml: %v", err)
 	}
 }
 

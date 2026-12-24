@@ -27,7 +27,7 @@ type Beginner interface {
 const tries = 3
 
 // InTx is the unit of work (docs/code-structure.md, "Database work, by pattern name"). It begins a transaction, runs f,
-// commits when f succeeds and rolls back when it fails or panics. bind turns the transaction into the module's queries;
+// commits when f succeeds and rolls back when it fails, panics, or when ctx ends before the commit. bind turns the transaction into the module's queries;
 // for sqlc's that is `func(tx db.DBTX) *queries.Queries { return queries.New(tx) }`.
 //
 // On a deadlock or a serialization failure everything f did is undone and f runs again, so f must do nothing that a
@@ -60,16 +60,27 @@ func once[Q, T any](ctx context.Context, pool Beginner, bind func(DBTX) Q, f fun
 	if err != nil {
 		return out, fmt.Errorf("begin: %w", err)
 	}
-	// After a commit this does nothing. It runs even when ctx has ended, so that no lock outlives its request.
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// The end of a transaction does not depend on ctx: no lock may outlive its request, and a caller that leaves during the
+	// commit must not make us report a failure for what was stored. But it does not wait for a dead network either.
+	ending := func(end func(context.Context) error) error {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endLimit)
+		defer cancel()
+		return end(ctx)
+	}
+	defer func() { _ = ending(tx.Rollback) }() // after a commit this does nothing
 	if out, err = f(bind(tx)); err != nil {
 		return out, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = ctx.Err(); err != nil {
+		return out, err
+	}
+	if err = ending(tx.Commit); err != nil {
 		return out, fmt.Errorf("commit: %w", err)
 	}
 	return out, nil
 }
+
+const endLimit = 5 * time.Second
 
 // conflict: Postgres ended this transaction only because of another one, so the same again can succeed.
 func conflict(err error) bool {
