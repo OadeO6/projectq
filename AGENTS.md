@@ -1,6 +1,6 @@
 # projectq: start here
 
-The processing platform that turns uploads into captioned Quran recitations (see `README.md`). We are in the **system design phase**: the design is discussed with the owner, tested where a claim is risky, and written down. The code so far is the spikes; the build is planned in milestones and starts when the owner says so.
+The processing platform that turns uploads into captioned Quran recitations (see `README.md`). The design is discussed with the owner, tested where a claim is risky, and written down; it is being built in milestones (`plans/README.md`), each started when the owner says so. `docs/status.md` says where that stands.
 
 ## Read
 
@@ -49,6 +49,15 @@ Done means: a new agent reading only these files would reach your conclusion and
 - Say it when you were wrong, with the correction.
 - Ask before anything that leaves this machine or costs money beyond a few cents: deploying, pushing, new accounts. Modal: only the profile in `engine1-fork/modal_settings.json`.
 - The engine has its own standing rules: `/home/ubuntu/quran_exp/engine1-fork/docs/WORKING_AGREEMENTS.md`.
+
+## Commands
+
+- `make up`: our Postgres, Hatchet and the backend, on 127.0.0.1. Ends when everything the backend needs answers, and prints the addresses. Safe to run again: it rebuilds the backend and keeps the data.
+- `make check`: every test and lint, about 15 s once built (the first time it builds tools). It needs `make up`. Nothing is good to go while it is red.
+- `make generate`: after changing `packages/contracts/openapi/api.json`. How to change any contract: `packages/contracts/README.md`.
+- `make down` stops the setup and keeps its data; `make reset` deletes its data and secrets.
+- **Each git worktree has a setup of its own.** The first time in another worktree: `make up SLOT=1` (0 to 4; ports 18100 + 20 × the slot).
+- Go tests run through `make go`, Python tests through `uv run pytest PATH`. Format with `gofmt -w backend` and `uv run ruff format .`
 
 ## Working here
 
