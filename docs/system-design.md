@@ -75,17 +75,27 @@ control plane                 Hatchet                    worker
   │ the answer: accepted, late or kept ───────────────────►│
 ```
 
+| The worker sends | It gets | And then |
+|---|---|---|
+| `start` | the order | works |
+| | `unwanted`: done already, nobody waits, or the day's GPU budget is used up | ends the Hatchet task without working. What happens instead, a CPU Dispatch or a failed job, the control plane has decided |
+| `progress`, `call` | `standing` | goes on, or, when not wanted any more, kills the engine or cancels the provider's call and ends the task. So a job cancelled at the moment a paid call is made still stops it, also when Hatchet's own cancel does not arrive |
+| a result | `receipt`: `accepted`, `late` or `kept` | ends the Hatchet task normally |
+| a failure, `retryable` | `receipt`: `accepted`, or `late` when another result came first | raises, and Hatchet tries again: a new `start` with a new key, a new Attempt |
+| a failure, not `retryable` | the same; the Work has failed for good | raises Hatchet's "do not retry" error |
+| anything not taken | a 4xx status and `refusal`: an unknown Dispatch or Attempt, a wrong token, a document that breaks its schema | logs it and raises. The same message again would be refused again |
+| anything | no answer, or a 5xx | keeps the message and sends it again until it is answered; that is how work survives a lost connection |
+
 - **Hatchet carries ids and nothing else.** Every node's token can read the input of every run (`security.md`), so an address in an input would be readable by all of them; and a run may wait longer than an address lives.
 - **`start` fetches the order**: signed addresses made at that moment, the length, the longest accepted recording. This is also where the control plane learns that an Attempt began, so there is no separate "started" report.
 - **The key makes `start` repeatable.** The worker makes it once each time Hatchet hands it the task. The same key gives the same Attempt with fresh addresses, which is also how a worker renews addresses that ran out.
-- **`unwanted`** answers a start whose Work is done or cancelled already. The worker ends the task without working; Hatchet's delivery of old runs then costs nothing.
 - **Progress is counted (`n`)**, so one sent twice is stored once. A stage ends when the next begins, so durations come from the times alone (R13). A stage is any code; the ones known today are listed in the schema.
 - **A result can be sent again** after a lost connection and gets the same answer. `accepted`: it is the result. `late`: another came first. `kept`: nobody waits any more, but it was paid for and the next who asks gets it (`data-model.md`).
-- **`usage` comes with a failure too**: a GPU call that failed costs money like one that worked (R30).
+- **`usage` comes with a failure too**: a GPU call that failed costs money like one that worked (R30). The day's count holds each call id once: from the moment `call` reports it, at the most it can cost (its time limit), and at what `usage` says once that arrives. An adapter that dies leaves no call uncounted, and two that collect the same call do not count it twice.
 - **Warnings about the file belong to the Upload**, not to the Recognition: two uploads with the same sound share one Recognition, and only one of them may be cut short.
 - **A render's result repeats what a job shows** (percent, surahs, review), so the control plane needs neither the file nor the Quran text.
 
-Both sides check every document against its schema and its rules. A result is kept for years, so the control plane does not rely on the worker having checked it.
+Both sides check every document against its schema and its rules. A result is kept for years, so the control plane does not rely on the worker having checked it. What it also has to compare, because no single document shows it (M1): `node` is the name its token was made for; the Recognition's `build` and `mode` are those of the `start` and the order (R12); its `duration` is the Audio's.
 
 ## Nodes [tested, decided 0006]
 
@@ -129,7 +139,7 @@ The 28 s after a dead adapter is long for someone watching the screen (R9). Two 
 
 ## Progress and timing (R13)
 
-Every change is an event with two times: when it happened and when we heard of it. A duration is the difference of two events, so time in the queue is measured like any stage: `queued → started → extract → acoustic → decode_repair → captions → result → rendered → completed`. In the spike all 800 completed jobs had every time recorded [tested].
+Every change is an event with two times: when it happened and when we heard of it. A duration is the difference of two events, so time in the queue is measured like any stage: `queued → started → read → acoustic → decode_repair → captions → result → render → completed` for the recognition of a known sound (every stage's name: `known_stage` in `../packages/contracts/schemas/node.schema.json`). In the spike all 800 completed jobs had every time recorded [tested].
 
 - **Shown to the user:** the current step, and an estimate from the history of that mode and length. [proposed, `operations.md`]
 - **Stuck:** no heartbeat (Hatchet, 30 s); a stage beyond several times its usual length; the oldest waiting job of a mode beyond its target.

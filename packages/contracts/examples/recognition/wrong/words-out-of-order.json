@@ -1,7 +1,7 @@
 {
  "because": "words are in the order they were said",
  "at": "/words/2",
- "rule": true,
+ "rule": "word 2 starts before the word in front of it",
  "document": {
   "format": 1,
   "text": {

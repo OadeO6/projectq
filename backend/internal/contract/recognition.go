@@ -73,8 +73,8 @@ func (r Recognition) rules() error {
 		if w.Start < said {
 			return fmt.Errorf("word %d starts before the word in front of it", i)
 		}
-		if w.End < w.Start || w.Start > r.Duration { // it may end up to a second after: the models hear the end padded
-			return fmt.Errorf("word %d ends before it starts, or starts after the recording", i)
+		if !r.holds(w.Start, w.End) {
+			return fmt.Errorf("word %d ends before it starts, or lies after the recording", i)
 		}
 		said = w.Start
 	}
@@ -92,9 +92,17 @@ func (r Recognition) rules() error {
 		return fmt.Errorf("word %d is in no caption", next)
 	}
 	for i, n := range r.Notes {
-		if n.Start != nil && (*n.End < *n.Start || *n.Start > r.Duration) { // the schema: both or neither
-			return fmt.Errorf("note %d ends before it starts, or starts after the recording", i)
+		if n.Start != nil && !r.holds(*n.Start, *n.End) { // the schema: both or neither
+			return fmt.Errorf("note %d ends before it starts, or lies after the recording", i)
 		}
 	}
 	return nil
+}
+
+// padding: the models hear the end of a recording padded, so a word or a note may end a little after it. At most 0.92 s,
+// in 20 of 707 real results. A caption never does.
+const padding = 1000
+
+func (r Recognition) holds(start, end int64) bool {
+	return start <= end && start <= r.Duration && end <= r.Duration+padding
 }

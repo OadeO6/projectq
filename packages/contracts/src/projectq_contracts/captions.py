@@ -32,6 +32,8 @@ class Caption(Model):
 
     @model_validator(mode="after")
     def _rules(self) -> Self:
+        if self.end < self.start:
+            raise ValueError("a caption ends before it starts")
         if (self.verses is None) == (self.formula is None):
             raise ValueError("a caption has either verses or a formula")
         if self.verses is not None:
@@ -52,3 +54,10 @@ class CaptionFile(Model):
     surahs: list[SurahRecited]
     recitation_percent: Percent
     review: Review
+
+    @model_validator(mode="after")
+    def _within_the_recording(self) -> Self:
+        for i, c in enumerate(self.captions):
+            if c.end > self.duration:
+                raise ValueError(f"caption {i} ends after the recording")
+        return self

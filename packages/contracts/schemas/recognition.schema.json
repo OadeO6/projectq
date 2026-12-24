@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Recognition, format 1",
-  "description": "What was heard in an Audio, and nothing that can be looked up (docs/recognition-format.md, record 0011). Kept for good: a field never changes its meaning. Rules a schema cannot say: the captions take the words in order, each word in exactly one caption; words are in the order they were said; nothing starts after the recording and no caption ends after it (a word may, by up to a second); unexplained <= sound <= duration.",
+  "description": "What was heard in an Audio, and nothing that can be looked up (docs/recognition-format.md, record 0011). Kept for good: a field never changes its meaning. Rules a schema cannot say: the captions take the words in order, each word in exactly one caption; words are in the order they were said; nothing starts after the recording and no caption ends after it (a word or a note may, by up to a second); unexplained <= sound <= duration.",
   "type": "object",
   "required": ["format", "text", "made_by", "duration", "sound", "unexplained", "words", "captions", "notes"],
   "properties": {

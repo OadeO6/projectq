@@ -3,6 +3,7 @@ package contract
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,8 @@ var types = map[string]func([]byte) ([]byte, error){
 	"node.recognize_order":  both[RecognizeOrder],
 	"node.render_order":     both[RenderOrder],
 	"node.call":             both[Call],
+	"node.standing":         both[Standing],
+	"node.refusal":          both[Refusal],
 	"node.progress":         both[Progress],
 	"node.prepare_result":   both[PrepareResult],
 	"node.recognize_result": both[RecognizeResult],
@@ -78,7 +81,7 @@ func TestWrongExamplesAreRefusedWhereTheyAreWrong(t *testing.T) {
 			t.Run(name+"/"+file, func(t *testing.T) {
 				var x struct {
 					At       string          `json:"at"`
-					Rule     bool            `json:"rule"`
+					Rule     string          `json:"rule"` // in these words: the schema cannot say it
 					Document json.RawMessage `json:"document"`
 				}
 				if err := json.Unmarshal(b, &x); err != nil {
@@ -89,11 +92,31 @@ func TestWrongExamplesAreRefusedWhereTheyAreWrong(t *testing.T) {
 				if !errors.As(err, &r) {
 					t.Fatalf("taken, or failed otherwise: %v", err)
 				}
-				if !x.Rule && r.At != x.At {
-					t.Errorf("refused at %q, but it is wrong at %q: %v", r.At, x.At, err)
+				if x.Rule == "" && r.At != x.At || !strings.Contains(r.Why, x.Rule) {
+					t.Errorf("refused at %q, but it is wrong at %q (%s): %v", r.At, x.At, x.Rule, err)
 				}
 			})
 		}
+	}
+}
+
+// encoding/json takes "DURATION" for "duration" and joins a field given twice. Neither may carry a value past the checks.
+func TestWhatIsReadIsWhatWasChecked(t *testing.T) {
+	const good = `{"at": "2026-12-24T09:15:03.480Z", "code": "provider_failed", "retryable": true, "usage": {"provider": "modal", "container": 12000%s}}`
+	for _, c := range []struct{ name, more string }{
+		{"in capitals", `, "Container": -36000000`}, {"with a letter that folds into k", `, "\u212Aind": 1`},
+	} {
+		if v, err := Read[Failure]([]byte(fmt.Sprintf(good, c.more))); err == nil {
+			t.Errorf("%s: taken as %+v", c.name, v.Usage)
+		}
+	}
+	twice := strings.Replace(fmt.Sprintf(good, ""), `"usage"`, `"usage": {"provider": "modal", "container": 1, "cold_start": -5}, "usage"`, 1)
+	if v, err := Read[Failure]([]byte(twice)); err == nil && v.Usage.ColdStart != nil {
+		t.Errorf("a field given twice was joined: cold_start %d", *v.Usage.ColdStart)
+	}
+	v, err := Read[Failure]([]byte(fmt.Sprintf(good, `, "from_a_newer_worker": {"x": [1]}`)))
+	if err != nil || v.Usage.Container != 12000 {
+		t.Errorf("a new field: %v", err)
 	}
 }
 

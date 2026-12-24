@@ -7,15 +7,16 @@ Where every file lives, who may touch it, and what it costs. Read before writing
 | Kind | Key | Written by | Read by | Kept | Public |
 |---|---|---|---|---|---|
 | Upload, as received (audio or video) | `uploads/{upload id}` | the caller, through a one-time address | the prepare step; again only when reprocessing | for good (R25); after 30 days in the cheaper class | no |
-| Sound of a video | `sound/{upload id}.{container}` | the prepare step: the video's audio track copied out unchanged, no re-encoding | reprocessing, and any product that wants the sound alone | for good, like the upload (R29) | no |
-| Normalised sound | `work/{audio id}.flac` | the prepare step | a node or provider, through a short-lived address | 1 day; it can be made again from the upload | no |
+| Sound of a video | `sound/{upload id}` (its type is stored with it) | the prepare step: the video's audio track copied out unchanged, no re-encoding | reprocessing, and any product that wants the sound alone | for good, like the upload (R29) | no |
+| Normalised sound | `work/{attempt id}.flac`; the Audio's row holds the key of the one in use | the prepare step | a node or provider, through a short-lived address | 1 day; it can be made again from the upload | no |
 | Recognition | `recognitions/{recognition id}.json.gz` | the control plane, from what a node reports | the renderer | for good | no |
 | Caption file | `captions/{recognition id}/{source}-{renderer version}.json` | the renderer | anyone, through the CDN | until replaced by a newer renderer version | yes |
 
+- **A key is known when the address is signed**, which is before the prepare step has looked at the file. That is why the normalised sound is named by the Attempt, not by the Audio, and a video's sound has no ending.
 - **The database holds keys, never addresses.** The provider and its domain are configuration, so moving provider never means rewriting rows.
 - **Uploads are named by id, not by file name.** File names stay in the database.
 - **Public addresses use the Recognition's id, never the sound's hash.** A hash in a public address would let anyone check whether a given recording has been uploaded.
-- **Caption files never change.** They are served with `Cache-Control: public, max-age=31536000, immutable`, so the CDN keeps them and readers never ask us twice.
+- **Caption files never change.** They are served with `Cache-Control: public, max-age=31536000, immutable`, so the CDN keeps them and readers never ask us twice. S3 takes that header from whoever writes the file: it is part of the signed address, and the worker's order says to send it (`headers`).
 - **A video is stored once.** A product can show it from our storage (through the CDN, with an address we sign), so the social platform need not keep a copy of its own. [proposed]
 - An upload refused before any processing (not audio, too big, never finished) is not a user's recitation and is removed after 7 days. Our reading of R25; the owner may say otherwise.
 
@@ -44,8 +45,7 @@ Storage then grows by about $25 a month every month. The point at which a second
 ## Who may do what
 
 - **Callers and their apps** get one address per job to put one file: valid for an hour, for that key and content type only.
-- **Nodes and providers** get one address per job to read one file. They hold no storage key at all.
-- **The prepare step and the renderer** have keys limited to the prefixes they write.
+- **Workers and providers**, the prepare step and the renderer included, get addresses for exactly the files of the task they are doing. They hold no storage key at all. Only the control plane has one.
 - **Deleting** needs an administrator's key. On top of that, R2 bucket locks refuse deletion and overwriting: `uploads/` for 30 days (mistakes), `recognitions/` without end. They can be lifted by the account owner when a deletion is really wanted (an account removed on request).
 
 ## Second copy [proposed]

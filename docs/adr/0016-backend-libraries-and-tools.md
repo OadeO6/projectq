@@ -52,5 +52,5 @@ The first version of this record chose plain `net/http`, with no framework, and 
 | Types | **mypy**, strict for the contracts and the workers. The engine arrives from engine1-fork untyped, and is tightened as it is cleaned | |
 | Tests | **pytest** | |
 | Boundaries | **import-linter** | `../code-structure.md` |
-| Object storage | **boto3** | the reference S3 client |
+| Object storage | none: workers get signed addresses and use plain HTTP | they hold no storage key (`../security.md`). boto3 only if that changes |
 | Hatchet | hatchet-sdk, at the server's version | |

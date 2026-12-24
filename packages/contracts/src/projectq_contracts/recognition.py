@@ -55,6 +55,11 @@ class Note(Model):
         return self
 
 
+PADDING = 1000
+"""The models hear the end of a recording padded, so a word or a note may end a little after it. At most 0.92 s, in 20
+of 707 real results. A caption never does."""
+
+
 class Recognition(Model):
     format: Literal[1]
     text: TextEdition
@@ -68,19 +73,15 @@ class Recognition(Model):
 
     @model_validator(mode="after")
     def _rules(self) -> Self:
-        """What the schema cannot say. The backend checks the same: backend/internal/contract/recognition.go.
-
-        A word or a note may end after the recording, by up to a second: the models hear the end padded (seen in 20 of
-        707 real results). A caption never does.
-        """
+        """What the schema cannot say. The backend checks the same: backend/internal/contract/recognition.go."""
         if not self.unexplained <= self.sound <= self.duration:
             raise ValueError("unexplained <= sound <= duration does not hold")
         said = 0
         for i, w in enumerate(self.words):
             if w.start < said:
                 raise ValueError(f"word {i} starts before the word in front of it")
-            if w.end < w.start or w.start > self.duration:
-                raise ValueError(f"word {i} ends before it starts, or starts after the recording")
+            if not self._holds(w.start, w.end):
+                raise ValueError(f"word {i} ends before it starts, or lies after the recording")
             said = w.start
         following = 0
         for i, c in enumerate(self.captions):
@@ -92,6 +93,9 @@ class Recognition(Model):
         if following != len(self.words):
             raise ValueError(f"word {following} is in no caption")
         for i, n in enumerate(self.notes):
-            if n.start is not None and n.end is not None and (n.end < n.start or n.start > self.duration):
-                raise ValueError(f"note {i} ends before it starts, or starts after the recording")
+            if n.start is not None and n.end is not None and not self._holds(n.start, n.end):
+                raise ValueError(f"note {i} ends before it starts, or lies after the recording")
         return self
+
+    def _holds(self, start: int, end: int) -> bool:
+        return start <= end and start <= self.duration and end <= self.duration + PADDING

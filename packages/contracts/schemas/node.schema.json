@@ -9,7 +9,8 @@
       "required": ["url", "expires"],
       "properties": {
         "url": { "$ref": "common.schema.json#/$defs/url" },
-        "expires": { "$ref": "common.schema.json#/$defs/time" }
+        "expires": { "$ref": "common.schema.json#/$defs/time" },
+        "headers": { "description": "To be sent exactly so when writing: they are part of the signature. Names in lower case.", "type": "object", "propertyNames": { "pattern": "^[a-z0-9-]+$" }, "additionalProperties": { "type": "string" } }
       }
     },
     "start": {
@@ -19,12 +20,12 @@
       "properties": {
         "dispatch": { "$ref": "common.schema.json#/$defs/id" },
         "key": { "description": "A random UUID the worker makes once each time Hatchet hands it the task.", "type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
-        "node": { "description": "The worker's name.", "type": "string", "minLength": 1, "maxLength": 100 },
-        "build": { "description": "The build it runs: the engine's, or the renderer's version.", "type": "string", "minLength": 1 }
+        "node": { "description": "The worker's name: the one its node token was made for.", "type": "string", "minLength": 1, "maxLength": 100 },
+        "build": { "description": "The build it runs: the engine's for prepare and recognize, the renderer's version for render.", "type": "string", "minLength": 1 }
       }
     },
     "order": {
-      "description": "The answer to start: what to do. unwanted when nobody waits for it any more, or it is done already: the worker ends the task without working.",
+      "description": "The answer to start: what to do, or unwanted.",
       "oneOf": [
         { "$ref": "#/$defs/unwanted" },
         { "$ref": "#/$defs/prepare_order" },
@@ -33,6 +34,7 @@
       ]
     },
     "unwanted": {
+      "description": "Not to be done here and now: it is done already, nobody waits for it any more, or the day's GPU budget is used up. The control plane has already decided what happens instead. The worker ends the task without working.",
       "type": "object",
       "required": ["step"],
       "properties": { "step": { "const": "none" } }
@@ -46,7 +48,7 @@
         "read": { "description": "The upload.", "$ref": "#/$defs/address" },
         "longest": { "description": "The longest accepted recording (R26). Decoding stops there, whatever the file claims.", "$ref": "common.schema.json#/$defs/ms" },
         "write_sound": { "description": "For the normalised sound.", "$ref": "#/$defs/address" },
-        "write_track": { "description": "For a video's own sound track, copied unchanged (R29). Not used when the upload is audio.", "$ref": "#/$defs/address" }
+        "write_track": { "description": "For a video's own sound track, copied unchanged (R29), with its type as Content-Type. Not used when the upload is audio.", "$ref": "#/$defs/address" }
       }
     },
     "recognize_order": {
@@ -69,7 +71,7 @@
         "attempt": { "$ref": "common.schema.json#/$defs/id" },
         "recognition": { "$ref": "common.schema.json#/$defs/id" },
         "source": { "$ref": "common.schema.json#/$defs/source_id" },
-        "read": { "description": "The Recognition.", "$ref": "#/$defs/address" },
+        "read": { "description": "The Recognition, as JSON compressed with gzip.", "$ref": "#/$defs/address" },
         "write": { "description": "For the caption file.", "$ref": "#/$defs/address" }
       }
     },
@@ -78,9 +80,21 @@
       "type": "object",
       "required": ["provider", "id"],
       "properties": {
-        "provider": { "type": "string", "minLength": 1 },
+        "provider": { "description": "The account that is billed, e.g. modal: there may be several (R7).", "type": "string", "minLength": 1 },
         "id": { "type": "string", "minLength": 1 }
       }
+    },
+    "standing": {
+      "description": "The answer to progress and to call. wanted false: stop now, kill the engine or cancel the provider's call, and end the task.",
+      "type": "object",
+      "required": ["wanted"],
+      "properties": { "wanted": { "type": "boolean" } }
+    },
+    "refusal": {
+      "description": "The answer, with a 4xx status, to a message that is not taken. Sending the same again changes nothing unless retryable says so.",
+      "type": "object",
+      "required": ["error"],
+      "properties": { "error": { "$ref": "common.schema.json#/$defs/error" } }
     },
     "progress": {
       "description": "A stage began, or how far it is. A stage ends when the next one begins, so durations come from these times.",
@@ -98,7 +112,7 @@
       "enum": ["read", "probe", "decode", "provider", "acoustic", "decode_repair", "captions", "render", "write"]
     },
     "usage": {
-      "description": "What a provider's call used, sent with a result and with a failure: a failed call costs money too. We count from this, because the bill comes hours later (R30).",
+      "description": "What a provider's call used, sent with a result and with a failure: a failed call costs money too. Counted once per call, whoever reports it (R30).",
       "type": "object",
       "required": ["provider", "container"],
       "properties": {
@@ -150,7 +164,7 @@
       }
     },
     "failure": {
-      "description": "The Attempt ended without a result.",
+      "description": "The Attempt ended without a result. The worker then ends the Hatchet task with an error: one that Hatchet tries again when retryable is true, one that it does not when false.",
       "type": "object",
       "required": ["at", "code", "retryable"],
       "properties": {
@@ -171,7 +185,7 @@
       "enum": ["engine_crashed", "engine_failed", "timed_out", "provider_failed", "provider_budget", "storage_failed", "render_failed", "cancelled", "internal"]
     },
     "receipt": {
-      "description": "The answer to a result. accepted: it is the result. late: another came first, this one was dropped. kept: nobody waits for it any more, it is stored for the next who asks.",
+      "description": "The answer to a result and to a failure. accepted: it is the result, or the failure is recorded. late: another result came first, this message changed nothing. kept, for a result only: nobody waits for it any more, it is stored for the next who asks.",
       "type": "object",
       "required": ["outcome"],
       "properties": { "outcome": { "enum": ["accepted", "late", "kept"] } }

@@ -1,0 +1,7 @@
+{
+ "error": {
+  "code": "unknown_dispatch",
+  "message": "no such Dispatch",
+  "retryable": false
+ }
+}

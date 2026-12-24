@@ -1,7 +1,7 @@
 {
  "because": "unexplained <= sound <= duration",
  "at": "/sound",
- "rule": true,
+ "rule": "unexplained <= sound <= duration",
  "document": {
   "format": 1,
   "text": {

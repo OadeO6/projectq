@@ -283,16 +283,18 @@ type CaptionsOutput struct {
 	Recognition *Id `json:"recognition,omitempty"`
 
 	// Review Should a person look before this is published, and why.
-	Review  *Review             `json:"review,omitempty"`
-	Sources []SourceId          `json:"sources"`
-	State   CaptionsOutputState `json:"state"`
-	Surahs  *[]SurahRecited     `json:"surahs,omitempty"`
+	Review  *Review    `json:"review,omitempty"`
+	Sources []SourceId `json:"sources"`
+
+	// State cancelled also when the job expired.
+	State  CaptionsOutputState `json:"state"`
+	Surahs *[]SurahRecited     `json:"surahs,omitempty"`
 
 	// Warnings E.g. no_recitation_found: a completed job without captions, an ordinary answer.
 	Warnings *[]Code `json:"warnings,omitempty"`
 }
 
-// CaptionsOutputState defines model for CaptionsOutput.State.
+// CaptionsOutputState cancelled also when the job expired.
 type CaptionsOutputState string
 
 // CaptionsRequest defines model for CaptionsRequest.

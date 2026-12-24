@@ -2,12 +2,14 @@
 
 examples/<contract>/good/*.json     a document both must take, and the type must write back unchanged
 examples/<contract>/wrong/*.json    {"because", "at", "document"}: a document both must refuse, the schema at the place
-                                    named. With "rule": true the schema cannot say it, and only the types refuse.
+                                    named. "rule" marks what no schema can say: only the types refuse it, with these
+                                    words.
 
 The Go side does the same: backend/internal/contract and backend/internal/httpapi.
 """
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, get_args
 
@@ -39,6 +41,8 @@ TYPES: dict[str, Any] = {
     "node.recognize_order": node.RecognizeOrder,
     "node.render_order": node.RenderOrder,
     "node.call": node.Call,
+    "node.standing": node.Standing,
+    "node.refusal": node.Refusal,
     "node.progress": node.Progress,
     "node.prepare_result": node.PrepareResult,
     "node.recognize_result": node.RecognizeResult,
@@ -64,7 +68,7 @@ def validator(name: str) -> Any:
         root = {"$ref": f"#/components/schemas/{definition}", "components": API["components"]}
         return OAS30Validator(root)
     ref = f"{kind}.schema.json" + (f"#/$defs/{definition}" if definition else "")
-    return Draft202012Validator({"$ref": ref}, registry=REGISTRY)
+    return Draft202012Validator({"$ref": ref}, registry=REGISTRY, format_checker=Draft202012Validator.FORMAT_CHECKER)
 
 
 def refusals(name: str, document: Any) -> list[str]:
@@ -91,8 +95,70 @@ def test_wrong(path: Path) -> None:
     else:
         assert example["at"] in at
     if name in TYPES:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError) as refused:
             TypeAdapter(TYPES[name]).validate_json(json.dumps(example["document"]))
+        assert example.get("rule", "") in str(refused.value)
+
+
+LONG, NO_SUCH_DAY = "x" * 5000, "2026-02-31T00:00:00.000Z"
+STRANGE: list[Any] = [True, -1, 0, 1.5, 200, 10**6, "", "x", "X y", LONG, NO_SUCH_DAY, [], {}, ["x"]]
+
+
+def places(node: Any, at: tuple[Any, ...] = ()) -> Iterator[tuple[Any, ...]]:
+    if at:
+        yield at
+    inner = node.items() if isinstance(node, dict) else enumerate(node[:2]) if isinstance(node, list) else ()
+    for key, value in inner:
+        yield from places(value, (*at, key))
+
+
+def changed(document: Any, at: tuple[Any, ...]) -> Iterator[Any]:
+    """The document without what is at this place, with a list's first item twice, and with something strange there."""
+    *way, last = at
+
+    def copy() -> tuple[Any, Any]:
+        whole = json.loads(json.dumps(document))
+        holder = whole
+        for key in way:
+            holder = holder[key]
+        return whole, holder
+
+    whole, holder = copy()
+    del holder[last]
+    yield whole
+    whole, holder = copy()
+    if isinstance(holder[last], list) and holder[last]:
+        holder[last].append(holder[last][0])
+        yield whole
+    for value in STRANGE:
+        whole, holder = copy()
+        if holder[last] != value:  # to Python, true is 1
+            holder[last] = value
+            yield whole
+
+
+@pytest.mark.parametrize("name", TYPES)
+def test_schema_and_type_agree_on_every_change(name: str) -> None:
+    """Both are written by hand. Change the good examples at one place after the other: what one refuses, so does the
+    other, except for the rules a schema cannot say."""
+    schema, read = validator(name), TypeAdapter(TYPES[name])
+    seen = set()
+    for path in sorted((ROOT / "examples" / name / "good").glob("*.json")):
+        document = json.loads(path.read_text())
+        for at in places(document):
+            place = tuple("item" if isinstance(key, int) else key for key in at)
+            if place in seen:
+                continue
+            seen.add(place)
+            for strange in changed(document, at):
+                taken = schema.is_valid(strange)
+                try:
+                    read.validate_json(json.dumps(strange))
+                except ValidationError as error:
+                    ours = all(e["type"] == "value_error" for e in error.errors())
+                    assert not taken or ours, f"only the type refuses a change at {at}: {error}"
+                else:
+                    assert taken, f"only the schema refuses a change at {at}: {strange!r:.300}"
 
 
 def test_every_contract_has_good_and_wrong_examples() -> None:
@@ -135,6 +201,11 @@ def test_named_codes_are_the_schemas() -> None:
 def test_an_address_is_not_printed() -> None:
     path = next((ROOT / "examples/node.render_order/good").glob("*.json"))
     assert "Signature" not in repr(node.RenderOrder.model_validate_json(path.read_bytes()))
+    broken = json.loads(path.read_text()) | {"source": 7}
+    broken["read"]["url"] = "ftp://bucket/x?X-Amz-Signature=1"
+    with pytest.raises(ValidationError) as refused:
+        node.ORDER.validate_python(broken)
+    assert "Signature" not in str(refused.value)
 
 
 def test_schemas_are_valid() -> None:

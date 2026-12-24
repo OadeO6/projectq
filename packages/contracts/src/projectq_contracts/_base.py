@@ -1,5 +1,6 @@
 """The shapes the other modules share: schemas/common.schema.json in Python."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
@@ -8,23 +9,42 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 class Model(BaseModel):
     """A document, or a part of one.
 
-    Strict: "520" is not a number and 1 is not true, exactly as in the schemas. Unknown fields are ignored, because a
-    contract grows by new fields and the other side may be newer. Fields that are None are absent.
+    Strict, as the schemas are: "520" is not a number. Unknown fields are ignored, because a contract grows by new
+    fields and the other side may be newer. A field that is None is absent: it is not written, and a null is read as
+    absent.
+
+    The message of a refusal does not repeat the document, which may hold a signed address. ValidationError.errors()
+    does: do not log that.
     """
 
-    model_config = ConfigDict(strict=True, frozen=True, extra="ignore", validate_by_name=True, validate_by_alias=True)
+    model_config = ConfigDict(
+        strict=True,
+        frozen=True,
+        extra="ignore",
+        validate_by_name=True,
+        validate_by_alias=True,
+        hide_input_in_errors=True,
+    )
 
     def to_json(self) -> str:
         return self.model_dump_json(by_alias=True, exclude_none=True)
 
 
 Id = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")]
+
+
+def _exists(moment: str) -> str:
+    datetime.fromisoformat(moment)  # the pattern alone would take the 31st of February
+    return moment
+
+
 Time = Annotated[
     str,
     StringConstraints(
         pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])"
         r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$"
     ),
+    AfterValidator(_exists),
 ]
 Ms = Annotated[int, Field(ge=0)]
 Percent = Annotated[float, Field(ge=0, le=100)]
@@ -48,8 +68,18 @@ Surah = Annotated[int, Field(ge=1, le=114)]
 Ayah = Annotated[int, Field(ge=1, le=286)]
 WordRef = Annotated[
     str,
-    StringConstraints(pattern=r"^([1-9][0-9]{0,2}:[1-9][0-9]{0,2}:[1-9][0-9]{0,2}|basmala:[1-4]|istiadha:[1-5])$"),
+    StringConstraints(
+        pattern=r"^(([1-9]|[1-9][0-9]|10[0-9]|11[0-4]):[1-9][0-9]{0,2}:[1-9][0-9]{0,2}|basmala:[1-4]|istiadha:[1-5])$"
+    ),
 ]
+
+
+class Error(Model):
+    """What went wrong, for programs. `message` is for developers."""
+
+    code: Code
+    message: str
+    retryable: bool
 
 
 class Review(Model):

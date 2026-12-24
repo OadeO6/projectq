@@ -10,7 +10,7 @@ What the parts exchange, in a form no language owns. What each document means an
 | `schemas/common` | shapes the others share: ids, times, codes |
 | `openapi/api.json` | the API, OpenAPI 3.0.3. The backend's types and routes are generated from it (`make generate`), and so will the apps' clients be |
 | `examples/<contract>/good` | documents that both languages must take and write back unchanged |
-| `examples/<contract>/wrong` | documents that both must refuse: `because` says why, `at` where. With `"rule": true` the schema cannot say it, and the types refuse it |
+| `examples/<contract>/wrong` | documents that both must refuse: `because` says why, `at` where. `rule` marks what no schema can say: the types refuse it, in these words |
 | `src/`, `contracts.go` | the Python types (pydantic); the schemas embedded for Go, whose types are in `backend/internal/contract` |
 
 ## Changing one
@@ -27,4 +27,4 @@ The caption file is written down twice, in `schemas/captions` for the renderer a
 
 `recognition/good` and `captions/good` are real engine results, made by `spikes/recognition-format/examples.py`; those named `made-up-*` are not, because no real result has the case yet. `made_by` is invented everywhere: the saved results do not record it. All other examples are written by hand.
 
-The Arabic is the Tanzil Project's Uthmani text (CC BY 3.0, [tanzil.net](https://tanzil.net)), the translation Pickthall's of 1930 (`docs/licences.md`).
+The Arabic is the Tanzil Project's Uthmani text (CC BY 3.0, [tanzil.net](https://tanzil.net)), the translation Pickthall's of 1930. The translation is the freest we have; our copy of it came through Quran.com and is to be replaced by one from a public-domain library before launch (`docs/licences.md`), these examples with it.

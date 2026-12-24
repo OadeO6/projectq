@@ -33,7 +33,7 @@ The job exists **before** the upload, so one call is enough to begin, and an upl
 |---|---|
 | `POST /v1/jobs` | Creates a job |
 | `GET /v1/jobs/{id}` | The job now: state, times, estimate, outputs or error |
-| `GET /v1/jobs/{id}/events` | The same, live (SSE): the whole job at every change. Also open to a read-only address for that one job, so a caller can let its own client follow it |
+| `GET /v1/jobs/{id}/events` | The same, live (SSE): the whole job at every change. Later also open to a read-only address for that one job, so a caller can let its own client follow it; it is added to the contract with the first product that has clients (R31) |
 | `POST /v1/jobs/{id}/uploaded` | The file is in storage |
 | `POST /v1/jobs/{id}/cancel` | Stops waiting for it |
 | `GET /v1/recognitions/{id}/captions?source=…` | The captions in any enabled Source; made on the first request, a file afterwards (R14) |
@@ -93,7 +93,7 @@ A finished job:
 
 `waiting_for_upload → checking → queued → recognising → finishing → completed`, or `failed`, `cancelled`, `expired`.
 
-Each carries `since` and, once history allows it, `expected_seconds`. A known Audio goes from `checking` straight to `finishing`: a repeat takes a second or so in either mode.
+Each carries `since` and, once history allows it, `remaining`. A known Audio goes from `checking` straight to `finishing`: a repeat takes a second or so in either mode.
 
 **No recitation in the file is a completed job** with no captions, `recitation_percent` 0 and the warning `no_recitation_found`. On a social platform that is an ordinary answer, not a fault.
 
@@ -101,7 +101,10 @@ Each carries `since` and, once history allows it, `expected_seconds`. A known Au
 
 - **The request is wrong** (unknown Source, no permission for `force`): refused at once, nothing is created.
 - **The file is wrong**: the job fails with a code the caller can turn into a sentence. From the engine's checks: `empty_file`, `not_audio`, `no_audio_stream`, `no_audio_samples`, `audio_too_short`, `decode_failed`; ours: `too_long`, `too_big`.
+- **The money is used up**: `gpu_budget_reached`, when the job may not run on the other mode (`security.md`).
 - **We are at fault**: retried by ourselves first. If it still fails, the code is `processing_failed`, and `retryable` says whether sending it again makes sense.
+
+A request itself can be refused with: `bad_request`, `unauthorized`, `forbidden` (a permission the key lacks), `not_found`, `method_not_allowed`, `source_not_enabled`, `idempotency_conflict`, `upload_missing`, `upload_mismatch`, `too_big`, `too_many_requests`, `internal`.
 
 ## Rules callers can rely on
 

@@ -798,6 +798,7 @@
         ],
         "properties": {
           "state": {
+            "description": "cancelled also when the job expired.",
             "type": "string",
             "enum": [
               "pending",

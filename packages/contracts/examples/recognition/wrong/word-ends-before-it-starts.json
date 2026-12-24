@@ -1,7 +1,7 @@
 {
  "because": "an end is not before its start",
  "at": "/words/1",
- "rule": true,
+ "rule": "word 1 ends before it starts",
  "document": {
   "format": 1,
   "text": {

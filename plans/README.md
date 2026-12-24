@@ -28,7 +28,7 @@ In order:
 3. **One test command, `make check`:** gofmt, go vet and go test; ruff and pytest; the import check (workers may use only the engine's public calls); the contract examples in both languages. Tests that need Postgres use the dev one, with a throwaway database per run. The check is proven by breaking it: a forbidden import and a wrong example must each turn it red.
 4. **The conventions** of `docs/code-structure.md`, as the small shared code: in Go, logs through slog carrying the job, Work and attempt ids, typed settings read once, an error that says the job, the step and whether a retry can help; in the workers, the same in Python. The engine uses plain logging and knows nothing of the platform.
 5. **The contracts** in `packages/contracts`, the largest piece:
-   - a JSON Schema and examples for: Recognition format 1; `captions/1`; the inputs and outputs of the tasks prepare, recognize-cpu, recognize-gpu and render; the node reports (progress, result, failure); the events; the API as OpenAPI 3.1, from `docs/api.md`;
+   - a JSON Schema and examples for: Recognition format 1; `captions/1`; the inputs and outputs of the tasks prepare, recognize-cpu, recognize-gpu and render; the node reports (progress, result, failure); the events; the API as OpenAPI 3.0.3, from `docs/api.md`;
    - examples from real data (Recognitions converted from real engine1-fork results, as the converter did for 707; caption files from the tested renderer), plus wrong ones that must be refused;
    - in Go and in Python, the types for the contracts each side uses, tested on the examples.
    This is where the last field-level design happens: the task inputs and node reports are described in `docs/system-design.md`, but not yet field by field.

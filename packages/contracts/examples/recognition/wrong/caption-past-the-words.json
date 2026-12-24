@@ -1,7 +1,7 @@
 {
  "because": "there is no word 9",
  "at": "/captions/1",
- "rule": true,
+ "rule": "caption 1 does not take the words that follow",
  "document": {
   "format": 1,
   "text": {

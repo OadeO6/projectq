@@ -2,11 +2,12 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, TypeAdapter
+from pydantic import ConfigDict, Field, StringConstraints, TypeAdapter
 
 from projectq_contracts._base import (
     Code,
     Codes,
+    Error,
     Id,
     Mode,
     Model,
@@ -30,6 +31,8 @@ class Address(Model):
 
     url: Url = Field(repr=False)
     expires: Time
+    headers: dict[Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]+$")], str] | None = None
+    """To be sent exactly so when writing: they are part of the signature."""
 
 
 class Call(Model):
@@ -49,7 +52,7 @@ class Start(Model):
 
 
 class Unwanted(Model):
-    """Nobody waits for it any more, or it is done already: end the task without working."""
+    """Not to be done, here and now. What happens instead is decided already: end the task without working."""
 
     step: Literal["none"]
 
@@ -82,10 +85,22 @@ class RenderOrder(Model):
 
 
 Order = Annotated[Unwanted | PrepareOrder | RecognizeOrder | RenderOrder, Field(discriminator="step")]
-ORDER: TypeAdapter[Order] = TypeAdapter(Order)
+ORDER: TypeAdapter[Order] = TypeAdapter(Order, config=ConfigDict(hide_input_in_errors=True))
 """Reads the answer to `Start`: ORDER.validate_json(body)."""
 
 Stage = Literal["read", "probe", "decode", "provider", "acoustic", "decode_repair", "captions", "render", "write"]
+
+
+class Standing(Model):
+    """The answer to `Progress` and to `Call`. Not wanted: kill the engine or cancel the call, and end the task."""
+
+    wanted: bool
+
+
+class Refusal(Model):
+    """The answer, with a 4xx status, to a message that is not taken."""
+
+    error: Error
 
 
 class Progress(Model):
@@ -173,6 +188,6 @@ class Failure(Model):
 
 
 class Receipt(Model):
-    """The answer to a result."""
+    """The answer to a result and to a failure."""
 
     outcome: Literal["accepted", "late", "kept"]

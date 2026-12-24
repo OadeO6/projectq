@@ -12,7 +12,7 @@ Who may do what, how much anyone may spend, and how we read files we did not mak
 | That product's app (phone, browser) | the two addresses of one job: putting its file (1 hour), following it (read-only) | exactly that, for that job |
 | A viewer | nothing | read caption files through the CDN |
 | A CPU node | a Hatchet token with the `worker` capability only, and a node token for the control plane; one pair per node | take tasks; report on the attempts it holds; read sound through addresses it is given. Its Hatchet token can do more than that: see below |
-| Prepare step, renderer, GPU adapter | the same, plus storage keys for their own prefixes; the Modal token only in the adapter | their own work |
+| Prepare step, renderer, GPU adapter | the same; the Modal token only in the adapter. No storage keys: each task comes with addresses for its files | their own work |
 | The owner and their team | accounts on Hatchet's dashboard and our admin pages, reachable only over the private network, with two-factor login | everything. Deleting files needs a separate administrator key, and bucket locks still apply |
 
 - **API keys** look like `pq_live_` followed by 32 random characters. We store only their SHA-256 and show the key once. The prefix identifies it in logs; the last time each was used is recorded; revoking takes effect at once.

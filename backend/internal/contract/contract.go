@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -26,6 +27,9 @@ type ruled interface{ rules() error }
 
 // Read holds a document from outside against its schema and its rules, then decodes it. The error says what is wrong and
 // where, without repeating the document: it may hold a signed address.
+//
+// What is decoded is what was checked. encoding/json alone would not give that: it takes "DURATION" for "duration", and
+// joins a field given twice, so a document could show the schema one value and hand us another.
 func Read[T Message](doc []byte) (T, error) {
 	var out T
 	s, err := compiled(out.schema())
@@ -43,7 +47,14 @@ func Read[T Message](doc []byte) (T, error) {
 		}
 		return out, err
 	}
-	if err := json.Unmarshal(doc, &out); err != nil {
+	if err := plainNames(v, ""); err != nil {
+		return out, err
+	}
+	checked, err := json.Marshal(v)
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(checked, &out); err != nil {
 		return out, &Refused{Why: "a number does not fit"}
 	}
 	if r, ok := any(out).(ruled); ok {
@@ -52,6 +63,30 @@ func Read[T Message](doc []byte) (T, error) {
 		}
 	}
 	return out, nil
+}
+
+// plainNames refuses a field that encoding/json could take for another one. Ours are all in lower case.
+func plainNames(v any, at string) error {
+	switch v := v.(type) {
+	case map[string]any:
+		for name, inner := range v {
+			for _, c := range name {
+				if c >= 'A' && c <= 'Z' || c > 127 {
+					return &Refused{At: at, Why: "a field name that is not in lower case"}
+				}
+			}
+			if err := plainNames(inner, at+"/"+name); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for i, inner := range v {
+			if err := plainNames(inner, at+"/"+strconv.Itoa(i)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Refused says why a document is not taken.
@@ -69,11 +104,15 @@ func (r *Refused) Error() string {
 
 // refusal picks the deepest cause: the others only repeat that something below them is wrong.
 func refusal(e *jsonschema.ValidationError) *Refused {
+	where := e.InstanceLocation
 	for len(e.Causes) > 0 {
 		e = e.Causes[0]
+		if len(e.InstanceLocation) > 0 { // a field's name has no place of its own
+			where = e.InstanceLocation
+		}
 	}
 	at := ""
-	for _, p := range e.InstanceLocation {
+	for _, p := range where {
 		at += "/" + p
 	}
 	// Only which rule was broken: the library's sentence can contain the value.
@@ -90,6 +129,7 @@ func compiled(ref string) (*jsonschema.Schema, error) {
 	defer schemas.Unlock()
 	if schemas.compiler == nil {
 		c := jsonschema.NewCompiler()
+		c.AssertFormat() // a time must exist: not the 31st of February
 		files, err := fs.Glob(contracts.Schemas, "schemas/*.json")
 		if err != nil {
 			return nil, err

@@ -16,12 +16,13 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 
 | Record | One per | Holds | Notes |
 |---|---|---|---|
-| Upload | file received | its key, bytes, type, its Audio; for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
-| Audio | distinct sound | hash of the decoded sound, length, warnings | Unique on the hash. Shared by all products |
+| Upload | file received | its key, bytes, type, its Audio, warnings about the file (it was cut short, ...); for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
+| Audio | distinct sound | hash of the decoded sound, length, key of the normalised copy | Unique on the hash. Shared by all products |
 | Work | piece of processing | Audio, kind (`recognition`, later classifiers), engine build, mode, priority, state | At most **one open** per Audio and kind, enforced by the database |
-| Dispatch | time we sent a Work to Hatchet | mode, priority, Hatchet's run id, the provider's call id | Several per Work: sent again, or sent better placed |
+| Dispatch | time we sent a step to Hatchet | the step and what it is for, exactly one of: a job's Upload (`prepare`), a Work with its mode (`recognize`), a Rendering (`render`); priority, Hatchet's run id, the provider's call id | Several per Upload, Work or Rendering: sent again, or sent better placed. A prepare belongs to one job, because the Audio, and so any sharing, is only known after it |
+| Attempt | `start` of a Dispatch with a new key | the key, the node, the build, its reports | Several per Dispatch: Hatchet tried again, or handed it to two nodes |
 | Recognition | accepted result | Audio, Work, build, mode, node, key of the file | Never changed once written |
-| Rendering | caption file | Recognition, Source, options, renderer version, key of the file | Can always be remade |
+| Rendering | caption file | Recognition, Source, options, renderer version, state, key of the file | The row exists from the moment the file is wanted. Can always be remade |
 | Job | caller's request | product, its reference, idempotency key, mode, priority, state, error | |
 | Job output | thing a job asked for | kind, options, the Work it waits on, the result it got | A job completes when all of them have |
 | Event | change | job or Work, stage, node, attempt, both times | Only appended |
@@ -55,7 +56,7 @@ What was heard and nothing that can be looked up: `recognition-format.md`, recor
 
 - A better engine does not touch old results. Marking a build `replaced` means its results are no longer reused, so an Audio is redone when someone next asks for it, never all at once.
 - To refresh one without uploading again, a job names an existing Audio instead of a file. [proposed]
-- **Room for people.** A person's correction is a Recognition too, marked `made_by: person`, and wins over the engine's. Every translation follows from it by itself. Nothing is built for this; the column is there because wrong captions will be reported (R4). [proposed]
+- **Room for people.** A person's correction is a Recognition too, marked `made_by: person`, and wins over the engine's. Every translation follows from it by itself. Nothing is built for this; the column is there because wrong captions will be reported (R4). [proposed] Format 1 cannot say it yet: its `made_by` asks for an engine, a build and models. Decide how before the first correction is made.
 
 ## Sizes, and what follows
 

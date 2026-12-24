@@ -73,14 +73,14 @@ func TestExamples(t *testing.T) {
 		for _, p := range wrong {
 			t.Run(name+"/"+filepath.Base(p), func(t *testing.T) {
 				var w struct {
-					Rule     bool
+					Rule     string
 					At       string
 					Document any
 				}
 				if err := json.Unmarshal(read(t, p), &w); err != nil {
 					t.Fatal(err)
 				}
-				if x.dir == "captions" && (w.Rule || strings.HasSuffix(p, "neither-verse-nor-formula.json")) {
+				if x.dir == "captions" && (w.Rule != "" || strings.HasSuffix(p, "neither-verse-nor-formula.json")) {
 					t.Skip("the renderer's own schema and type refuse it; the API only describes the file")
 				}
 				if err := schema.VisitJSON(w.Document); err == nil {

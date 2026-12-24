@@ -11,7 +11,11 @@
   },
   "write": {
    "url": "https://example.r2.cloudflarestorage.com/projectq-dev/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json?X-Amz-Signature=example",
-   "expires": "2026-12-24T10:15:02.120Z"
+   "expires": "2026-12-24T10:15:02.120Z",
+   "headers": {
+    "content-type": "application/json",
+    "cache-control": "public, max-age=31536000, immutable"
+   }
   }
  }
 }

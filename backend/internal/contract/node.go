@@ -2,10 +2,12 @@ package contract
 
 import "encoding/json"
 
-// Address is a signed address for one file. It is a secret while it lasts: never log it.
+// Address is a signed address for one file. It is a secret while it lasts: never log it, nor anything that holds it.
+// Headers are part of the signature: a writer sends them exactly so.
 type Address struct {
-	URL     string `json:"url"`
-	Expires string `json:"expires"`
+	URL     string            `json:"url"`
+	Expires string            `json:"expires"`
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 // Call is a provider's call that is under way, so that a restarted adapter collects it instead of paying again.
@@ -22,7 +24,7 @@ type Start struct {
 	Build    string `json:"build"`
 }
 
-// Unwanted is the answer to Start when nobody waits for the task any more, or it is done.
+// Unwanted is the answer to Start when the task is not to be done, here and now. What happens instead is decided already.
 type Unwanted struct {
 	Step string `json:"step"`
 }
@@ -57,6 +59,23 @@ type RenderOrder struct {
 	Write       Address `json:"write"`
 }
 
+// Standing is the answer to Progress and to Call. Not wanted: stop the engine or the provider's call, and end the task.
+type Standing struct {
+	Wanted bool `json:"wanted"`
+}
+
+// Refusal is the answer when a message is not taken.
+type Refusal struct {
+	Error Error `json:"error"`
+}
+
+// Error is what went wrong, for programs, and whether the same again would have a chance.
+type Error struct {
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	Retryable bool   `json:"retryable"`
+}
+
 // Progress says that a stage began, or how far it is.
 type Progress struct {
 	N     int64    `json:"n"`
@@ -88,8 +107,8 @@ type PrepareResult struct {
 	Warnings  []string `json:"warnings"`
 }
 
-// RecognizeResult ends a recognize. The Recognition stays the bytes that came: it is stored as it is, with fields this
-// build may not know.
+// RecognizeResult ends a recognize. The Recognition is kept whole, because it is stored as it came, with fields this build
+// may not know.
 type RecognizeResult struct {
 	At          string          `json:"at"`
 	Recognition json.RawMessage `json:"recognition"`
@@ -134,7 +153,7 @@ type Failure struct {
 	Usage     *Usage `json:"usage,omitempty"`
 }
 
-// Receipt is the answer to a result.
+// Receipt is the answer to a result and to a failure.
 type Receipt struct {
 	Outcome string `json:"outcome"`
 }
@@ -150,4 +169,6 @@ func (PrepareResult) schema() string   { return "node.schema.json#/$defs/prepare
 func (RecognizeResult) schema() string { return "node.schema.json#/$defs/recognize_result" }
 func (RenderResult) schema() string    { return "node.schema.json#/$defs/render_result" }
 func (Failure) schema() string         { return "node.schema.json#/$defs/failure" }
+func (Standing) schema() string        { return "node.schema.json#/$defs/standing" }
+func (Refusal) schema() string         { return "node.schema.json#/$defs/refusal" }
 func (Receipt) schema() string         { return "node.schema.json#/$defs/receipt" }

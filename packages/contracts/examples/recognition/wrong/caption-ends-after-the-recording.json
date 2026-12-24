@@ -1,7 +1,7 @@
 {
  "because": "no caption ends after the recording",
  "at": "/captions/1",
- "rule": true,
+ "rule": "caption 1 ends before it starts, or after the recording",
  "document": {
   "format": 1,
   "text": {

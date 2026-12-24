@@ -1,7 +1,7 @@
 {
  "because": "each word is in exactly one caption",
  "at": "/captions",
- "rule": true,
+ "rule": "word 1 is in no caption",
  "document": {
   "format": 1,
   "text": {

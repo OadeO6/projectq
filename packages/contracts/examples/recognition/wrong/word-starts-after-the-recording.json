@@ -1,7 +1,7 @@
 {
  "because": "nothing starts after the recording",
  "at": "/words/3",
- "rule": true,
+ "rule": "word 3 ends before it starts, or lies after the recording",
  "document": {
   "format": 1,
   "text": {
