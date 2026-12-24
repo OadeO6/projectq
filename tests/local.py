@@ -1,11 +1,13 @@
 """The local setup of `make up`, for the tests across parts."""
 
+import json
 import os
 import sys
 import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).parents[1]
 SECRETS = ROOT / "dev/run/secrets"
@@ -15,7 +17,14 @@ def dev_settings() -> dict[str, str]:
     """The settings `make up` started the backend with."""
     path = ROOT / "dev/run/backend.env"
     assert path.exists(), "these tests need the local setup: run `make up`"
-    return dict(line.split("=", 1) for line in path.read_text().splitlines())
+    found = dict(line.split("=", 1) for line in path.read_text().splitlines())
+    assert "TRACES_ENDPOINT" in found, "the local setup is from before a change: run `make up` again"
+    return found
+
+
+def log_lines(path: Path) -> list[dict[str, Any]]:
+    """The JSON lines of a log. A crash also leaves lines in no form of ours."""
+    return [json.loads(line) for line in path.read_text().splitlines() if line.startswith("{")]
 
 
 def eventually(what: str, check: Callable[[], bool], seconds: float = 40) -> None:

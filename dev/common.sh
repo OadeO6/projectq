@@ -2,7 +2,7 @@
 set -euo pipefail
 # What the caller's shell happens to export must not decide which setup is meant: Compose lets it win over dev/.env, and
 # `make reset` would then delete another setup's data.
-unset CDPATH ${!COMPOSE_@} ${!DEV_@} ${!DATABASE_@} ${!HATCHET_@}
+unset CDPATH ${!COMPOSE_@} ${!DEV_@} ${!DATABASE_@} ${!HATCHET_@} ${!TRACES_@} PUBLIC_PORT INTERNAL_PORT PG_PORT
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ENV=dev/.env RUN=dev/run
 compose() { docker compose --env-file "$ENV" -f dev/compose.yml "$@"; }

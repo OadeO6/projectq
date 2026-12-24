@@ -56,6 +56,22 @@ def moment(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+class _Seldom(logging.Filter):
+    """The tracing library says with every batch that its receiver is away. Once a minute is enough."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.next = 0.0
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not record.name.startswith("opentelemetry."):
+            return True
+        if record.created < self.next:
+            return False
+        self.next = record.created + 60
+        return True
+
+
 def setup(part: str, stream: TextIO = sys.stdout) -> None:
     """Everything this program logs, its libraries included, goes out in this form. part names the program: "light".
 
@@ -64,6 +80,7 @@ def setup(part: str, stream: TextIO = sys.stdout) -> None:
     """
     handler = logging.StreamHandler(stream)
     handler.setFormatter(JsonLine(part))
+    handler.addFilter(_Seldom())
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
     for name in list(logging.root.manager.loggerDict):  # some libraries bring a handler of their own
         library = logging.getLogger(name)

@@ -16,7 +16,9 @@ They follow one request or one job through every part, with **OpenTelemetry**, t
 
 - **Sent nowhere by default.** `TRACES_ENDPOINT`, for the backend and for each worker, is the whole address of an OTLP receiver over HTTP (`http://127.0.0.1:4318/v1/traces`). Without it nothing is recorded and nothing leaves the program. The ids still exist and still travel, so the log lines of one request can be found in every part by their `trace` even when nobody keeps traces.
 - **Every log line written inside a trace carries `trace` and `span`**, next to the job's ids; and the open span gets the job's ids, so a trace can be found by its job.
-- **A receiver that is away** costs a log line a minute, and at most a second (backend) or a few (worker) when the program stops. Nothing else waits for it.
+- **A receiver that is away** costs a log line a minute, and at most a second (backend) or two (worker) when the program stops. Nothing else waits for it.
+- **The backend decides what is recorded.** A run it starts without a receiver of its own is marked "not recorded", and a worker follows that even when it has one.
+- **A span is sent when it ends**, within about a second. A task that is still running shows only what has ended, and one whose node was killed never shows: its progress reports do (`system-design.md`).
 
 The hops, each shown by `tests/test_traces.py` as one trace without a gap:
 
@@ -27,7 +29,7 @@ The hops, each shown by `tests/test_traces.py` as one trace without a gap:
 | backend → Hatchet → worker | the run's metadata, `traceparent` | Hatchet's Go SDK writes it by itself, from the context; `projectq_workers.tasks.task` reads it |
 | worker → backend, internal side | `traceparent` header | `projectq_workers.traces.headers()`; our own workers' trace goes on |
 
-What never goes into a span, because spans leave the program: the query of an address, a signed address, an error's text (only its code), what a caller sent. Probes (`/healthz`, `/readyz`, `/metrics`) are not traced.
+What never goes into a span, because spans leave the program: the query of an address, a signed address, an error's text (only its code), what a caller sent. In the workers every span is made with `projectq_workers.traces.span`, which keeps to this: on an error the library's own way writes the whole text. (One exception, not ours: when a run cannot be started, Hatchet's Go SDK writes Hatchet's answer into its span.) Probes (`/healthz`, `/readyz`, `/metrics`) are not traced.
 
 **Look at one in `dev/`:** `make up` starts Jaeger, which receives traces and shows them; its address is printed as "Traces". Take `trace` from a line in `dev/run/backend.log` and open `<that address>/trace/<trace>`. It keeps them in memory until `make down`.
 
@@ -40,7 +42,7 @@ Counts and times, in the Prometheus format, which every monitoring stack reads: 
 | `http_request_duration_seconds` by `side`, `method`, `route`, `status` | requests, errors and times. `route` is the pattern, or `unmatched` |
 | `dependency_up`, `dependency_check_seconds` by `dependency` | the readiness checks. Reading the metrics asks them, at most every 5 s, so they are watched even when nobody probes |
 | `db_pool_*` | how busy the connections to our Postgres are, and how long requests waited for one |
-| `task_duration_seconds` by `task`, `outcome` | a worker's tasks |
+| `task_duration_seconds` by `task`, `outcome` (`ok`, `error`, `cancelled`) | a worker's tasks |
 | `build_info` by `build` | the commit that is running (`BUILD`, set by the image; `make up` sets it from git) |
 | `go_*`, `python_*`, `process_*` | the runtimes, memory, CPU |
 

@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     hatchet_token_file: Path
     hatchet_tls: bool = True
     """Off only where everything is on one machine."""
-    listen_internal: str = Field(pattern=r":[0-9]+$")
+    listen_internal: str = Field(pattern=r"^[^:\s]+:[0-9]+$")
     """host:port of /metrics: localhost, later the private network. Never reachable from outside."""
     build: str = "unknown"
     """The commit this worker was built from. Its image sets it."""

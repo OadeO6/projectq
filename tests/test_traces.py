@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from tests.local import ROOT, dev_settings, eventually
+from tests.local import ROOT, dev_settings, eventually, log_lines
 
 
 def get(address: str, **headers: str) -> tuple[int, str, dict[str, str]]:
@@ -40,8 +40,7 @@ def spans(trace: str) -> list[dict[str, Any]]:
 
 
 def lines(log: Path, trace: str) -> list[dict[str, Any]]:
-    found = (json.loads(line) for line in log.read_text().splitlines())
-    return [line for line in found if line.get("trace") == trace]
+    return [line for line in log_lines(log) if line.get("trace") == trace]
 
 
 def test_a_request_is_one_trace_and_its_log_line_leads_there() -> None:
@@ -49,7 +48,7 @@ def test_a_request_is_one_trace_and_its_log_line_leads_there() -> None:
     address = dev_settings()["LISTEN_PUBLIC"] + "/v1/nothing-here"
     status, _, headers = get(address, traceparent=f"00-{stranger}-b7ad6b7169203331-01")
     assert status == 404
-    log = [json.loads(line) for line in (ROOT / "dev/run/backend.log").read_text().splitlines()]
+    log = log_lines(ROOT / "dev/run/backend.log")
     (line,) = (x for x in log if x.get("request") == headers["X-Request-Id"])
     eventually("the trace arrives", lambda: bool(spans(line["trace"])))
     (span,) = spans(line["trace"])
@@ -94,6 +93,6 @@ def test_metrics_are_on_the_internal_side_only(worker: Path) -> None:
     up = 'dependency_up{dependency="hatchet-engine"} 1'
     for want in (build, up, "db_pool_connections{", "http_request_duration_seconds"):
         assert want in body
-    (listening,) = (x for x in map(json.loads, worker.read_text().splitlines()) if x["msg"] == "listening")
+    (listening,) = (x for x in log_lines(worker) if x["msg"] == "listening")
     status, body, _ = get(listening["address"] + "/metrics")
     assert status == 200 and build in body and "task_duration_seconds" in body

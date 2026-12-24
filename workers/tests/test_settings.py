@@ -63,3 +63,9 @@ def test_variables_a_library_would_follow_are_refused(monkeypatch: pytest.Monkey
     monkeypatch.setenv(name, "elsewhere:1")
     with pytest.raises(ValidationError, match=name):
         Settings(node_name="cpu-1", hatchet_token_file=Path("x"), listen_internal="127.0.0.1:0")
+
+
+@pytest.mark.parametrize("address", [":9000", "localhost", "[::1]:9000", "127.0.0.1:x"])
+def test_an_address_needs_a_host_and_a_port(address: str) -> None:
+    with pytest.raises(ValidationError, match="listen_internal"):
+        Settings(node_name="cpu-1", hatchet_token_file=Path("x"), listen_internal=address)

@@ -56,6 +56,6 @@ def run(given: Input, ctx: Context) -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    traces.setup("test-worker", settings.build, settings.traces_endpoint)
+    traces.setup("test-worker", settings.node_name, settings.build, settings.traces_endpoint)
     metrics.serve(settings.listen_internal, settings.build)
     hatchet.worker(settings.node_name, slots=2, workflows=[run]).start()

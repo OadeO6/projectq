@@ -19,8 +19,8 @@ TASKS = Histogram(
 )
 
 
-def serve(address: str, build: str) -> int:
-    """Answers on the worker's internal side, from a thread of its own. Returns the port.
+def serve(address: str, build: str) -> str:
+    """Answers on the worker's internal side, from a thread of its own. Returns the address it got: port 0 is any.
 
     Call it under `if __name__ == "__main__"`: Hatchet's SDK starts a helper process that imports the worker's file
     again.
@@ -28,5 +28,6 @@ def serve(address: str, build: str) -> int:
     host, _, port = address.rpartition(":")
     BUILD.labels(build).set(1)
     server, _ = start_http_server(int(port), host)
-    log.info("listening", extra={"side": "internal", "address": f"{host}:{server.server_port}"})
-    return server.server_port
+    at = "{}:{}".format(*server.server_address[:2])
+    log.info("listening", extra={"side": "internal", "address": at})
+    return at
