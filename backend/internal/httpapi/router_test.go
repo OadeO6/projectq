@@ -10,12 +10,86 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
 	"projectq/backend/internal/logging"
 )
 
+// spans records what is traced during a test.
+func spans(t *testing.T) *tracetest.SpanRecorder {
+	was := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(was) })
+	r := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(r)))
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	return r
+}
+
+func TestARequestIsOneSpanWithItsLogLines(t *testing.T) {
+	const trace, parent = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
+	for _, side := range []Side{Public, Internal} {
+		t.Run(string(side), func(t *testing.T) {
+			recorded := spans(t)
+			var out bytes.Buffer
+			log := logging.New(&out, "test")
+			r := NewRouter(side, log, prometheus.NewRegistry())
+			r.Get("/v1/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {
+				ctx := logging.With(r.Context(), logging.About{Job: "j1"})
+				log.InfoContext(ctx, "inside")
+				w.WriteHeader(http.StatusBadGateway)
+			})
+			r.Get("/healthz", func(http.ResponseWriter, *http.Request) {})
+			for _, path := range []string{"/v1/jobs/7?key=a-secret", "/healthz"} {
+				req := httptest.NewRequest("GET", path, nil)
+				req.Header.Set("traceparent", "00-"+trace+"-"+parent+"-01")
+				r.ServeHTTP(httptest.NewRecorder(), req)
+			}
+
+			ended := recorded.Ended()
+			if len(ended) != 1 {
+				t.Fatalf("%d spans for a request and a probe", len(ended))
+			}
+			s := ended[0]
+			has := map[string]string{}
+			for _, a := range s.Attributes() {
+				has[string(a.Key)] = a.Value.String()
+			}
+			want := map[string]string{"http.request.method": "GET", "url.path": "/v1/jobs/7", "http.route": "/v1/jobs/{id}",
+				"http.response.status_code": "502", "job": "j1", "request": has["request"]}
+			if d := cmp.Diff(want, has); d != "" || has["request"] == "" || s.Name() != "GET /v1/jobs/{id}" || s.Status().Code != codes.Error {
+				t.Errorf("%s %v: %s", s.Name(), s.Status(), d)
+			}
+			// Our own workers go on with their trace. A stranger's is only linked to.
+			ours := s.SpanContext().TraceID().String()
+			if side == Internal && (ours != trace || s.Parent().SpanID().String() != parent) {
+				t.Errorf("the worker's trace ends here: %v", s.Parent())
+			}
+			if side == Public && (ours == trace || s.Parent().IsValid() || len(s.Links()) != 1 || s.Links()[0].SpanContext.TraceID().String() != trace) {
+				t.Errorf("a stranger chose the trace, or is not linked: %s, %v, %v", ours, s.Parent(), s.Links())
+			}
+			for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+				var line struct{ Trace, Span string }
+				if err := json.Unmarshal([]byte(l), &line); err != nil || line.Trace != ours || line.Span != s.SpanContext().SpanID().String() {
+					t.Errorf("not in the trace %s: %s", ours, l)
+				}
+			}
+			if n := strings.Count(out.String(), "\n"); n != 2 {
+				t.Errorf("%d lines", n)
+			}
+		})
+	}
+}
+
 func TestRouter(t *testing.T) {
 	var log bytes.Buffer
-	r := NewRouter(logging.New(&log, "test"))
+	registry := prometheus.NewRegistry()
+	r := NewRouter(Public, logging.New(&log, "test"), registry)
 	r.Get("/v1/jobs/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Get("/broken", func(http.ResponseWriter, *http.Request) { panic("a bug") })
 	r.Get("/late", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusAccepted); panic("a late bug") })
@@ -98,5 +172,27 @@ func TestRouter(t *testing.T) {
 				t.Errorf("logged %v, want %v", levels, c.lines)
 			}
 		})
+	}
+	// Every request was counted, under labels that nobody outside can choose.
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("BREW", "/v1/jobs/7", nil))
+	counted := map[string]uint64{}
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range families[0].GetMetric() {
+		var labels []string
+		for _, l := range m.GetLabel() {
+			labels = append(labels, l.GetValue())
+		}
+		counted[strings.Join(labels, " ")] = m.GetHistogram().GetSampleCount()
+	}
+	want := map[string]uint64{
+		"GET /v1/jobs/{id} public 204": 1, "HEAD /v1/jobs/{id} public 204": 1, "GET unmatched public 404": 1,
+		"DELETE unmatched public 405": 1, "other unmatched public 405": 1, "GET /broken public 500": 1, "GET /late public 202": 1,
+		"GET /healthz public 200": 1, "POST /body public 200": 1, "POST /body public 413": 1,
+	}
+	if d := cmp.Diff(want, counted); d != "" {
+		t.Error(d)
 	}
 }

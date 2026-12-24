@@ -25,8 +25,10 @@ import (
 	"projectq/backend/internal/health"
 	"projectq/backend/internal/httpapi"
 	"projectq/backend/internal/logging"
+	"projectq/backend/internal/metrics"
 	"projectq/backend/internal/processing"
 	"projectq/backend/internal/store"
+	"projectq/backend/internal/tracing"
 )
 
 func main() {
@@ -72,6 +74,16 @@ func migrate(ctx context.Context, s config.Settings, log *slog.Logger) error {
 // serve starts even when a dependency is away: /healthz says the program lives, /readyz says what is missing, and it
 // recovers by itself when the dependency is back.
 func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writer) error {
+	log.Info("starting", "build", s.Build)
+	stopTracing, err := tracing.Setup(ctx, "projectq-backend", s.Build, s.Traces.Endpoint, log)
+	if err != nil {
+		return err
+	}
+	defer func() { // last of all: what is still waiting is sent, if the receiver takes it at once
+		end, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = stopTracing(end)
+	}()
 	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read)
 	if err != nil {
 		return err
@@ -89,10 +101,15 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 		health.Check{Name: "storage", Run: files.Check},
 	)
 
-	public, internal := httpapi.NewRouter(log), httpapi.NewRouter(log)
+	registry := metrics.New(s.Build)
+	registry.MustRegister(ready, db.Metrics(pool))
+
+	public, internal := httpapi.NewRouter(httpapi.Public, log, registry), httpapi.NewRouter(httpapi.Internal, log, registry)
 	public.Get("/healthz", health.Alive)
 	internal.Get("/healthz", health.Alive)
-	internal.Method(http.MethodGet, "/readyz", ready) // never on the public side: it describes our insides
+	// Never on the public side: they describe our insides.
+	internal.Method(http.MethodGet, "/readyz", ready)
+	internal.Method(http.MethodGet, "/metrics", metrics.Handler(registry, log))
 
 	return listen(ctx, log, side{"public", s.Listen.Public, public}, side{"internal", s.Listen.Internal, internal})
 }
@@ -103,8 +120,8 @@ type side struct {
 }
 
 // grace is how long open requests may take to finish when the program stops. Whoever stops us waits 10 s (Docker's
-// default, and dev/down.sh) before killing.
-var grace = 8 * time.Second
+// default, and dev/down.sh) before killing, and the database and the traces get a second each after the requests.
+var grace = 7 * time.Second
 
 // listen serves both sides until ctx ends, then lets the open requests finish, and cuts off those that do not.
 func listen(ctx context.Context, log *slog.Logger, sides ...side) error {

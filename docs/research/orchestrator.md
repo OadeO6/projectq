@@ -50,6 +50,8 @@ Version 0.124.6, Python SDK 2.1.1. "Tested" refers to `spikes/hatchet/README.md`
 - Both SDKs follow `HATCHET_CLIENT_*` variables, and the Go one a `client.yaml` in the current folder, past what the program sets, and the Python one also reads `.env`, `.env.hatchet`, `.env.dev` and `.env.local` there: our token went to another server (tested). The backend and the workers refuse to start with the variables or `client.yaml`, and the workers do not read the files.
 - The Python SDK writes its log lines in a form of its own, also from its helper process; `projectq_workers.logs.setup` takes them over, called where the worker's file is imported (tested).
 
+- The Python SDK's OpenTelemetry add-on (`HatchetInstrumentor`) sends every span to Hatchet unless told otherwise; not used (decision 0016). The Go SDK writes the trace into a run's metadata by itself (tested).
+
 **Good to know**
 - Two servers, two answers: runs are started through the engine (gRPC), read and cancelled through the dashboard's container (REST). Either can be away alone, so `/readyz` shows them as two.
 - Token capabilities are listed in its source, `internal/permissions/tokens.yaml`; what they mean for us is in `../security.md`. A missing capability is refused with the name of the call: 401 over REST, `PERMISSION_DENIED` over gRPC.

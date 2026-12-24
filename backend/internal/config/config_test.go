@@ -21,6 +21,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Settings{
+		Build:    "unknown",
 		Listen:   Listen{Public: "127.0.0.1:1", Internal: "127.0.0.1:2"},
 		Database: Database{Address: "127.0.0.1:3", Name: "n", User: "u ser", Password: "/run/pw"},
 		Hatchet:  Hatchet{Token: "/run/token", TLS: true}, // on unless somebody says otherwise
@@ -48,7 +49,7 @@ func TestLoadNamesEverythingThatIsWrong(t *testing.T) {
 }
 
 func TestLoadRefusesWhatALibraryWouldFollow(t *testing.T) {
-	for _, name := range []string{"HATCHET_CLIENT_HOST_PORT", "PGSSLMODE"} {
+	for _, name := range []string{"HATCHET_CLIENT_HOST_PORT", "PGSSLMODE", "OTEL_EXPORTER_OTLP_ENDPOINT"} {
 		if _, err := Load(append([]string{name + "=x"}, full...)); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("with %s set: %v", name, err)
 		}

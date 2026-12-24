@@ -38,9 +38,20 @@ func (f *Fault) Error() string {
 
 func (f *Fault) Unwrap() error { return f.Err }
 
+// Subject puts the ids of a fault on its log line. A nil one is about nothing.
+func (f *Fault) Subject() logging.About {
+	if f == nil {
+		return logging.About{}
+	}
+	return f.About
+}
+
 // LogValue writes the parts as fields, so that lines can be searched by code. The log handler puts its ids on the line
 // itself, as on any other.
 func (f *Fault) LogValue() slog.Value {
+	if f == nil {
+		return slog.AnyValue(nil)
+	}
 	as := []slog.Attr{slog.String("step", f.Step), slog.String("code", f.Code), slog.Bool("retryable", f.Retryable)}
 	if f.Err != nil {
 		as = append(as, slog.String("cause", f.Err.Error()))

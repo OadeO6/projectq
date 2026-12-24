@@ -24,6 +24,8 @@ INTERNAL_PORT=$((p + 1))
 PG_PORT=$((p + 2))
 HATCHET_GRPC_PORT=$((p + 3))
 HATCHET_API_PORT=$((p + 4))
+TRACES_PORT=$((p + 5))
+TRACES_UI_PORT=$((p + 6))
 DATABASE_PASSWORD=$(secret)
 HATCHET_PG_PASSWORD=$(secret)
 HATCHET_ADMIN_PASSWORD=Dev1$(secret)
@@ -37,9 +39,13 @@ elif [ -n "${SLOT:-}" ] && ! grep -qx "SLOT=$SLOT" "$ENV"; then
   exit 1
 fi
 set -a; . "$ENV"; set +a
+if [ -z "${TRACES_PORT:-}" ]; then # made before there was a trace receiver
+  printf 'TRACES_PORT=%s\nTRACES_UI_PORT=%s\n' $((PUBLIC_PORT + 5)) $((PUBLIC_PORT + 6)) >> "$ENV"
+  set -a; . "$ENV"; set +a
+fi
 
 compose up -d --quiet-pull --wait pg hatchet-pg
-compose up -d --quiet-pull hatchet-engine hatchet-dashboard
+compose up -d --quiet-pull hatchet-engine hatchet-dashboard jaeger
 
 # One token per role, holding only what the role needs (docs/security.md). Hatchet accepts them as soon as they are made.
 token() { # its name in dev/.env, its name in Hatchet, its capabilities
@@ -59,6 +65,7 @@ printf '%s' "$DATABASE_PASSWORD" > "$RUN/secrets/database_password"
 printf '%s' "$HATCHET_CONTROL_TOKEN" > "$RUN/secrets/hatchet_control_token"
 printf '%s' "$HATCHET_WORKER_TOKEN" > "$RUN/secrets/hatchet_worker_token")
 cat > "$RUN/backend.env" <<EOF
+BUILD=$(git describe --always --dirty)
 LISTEN_PUBLIC=127.0.0.1:$PUBLIC_PORT
 LISTEN_INTERNAL=127.0.0.1:$INTERNAL_PORT
 DATABASE_ADDRESS=127.0.0.1:$PG_PORT
@@ -69,6 +76,7 @@ HATCHET_TOKEN_FILE=$PWD/$RUN/secrets/hatchet_control_token
 HATCHET_TLS=false
 STORAGE_CREDENTIALS_FILE=$HOME/.env.r2
 STORAGE_BUCKET=projectq-dev
+TRACES_ENDPOINT=http://127.0.0.1:$TRACES_PORT/v1/traces
 EOF
 
 # The backend runs here and not in a container: the R2 credentials file is replaced when the owner rotates it (R33), and
@@ -95,7 +103,8 @@ cat "$RUN/readyz.json"; echo
 curl -sf -o /dev/null "http://127.0.0.1:$INTERNAL_PORT/readyz" || { echo "not ready after a minute: see $RUN/backend.log" >&2; exit 1; }
 cat <<EOF
 API          http://127.0.0.1:$PUBLIC_PORT/healthz
-Internal     http://127.0.0.1:$INTERNAL_PORT/readyz
+Internal     http://127.0.0.1:$INTERNAL_PORT/readyz and /metrics
+Traces       http://127.0.0.1:$TRACES_UI_PORT
 Hatchet      http://127.0.0.1:$HATCHET_API_PORT   (dev@projectq.invalid, password in dev/.env)
 Log          $RUN/backend.log
 EOF

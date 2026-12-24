@@ -29,7 +29,8 @@ var ourForm sync.Once // zerolog, which the SDK logs with, keeps its form in glo
 // Client is our side of Hatchet. The SDK makes the parts of its client at their first use, without a lock: they are taken
 // once, here, and shared from then on.
 type Client struct {
-	runs *features.RunsClient
+	client *hatchet.Client
+	runs   *features.RunsClient
 }
 
 // Connect prepares a client. It does not connect yet: the backend also starts while Hatchet is away.
@@ -57,7 +58,7 @@ func Connect(s config.Hatchet, w io.Writer) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hatchet: the token in %s: %w", string(s.Token), err)
 	}
-	return &Client{runs: c.Runs()}, nil
+	return &Client{client: c, runs: c.Runs()}, nil
 }
 
 // newClient makes an error of the SDK's panic on a token it cannot read. One that has expired is taken: Hatchet refuses it,
@@ -69,6 +70,15 @@ func newClient(opts []hatchet.ClientOpt) (c *hatchet.Client, err error) {
 		}
 	}()
 	return hatchet.NewClient(opts...)
+}
+
+// Start starts a run and returns its id. The SDK writes the trace of ctx into the run's metadata, where the worker finds it.
+func (c *Client) Start(ctx context.Context, task string, input any) (run string, err error) {
+	ref, err := c.client.RunNoWait(ctx, task, input)
+	if err != nil {
+		return "", fmt.Errorf("starting %s: %w", task, err)
+	}
+	return ref.RunId, nil
 }
 
 // CheckEngine asks Hatchet's engine (gRPC), through which runs are started, whether it takes our token.

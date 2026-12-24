@@ -6,42 +6,47 @@ What counts as trouble, how the owner hears of it, what a waiting user is told, 
 
 A full monitoring and tracing stack comes later (R21). Until then a **checker inside the control plane** runs every minute: SQL over our own tables (jobs, events, Work, Dispatches), plus Hatchet's metrics endpoint for slots and reassignments. It writes what it finds as events and sends alerts. The event log already holds every time and stage (R13), so a stack added later reads the same facts; nothing is thrown away.
 
-## Traces and metrics: the groundwork [proposed; R39, built in M0b]
+## Traces and metrics: the groundwork [built and tested in M0b; R39]
 
-Laid now, while the code is small, so that M1 is written with it rather than retrofitted. Where traces and metrics are kept and looked at comes later (R21).
+Laid while the code is small, so that M1 is written with it rather than retrofitted. Where traces and metrics are kept and looked at comes later (R21).
 
-**Traces** follow one request or one job through every part.
-- **OpenTelemetry**, the standard, in the backend and the workers.
-- **The trace travels with the work:** in HTTP as the W3C `traceparent` header; into Hatchet in the run's metadata (Hatchet's SDKs have OpenTelemetry support: check what they carry by themselves); back from a worker on its reports to the backend.
-- **Every log line written inside a trace carries `trace` and `span`** next to the job's ids, so a log line leads to its trace and back.
-- **Sent nowhere by default.** With no exporter set, nothing leaves the program and nothing breaks. One setting points it at any OTLP receiver later. In `dev/`, a local receiver on localhost proves that the traces arrive whole.
+### Traces
 
-**Metrics** are counts and times, scraped from an endpoint.
-- **`/metrics` in the Prometheus format**, which every monitoring stack reads. On the internal side only, like `/readyz`.
-- **From now:** requests by route and status, with their times; the database pool; each readiness check; the build; the Go and Python runtimes.
-- **From M1, added as each part is built:** jobs by state, time waiting per mode, time per stage, the reconciler's resends, Hatchet's slots, the day's GPU spending.
-- **Workers expose theirs too,** on their internal side. Hatchet's engine has its own.
-- **Labels stay few and bounded:** a route pattern, a status, a mode, never an id. An id per label would grow without end.
+They follow one request or one job through every part, with **OpenTelemetry**, the standard.
 
-## Health endpoints [built and tested; R35]
+- **Sent nowhere by default.** `TRACES_ENDPOINT`, for the backend and for each worker, is the whole address of an OTLP receiver over HTTP (`http://127.0.0.1:4318/v1/traces`). Without it nothing is recorded and nothing leaves the program. The ids still exist and still travel, so the log lines of one request can be found in every part by their `trace` even when nobody keeps traces.
+- **Every log line written inside a trace carries `trace` and `span`**, next to the job's ids; and the open span gets the job's ids, so a trace can be found by its job.
+- **A receiver that is away** costs a log line a minute, and at most a second (backend) or a few (worker) when the program stops. Nothing else waits for it.
 
-The control plane answers two questions, separately:
+The hops, each shown by `tests/test_traces.py` as one trace without a gap:
 
-| Endpoint | Answers | Checks | Answer |
-|---|---|---|---|
-| `GET /healthz` | is the program alive and serving? | nothing outside the program | `200` and `{"status":"ok"}` |
-| `GET /readyz` | can it do its work? | each dependency, at the same time, each with a 2 s limit | `200` when all pass, `503` when any fails, and one line per dependency: passed or not, how long it took, what went wrong |
+| From → to | Carried in | By |
+|---|---|---|
+| caller → backend, public side | `traceparent` header | only as a *link*: the request begins a trace of its own. A stranger may not choose our trace ids, put many requests into one trace, or decide what is recorded |
+| request → the background sender | a column of the Dispatch row (M1, `data-model.md`) | `tracing.Carry` and `tracing.Continue`: the sender works after the commit and knows nothing of the request |
+| backend → Hatchet → worker | the run's metadata, `traceparent` | Hatchet's Go SDK writes it by itself, from the context; `projectq_workers.tasks.task` reads it |
+| worker → backend, internal side | `traceparent` header | `projectq_workers.traces.headers()`; our own workers' trace goes on |
 
-What `/readyz` checks:
-- **our Postgres:** a query answers, and every migration this build needs is there. Newer ones are fine: an older build may run on a newer schema (`deployment.md`);
-- **Hatchet**, as two dependencies, because it is two programs and either can be away alone: `hatchet-engine`, through which runs are started, and `hatchet-api`, through which they are looked up and cancelled. Both must take the control plane's token;
-- **R2:** the bucket answers with the current credentials. They are read from `~/.env.r2`, which the owner rotates (R33), so a rotation that went wrong shows up here.
+What never goes into a span, because spans leave the program: the query of an address, a signed address, an error's text (only its code), what a caller sent. Probes (`/healthz`, `/readyz`, `/metrics`) are not traced.
 
-Rules:
-- **Restarts look only at `/healthz`.** If the database is briefly unreachable, restarting the control plane mends nothing; `/readyz` tells people and checks, not the restart policy.
-- **`/readyz` answers from a result at most 5 s old**, so frequent probes do not hit the database, Hatchet and R2 each time.
-- **`/readyz` answers only on the internal side** (localhost, later the private network), never through the public address: its detail describes our insides. Neither endpoint shows a secret.
-- The workers get the same pair when they are built; Hatchet already sees whether a worker is connected.
+**Look at one in `dev/`:** `make up` starts Jaeger, which receives traces and shows them; its address is printed as "Traces". Take `trace` from a line in `dev/run/backend.log` and open `<that address>/trace/<trace>`. It keeps them in memory until `make down`.
+
+### Metrics
+
+Counts and times, in the Prometheus format, which every monitoring stack reads: **`/metrics` on the internal side** of the backend, and at a worker's `LISTEN_INTERNAL` (there the library answers on every path). Never on the public side.
+
+| Metric | Says |
+|---|---|
+| `http_request_duration_seconds` by `side`, `method`, `route`, `status` | requests, errors and times. `route` is the pattern, or `unmatched` |
+| `dependency_up`, `dependency_check_seconds` by `dependency` | the readiness checks. Reading the metrics asks them, at most every 5 s, so they are watched even when nobody probes |
+| `db_pool_*` | how busy the connections to our Postgres are, and how long requests waited for one |
+| `task_duration_seconds` by `task`, `outcome` | a worker's tasks |
+| `build_info` by `build` | the commit that is running (`BUILD`, set by the image; `make up` sets it from git) |
+| `go_*`, `python_*`, `process_*` | the runtimes, memory, CPU |
+
+- **From M1, added as each part is built:** jobs by state, time waiting per mode, time per stage, the reconciler's resends, Hatchet's slots, the day's GPU spending. Hatchet's engine has metrics of its own.
+- **Labels stay few and bounded:** a route pattern, a status, a mode, never an id or anything a caller chose. An id per label would grow without end.
+- **Each package registers its own** with the registry it is given: the router its requests, `db` its pool, `health` its checks.
 
 ## What counts as trouble
 

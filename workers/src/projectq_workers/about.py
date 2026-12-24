@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 
+from opentelemetry import trace
+
 
 @dataclass(frozen=True)
 class About:
@@ -26,8 +28,12 @@ def current() -> About:
 
 @contextmanager
 def about(*, job: str | None = None, work: str | None = None, attempt: str | None = None) -> Iterator[None]:
-    """Everything inside is about these ids, and those already known. A new thread starts without them: say it again."""
+    """Everything inside is about these ids, and those already known. A new thread starts without them: say it again.
+
+    The span that is open gets them as well, so that a trace can be found by its job.
+    """
     known = _now.get()
+    trace.get_current_span().set_attributes(About(job, work, attempt).ids())
     token = _now.set(About(job or known.job, work or known.work, attempt or known.attempt))
     try:
         yield

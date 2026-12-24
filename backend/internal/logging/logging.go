@@ -10,6 +10,9 @@ import (
 	"io"
 	"log/slog"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // About names what the lines written with a context are about. Empty fields are left out.
@@ -32,22 +35,27 @@ func (a About) over(b About) About {
 	return About{Job: cmp.Or(a.Job, b.Job), Work: cmp.Or(a.Work, b.Work), Attempt: cmp.Or(a.Attempt, b.Attempt)}
 }
 
-// about lets the handler find the About inside an error that is logged: a fault.Fault, also a wrapped one.
-func (a About) about() About { return a }
+// Subject is an error that knows what it is about: a fault.Fault. Logged, also wrapped in another error, it puts its ids
+// on the line. It is asked on nil pointers too.
+type Subject interface{ Subject() About }
 
-func within(v any) (a About) {
-	defer func() { _ = recover() }() // a nil *Fault holds none, and logging it must not end the program
-	var f interface{ about() About }
-	if err, ok := v.(error); ok && errors.As(err, &f) {
-		a = f.about()
+func within(v any) About {
+	var s Subject
+	if err, ok := v.(error); ok && errors.As(err, &s) {
+		return s.Subject()
 	}
-	return a
+	return About{}
 }
 
 type key struct{}
 
-// With returns a context whose lines also carry a. What was already known and is not in a stays.
+// With returns a context whose lines also carry a. What was already known and is not in a stays. The span that is open
+// gets the ids as well, so that a trace can be found by its job.
 func With(ctx context.Context, a About) context.Context {
+	span := trace.SpanFromContext(ctx)
+	for _, v := range a.IDs() {
+		span.SetAttributes(attribute.String(v[0], v[1]))
+	}
 	return context.WithValue(ctx, key{}, a.over(Of(ctx)))
 }
 
@@ -59,7 +67,7 @@ func Of(ctx context.Context) About {
 
 // New makes a logger. part says which program writes: "backend".
 //
-// time, level, msg, part, job, work and attempt are taken: a field of a line's own needs another name. Inside a group
+// time, level, msg, part, job, work, attempt, trace and span are taken: a field of a line's own needs another name. Inside a group
 // (WithGroup) the ids would land in the group, so we do not use groups.
 func New(w io.Writer, part string) *slog.Logger {
 	h := slog.NewJSONHandler(w, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
@@ -84,6 +92,9 @@ func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	})
 	for _, v := range a.IDs() {
 		r.AddAttrs(slog.String(v[0], v[1]))
+	}
+	if s := trace.SpanContextFromContext(ctx); s.IsValid() {
+		r.AddAttrs(slog.String("trace", s.TraceID().String()), slog.String("span", s.SpanID().String()))
 	}
 	return h.Handler.Handle(ctx, r)
 }

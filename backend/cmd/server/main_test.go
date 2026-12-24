@@ -34,7 +34,7 @@ func settings(t *testing.T, address, name, user, password string) []string {
 	}
 	claims := fmt.Sprintf(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://127.0.0.1:2","grpc_broadcast_address":"127.0.0.1:2","exp":%d}`, time.Now().Add(time.Hour).Unix())
 	return []string{
-		"LISTEN_PUBLIC=127.0.0.1:0", "LISTEN_INTERNAL=127.0.0.1:0",
+		"BUILD=1262c40", "LISTEN_PUBLIC=127.0.0.1:0", "LISTEN_INTERNAL=127.0.0.1:0",
 		"DATABASE_ADDRESS=" + address, "DATABASE_NAME=" + name, "DATABASE_USER=" + user, "DATABASE_PASSWORD_FILE=" + file("pw", password),
 		"HATCHET_TOKEN_FILE=" + file("token", "e30."+base64.RawURLEncoding.EncodeToString([]byte(claims))+".c2ln"), "HATCHET_TLS=false",
 		"STORAGE_CREDENTIALS_FILE=" + file("r2", "R2_ENDPOINT=http://127.0.0.1:3\nR2_ACCESS_KEY_ID=k\nR2_SECRET_ACCESS_KEY=r2-secret\n"), "STORAGE_BUCKET=b",
@@ -68,6 +68,19 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 	}
 	if code, body := get(t, at["public"]+"/readyz"); code != 404 {
 		t.Errorf("/readyz is reachable on the public side: %d %s", code, body)
+	}
+	if code, body := get(t, at["public"]+"/metrics"); code != 404 {
+		t.Errorf("/metrics is reachable on the public side: %d %s", code, body)
+	}
+	if code, body := get(t, at["internal"]+"/metrics"); code != 200 {
+		t.Errorf("/metrics: %d %s", code, body)
+	} else {
+		for _, want := range []string{`dependency_up{dependency="database"} 0`, `http_request_duration_seconds_count{method="GET",route="unmatched",side="public",status="404"} 2`,
+			"db_pool_connections_max", "go_goroutines", "process_resident_memory_bytes", `build_info{build="1262c40"} 1`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("/metrics does not have %s", want)
+			}
+		}
 	}
 	code, body := get(t, at["internal"]+"/readyz")
 	var rep health.Report

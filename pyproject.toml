@@ -26,8 +26,7 @@ extend-exclude = ["spikes"] # throwaway code, kept as evidence
 select = ["B", "E", "F", "I", "INP", "UP"] # INP: a folder without __init__.py is invisible to the import check
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["INP"]
-"tests/**" = ["INP"]
+"*/**/tests/**" = ["INP"]
 
 [tool.mypy]
 strict = true
@@ -63,5 +62,6 @@ forbidden_modules = ["projectq_workers", "projectq_engine", "hatchet_sdk"]
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "workers", "tests"]
+pythonpath = ["."] # for `tests.local`
 addopts = ["--import-mode=importlib", "-q"]
 filterwarnings = ["error", "ignore::DeprecationWarning:hatchet_sdk"]

@@ -1,6 +1,6 @@
 // Package config holds the backend's settings: environment variables, read once at start into one typed struct
-// (docs/code-structure.md, Conventions). Nothing else of ours reads the environment. Two libraries do, Hatchet's SDK and
-// pgx, and would follow it past these settings: Load refuses to start with their variables set.
+// (docs/code-structure.md, Conventions). Nothing else of ours reads the environment. Three libraries do, Hatchet's
+// SDK, pgx and OpenTelemetry, and would follow it past these settings: Load refuses to start with their variables set.
 //
 // Secrets are files, and the settings name them. A secret is read when it is used, so that a replaced file counts
 // without a restart; its value is never kept in a struct that could be logged.
@@ -18,10 +18,12 @@ import (
 
 // Settings is everything the backend can be told.
 type Settings struct {
+	Build    string   `env:"BUILD" envDefault:"unknown"` // the commit this program was built from; its image sets it
 	Listen   Listen   `envPrefix:"LISTEN_"`
 	Database Database `envPrefix:"DATABASE_"`
 	Hatchet  Hatchet  `envPrefix:"HATCHET_"`
 	Storage  Storage  `envPrefix:"STORAGE_"`
+	Traces   Traces   `envPrefix:"TRACES_"`
 }
 
 // Listen has two addresses because /readyz, and later the workers' endpoints, are never reachable from outside
@@ -57,6 +59,11 @@ type Storage struct {
 	Bucket          string `env:"BUCKET,required,notEmpty"`
 }
 
+// Traces are sent nowhere unless an endpoint is set.
+type Traces struct {
+	Endpoint string `env:"ENDPOINT"` // an OTLP receiver over HTTP, the whole address: http://127.0.0.1:4318/v1/traces
+}
+
 // SecretFile is the path of a file that holds one secret.
 type SecretFile string
 
@@ -78,7 +85,7 @@ func (f SecretFile) Read() (string, error) {
 func Load(environ []string) (Settings, error) {
 	given := env.ToMap(environ)
 	for name := range given {
-		if strings.HasPrefix(name, "HATCHET_CLIENT_") || strings.HasPrefix(name, "PG") && !strings.HasPrefix(name, "PG_") {
+		if strings.HasPrefix(name, "HATCHET_CLIENT_") || strings.HasPrefix(name, "OTEL_") || strings.HasPrefix(name, "PG") && !strings.HasPrefix(name, "PG_") {
 			return Settings{}, fmt.Errorf("settings: %s is set: a library would follow it past our settings; unset it", name)
 		}
 	}

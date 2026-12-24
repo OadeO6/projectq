@@ -21,8 +21,8 @@ serves: R18, R21, R22, R36
 | Queries | **sqlc**: typed Go functions generated from plain SQL files | the SQL stays visible: the job rules depend on which rows are locked, and in what order | **GORM, ent:** an ORM hides both. **Query builders:** SQL assembled at run time |
 | Migrations | **goose**: numbered SQL files, embedded in the program | plain SQL; run by `server migrate`, a step of its own when deploying: the serving program never changes the schema, and `/readyz` says when the two do not fit | golang-migrate: equally sound; goose embeds its files and allows a Go step when one is needed |
 | Settings | environment variables, read once at start into one typed struct (**caarlos0/env**); secrets as files | the usual convention for containers (twelve-factor); one place reads the environment | **viper:** large, many sources, invites reading settings anywhere. Scattered `os.Getenv` calls: engine1-fork's mistake |
-| Traces | **OpenTelemetry** Go SDK, OTLP exporter, off unless set (M0b) | the standard; any later stack reads it | a vendor's own SDK |
-| Metrics | **prometheus/client_golang**, `/metrics` on the internal side (M0b) | the most widely used metrics library in Go; its format is read by every monitoring stack | OpenTelemetry metrics with a Prometheus exporter: workable, less settled; revisit if one API for both pays off |
+| Traces | **OpenTelemetry** Go SDK, at the version Hatchet's SDK uses; OTLP exporter over HTTP, off unless set | the standard; any later stack reads it | a vendor's own SDK |
+| Metrics | **prometheus/client_golang**, `/metrics` on the internal side | the most widely used metrics library in Go; its format is read by every monitoring stack | OpenTelemetry metrics with a Prometheus exporter: workable, less settled; revisit if one API for both pays off |
 | Logs | **log/slog**, JSON | standard library | zap, zerolog: faster, which we do not need |
 | Object storage | **AWS SDK for Go v2** (s3, presign) | S3 API only (0013); the reference client | minio-go: fine; the AWS SDK is the reference |
 | Hatchet | Hatchet's Go SDK, at the server's version | | |
@@ -45,6 +45,15 @@ The first version of this record chose plain `net/http`, with no framework, and 
 - **In `dev/` the backend runs as a process, not in a container.** The owner's R2 credentials file is replaced when it is rotated (R33), and a container that mounts one file keeps reading the file it was started with. On a server the *folder* has to be mounted (M4).
 - **An address from a header is not believed.** chi's older `RealIP` is deprecated for that reason; the caller's address is the connection's until Caddy stands in front (M4), then `ClientIPFromXFF` with Caddy's address.
 
+## What M0b found (2026-12-24)
+
+- **Our request middleware makes the span and the measurement too**, about 30 lines, instead of otelhttp and a metrics middleware. All of them need the route, which chi knows only after the request; otelhttp does not learn it without a further third-party package; and otelhttp would take a stranger's trace as its own unless told otherwise per side.
+- **Hatchet's Go SDK carries the trace by itself**: it opens a span through the global OpenTelemetry provider and writes `traceparent` into the run's metadata. That is why our provider is set globally.
+- **Hatchet's Python `HatchetInstrumentor` is not used.** Unless told otherwise it sends every span to Hatchet, where any node's token can read it; it works by replacing functions inside the SDK; and it brings a second exporter over gRPC. What we need of it, reading `traceparent` from the metadata, is one line.
+- **Settings under our own names** (`TRACES_ENDPOINT`), not OpenTelemetry's `OTEL_*`: a receiver's key would have to stand in the environment there, and ours are files. Both languages refuse to start with `OTEL_*` variables set, because the libraries would follow them past our settings.
+- **The commit is a setting, `BUILD`.** Go stamps it only when built inside an ordinary clone: not in a git worktree, and not in an image without `.git`.
+- **Not yet:** a span per database query. Worth it once M1 has queries (otelpgx, one line in `db.Open`), for work inside a trace only: the background loops would otherwise fill the receiver.
+
 ## Python (the engine, the contracts, the workers)
 
 | Need | Choice | Why |
@@ -58,4 +67,4 @@ The first version of this record chose plain `net/http`, with no framework, and 
 | Boundaries | **import-linter** | `../code-structure.md` |
 | Object storage | none: workers get signed addresses and use plain HTTP | they hold no storage key (`../security.md`). boto3 only if that changes |
 | Hatchet | hatchet-sdk, at the server's version |
-| Traces and metrics | **opentelemetry-sdk** with OTLP, off unless set; **prometheus-client** for `/metrics` (M0b) | the same choices as the backend | |
+| Traces and metrics | **opentelemetry-sdk** with OTLP over HTTP, off unless set; **prometheus-client** for `/metrics` | the same choices as the backend |

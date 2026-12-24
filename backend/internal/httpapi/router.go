@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -11,10 +12,18 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
+	"go.opentelemetry.io/otel/trace"
 
 	"projectq/backend/internal/logging"
 )
@@ -22,14 +31,28 @@ import (
 // maxBody is far above any request we take: files go straight to storage, never through the API.
 const maxBody = 1 << 20
 
-// NewRouter is an empty router with what every route needs: a request id, the caller's address, one log line per
-// request, an answer when a handler panics, and a limit on the body. The workers' side starts from it as well.
+// Side is who a router serves.
+type Side string
+
+const (
+	Public   Side = "public"   // anybody
+	Internal Side = "internal" // our own: workers, probes, the owner
+)
+
+// NewRouter is an empty router with what every route needs: a request id, the caller's address, a trace, one log line
+// and one measurement per request, an answer when a handler panics, and a limit on the body.
 //
 // The caller's address is the connection's. When Caddy stands in front (M4), this becomes ClientIPFromXFF with Caddy's
 // address: chi's older RealIP believes whatever a client writes into a header.
-func NewRouter(log *slog.Logger) *chi.Mux {
+func NewRouter(side Side, log *slog.Logger, metrics prometheus.Registerer) *chi.Mux {
+	requests := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "http_request_duration_seconds", Help: "Requests answered, by route and status, and how long they took.",
+		ConstLabels: prometheus.Labels{"side": string(side)}, Buckets: prometheus.DefBuckets,
+	}, []string{"method", "route", "status"})
+	metrics.MustRegister(requests)
+
 	r := chi.NewRouter()
-	r.Use(requestID, middleware.ClientIPFromRemoteAddr, record(log), middleware.RequestSize(maxBody), middleware.GetHead)
+	r.Use(requestID, middleware.ClientIPFromRemoteAddr, record(side, log, requests), middleware.RequestSize(maxBody), middleware.GetHead)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusNotFound, Error{Code: "not_found", Message: "there is nothing at this address"})
 	})
@@ -49,17 +72,17 @@ func requestID(next http.Handler) http.Handler {
 	})
 }
 
-// record writes one line per request, and turns a panic into a line and an answer in the shape callers know.
-//
-// It stands in for two ready-made middlewares. go-chi/httplog always writes the whole address, and the address a caller
-// hands to its client for following one job carries that job's key in the query (docs/api.md): here only the path is
-// written. chi's Recoverer answers with an empty body.
-func record(log *slog.Logger) func(http.Handler) http.Handler {
+// record gives each request its span, its log line and its place in the metrics, and turns a panic into an answer in the
+// shape callers know. It stands in for ready-made middlewares (decision 0016, "What M0 found" and "What M0b found"): each
+// of them does one of these things, and all of them need the route, which is known only after the request.
+func record(side Side, log *slog.Logger, requests *prometheus.HistogramVec) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, start := r.Context(), time.Now()
+			start := time.Now()
+			ctx, span := begin(side, r)
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			defer func() {
+				defer span.End()
 				about := []slog.Attr{slog.String("request", middleware.GetReqID(ctx)), slog.String("method", r.Method),
 					slog.String("path", r.URL.Path), slog.String("from", middleware.GetClientIP(ctx))}
 				v, begun := recover(), ww.Status() != 0
@@ -73,25 +96,61 @@ func record(log *slog.Logger) func(http.Handler) http.Handler {
 						refuse(ww, http.StatusInternalServerError, Error{Code: "internal", Message: "something went wrong on our side", Retryable: true})
 					}
 				}
-				status := ww.Status()
+				status, route := ww.Status(), cmp.Or(chi.RouteContext(ctx).RoutePattern(), "unmatched")
 				if status == 0 {
 					status = http.StatusOK // the handler wrote nothing
 				}
 				log.LogAttrs(ctx, level(r.URL.Path, status), "request", append(about,
-					slog.String("route", chi.RouteContext(ctx).RoutePattern()), // groups lines that differ only in an id
+					slog.String("route", route), // groups lines that differ only in an id
 					slog.Int("status", status), slog.Int("bytes", ww.BytesWritten()), slog.Int64("took", logging.Since(start)))...)
+				requests.WithLabelValues(known(r.Method), route, strconv.Itoa(status)).Observe(time.Since(start).Seconds())
+				span.SetName(r.Method + " " + route)
+				span.SetAttributes(semconv.HTTPRoute(route), semconv.HTTPResponseStatusCode(status))
+				if status >= 500 || v != nil {
+					span.SetStatus(codes.Error, "")
+				}
 				if v != nil && begun {
 					panic(http.ErrAbortHandler) // half an answer went out: drop the connection, so that it does not look whole
 				}
 			}()
-			next.ServeHTTP(ww, r)
+			next.ServeHTTP(ww, r.WithContext(ctx))
 		})
 	}
 }
 
+// begin opens the span of a request. Our own workers go on with the trace they are in. A stranger's header may not choose
+// our trace ids, nor what is recorded: on the public side a request begins a trace of its own, linked to the caller's.
+// Probes come every few seconds and are not traced.
+func begin(side Side, r *http.Request) (context.Context, trace.Span) {
+	ctx := r.Context()
+	if probe(r.URL.Path) {
+		return ctx, trace.SpanFromContext(ctx)
+	}
+	theirs := otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(r.Header))
+	options := []trace.SpanStartOption{trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(
+		semconv.HTTPRequestMethodKey.String(r.Method), semconv.URLPath(r.URL.Path), attribute.String("request", middleware.GetReqID(ctx)))}
+	if side == Internal {
+		ctx = theirs
+	} else if caller := trace.LinkFromContext(theirs); caller.SpanContext.IsValid() {
+		options = append(options, trace.WithLinks(caller))
+	}
+	return otel.Tracer("projectq/backend/internal/httpapi").Start(ctx, r.Method, options...)
+}
+
+func probe(path string) bool { return path == "/healthz" || path == "/readyz" || path == "/metrics" }
+
+// known keeps the metrics' labels bounded: a caller can invent methods.
+func known(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return method
+	}
+	return "other"
+}
+
 func level(path string, status int) slog.Level {
 	switch {
-	case path == "/healthz" || path == "/readyz": // probed every few seconds; package health logs what changes
+	case probe(path): // package health logs what changes
 		return slog.LevelDebug
 	case status >= 500:
 		return slog.LevelError

@@ -1,0 +1,43 @@
+"""The local setup of `make up`, for the tests across parts."""
+
+import os
+import sys
+import time
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+
+ROOT = Path(__file__).parents[1]
+SECRETS = ROOT / "dev/run/secrets"
+
+
+def dev_settings() -> dict[str, str]:
+    """The settings `make up` started the backend with."""
+    path = ROOT / "dev/run/backend.env"
+    assert path.exists(), "these tests need the local setup: run `make up`"
+    return dict(line.split("=", 1) for line in path.read_text().splitlines())
+
+
+def eventually(what: str, check: Callable[[], bool], seconds: float = 40) -> None:
+    end = time.monotonic() + seconds
+    while not check():
+        assert time.monotonic() < end, f"not within {seconds:.0f} s: {what}"
+        time.sleep(0.2)
+
+
+def worker_settings(token: str, **more: str) -> dict[str, str]:
+    dev = dev_settings()
+    return {
+        "PATH": os.environ["PATH"],
+        "BUILD": dev["BUILD"],
+        "NODE_NAME": f"test-{uuid.uuid4().hex[:8]}",
+        "HATCHET_TOKEN_FILE": str(SECRETS / token),
+        "HATCHET_TLS": "false",
+        "LISTEN_INTERNAL": "127.0.0.1:0",
+        "TRACES_ENDPOINT": dev["TRACES_ENDPOINT"],
+        "BACKEND": f"http://{dev['LISTEN_INTERNAL']}",
+        **more,
+    }
+
+
+WORKER = [sys.executable, str(Path(__file__).with_name("hatchet_worker.py"))]

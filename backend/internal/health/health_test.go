@@ -14,6 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
+
 	"projectq/backend/internal/logging"
 )
 
@@ -156,6 +158,23 @@ func TestReadyzAsksAgainOnlyAfterAWhile(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestMetrics(t *testing.T) {
+	r := New(logging.Discard(), Check{"database", func(context.Context) error { return nil }},
+		Check{"storage", func(context.Context) error { return errors.New("gone") }})
+	want := `
+# HELP dependency_up 1 when the dependency passed its last readiness check.
+# TYPE dependency_up gauge
+dependency_up{dependency="database"} 1
+dependency_up{dependency="storage"} 0
+`
+	if err := testutil.CollectAndCompare(r, strings.NewReader(want), "dependency_up"); err != nil {
+		t.Error(err)
+	}
+	if n := testutil.CollectAndCount(r, "dependency_check_seconds"); n != 2 {
+		t.Errorf("%d times for 2 dependencies", n)
+	}
 }
 
 func TestAlive(t *testing.T) {

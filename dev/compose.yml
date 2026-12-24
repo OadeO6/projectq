@@ -65,4 +65,10 @@ services:
     volumes: *hatchet-volumes
     depends_on: { hatchet-setup: { condition: service_completed_successfully } }
 
+  # Receives traces and shows them. In memory only: gone when it stops.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    mem_limit: 300m
+    ports: ["127.0.0.1:${TRACES_PORT}:4318", "127.0.0.1:${TRACES_UI_PORT}:16686"]
+
 volumes: { pg: {}, hatchet-pg: {}, hatchet-certs: {}, hatchet-config: {} }

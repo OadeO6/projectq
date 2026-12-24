@@ -3,8 +3,8 @@
     with about(work=order.work, attempt=order.attempt):
         log.info("stage began", extra={"stage": "read"})
 
-`extra` holds the line's own fields. `time`, `level`, `msg`, `part`, `job`, `work`, `attempt`, `error` and `stack` are
-taken, and logging itself refuses the names of its own record, such as `name` and `module`.
+`extra` holds the line's own fields. `time`, `level`, `msg`, `part`, `job`, `work`, `attempt`, `trace`, `span`, `error`
+and `stack` are taken, and logging itself refuses the names of its own record, such as `name` and `module`.
 """
 
 import json
@@ -12,6 +12,8 @@ import logging
 import sys
 from datetime import UTC, datetime
 from typing import TextIO
+
+from opentelemetry import trace
 
 from projectq_workers.about import current
 from projectq_workers.fault import Fault
@@ -37,6 +39,9 @@ class JsonLine(logging.Formatter):
         if isinstance(error, Fault):
             line |= error.about.ids()
         line |= current().ids()
+        span = trace.get_current_span().get_span_context()
+        if span.is_valid:
+            line |= {"trace": trace.format_trace_id(span.trace_id), "span": trace.format_span_id(span.span_id)}
         if error and record.exc_info:
             line["error"] = error.fields() if isinstance(error, Fault) else f"{type(error).__name__}: {error}"
             line["stack"] = self.formatException(record.exc_info)
