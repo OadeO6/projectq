@@ -19,6 +19,8 @@ What the parts exchange, in a form no language owns. What each document means an
 2. Change the types on both sides, or run `make generate` for the API. In the same commit.
 3. `make check`. Tell whoever works on the other side.
 
+Do not use `propertyNames`: the Go library then reports a wrong place now and then (v6.0.3). `patternProperties` with `additionalProperties: false` says the same.
+
 What may change: a new field that may be absent, a new code. A field never changes its meaning. A stored format that must break gets a new number, and the old one stays readable for good, with its example.
 
 The caption file is written down twice, in `schemas/captions` for the renderer and in `openapi/api.json` for the apps. A test holds them together.

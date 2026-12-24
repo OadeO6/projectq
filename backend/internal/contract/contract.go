@@ -104,15 +104,11 @@ func (r *Refused) Error() string {
 
 // refusal picks the deepest cause: the others only repeat that something below them is wrong.
 func refusal(e *jsonschema.ValidationError) *Refused {
-	where := e.InstanceLocation
 	for len(e.Causes) > 0 {
 		e = e.Causes[0]
-		if len(e.InstanceLocation) > 0 { // a field's name has no place of its own
-			where = e.InstanceLocation
-		}
 	}
 	at := ""
-	for _, p := range where {
+	for _, p := range e.InstanceLocation {
 		at += "/" + p
 	}
 	// Only which rule was broken: the library's sentence can contain the value.
