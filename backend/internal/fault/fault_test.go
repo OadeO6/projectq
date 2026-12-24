@@ -42,3 +42,29 @@ func TestFault(t *testing.T) {
 		t.Errorf("%s: %s", out.String(), d)
 	}
 }
+
+// Whatever is logged as an error, the line is written, with the ids that are known.
+func TestAFaultOnALine(t *testing.T) {
+	f := New(logging.With(context.Background(), logging.About{Job: "j1", Work: "w1"}), "send", "hatchet_unreachable", true, nil)
+	other := logging.With(context.Background(), logging.About{Job: "j2"})
+	var none *Fault
+	for _, c := range []struct {
+		name      string
+		ctx       context.Context
+		err       error
+		job, work string
+	}{
+		{"wrapped", context.Background(), fmt.Errorf("while sending: %w", f), "j1", "w1"},
+		{"the context knows better", other, f, "j2", "w1"},
+		{"another error", other, io.EOF, "j2", ""},
+		{"a nil fault", other, none, "j2", ""},
+		{"nil", context.Background(), nil, "", ""},
+	} {
+		var out bytes.Buffer
+		logging.New(&out, "backend").ErrorContext(c.ctx, "failed", "error", c.err)
+		var line struct{ Msg, Job, Work string }
+		if err := json.Unmarshal(out.Bytes(), &line); err != nil || line.Msg != "failed" || line.Job != c.job || line.Work != c.work {
+			t.Errorf("%s: %q (%v)", c.name, out.String(), err)
+		}
+	}
+}

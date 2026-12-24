@@ -183,7 +183,7 @@ class Failure(Model):
     at: Time
     code: Code
     retryable: bool
-    """False: no other try can succeed, so the job fails now."""
+    """False: no other try can succeed, so the job fails now. Not looked at for `cancelled`: it never fails a Work."""
     stage: Code | None = None
     detail: Annotated[str, StringConstraints(max_length=4000)] | None = None
     usage: Usage | None = None

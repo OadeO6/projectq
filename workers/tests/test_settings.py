@@ -38,6 +38,7 @@ def test_the_hatchet_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tls
         "HATCHET_CLIENT_TLS_SERVER_NAME=elsewhere",
         "HATCHET_CLIENT_TENACITY_MAX_ATTEMPTS=1",
         "HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED=true",
+        "HATCHET_CLIENT_OPENTELEMETRY_INCLUDE_TASK_NAME_IN_SPAN_NAME=true",
     ]
     (tmp_path / ".env").write_text("\n".join(stray))
     token = tmp_path / "token"
@@ -49,6 +50,7 @@ def test_the_hatchet_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tls
     assert (config.host_port, config.tls_config.strategy) == ("127.0.0.1:2", strategy)
     assert config.disable_log_capture
     assert "theirs" not in repr(config) and "elsewhere" not in repr(config)
+    assert not config.otel.include_task_name_in_span_name
     assert not config.healthcheck.enabled and config.tenacity.max_attempts != 1
     for name in ("HATCHET_CLIENT_HOST_PORT", "hatchet_client_host_port"):  # the SDK takes both
         with monkeypatch.context() as patch, pytest.raises(ValueError, match=name):

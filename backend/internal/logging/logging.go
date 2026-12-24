@@ -6,6 +6,7 @@ package logging
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"time"
@@ -31,8 +32,17 @@ func (a About) over(b About) About {
 	return About{Job: cmp.Or(a.Job, b.Job), Work: cmp.Or(a.Work, b.Work), Attempt: cmp.Or(a.Attempt, b.Attempt)}
 }
 
-// about lets the handler find the About inside a value that is logged, such as a fault.Fault.
+// about lets the handler find the About inside an error that is logged: a fault.Fault, also a wrapped one.
 func (a About) about() About { return a }
+
+func within(v any) (a About) {
+	defer func() { _ = recover() }() // a nil *Fault holds none, and logging it must not end the program
+	var f interface{ about() About }
+	if err, ok := v.(error); ok && errors.As(err, &f) {
+		a = f.about()
+	}
+	return a
+}
 
 type key struct{}
 
@@ -69,9 +79,7 @@ type handler struct{ slog.Handler }
 func (h handler) Handle(ctx context.Context, r slog.Record) error {
 	a := Of(ctx)
 	r.Attrs(func(field slog.Attr) bool { // where a fault is logged, the context may know nothing of the job any more
-		if f, ok := field.Value.Any().(interface{ about() About }); ok {
-			a = a.over(f.about())
-		}
+		a = a.over(within(field.Value.Any()))
 		return true
 	})
 	for _, v := range a.IDs() {

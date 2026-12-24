@@ -79,10 +79,11 @@ control plane                 Hatchet                    worker
 |---|---|---|
 | `start` | the order | works |
 | | `unwanted`: done already, nobody waits, or the day's GPU budget is used up | ends the Hatchet task without working. What happens instead, a CPU Dispatch or a failed job, the control plane has decided |
-| `progress`, `call` | `standing` | goes on, or, when not wanted any more, kills the engine or cancels the provider's call, sends the failure `cancelled`, with the `usage` of a call if there was one, and returns `unwanted` to Hatchet. This failure ends only the Attempt: it fails no Work, and is not the row below. So a job cancelled at the moment a paid call is made still stops it, also when Hatchet's own cancel does not arrive |
+| `progress`, `call` | `standing` | goes on, or, when not wanted any more, kills the engine or cancels the provider's call, sends the failure `cancelled`, with the `usage` of a call if there was one, and returns `unwanted` to Hatchet. So a job cancelled at the moment a paid call is made still stops it, also when Hatchet's own cancel does not arrive |
 | a result | `receipt`: `accepted`, `late` or `kept` | ends the Hatchet task normally |
 | a failure, `retryable` | `receipt`: `accepted`, or `late` when another result came first | raises, and Hatchet tries again: a new `start` with a new key, a new Attempt |
-| a failure, not `retryable` (other than `cancelled` after `wanted: false`) | the same; the Work has failed for good | raises Hatchet's "do not retry" error |
+| a failure, not `retryable` | the same; the Work has failed for good | raises Hatchet's "do not retry" error |
+| the failure `cancelled` | the same; it ends the Attempt and never fails a Work, whoever cancelled | after `wanted: false`, returns `unwanted`. When Hatchet stopped the task, raises; the reconciler then sees whether the Work still needs doing. A task that ran out of time sends `timed_out` instead |
 | anything not taken | a 4xx status and `refusal`: an unknown Dispatch or Attempt, a wrong token, a document that breaks its schema | logs it and raises. The same message again would be refused again |
 | anything | no answer, or a 5xx | keeps the message and sends it again until it is answered; that is how work survives a lost connection |
 
