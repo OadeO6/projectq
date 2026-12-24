@@ -73,12 +73,33 @@ func newClient(opts []hatchet.ClientOpt) (c *hatchet.Client, err error) {
 }
 
 // Start starts a run and returns its id. The SDK writes the trace of ctx into the run's metadata, where the worker finds it.
+//
+// An error does not mean that no run was started: the answer may be what was lost. The SDK does not listen to ctx and
+// waits for a Hatchet that is away, so we leave it waiting and return.
 func (c *Client) Start(ctx context.Context, task string, input any) (run string, err error) {
-	ref, err := c.client.RunNoWait(ctx, task, input)
+	type answer struct {
+		run string
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		ref, err := c.client.RunNoWait(ctx, task, input)
+		if err != nil {
+			done <- answer{err: err}
+			return
+		}
+		done <- answer{run: ref.RunId}
+	}()
+	select {
+	case a := <-done:
+		run, err = a.run, a.err
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
 	if err != nil {
 		return "", fmt.Errorf("starting %s: %w", task, err)
 	}
-	return ref.RunId, nil
+	return run, nil
 }
 
 // CheckEngine asks Hatchet's engine (gRPC), through which runs are started, whether it takes our token.

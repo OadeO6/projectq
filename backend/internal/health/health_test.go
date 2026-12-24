@@ -172,9 +172,18 @@ dependency_up{dependency="storage"} 0
 	if err := testutil.CollectAndCompare(r, strings.NewReader(want), "dependency_up"); err != nil {
 		t.Error(err)
 	}
-	if n := testutil.CollectAndCount(r, "dependency_check_seconds"); n != 2 {
-		t.Errorf("%d times for 2 dependencies", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		slow := New(logging.Discard(), Check{"a", func(context.Context) error { time.Sleep(1500 * time.Millisecond); return nil }})
+		want := `
+# HELP dependency_check_seconds How long the last readiness check took.
+# TYPE dependency_check_seconds gauge
+dependency_check_seconds{dependency="a"} 1.5
+`
+		slow.Report()
+		if err := testutil.CollectAndCompare(slow, strings.NewReader(want), "dependency_check_seconds"); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 func TestAlive(t *testing.T) {

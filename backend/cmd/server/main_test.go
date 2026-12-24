@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,6 +111,54 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 		if !json.Valid([]byte(l)) {
 			t.Errorf("not a JSON line: %s", l)
 		}
+	}
+}
+
+// The last second of requests is what one wants to see after a stop: their spans are sent on the way out. But a receiver
+// that hangs does not keep the program from ending.
+func TestStoppingSendsTheLastSpans(t *testing.T) {
+	for _, hangs := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the receiver hangs: %v", hangs), func(t *testing.T) {
+			got, release := make(chan string, 10), make(chan struct{})
+			receiver := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				got <- string(b)
+				if hangs {
+					<-release
+				}
+			}))
+			defer receiver.Close()
+			defer close(release)
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			r, w := io.Pipe()
+			ended := make(chan error, 1)
+			environ := append(settings(t, "127.0.0.1:1", "x", "x", "x"), "TRACES_ENDPOINT="+receiver.URL+"/v1/traces")
+			go func() { ended <- run(ctx, nil, environ, logging.New(w, "backend"), w); _ = w.Close() }()
+			at := make(chan string, 1)
+			go func() {
+				for lines := bufio.NewScanner(r); lines.Scan(); {
+					var l struct{ Msg, Side, Address string }
+					if json.Unmarshal(lines.Bytes(), &l) == nil && l.Msg == "listening" && l.Side == "public" {
+						at <- l.Address
+					}
+				}
+			}()
+			get(t, <-at+"/v1/x")
+			start := time.Now()
+			stop()
+			if err := <-ended; err != nil || time.Since(start) > 3*time.Second {
+				t.Errorf("%v after %v", err, time.Since(start))
+			}
+			select {
+			case b := <-got:
+				if !strings.Contains(b, "GET unmatched") || !strings.Contains(b, "projectq-backend") {
+					t.Errorf("%q", b)
+				}
+			default:
+				t.Error("the last span was never sent")
+			}
+		})
 	}
 }
 

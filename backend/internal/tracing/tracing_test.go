@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -80,8 +81,15 @@ func TestSpansArriveAtTheReceiver(t *testing.T) {
 	_, child := otel.Tracer("test").Start(ctx, "a part of it")
 	child.End()
 	parent.End()
-	if err := stop(t.Context()); err != nil { // sends what is waiting
-		t.Fatal(err)
+	defer func() { _ = stop(context.Background()) }()
+	for flags, recorded := range map[string]bool{"00": false, "01": true} { // whoever began the trace decided
+		_, s := otel.Tracer("test").Start(Continue(context.Background(), "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-"+flags), "x")
+		if s.SpanContext().IsSampled() != recorded {
+			t.Errorf("a trace with flags %s: recorded %v", flags, !recorded)
+		}
+	}
+	if f := otel.GetTextMapPropagator().Fields(); slices.Contains(f, "baggage") {
+		t.Errorf("a caller's baggage would travel on: %v", f)
 	}
 	r := <-got
 	id := parent.SpanContext().TraceID()

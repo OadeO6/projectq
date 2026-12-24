@@ -5,7 +5,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-// Metrics shows how busy the pool is. When every connection is in use, requests wait: acquire_wait grows.
+// Metrics shows how busy the pool is. When every connection is in use, requests wait: acquire_wait grows for those that
+// get one in the end, acquires_canceled for those that give up.
 func Metrics(pool *pgxpool.Pool) prometheus.Collector { return poolMetrics{pool} }
 
 type poolMetrics struct{ pool *pgxpool.Pool }
@@ -14,8 +15,8 @@ var (
 	connections = prometheus.NewDesc("db_pool_connections", "Connections to Postgres now, by what they are doing.", []string{"state"}, nil)
 	most        = prometheus.NewDesc("db_pool_connections_max", "The most connections the pool opens.", nil, nil)
 	acquires    = prometheus.NewDesc("db_pool_acquires_total", "Times a connection was taken from the pool.", nil, nil)
-	waited      = prometheus.NewDesc("db_pool_acquire_wait_seconds_total", "Time spent waiting for a connection.", nil, nil)
-	gaveUp      = prometheus.NewDesc("db_pool_acquires_canceled_total", "Times the caller left before it got a connection.", nil, nil)
+	waited      = prometheus.NewDesc("db_pool_acquire_wait_seconds_total", "Time spent waiting for a connection, by those that got one.", nil, nil)
+	gaveUp      = prometheus.NewDesc("db_pool_acquires_canceled_total", "Times the caller gave up before it got a connection.", nil, nil)
 )
 
 func (m poolMetrics) Describe(to chan<- *prometheus.Desc) { prometheus.DescribeByCollect(m, to) }

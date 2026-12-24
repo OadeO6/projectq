@@ -26,6 +26,9 @@ func New(ctx context.Context, step, code string, retryable bool, err error) *Fau
 }
 
 func (f *Fault) Error() string {
+	if f == nil {
+		return "no fault"
+	}
 	s := f.Step + ": " + f.Code
 	if f.Err != nil {
 		s += ": " + f.Err.Error()
@@ -36,7 +39,12 @@ func (f *Fault) Error() string {
 	return s
 }
 
-func (f *Fault) Unwrap() error { return f.Err }
+func (f *Fault) Unwrap() error {
+	if f == nil {
+		return nil
+	}
+	return f.Err
+}
 
 // Subject puts the ids of a fault on its log line. A nil one is about nothing.
 func (f *Fault) Subject() logging.About {
@@ -63,5 +71,5 @@ func (f *Fault) LogValue() slog.Value {
 // blindly.
 func Retryable(err error) bool {
 	var f *Fault
-	return errors.As(err, &f) && f.Retryable
+	return errors.As(err, &f) && f != nil && f.Retryable
 }

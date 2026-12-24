@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -66,5 +68,20 @@ func TestAFaultOnALine(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &line); err != nil || line.Msg != "failed" || line.Job != c.job || line.Work != c.work {
 			t.Errorf("%s: %q (%v)", c.name, out.String(), err)
 		}
+	}
+}
+
+// A nil *Fault in an error is somebody's mistake. It must not end the program where the error is looked at.
+func TestANilFaultCanBeLookedAt(t *testing.T) {
+	var none *Fault
+	var err error = none
+	var other *os.PathError
+	if Retryable(err) || errors.Is(err, io.EOF) || errors.As(err, &other) || err.Error() == "" {
+		t.Error("a nil fault says something")
+	}
+	var out bytes.Buffer
+	logging.New(&out, "backend").Error("failed", "error", New(context.Background(), "send", "internal", false, none))
+	if !strings.Contains(out.String(), `"code":"internal"`) {
+		t.Error(out.String())
 	}
 }

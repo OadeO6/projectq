@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"time"
 
@@ -82,13 +83,13 @@ func record(side Side, log *slog.Logger, requests *prometheus.HistogramVec) func
 			ctx, span := begin(side, r)
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			defer func() {
-				defer span.End()
+				defer func() { span.End() }() // deferred directly, End would write a panic's text into the span
 				about := []slog.Attr{slog.String("request", middleware.GetReqID(ctx)), slog.String("method", r.Method),
 					slog.String("path", r.URL.Path), slog.String("from", middleware.GetClientIP(ctx))}
 				v, begun := recover(), ww.Status() != 0
 				if v != nil {
-					if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) { // a handler's way of dropping the connection
-						panic(v)
+					if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+						panic(v) // a handler's way of dropping the connection: no answer, so nothing to log or count
 					}
 					log.LogAttrs(ctx, slog.LevelError, "panic", append(about,
 						slog.String("error", fmt.Sprint(v)), slog.String("stack", string(debug.Stack())))...)
@@ -104,7 +105,7 @@ func record(side Side, log *slog.Logger, requests *prometheus.HistogramVec) func
 					slog.String("route", route), // groups lines that differ only in an id
 					slog.Int("status", status), slog.Int("bytes", ww.BytesWritten()), slog.Int64("took", logging.Since(start)))...)
 				requests.WithLabelValues(known(r.Method), route, strconv.Itoa(status)).Observe(time.Since(start).Seconds())
-				span.SetName(r.Method + " " + route)
+				span.SetName(known(r.Method) + " " + route)
 				span.SetAttributes(semconv.HTTPRoute(route), semconv.HTTPResponseStatusCode(status))
 				if status >= 500 || v != nil {
 					span.SetStatus(codes.Error, "")
@@ -121,6 +122,9 @@ func record(side Side, log *slog.Logger, requests *prometheus.HistogramVec) func
 // begin opens the span of a request. Our own workers go on with the trace they are in. A stranger's header may not choose
 // our trace ids, nor what is recorded: on the public side a request begins a trace of its own, linked to the caller's.
 // Probes come every few seconds and are not traced.
+//
+// Nothing a caller sent goes into a span, not even the path: spans are kept in memory until they are sent, and sent
+// together, so a long one costs memory and a malformed one costs its neighbours. The log line has the path and the trace.
 func begin(side Side, r *http.Request) (context.Context, trace.Span) {
 	ctx := r.Context()
 	if probe(r.URL.Path) {
@@ -128,22 +132,24 @@ func begin(side Side, r *http.Request) (context.Context, trace.Span) {
 	}
 	theirs := otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(r.Header))
 	options := []trace.SpanStartOption{trace.WithSpanKind(trace.SpanKindServer), trace.WithAttributes(
-		semconv.HTTPRequestMethodKey.String(r.Method), semconv.URLPath(r.URL.Path), attribute.String("request", middleware.GetReqID(ctx)))}
+		semconv.HTTPRequestMethodKey.String(known(r.Method)), attribute.String("request", middleware.GetReqID(ctx)))}
 	if side == Internal {
 		ctx = theirs
-	} else if caller := trace.LinkFromContext(theirs); caller.SpanContext.IsValid() {
-		options = append(options, trace.WithLinks(caller))
+	} else if caller := trace.SpanContextFromContext(theirs); caller.IsValid() {
+		options = append(options, trace.WithLinks(trace.Link{SpanContext: caller.WithTraceState(trace.TraceState{})})) // it is free text
 	}
-	return otel.Tracer("projectq/backend/internal/httpapi").Start(ctx, r.Method, options...)
+	return otel.Tracer("projectq/backend/internal/httpapi").Start(ctx, known(r.Method), options...)
 }
 
 func probe(path string) bool { return path == "/healthz" || path == "/readyz" || path == "/metrics" }
 
-// known keeps the metrics' labels bounded: a caller can invent methods.
+var methods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions}
+
+// known keeps labels and span names few: a caller can invent methods. It returns our own word, not the caller's, which
+// would keep the whole request in memory.
 func known(method string) string {
-	switch method {
-	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
-		return method
+	if i := slices.Index(methods, method); i >= 0 {
+		return methods[i]
 	}
 	return "other"
 }

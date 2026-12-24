@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/prometheus/client_golang/prometheus"
@@ -17,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	"projectq/backend/internal/logging"
 )
@@ -32,7 +36,7 @@ func spans(t *testing.T) *tracetest.SpanRecorder {
 }
 
 func TestARequestIsOneSpanWithItsLogLines(t *testing.T) {
-	const trace, parent = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
+	const theirs, parent = "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331"
 	for _, side := range []Side{Public, Internal} {
 		t.Run(string(side), func(t *testing.T) {
 			recorded := spans(t)
@@ -44,33 +48,35 @@ func TestARequestIsOneSpanWithItsLogLines(t *testing.T) {
 				log.InfoContext(ctx, "inside")
 				w.WriteHeader(http.StatusBadGateway)
 			})
-			r.Get("/healthz", func(http.ResponseWriter, *http.Request) {})
-			for _, path := range []string{"/v1/jobs/7?key=a-secret", "/healthz"} {
+			for _, probe := range []string{"/healthz", "/readyz", "/metrics"} {
+				r.Get(probe, func(http.ResponseWriter, *http.Request) {})
+			}
+			for _, path := range []string{"/v1/jobs/7?key=a-secret", "/healthz", "/readyz", "/metrics"} {
 				req := httptest.NewRequest("GET", path, nil)
-				req.Header.Set("traceparent", "00-"+trace+"-"+parent+"-01")
+				req.Header.Set("traceparent", "00-"+theirs+"-"+parent+"-01")
 				r.ServeHTTP(httptest.NewRecorder(), req)
 			}
 
 			ended := recorded.Ended()
 			if len(ended) != 1 {
-				t.Fatalf("%d spans for a request and a probe", len(ended))
+				t.Fatalf("%d spans for a request and three probes", len(ended))
 			}
 			s := ended[0]
 			has := map[string]string{}
 			for _, a := range s.Attributes() {
 				has[string(a.Key)] = a.Value.String()
 			}
-			want := map[string]string{"http.request.method": "GET", "url.path": "/v1/jobs/7", "http.route": "/v1/jobs/{id}",
+			want := map[string]string{"http.request.method": "GET", "http.route": "/v1/jobs/{id}",
 				"http.response.status_code": "502", "job": "j1", "request": has["request"]}
-			if d := cmp.Diff(want, has); d != "" || has["request"] == "" || s.Name() != "GET /v1/jobs/{id}" || s.Status().Code != codes.Error {
-				t.Errorf("%s %v: %s", s.Name(), s.Status(), d)
+			if d := cmp.Diff(want, has); d != "" || has["request"] == "" || s.Name() != "GET /v1/jobs/{id}" || s.Status().Code != codes.Error || s.SpanKind() != trace.SpanKindServer {
+				t.Errorf("%s %v %v: %s", s.Name(), s.Status(), s.SpanKind(), d)
 			}
 			// Our own workers go on with their trace. A stranger's is only linked to.
 			ours := s.SpanContext().TraceID().String()
-			if side == Internal && (ours != trace || s.Parent().SpanID().String() != parent) {
+			if side == Internal && (ours != theirs || s.Parent().SpanID().String() != parent) {
 				t.Errorf("the worker's trace ends here: %v", s.Parent())
 			}
-			if side == Public && (ours == trace || s.Parent().IsValid() || len(s.Links()) != 1 || s.Links()[0].SpanContext.TraceID().String() != trace) {
+			if side == Public && (ours == theirs || s.Parent().IsValid() || len(s.Links()) != 1 || s.Links()[0].SpanContext.TraceID().String() != theirs) {
 				t.Errorf("a stranger chose the trace, or is not linked: %s, %v, %v", ours, s.Parent(), s.Links())
 			}
 			for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
@@ -83,6 +89,71 @@ func TestARequestIsOneSpanWithItsLogLines(t *testing.T) {
 				t.Errorf("%d lines", n)
 			}
 		})
+	}
+}
+
+// However a handler ends, its span ends once, and a panic's text stays in the log.
+func TestASpanEndsHoweverTheHandlerDoes(t *testing.T) {
+	recorded := spans(t)
+	r := NewRouter(Public, logging.Discard(), prometheus.NewRegistry())
+	r.Get("/broken", func(http.ResponseWriter, *http.Request) { panic("https://r2/x?X-Amz-Signature=1") })
+	r.Get("/late", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(202)
+		panic("https://r2/x?X-Amz-Signature=1")
+	})
+	r.Get("/dropped", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	for i, path := range []string{"/broken", "/late", "/dropped"} {
+		func() {
+			defer func() { _ = recover() }()
+			r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
+		}()
+		ended := recorded.Ended()
+		if len(ended) != i+1 {
+			t.Fatalf("%s: %d spans", path, len(ended))
+		}
+		s := ended[i]
+		if path != "/dropped" && s.Status().Code != codes.Error {
+			t.Errorf("%s: %v", path, s.Status())
+		}
+		if len(s.Events()) != 0 || strings.Contains(fmt.Sprint(s.Status(), s.Attributes()), "Signature") {
+			t.Errorf("%s: the panic's text is in the span: %v %v %v", path, s.Status(), s.Events(), s.Attributes())
+		}
+	}
+}
+
+// Spans are sent together: what one caller sends must not cost the others theirs, nor fill the memory or the receiver.
+func TestNothingACallerSendsIsInASpan(t *testing.T) {
+	recorded := spans(t)
+	r := NewRouter(Public, logging.Discard(), prometheus.NewRegistry())
+	r.Get("/healthz", func(http.ResponseWriter, *http.Request) {}) // without any route, chi skips what every route needs
+	long := strings.Repeat("x", 5000)
+	for _, req := range []*http.Request{httptest.NewRequest("GET", "/%ff", nil), httptest.NewRequest("GET", "/"+long, nil), httptest.NewRequest(long, "/", nil)} {
+		req.Header.Set("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
+		req.Header.Set("tracestate", "evil="+long[:200])
+		r.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	for _, s := range recorded.Ended() {
+		all := fmt.Sprint(s.Name(), s.Attributes(), s.Links()[0].SpanContext.TraceState())
+		if !utf8.ValidString(all) || strings.Contains(all, "xxx") || len(all) > 400 {
+			t.Errorf("%d characters: %.300q", len(all), all)
+		}
+	}
+	if n := len(recorded.Ended()); n != 3 {
+		t.Errorf("%d spans", n)
+	}
+}
+
+func TestTheTimeOfARequestIsInSeconds(t *testing.T) {
+	registry := prometheus.NewRegistry()
+	r := NewRouter(Public, logging.Discard(), registry)
+	r.Get("/slow", func(http.ResponseWriter, *http.Request) { time.Sleep(30 * time.Millisecond) })
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/slow", nil))
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := families[0].GetMetric()[0].GetHistogram().GetSampleSum(); took < 0.03 || took > 3 {
+		t.Errorf("30 ms measured as %v", took)
 	}
 }
 
