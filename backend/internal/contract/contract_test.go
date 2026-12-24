@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -102,7 +103,7 @@ func TestWrongExamplesAreRefusedWhereTheyAreWrong(t *testing.T) {
 
 // encoding/json takes "DURATION" for "duration" and joins a field given twice. Neither may carry a value past the checks.
 func TestWhatIsReadIsWhatWasChecked(t *testing.T) {
-	const good = `{"at": "2026-12-24T09:15:03.480Z", "code": "provider_failed", "retryable": true, "usage": {"provider": "modal", "container": 12000%s}}`
+	const good = `{"at": "2026-12-24T09:15:03.480Z", "code": "provider_failed", "retryable": true, "usage": {"call": {"provider": "modal", "id": "fc-1"}, "container": 12000%s}}`
 	for _, c := range []struct{ name, more string }{
 		{"in capitals", `, "Container": -36000000`}, {"with a letter that folds into k", `, "\u212Aind": 1`},
 	} {
@@ -110,9 +111,12 @@ func TestWhatIsReadIsWhatWasChecked(t *testing.T) {
 			t.Errorf("%s: taken as %+v", c.name, v.Usage)
 		}
 	}
-	twice := strings.Replace(fmt.Sprintf(good, ""), `"usage"`, `"usage": {"provider": "modal", "container": 1, "cold_start": -5}, "usage"`, 1)
+	twice := strings.Replace(fmt.Sprintf(good, ""), `"usage"`, `"usage": {"call": {"provider": "modal", "id": "fc-1"}, "container": 1, "cold_start": -5}, "usage"`, 1)
 	if v, err := Read[Failure]([]byte(twice)); err == nil && v.Usage.ColdStart != nil {
 		t.Errorf("a field given twice was joined: cold_start %d", *v.Usage.ColdStart)
+	}
+	if _, err := Read[Recognition](bytes.Replace(files(t, "recognition", "good")["opening-formula"], []byte(`"ref": "basmala:2"`), []byte(`"ref": "basmala:2", "END": 7`), 1)); err == nil {
+		t.Error("inside a list: taken")
 	}
 	v, err := Read[Failure]([]byte(fmt.Sprintf(good, `, "from_a_newer_worker": {"x": [1]}`)))
 	if err != nil || v.Usage.Container != 12000 {

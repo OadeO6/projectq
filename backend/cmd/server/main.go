@@ -84,7 +84,8 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 	files := store.New(s.Storage.CredentialsFile, s.Storage.Bucket)
 	ready := health.New(log,
 		health.Check{Name: "database", Run: func(ctx context.Context) error { return db.Check(ctx, pool) }},
-		health.Check{Name: "hatchet", Run: proc.CheckHatchet},
+		health.Check{Name: "hatchet-engine", Run: proc.CheckHatchetEngine},
+		health.Check{Name: "hatchet-api", Run: proc.CheckHatchetAPI},
 		health.Check{Name: "storage", Run: files.Check},
 	)
 

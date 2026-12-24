@@ -92,7 +92,8 @@ Stage = Literal["read", "probe", "decode", "provider", "acoustic", "decode_repai
 
 
 class Standing(Model):
-    """The answer to `Progress` and to `Call`. Not wanted: kill the engine or cancel the call, and end the task."""
+    """The answer to `Progress` and to `Call`. Not wanted: kill the engine or cancel the call,
+    send the failure `cancelled` with its usage, and end the task."""
 
     wanted: bool
 
@@ -115,7 +116,8 @@ class Progress(Model):
 class Usage(Model):
     """What a provider's call used: sent with a result and with a failure, because both cost money (R30)."""
 
-    provider: Text
+    call: Call
+    """Which call: an Attempt may have collected one that an earlier Attempt made."""
     container: Ms
     cold_start: Ms | None = None
 

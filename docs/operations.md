@@ -17,7 +17,7 @@ The control plane answers two questions, separately:
 
 What `/readyz` checks:
 - **our Postgres:** a query answers, and every migration this build needs is there. Newer ones are fine: an older build may run on a newer schema (`deployment.md`);
-- **Hatchet:** both of its servers answer to the control plane's token: the engine, which starts runs, and the API, which reads and cancels them. They can be away one without the other;
+- **Hatchet**, as two dependencies, because it is two programs and either can be away alone: `hatchet-engine`, through which runs are started, and `hatchet-api`, through which they are looked up and cancelled. Both must take the control plane's token;
 - **R2:** the bucket answers with the current credentials. They are read from `~/.env.r2`, which the owner rotates (R33), so a rotation that went wrong shows up here.
 
 Rules:

@@ -1,0 +1,12 @@
+{
+ "at": "2026-12-24T09:15:03.480Z",
+ "code": "cancelled",
+ "retryable": false,
+ "usage": {
+  "call": {
+   "provider": "modal",
+   "id": "fc-01EXAMPLE"
+  },
+  "container": 4100
+ }
+}

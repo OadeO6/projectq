@@ -4,7 +4,10 @@
  "document": {
   "at": "2026-12-24T09:15:03.480Z",
   "usage": {
-   "provider": "modal",
+   "call": {
+    "provider": "modal",
+    "id": "fc-01EXAMPLE"
+   },
    "container": 27300,
    "cold_start": 8100
   }

@@ -41,7 +41,7 @@ class JsonLine(logging.Formatter):
             line["error"] = error.fields() if isinstance(error, Fault) else f"{type(error).__name__}: {error}"
             line["stack"] = self.formatException(record.exc_info)
         try:
-            return json.dumps(line, ensure_ascii=False, allow_nan=False, default=str)
+            return json.dumps(line, allow_nan=False, default=str)
         except (TypeError, ValueError):  # a field JSON cannot hold must not cost the line
             return json.dumps({k: v if isinstance(v, str | int) else str(v) for k, v in line.items()})
 

@@ -78,7 +78,7 @@ func (f SecretFile) Read() (string, error) {
 func Load(environ []string) (Settings, error) {
 	given := env.ToMap(environ)
 	for name := range given {
-		if strings.HasPrefix(name, "HATCHET_CLIENT_") || strings.HasPrefix(name, "PG") {
+		if strings.HasPrefix(name, "HATCHET_CLIENT_") || strings.HasPrefix(name, "PG") && !strings.HasPrefix(name, "PG_") {
 			return Settings{}, fmt.Errorf("settings: %s is set: a library would follow it past our settings; unset it", name)
 		}
 	}

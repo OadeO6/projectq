@@ -86,7 +86,7 @@ type Progress struct {
 
 // Usage is what a provider's call used. It comes with a result and with a failure, because both cost money (R30).
 type Usage struct {
-	Provider  string `json:"provider"`
+	Call      Call   `json:"call"`
 	Container int64  `json:"container"`
 	ColdStart *int64 `json:"cold_start,omitempty"`
 }
@@ -107,8 +107,8 @@ type PrepareResult struct {
 	Warnings  []string `json:"warnings"`
 }
 
-// RecognizeResult ends a recognize. The Recognition is kept whole, because it is stored as it came, with fields this build
-// may not know.
+// RecognizeResult ends a recognize. The Recognition is kept whole, because it is stored with every field it came with, also
+// those this build does not know.
 type RecognizeResult struct {
 	At          string          `json:"at"`
 	Recognition json.RawMessage `json:"recognition"`

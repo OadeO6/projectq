@@ -47,11 +47,11 @@ Version 0.124.6, Python SDK 2.1.1. "Tested" refers to `spikes/hatchet/README.md`
 
 - The Go SDK **panics** on a token it cannot read; `dispatch` turns that into an error (tested). An expired one it takes, and Hatchet refuses it (tested).
 - The Go SDK makes parts of its client at first use without a lock (`client.Runs()`): get them once, before starting goroutines. Found by `go test -race`.
-- Both SDKs follow `HATCHET_CLIENT_*` variables, and the Go one a `client.yaml` in the current folder, past what the program sets: our token went to another server (tested). The backend refuses to start with either.
+- Both SDKs follow `HATCHET_CLIENT_*` variables, and the Go one a `client.yaml` in the current folder, past what the program sets, and the Python one also reads `.env`, `.env.hatchet`, `.env.dev` and `.env.local` there: our token went to another server (tested). The backend and the workers refuse to start with the variables or `client.yaml`, and the workers do not read the files.
 - The Python SDK writes its log lines in a form of its own, also from its helper process; `projectq_workers.logs.setup` takes them over, called where the worker's file is imported (tested).
 
 **Good to know**
-- Two servers, two answers: runs are started through the engine (gRPC), read and cancelled through the dashboard's container (REST). Either can be away alone, so `/readyz` asks both.
+- Two servers, two answers: runs are started through the engine (gRPC), read and cancelled through the dashboard's container (REST). Either can be away alone, so `/readyz` shows them as two.
 - Token capabilities are listed in its source, `internal/permissions/tokens.yaml`; what they mean for us is in `../security.md`. A missing capability is refused with the name of the call: 401 over REST, `PERMISSION_DENIED` over gRPC.
 - Heartbeat every 4 s; after 30 s of silence the node is dead and its tasks go elsewhere (tested: about 28 s).
 - After its database was unreachable, Hatchet stops reassigning for one minute.

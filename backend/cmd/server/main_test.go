@@ -71,10 +71,10 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 	}
 	code, body := get(t, at["internal"]+"/readyz")
 	var rep health.Report
-	if err := json.Unmarshal([]byte(body), &rep); err != nil || code != 503 || len(rep.Checks) != 3 {
+	if err := json.Unmarshal([]byte(body), &rep); err != nil || code != 503 || len(rep.Checks) != 4 {
 		t.Errorf("/readyz: %d %s (%v)", code, body, err)
 	}
-	for i, want := range []struct{ name, says string }{{"database", "127.0.0.1:1"}, {"hatchet", "(gRPC)"}, {"storage", "127.0.0.1:3"}} {
+	for i, want := range []struct{ name, says string }{{"database", "127.0.0.1:1"}, {"hatchet-engine", "no answer within 2s"}, {"hatchet-api", "127.0.0.1:2"}, {"storage", "127.0.0.1:3"}} {
 		if c := rep.Checks[i]; c.OK || c.Name != want.name || !strings.Contains(c.Error, want.says) {
 			t.Errorf("%+v, want %+v", c, want)
 		}
@@ -126,6 +126,21 @@ func TestMigrateCommand(t *testing.T) {
 	}
 	if err := db.Check(t.Context(), pool); err != nil {
 		t.Error(err)
+	}
+}
+
+// A connection that never comes back must not keep the program from ending.
+func TestClosePoolDoesNotWaitForEver(t *testing.T) {
+	pool := dbtest.Empty(t)
+	held, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Release()
+	start := time.Now()
+	closePool(pool, logging.Discard())
+	if took := time.Since(start); took < time.Second || took > 2*time.Second {
+		t.Errorf("took %v, want about a second", took)
 	}
 }
 

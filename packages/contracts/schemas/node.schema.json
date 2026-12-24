@@ -85,7 +85,7 @@
       }
     },
     "standing": {
-      "description": "The answer to progress and to call. wanted false: stop now, kill the engine or cancel the provider's call, and end the task.",
+      "description": "The answer to progress and to call. wanted false: stop now, kill the engine or cancel the provider's call, send the failure cancelled with its usage, and end the task.",
       "type": "object",
       "required": ["wanted"],
       "properties": { "wanted": { "type": "boolean" } }
@@ -114,9 +114,9 @@
     "usage": {
       "description": "What a provider's call used, sent with a result and with a failure: a failed call costs money too. Counted once per call, whoever reports it (R30).",
       "type": "object",
-      "required": ["provider", "container"],
+      "required": ["call", "container"],
       "properties": {
-        "provider": { "type": "string", "minLength": 1 },
+        "call": { "description": "Which call: an Attempt may have collected one that an earlier Attempt made.", "$ref": "#/$defs/call" },
         "container": { "description": "How long the container lived for this call, as far as we can tell.", "$ref": "common.schema.json#/$defs/ms" },
         "cold_start": { "description": "How long it took to start, if it had to.", "$ref": "common.schema.json#/$defs/ms" }
       }

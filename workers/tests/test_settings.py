@@ -24,17 +24,23 @@ def test_settings_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.parametrize(("tls", "strategy"), [(True, "tls"), (False, "none")])
-def test_the_hatchet_client(tmp_path: Path, tls: bool, strategy: str) -> None:
+def test_the_hatchet_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tls: bool, strategy: str) -> None:
     claims = {
         "sub": "707d0855-80ab-4e1f-a156-f1c4546cbf52",
         "server_url": "http://127.0.0.1:1",
         "grpc_broadcast_address": "127.0.0.1:2",
         "exp": 4102444800,
     }
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("HATCHET_CLIENT_HOST_PORT=elsewhere:1\n")
     token = tmp_path / "token"
     token.write_text(
         "eyJhbGciOiJFUzI1NiJ9." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".c2ln\n"
     )
-    config = Settings(node_name="cpu-1", hatchet_token_file=token, hatchet_tls=tls).hatchet().config
+    settings = Settings(node_name="cpu-1", hatchet_token_file=token, hatchet_tls=tls)
+    config = settings.hatchet().config
     assert (config.host_port, config.tls_config.strategy) == ("127.0.0.1:2", strategy)
     assert config.disable_log_capture
+    monkeypatch.setenv("HATCHET_CLIENT_HOST_PORT", "elsewhere:1")
+    with pytest.raises(ValueError, match="HATCHET_CLIENT_HOST_PORT"):
+        settings.hatchet()

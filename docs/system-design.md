@@ -79,7 +79,7 @@ control plane                 Hatchet                    worker
 |---|---|---|
 | `start` | the order | works |
 | | `unwanted`: done already, nobody waits, or the day's GPU budget is used up | ends the Hatchet task without working. What happens instead, a CPU Dispatch or a failed job, the control plane has decided |
-| `progress`, `call` | `standing` | goes on, or, when not wanted any more, kills the engine or cancels the provider's call and ends the task. So a job cancelled at the moment a paid call is made still stops it, also when Hatchet's own cancel does not arrive |
+| `progress`, `call` | `standing` | goes on, or, when not wanted any more, kills the engine or cancels the provider's call, sends the failure `cancelled` with its `usage`, and returns `unwanted` to Hatchet. So a job cancelled at the moment a paid call is made still stops it, also when Hatchet's own cancel does not arrive |
 | a result | `receipt`: `accepted`, `late` or `kept` | ends the Hatchet task normally |
 | a failure, `retryable` | `receipt`: `accepted`, or `late` when another result came first | raises, and Hatchet tries again: a new `start` with a new key, a new Attempt |
 | a failure, not `retryable` | the same; the Work has failed for good | raises Hatchet's "do not retry" error |
@@ -91,7 +91,7 @@ control plane                 Hatchet                    worker
 - **The key makes `start` repeatable.** The worker makes it once each time Hatchet hands it the task. The same key gives the same Attempt with fresh addresses, which is also how a worker renews addresses that ran out.
 - **Progress is counted (`n`)**, so one sent twice is stored once. A stage ends when the next begins, so durations come from the times alone (R13). A stage is any code; the ones known today are listed in the schema.
 - **A result can be sent again** after a lost connection and gets the same answer. `accepted`: it is the result. `late`: another came first. `kept`: nobody waits any more, but it was paid for and the next who asks gets it (`data-model.md`).
-- **`usage` comes with a failure too**: a GPU call that failed costs money like one that worked (R30). The day's count holds each call id once: from the moment `call` reports it, at the most it can cost (its time limit), and at what `usage` says once that arrives. An adapter that dies leaves no call uncounted, and two that collect the same call do not count it twice.
+- **`usage` comes with a failure too**: a GPU call that failed costs money like one that worked (R30). The day's count holds each call once, by its id: from the moment `call` reports it, at the most it can cost (its time limit), and at what `usage`, which names the call, says once that arrives. An adapter that dies leaves no call uncounted, and two that collect the same call do not count it twice.
 - **Warnings about the file belong to the Upload**, not to the Recognition: two uploads with the same sound share one Recognition, and only one of them may be cut short.
 - **A render's result repeats what a job shows** (percent, surahs, review), so the control plane needs neither the file nor the Quran text.
 

@@ -161,6 +161,46 @@ def test_schema_and_type_agree_on_every_change(name: str) -> None:
                     assert taken, f"only the schema refuses a change at {at}: {strange!r:.300}"
 
 
+def shape(node: Any, document: Any) -> Any:
+    """A schema with its references followed, and without what says nothing about which documents are taken."""
+    if isinstance(node, list):
+        return [shape(n, document) for n in node]
+    if not isinstance(node, dict):
+        return node
+    if "$ref" in node:
+        file, _, way = node["$ref"].partition("#")
+        found = document = SCHEMAS[file] if file else document
+        for key in filter(None, way.split("/")):
+            found = found[key]
+        return shape(found, document)
+    if "anyOf" in node:  # how pydantic writes a field that may be absent
+        (node,) = (n for n in node["anyOf"] if n != {"type": "null"})
+        return shape(node, document)
+    # Rules across fields: pydantic does not write them down. They have wrong examples of their own.
+    silent = {"$schema", "$defs", "title", "description", "default", "oneOf", "dependentRequired"}
+    out = {k: v for k, v in node.items() if k not in silent}
+    if "const" in out:
+        out["enum"] = [out.pop("const")]
+    if "enum" in out:
+        out.pop("type", None)
+    if "patternProperties" in out:
+        out["additionalProperties"] = False
+    for k in ("properties", "patternProperties"):
+        if k in out:
+            out[k] = {name: shape(n, document) for name, n in out[k].items()}
+    if "items" in out:
+        out["items"] = shape(out["items"], document)
+    return out | {"required": sorted(out.get("required", []))} if out.get("type") == "object" else out
+
+
+@pytest.mark.parametrize("name", TYPES)
+def test_the_type_says_what_the_schema_says(name: str) -> None:
+    kind, _, definition = name.partition(".")
+    schema = SCHEMAS[f"{kind}.schema.json"]
+    written = TYPES[name].model_json_schema()
+    assert shape(written, written) == shape(schema["$defs"][definition] if definition else schema, schema)
+
+
 def test_every_contract_has_good_and_wrong_examples() -> None:
     helpers = {"address", "order", "usage", "known_stage", "file_code", "node_code"}
     messages = {f"node.{d}" for d in SCHEMAS["node.schema.json"]["$defs"] if d not in helpers}
@@ -205,6 +245,9 @@ def test_an_address_is_not_printed() -> None:
     broken["read"]["url"] = "ftp://bucket/x?X-Amz-Signature=1"
     with pytest.raises(ValidationError) as refused:
         node.ORDER.validate_python(broken)
+    assert "Signature" not in str(refused.value)
+    with pytest.raises(ValidationError) as refused:
+        node.RenderOrder.model_validate(broken)
     assert "Signature" not in str(refused.value)
 
 

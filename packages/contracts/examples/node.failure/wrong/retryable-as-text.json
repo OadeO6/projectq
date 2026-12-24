@@ -8,7 +8,10 @@
   "stage": "provider",
   "detail": "modal: the container was lost",
   "usage": {
-   "provider": "modal",
+   "call": {
+    "provider": "modal",
+    "id": "fc-01EXAMPLE"
+   },
    "container": 12000
   }
  }

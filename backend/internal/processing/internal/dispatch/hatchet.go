@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hatchet-dev/hatchet/pkg/client/rest"
 	hatchet "github.com/hatchet-dev/hatchet/sdks/go"
+	"github.com/hatchet-dev/hatchet/sdks/go/features"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -25,9 +26,15 @@ import (
 
 var ourForm sync.Once // zerolog, which the SDK logs with, keeps its form in globals
 
+// Client is our side of Hatchet. The SDK makes the parts of its client at their first use, without a lock: they are taken
+// once, here, and shared from then on.
+type Client struct {
+	runs *features.RunsClient
+}
+
 // Connect prepares a client. It does not connect yet: the backend also starts while Hatchet is away.
 // The SDK's own warnings go to w in the form of our logging.
-func Connect(s config.Hatchet, w io.Writer) (*hatchet.Client, error) {
+func Connect(s config.Hatchet, w io.Writer) (*Client, error) {
 	ourForm.Do(func() {
 		zerolog.TimestampFieldName, zerolog.MessageFieldName, zerolog.TimeFieldFormat = "time", "msg", logging.TimeFormat
 		zerolog.TimestampFunc = func() time.Time { return time.Now().UTC() }
@@ -50,7 +57,7 @@ func Connect(s config.Hatchet, w io.Writer) (*hatchet.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("hatchet: the token in %s: %w", string(s.Token), err)
 	}
-	return c, nil
+	return &Client{runs: c.Runs()}, nil
 }
 
 // newClient makes an error of the SDK's panic on a token it cannot read. One that has expired is taken: Hatchet refuses it,
@@ -64,25 +71,19 @@ func newClient(opts []hatchet.ClientOpt) (c *hatchet.Client, err error) {
 	return hatchet.NewClient(opts...)
 }
 
-// Check asks both of Hatchet's servers something, with our token. They are two programs: runs are started through the
-// engine (gRPC), and looked up and cancelled through the API (REST). With one of them gone we cannot do our work.
-func Check(ctx context.Context, c *hatchet.Client) error {
-	runs := c.Runs() // once: the SDK makes it at the first call, without a lock
-	engine := make(chan error, 1)
-	go func() {
-		_, err := runs.GetDetails(ctx, uuid.New()) // a run that does not exist: "not found" is the good answer
-		if status.Code(err) == codes.NotFound {
-			err = nil
-		}
-		engine <- err
-	}()
+// CheckEngine asks Hatchet's engine (gRPC), through which runs are started, whether it takes our token.
+func (c *Client) CheckEngine(ctx context.Context) error {
+	_, err := c.runs.GetDetails(ctx, uuid.New()) // a run that does not exist: "not found" is the good answer
+	if status.Code(err) == codes.NotFound {
+		return nil
+	}
+	return err
+}
+
+// CheckAPI asks Hatchet's API (REST), through which runs are looked up and cancelled. It is another program than the
+// engine, and can be away alone.
+func (c *Client) CheckAPI(ctx context.Context) error {
 	one := int64(1)
-	_, err := runs.List(ctx, rest.V1WorkflowRunListParams{Limit: &one, Since: time.Now().Add(-time.Minute)})
-	if err != nil {
-		err = fmt.Errorf("the API (REST): %w", err)
-	}
-	if e := <-engine; e != nil {
-		err = errors.Join(fmt.Errorf("the engine (gRPC): %w", e), err)
-	}
+	_, err := c.runs.List(ctx, rest.V1WorkflowRunListParams{Limit: &one, Since: time.Now().Add(-time.Minute)})
 	return err
 }

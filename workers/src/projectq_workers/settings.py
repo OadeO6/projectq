@@ -1,10 +1,11 @@
 """A worker's settings: environment variables, read once at start into one typed object (docs/code-structure.md,
 Conventions). Secrets are files, and the settings name them.
 
-Nothing else of ours reads the environment. Hatchet's SDK does: HATCHET_CLIENT_* variables would override what is set
-here, so a worker is started without any.
+Nothing else of ours reads the environment. Hatchet's SDK does, and would follow it past these settings, to another
+server with our token: hatchet() refuses to start with its variables set, and keeps it from reading .env files.
 """
 
+import os
 from pathlib import Path
 
 from hatchet_sdk import ClientConfig, Hatchet
@@ -25,8 +26,11 @@ class Settings(BaseSettings):
 
     def hatchet(self) -> Hatchet:
         """A client with this worker's token. Hatchet's addresses are written in the token."""
+        if theirs := [name for name in os.environ if name.upper().startswith("HATCHET_CLIENT_")]:
+            raise ValueError(f"unset {', '.join(theirs)}: Hatchet's SDK would follow it past our settings")
         return Hatchet(
             config=ClientConfig(
+                _env_file=None,
                 token=self.hatchet_token_file.read_text().strip(),
                 tls_config=ClientTLSConfig(strategy="tls" if self.hatchet_tls else "none"),
                 # The SDK would send every line a task logs to Hatchet, where any node's token can read it.

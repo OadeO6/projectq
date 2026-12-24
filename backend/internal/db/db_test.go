@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -31,10 +32,9 @@ func TestMigrateAndCheck(t *testing.T) {
 	}
 	migrated := make(chan error, 1)
 	go func() { _, err := db.Migrate(ctx, pool); migrated <- err }()
-	select {
-	case err := <-migrated:
-		t.Errorf("did not wait for the other deployment: %v", err)
-	case <-time.After(500 * time.Millisecond):
+	time.Sleep(500 * time.Millisecond)
+	if len(migrated) != 0 {
+		t.Error("did not wait for the other deployment")
 	}
 	if _, err := other.Exec(ctx, `select pg_advisory_unlock_all()`); err != nil {
 		t.Fatal(err)
@@ -63,6 +63,20 @@ func TestMigrateAndCheck(t *testing.T) {
 	}
 }
 
+// /readyz asks every few seconds for as long as the program lives.
+func TestCheckLeavesNothingBehind(t *testing.T) {
+	pool := dbtest.New(t)
+	before := runtime.NumGoroutine()
+	for range 50 {
+		if err := db.Check(t.Context(), pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := runtime.NumGoroutine(); after > before+5 {
+		t.Errorf("%d goroutines before, %d after 50 checks", before, after)
+	}
+}
+
 func TestOpenNeedsNoDatabaseAndAsksForThePasswordEachTime(t *testing.T) {
 	asked := 0
 	pool, err := db.Open(context.Background(), "postgres://u@127.0.0.1:1/x", func() (string, error) { asked++; return "", errors.New("no secret yet") })
@@ -70,6 +84,9 @@ func TestOpenNeedsNoDatabaseAndAsksForThePasswordEachTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	if d := pool.Config().ConnConfig.ConnectTimeout; d != 5*time.Second {
+		t.Errorf("waits %v for a database that hangs: it would miss that it is back", d)
+	}
 	for want := 1; want <= 2; want++ {
 		if err := db.Check(context.Background(), pool); err == nil || !strings.Contains(err.Error(), "no secret yet") || asked < want {
 			t.Errorf("asked %d times: %v", asked, err)
@@ -148,11 +165,11 @@ func TestInTxTriesAgainOnlyAfterAConflict(t *testing.T) {
 // broken stands for a connection that fails while the transaction ends.
 type broken struct {
 	pgx.Tx
-	commit   func() error
+	commit   func(context.Context) error
 	rollback func(context.Context)
 }
 
-func (b broken) Commit(context.Context) error { return b.commit() }
+func (b broken) Commit(ctx context.Context) error { return b.commit(ctx) }
 func (b broken) Rollback(ctx context.Context) error {
 	b.rollback(ctx)
 	return nil
@@ -168,7 +185,7 @@ func TestInTxAtItsEnd(t *testing.T) {
 
 	commits := 0
 	got, err := db.InTx(ctx, beginner(func() pgx.Tx {
-		return broken{rollback: nothing, commit: func() error {
+		return broken{rollback: nothing, commit: func(context.Context) error {
 			if commits++; commits == 1 {
 				return &pgconn.PgError{Code: "40001"}
 			}
@@ -191,6 +208,26 @@ func TestInTxAtItsEnd(t *testing.T) {
 		start := time.Now()
 		_, err := db.InTx(gone, beginner(func() pgx.Tx { return hangs }), same, func(db.DBTX) (int, error) { cancel(); return 1, nil })
 		if !errors.Is(err, context.Canceled) || time.Since(start) != 5*time.Second {
+			t.Errorf("%v after %v", err, time.Since(start))
+		}
+	})
+
+	// The caller leaves while the transaction is being committed: that must not undo or hide what is stored, and a network
+	// that is gone must not hold us.
+	synctest.Test(t, func(t *testing.T) {
+		gone, cancel := context.WithCancel(t.Context())
+		hangs := broken{rollback: nothing, commit: func(ctx context.Context) error {
+			cancel()
+			time.Sleep(time.Second)
+			if ctx.Err() != nil {
+				t.Error("the commit was given up because its caller left")
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}}
+		start := time.Now()
+		_, err := db.InTx(gone, beginner(func() pgx.Tx { return hangs }), same, one)
+		if err == nil || time.Since(start) != 5*time.Second {
 			t.Errorf("%v after %v", err, time.Since(start))
 		}
 	})

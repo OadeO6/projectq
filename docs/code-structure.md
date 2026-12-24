@@ -27,7 +27,7 @@ Parts meet only through `packages/contracts` and the engine's three calls, never
 
 - **Go:** `internal/` makes it a compile error to import the backend's insides from elsewhere, and a module's insides from another module (below).
 - **Python:** an import check (import-linter) in the test command fails when a worker imports anything of the engine beyond its public calls.
-- **Contracts:** every example document in `packages/contracts` is read and written back by the Go side and the Python side in their tests. The Python types are also held against the schemas by changing every field of every good example: what one refuses, the other must refuse. The Go side reads against the schemas themselves. So a change on one side that the other does not follow fails a test.
+- **Contracts:** every example document in `packages/contracts` is read and written back by the Go side and the Python side in their tests. The Python types are also compared with the schemas keyword by keyword, and tried on good examples with something changed: what one refuses, the other must refuse. What only the types can say (a rule across fields) has wrong examples of its own. The Go side reads against the schemas themselves. So a change on one side that the other does not follow fails a test.
 
 ## Inside each language
 

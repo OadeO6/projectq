@@ -45,6 +45,7 @@ Time = Annotated[
         r"T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$"
     ),
     AfterValidator(_exists),
+    Field(json_schema_extra={"format": "date-time"}),
 ]
 Ms = Annotated[int, Field(ge=0)]
 Percent = Annotated[float, Field(ge=0, le=100)]
@@ -60,7 +61,7 @@ def _once_each(codes: list[str]) -> list[str]:
     return codes
 
 
-Codes = Annotated[list[Code], AfterValidator(_once_each)]
+Codes = Annotated[list[Code], AfterValidator(_once_each), Field(json_schema_extra={"uniqueItems": True})]
 Url = Annotated[str, StringConstraints(pattern=r"^https?://")]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Text = Annotated[str, StringConstraints(min_length=1)]

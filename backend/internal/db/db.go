@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -61,6 +62,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = p.Close() }() // its own handle on the pool, not the pool
 	done, err := p.Up(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
@@ -75,7 +77,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 // Check asks the database a question: are all the migrations there that this build needs? Newer ones are fine. An older
 // build may run on a newer schema, during a deployment and after going back (docs/deployment.md).
 func Check(ctx context.Context, pool *pgxpool.Pool) error {
-	p, err := provider(pool)
+	names, err := fs.Glob(files, "migrations/*.sql")
 	if err != nil {
 		return err
 	}
@@ -89,9 +91,13 @@ func Check(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 	var missing []string
-	for _, s := range p.ListSources() {
-		if !slices.Contains(applied, s.Version) {
-			missing = append(missing, s.Path)
+	for _, name := range names {
+		version, err := goose.NumericComponent(name)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(applied, version) {
+			missing = append(missing, path.Base(name))
 		}
 	}
 	if missing != nil {

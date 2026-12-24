@@ -9,15 +9,13 @@ import (
 	"context"
 	"io"
 
-	hatchet "github.com/hatchet-dev/hatchet/sdks/go"
-
 	"projectq/backend/internal/config"
 	"projectq/backend/internal/processing/internal/dispatch"
 )
 
 // Service is the module's one door.
 type Service struct {
-	hatchet *hatchet.Client
+	hatchet *dispatch.Client
 }
 
 // New prepares the module. The warnings of Hatchet's SDK go to sdkLog.
@@ -29,5 +27,8 @@ func New(h config.Hatchet, sdkLog io.Writer) (*Service, error) {
 	return &Service{hatchet: c}, nil
 }
 
-// CheckHatchet says whether work can be sent and followed right now.
-func (s *Service) CheckHatchet(ctx context.Context) error { return dispatch.Check(ctx, s.hatchet) }
+// CheckHatchetEngine says whether runs can be started right now.
+func (s *Service) CheckHatchetEngine(ctx context.Context) error { return s.hatchet.CheckEngine(ctx) }
+
+// CheckHatchetAPI says whether runs can be looked up and cancelled right now.
+func (s *Service) CheckHatchetAPI(ctx context.Context) error { return s.hatchet.CheckAPI(ctx) }

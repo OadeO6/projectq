@@ -48,7 +48,10 @@
   "notes": []
  },
  "usage": {
-  "provider": "modal",
+  "call": {
+   "provider": "modal",
+   "id": "fc-01EXAMPLE"
+  },
   "container": 27300,
   "cold_start": 8100
  }

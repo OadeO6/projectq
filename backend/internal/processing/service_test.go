@@ -37,11 +37,14 @@ func TestCheckHatchet(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := s.CheckHatchet(ctx); err != nil {
-		t.Error(err)
+	checks := map[string]func(*Service, context.Context) error{"the engine": (*Service).CheckHatchetEngine, "the API": (*Service).CheckHatchetAPI}
+	for name, check := range checks {
+		if err := check(s, ctx); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 
-	// The same addresses with a signature that is not Hatchet's: both of its servers must say so.
+	// The same addresses with a signature that is not Hatchet's: both of its servers must refuse it.
 	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -52,12 +55,10 @@ func TestCheckHatchet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = s.CheckHatchet(ctx)
-	if err == nil || !strings.Contains(err.Error(), "the engine (gRPC)") || !strings.Contains(err.Error(), "the API (REST)") {
-		t.Errorf("with a forged token: %v", err)
-	}
-	if err != nil && strings.Contains(err.Error(), parts[1]) {
-		t.Error("the error holds the token")
+	for name, check := range checks {
+		if err := check(s, ctx); err == nil || strings.Contains(err.Error(), parts[1]) {
+			t.Errorf("%s with a forged token: %v", name, err)
+		}
 	}
 }
 
@@ -69,8 +70,8 @@ func TestCheckHatchetWhenItIsAway(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := s.CheckHatchet(ctx); err == nil {
-		t.Error("nobody is there, and the check passed")
+	if s.CheckHatchetEngine(ctx) == nil || s.CheckHatchetAPI(ctx) == nil {
+		t.Error("nobody is there, and a check passed")
 	}
 }
 
@@ -103,7 +104,7 @@ func TestTLSIsUsedWhenItIsOn(t *testing.T) {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		_ = s.CheckHatchet(ctx)
+		_ = s.CheckHatchetEngine(ctx)
 		cancel()
 		if b := <-first; (b == 0x16) != tls { // 0x16 begins a TLS handshake
 			t.Errorf("TLS %v: the first byte is %#x", tls, b)

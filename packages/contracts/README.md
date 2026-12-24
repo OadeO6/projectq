@@ -21,9 +21,11 @@ What the parts exchange, in a form no language owns. What each document means an
 
 Do not use `propertyNames`: the Go library then reports a wrong place now and then (v6.0.3). `patternProperties` with `additionalProperties: false` says the same.
 
+Field names are in lower case, everywhere: Go would take `Duration` for `duration`, so the backend refuses a document with a capital in a name.
+
 What may change: a new field that may be absent, a new code. A field never changes its meaning. A stored format that must break gets a new number, and the old one stays readable for good, with its example.
 
-The caption file is written down twice, in `schemas/captions` for the renderer and in `openapi/api.json` for the apps. A test holds them together.
+The caption file is written down twice, in `schemas/captions` for the renderer and in `openapi/api.json` for the apps. A test holds them together, and another holds the Python types to the schemas, keyword by keyword.
 
 ## Where the examples come from
 
