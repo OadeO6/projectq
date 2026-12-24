@@ -1,0 +1,53 @@
+# Everything a developer runs. `make up`, then `make check`.
+.DEFAULT_GOAL := help
+.PHONY: help up down reset check go go-lint generated python python-lint imports generate
+
+help: ## this list
+	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
+
+up: ## start the local setup: our Postgres, Hatchet, the backend (safe to run again)
+	@dev/up.sh
+down: ## stop it and keep its data
+	@dev/down.sh
+reset: ## stop it and delete its data and secrets
+	@dev/down.sh --data
+
+# The parts of the check do not depend on each other and run side by side; every one is run even when another fails.
+check: ## every test and lint, against the local setup
+	@$(MAKE) --no-print-directory --jobs=3 --keep-going --output-sync=target go go-lint generated python python-lint imports
+	@echo "check: everything passed"
+
+# The tests use the dev Postgres, in databases of their own, and the dev Hatchet.
+DEV = test -s dev/.env || { echo "no local setup: run 'make up' first"; exit 1; }; set -a; . ./dev/.env; set +a; \
+	export TEST_DATABASE_URL="postgres://projectq:$$DATABASE_PASSWORD@127.0.0.1:$$PG_PORT/projectq" \
+	TEST_HATCHET_TOKEN_FILE="$(CURDIR)/dev/run/secrets/hatchet_control_token";
+# -count=1: Go would reuse a result when only an example, the database or Hatchet changed, all outside its module.
+go:
+	@$(DEV) cd backend && go test -count=1 -timeout 90s ./...
+python: .venv
+	@$(DEV) uv run --quiet pytest
+
+go-lint: .tools/golangci-lint
+	@cd backend && test -z "$$(gofmt -l .)" || { echo "not formatted (gofmt -w backend):"; gofmt -l backend; exit 1; }
+	@cd backend && go vet ./... && ../.tools/golangci-lint run ./...
+python-lint: .venv
+	@uv run --quiet ruff format --check --quiet . && uv run --quiet ruff check --quiet . && uv run --quiet mypy --no-error-summary
+imports: .venv
+	@uv run --quiet lint-imports --no-cache > .tools/imports.log || { cat .tools/imports.log; exit 1; }
+
+# The API's Go code is generated from its contract. What is committed must be what the contract gives now.
+OAPI = cd backend/internal/httpapi && $(CURDIR)/.tools/oapi-codegen -config oapi-codegen.yaml
+API = $(CURDIR)/packages/contracts/openapi/api.json
+generate: .tools/oapi-codegen ## write the generated code again, after changing a contract
+	@$(OAPI) -o api.gen.go $(API)
+generated: .tools/oapi-codegen
+	@$(OAPI) -o $(CURDIR)/.tools/api.gen.go $(API)
+	@cmp -s .tools/api.gen.go backend/internal/httpapi/api.gen.go || { echo "api.gen.go is not what the contract gives: make generate"; exit 1; }
+
+# Tools, pinned: the Go ones in backend/tools/go.mod, golangci-lint as its authors' own build (decision 0016).
+.tools/oapi-codegen: backend/tools/go.mod backend/tools/go.sum
+	@mkdir -p .tools && cd backend/tools && go build -o $(CURDIR)/$@ github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
+.tools/golangci-lint: dev/golangci-lint.sh
+	@dev/golangci-lint.sh $@
+.venv: pyproject.toml uv.lock packages/contracts/pyproject.toml packages/engine/pyproject.toml workers/pyproject.toml
+	@mkdir -p .tools && uv sync --all-packages --locked --quiet && touch .venv

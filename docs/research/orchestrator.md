@@ -45,7 +45,12 @@ Version 0.124.6, Python SDK 2.1.1. "Tested" refers to `spikes/hatchet/README.md`
 - The Python SDK starts a helper process that imports the worker's file again: load nothing heavy at import time (tested).
 - A task must notice its own cancellation: the flag is set, and our code has to stop the engine.
 
+- The Go SDK **panics** when its token cannot be read or has expired; `dispatch` turns that into an error (tested).
+- The Python SDK writes its log lines in a form of its own, also from its helper process; `projectq_workers.logs.setup` takes them over, called where the worker's file is imported (tested).
+
 **Good to know**
+- Two servers, two answers: runs are started through the engine (gRPC), read and cancelled through the dashboard's container (REST). Either can be away alone, so `/readyz` asks both.
+- Token capabilities are listed in its source, `internal/permissions/tokens.yaml`; what they mean for us is in `../security.md`. A missing capability is refused with the name of the call: 401 over REST, `PERMISSION_DENIED` over gRPC.
 - Heartbeat every 4 s; after 30 s of silence the node is dead and its tasks go elsewhere (tested: about 28 s).
 - After its database was unreachable, Hatchet stops reassigning for one minute.
 - Priority has three levels and orders runs of the **same task name only**.

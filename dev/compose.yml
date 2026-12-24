@@ -1,0 +1,68 @@
+# The local setup: our Postgres, and Hatchet with a Postgres of its own. One machine, one person: every port on 127.0.0.1.
+# Started by dev/up.sh, which first writes the secrets and ports into dev/.env. Never used on a server (docs/deployment.md).
+# Hatchet's part comes from spikes/hatchet/compose.yml, where it was tested.
+name: ${DEV_NAME}
+
+x-hatchet-db: &hatchet-db
+  DATABASE_URL: "postgres://hatchet:${HATCHET_PG_PASSWORD}@hatchet-pg:5432/hatchet"
+x-hatchet-server: &hatchet-server
+  <<: *hatchet-db
+  SERVER_MSGQUEUE_KIND: postgres # no RabbitMQ
+  SERVER_GRPC_BIND_ADDRESS: "0.0.0.0"
+  SERVER_GRPC_INSECURE: "t" # no TLS: localhost only
+x-hatchet-volumes: &hatchet-volumes [hatchet-certs:/hatchet/certs, hatchet-config:/hatchet/config]
+
+services:
+  pg:
+    image: postgres:18.7
+    environment: { POSTGRES_USER: projectq, POSTGRES_PASSWORD: "${DATABASE_PASSWORD}", POSTGRES_DB: projectq }
+    ports: ["127.0.0.1:${PG_PORT}:5432"]
+    volumes: [pg:/var/lib/postgresql]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U projectq"], interval: 2s, timeout: 5s, retries: 30 }
+
+  hatchet-pg:
+    image: postgres:15.6
+    command: postgres -c max_connections=200
+    environment: { POSTGRES_USER: hatchet, POSTGRES_PASSWORD: "${HATCHET_PG_PASSWORD}", POSTGRES_DB: hatchet }
+    volumes: [hatchet-pg:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -d hatchet -U hatchet"], interval: 2s, timeout: 5s, retries: 30 }
+  hatchet-migrate:
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-migrate:v0.124.6
+    command: /hatchet/hatchet-migrate
+    environment: *hatchet-db
+    depends_on: { hatchet-pg: { condition: service_healthy } }
+  # Makes Hatchet's keys, its first user and its tenant. The addresses given here are written into every token.
+  hatchet-setup:
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-admin:v0.124.6
+    command: /hatchet/hatchet-admin quickstart --skip certs --generated-config-dir /hatchet/config --overwrite=false
+    environment:
+      <<: *hatchet-server
+      ADMIN_EMAIL: dev@projectq.invalid
+      ADMIN_PASSWORD: "${HATCHET_ADMIN_PASSWORD}"
+      SERVER_URL: "http://127.0.0.1:${HATCHET_API_PORT}"
+      SERVER_AUTH_COOKIE_DOMAIN: "127.0.0.1:${HATCHET_API_PORT}"
+      SERVER_AUTH_COOKIE_INSECURE: "t"
+      SERVER_GRPC_BROADCAST_ADDRESS: "127.0.0.1:${HATCHET_GRPC_PORT}"
+      SERVER_INTERNAL_CLIENT_INTERNAL_GRPC_BROADCAST_ADDRESS: hatchet-engine:7070
+    volumes: *hatchet-volumes
+    depends_on: { hatchet-migrate: { condition: service_completed_successfully } }
+  # The engine speaks gRPC: workers connect to it, and runs are started through it.
+  hatchet-engine:
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-engine:v0.124.6
+    command: /hatchet/hatchet-engine --config /hatchet/config
+    restart: on-failure
+    environment: *hatchet-server
+    ports: ["127.0.0.1:${HATCHET_GRPC_PORT}:7070"]
+    volumes: *hatchet-volumes
+    depends_on: { hatchet-setup: { condition: service_completed_successfully } }
+  # The dashboard also serves Hatchet's REST API: runs are read and cancelled through it.
+  hatchet-dashboard:
+    image: ghcr.io/hatchet-dev/hatchet/hatchet-dashboard:v0.124.6
+    command: sh ./entrypoint.sh --config /hatchet/config
+    restart: on-failure
+    environment: *hatchet-server
+    ports: ["127.0.0.1:${HATCHET_API_PORT}:80"]
+    volumes: *hatchet-volumes
+    depends_on: { hatchet-setup: { condition: service_completed_successfully } }
+
+volumes: { pg: {}, hatchet-pg: {}, hatchet-certs: {}, hatchet-config: {} }
