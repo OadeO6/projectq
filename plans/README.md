@@ -102,8 +102,14 @@ Done when:
 
 The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole system flow and solidifying the processing flow and infra"). In order:
 
-1. Data model and job rules. Done when the trial's concurrency test (24 callers, 8 nodes, 2,400 jobs, 3 runs) passes against this code with all seven rules holding.
-2. Hatchet's setup, the sender and the reconciler, each behind its leader lock (decision 0015). Done when the trial's failure tests pass against this code, and also with two copies of the backend running.
+1. Data model and job rules, with the time limit on transactions (`docs/data-model.md`, "Sending"). Done when the trial's concurrency test (24 callers, 8 nodes, 2,400 jobs, 3 runs) passes against this code with all seven rules holding.
+2. Hatchet's setup, the sender and the reconciler, each behind its leader lock (decision 0015), by the rules of `docs/data-model.md`, "Sending, and what gets lost on the way". Done when the trial's failure tests pass against this code, and also with two copies of the backend running, and these do too:
+   - a job accepted by the copy that does not send reaches Hatchet within a second;
+   - jobs accepted while Hatchet is away for two minutes all go out in the first round after it is back, each is processed once, and no call was left waiting meanwhile;
+   - a Dispatch that keeps failing while Hatchet answers is tried again with growing waits, and the third failure is an alert;
+   - of two results for the same prepare, and for the same render, the first counts;
+   - a transaction left open is ended at its limit, and the backend goes on working;
+   - `/metrics` shows the age of the oldest Dispatch that was not sent, and the check in `docs/operations.md` notices it.
 3. Storage: signed addresses, keys, results in R2 (`projectq-dev`).
 4. The light worker and a CPU node. Until the engine package passes M3, engine1-fork stands in behind the contract, through the converter in `spikes/recognition-format/`.
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.
