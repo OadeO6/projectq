@@ -4,14 +4,13 @@
 
 **Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone. It does nothing for a caller yet: no job can be created until M1.
 
-**M0b, traces and metrics, is done on the branch `m0b-observability`** (2026-12-24, worktree `/home/ubuntu/projectq-m0`; evidence in `plans/README.md`) and not merged yet: a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side. On the same branch since 2026-12-26: a docs page, `/docs/` on the internal side, made from the calls the backend really answers (R40, `api.md`); the planned calls are read in `api.md` and `packages/contracts/openapi/api.json`.
+**M0b, traces and metrics, is done and merged into `main`** (2026-12-26; evidence in `plans/README.md`): a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side. With it came a docs page, `/docs/` on the internal side, made from the calls the backend really answers (R40, `api.md`); the planned calls are read in `api.md` and `packages/contracts/openapi/api.json`.
 
 The design is complete enough to build on: the orchestrator is chosen and tested, and the path up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal, in the spikes.
 
 ## Waits for the owner
 
-- The go to merge M0b into `main`.
-- The go for M1, after that.
+- The go for M1.
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 - A machine for heavy runs (the engine's identical-captions check, `engine.md`). This server loses CPU under long loads and will also run the platform; engine1-fork's server `regular` has not answered since mid-December; whole-corpus runs on Modal are against the owner's rule.
 

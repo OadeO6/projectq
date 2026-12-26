@@ -73,7 +73,7 @@ Limits:
 
 ## M0b: traces and metrics, the groundwork (R39)
 
-**Done** on 2026-12-24, on the branch `m0b-observability`; it waits for the owner's go before it is merged. What was built and how to use it: `docs/operations.md`, "Traces and metrics". What came out differently than planned, with the reasons: decision 0016, "What M0b found".
+**Done** on 2026-12-24, merged into `main` on 2026-12-26 with the owner's go. What was built and how to use it: `docs/operations.md`, "Traces and metrics". What came out differently than planned, with the reasons: decision 0016, "What M0b found".
 
 The evidence, point by point of "Done when":
 - **One request, one trace, and its log lines lead there:** `tests/test_traces.py`, against the running backend and the local receiver.
