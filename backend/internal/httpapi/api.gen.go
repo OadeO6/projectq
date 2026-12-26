@@ -215,8 +215,10 @@ type Capacity struct {
 
 // Caption Either verses or formula.
 type Caption struct {
-	Arabic string       `json:"arabic"`
-	End    Milliseconds `json:"end"`
+	Arabic string `json:"arabic"`
+
+	// End A duration in whole milliseconds.
+	End Milliseconds `json:"end"`
 
 	// Formula An opening formula, in place of verses.
 	Formula *CaptionFormula `json:"formula,omitempty"`
@@ -225,8 +227,10 @@ type Caption struct {
 	Quoted *bool `json:"quoted,omitempty"`
 
 	// Repeated These words were recited before in this recording.
-	Repeated *bool        `json:"repeated,omitempty"`
-	Start    Milliseconds `json:"start"`
+	Repeated *bool `json:"repeated,omitempty"`
+
+	// Start A duration in whole milliseconds.
+	Start Milliseconds `json:"start"`
 
 	// Text The translation. "…" where this Source has no words of its own for the caption.
 	Text string `json:"text"`
@@ -247,8 +251,10 @@ type CaptionFormula string
 // CaptionFile What a caller reads: one Recognition in one Source, complete in itself (docs/recognition-format.md). It never changes under its address.
 type CaptionFile struct {
 	// ArabicCredit Must be shown where the product shows its credits.
-	ArabicCredit      string            `json:"arabic_credit"`
-	Captions          []Caption         `json:"captions"`
+	ArabicCredit string    `json:"arabic_credit"`
+	Captions     []Caption `json:"captions"`
+
+	// Duration A duration in whole milliseconds.
 	Duration          Milliseconds      `json:"duration"`
 	Format            CaptionFileFormat `json:"format"`
 	RecitationPercent float32           `json:"recitation_percent"`
@@ -450,7 +456,7 @@ type MadeBy struct {
 	Reused bool `json:"reused"`
 }
 
-// Milliseconds defines model for Milliseconds.
+// Milliseconds A duration in whole milliseconds.
 type Milliseconds = int64
 
 // Mode defines model for Mode.
@@ -487,8 +493,11 @@ type Priority string
 
 // Range An estimate from past jobs, not a promise: the usual time, and the time nine in ten stay under.
 type Range struct {
+	// High A duration in whole milliseconds.
 	High Milliseconds `json:"high"`
-	Low  Milliseconds `json:"low"`
+
+	// Low A duration in whole milliseconds.
+	Low Milliseconds `json:"low"`
 }
 
 // Review Should a person look before this is published, and why.

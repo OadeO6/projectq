@@ -43,7 +43,8 @@
                         "ok"
                       ]
                     }
-                  }
+                  },
+                  "additionalProperties": false
                 },
                 "example": {
                   "status": "ok"
@@ -69,53 +70,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "status",
-                    "at",
-                    "checks"
-                  ],
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "ready",
-                        "not_ready"
-                      ]
-                    },
-                    "at": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "When the dependencies were asked. An answer is given again for 5 seconds."
-                    },
-                    "checks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "name",
-                          "ok",
-                          "took"
-                        ],
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "ok": {
-                            "type": "boolean"
-                          },
-                          "took": {
-                            "type": "integer",
-                            "description": "In milliseconds."
-                          },
-                          "error": {
-                            "type": "string",
-                            "description": "Present when it failed."
-                          }
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/Readiness"
                 },
                 "example": {
                   "status": "ready",
@@ -151,53 +106,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "status",
-                    "at",
-                    "checks"
-                  ],
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "ready",
-                        "not_ready"
-                      ]
-                    },
-                    "at": {
-                      "type": "string",
-                      "format": "date-time",
-                      "description": "When the dependencies were asked. An answer is given again for 5 seconds."
-                    },
-                    "checks": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "name",
-                          "ok",
-                          "took"
-                        ],
-                        "properties": {
-                          "name": {
-                            "type": "string"
-                          },
-                          "ok": {
-                            "type": "boolean"
-                          },
-                          "took": {
-                            "type": "integer",
-                            "description": "In milliseconds."
-                          },
-                          "error": {
-                            "type": "string",
-                            "description": "Present when it failed."
-                          }
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/Readiness"
                 },
                 "example": {
                   "status": "not_ready",
@@ -254,6 +163,61 @@
             }
           }
         }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Readiness": {
+        "type": "object",
+        "required": [
+          "status",
+          "at",
+          "checks"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not_ready"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the dependencies were asked. An answer is given again for 5 seconds."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "ok",
+                "took"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "took": {
+                  "type": "integer",
+                  "description": "In milliseconds."
+                },
+                "error": {
+                  "type": "string",
+                  "description": "Present when it failed."
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

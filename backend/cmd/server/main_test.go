@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -139,7 +140,7 @@ func shown(t *testing.T, internal string) {
 			continue
 		}
 		code, body := get(t, internal+path)
-		answer := item.Get.Responses.Status(code)
+		answer := cmp.Or(item.Get.Responses.Status(code), item.Get.Responses.Default())
 		if answer == nil {
 			t.Errorf("%s answers %d, and the page does not say so", path, code)
 			continue

@@ -89,12 +89,17 @@ func document(build string, contract []byte, routers ...chi.Routes) ([]byte, err
 	out.Tags = slices.DeleteFunc(slices.Concat(api.Tags, out.Tags), func(t tag) bool {
 		return !slices.Contains(groups, t.Name) && !slices.Contains(more, t.Name)
 	})
-	if len(ofAPI) > 0 { // without a call of the API there is no key to ask for
+	for kind, all := range api.Components {
+		out.Components[kind] = slices.Concat(out.Components[kind], all)
+	}
+	keys := out.Components["securitySchemes"]
+	if out.Components, err = needed(out.Paths, out.Components); err != nil {
+		return nil, err
+	}
+	if len(ofAPI) > 0 { // without a call of the API there is no key to ask for, and its general rules say nothing
 		out.Security = api.Security
-		if out.Components, err = needed(ofAPI, api.Components); err != nil {
-			return nil, fmt.Errorf("the contract: %w", err)
-		}
-		out.Components["securitySchemes"] = api.Components["securitySchemes"]
+		out.Components["securitySchemes"] = keys
+		out.Info.Description += "\n\n" + api.Info.Description
 	}
 	return json.Marshal(out)
 }

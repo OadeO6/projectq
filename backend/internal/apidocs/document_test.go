@@ -56,7 +56,10 @@ func TestAPlannedCallIsNotShown(t *testing.T) {
 	if d := cmp.Diff([]string{"/healthz", "/readyz", "/metrics"}, names(doc.Paths)); d != "" {
 		t.Error(d)
 	}
-	if len(doc.Components) != 0 || doc.Security != nil || len(doc.Tags) != 1 || strings.Contains(all, "Job") || strings.Contains(all, "/v1/") {
+	if d := cmp.Diff([]string{"Readiness"}, names(doc.Components["schemas"])); d != "" {
+		t.Error(d)
+	}
+	if len(doc.Components) != 1 || doc.Security != nil || len(doc.Tags) != 1 || strings.Contains(all, "Job") || strings.Contains(all, "/v1/") {
 		t.Errorf("something of the planned calls is left: %s", all)
 	}
 	if doc.Info.Version != "1262c40" {
@@ -106,6 +109,9 @@ func TestAFinishedAPIIsTheContract(t *testing.T) {
 		}
 	}
 	doc, _ := described(t, answers(calls...))
+	if !strings.Contains(doc.Info.Description, contract.Info.Description) {
+		t.Errorf("the contract's general rules are not shown: %s", doc.Info.Description)
+	}
 	same := cmp.Transformer("json", func(o object) string {
 		b, err := json.Marshal(o)
 		if err != nil {
@@ -123,6 +129,18 @@ func TestAFinishedAPIIsTheContract(t *testing.T) {
 				t.Errorf("%s %s is not shown", kind, name)
 			}
 		}
+	}
+}
+
+func TestOnePathCanBeHalfBuilt(t *testing.T) {
+	const contract = `{"openapi": "3.0.3", "tags": [{"name": "Read"}, {"name": "Write"}], "paths": {"/v1/x": {
+		"parameters": [], "get": {"tags": ["Read"]}, "post": {"tags": ["Write"]}}}}`
+	b, err := document("x", []byte(contract), answers("GET /v1/x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); !strings.Contains(s, `"/v1/x":{"parameters":[],"get":{"tags":["Read"]}}`) || strings.Contains(s, "Write") {
+		t.Error(s)
 	}
 }
 
