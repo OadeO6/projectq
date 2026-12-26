@@ -274,6 +274,16 @@ def test_the_api_shows_the_examples_that_are_tested() -> None:
     stream = API["paths"]["/v1/jobs/{id}/events"]["get"]["responses"]["200"]["content"]["text/event-stream"]["example"]
     events = [json.loads(e.removeprefix("event: job\ndata: ")) for e in stream.split("\n\n") if e]
     assert events == [shown["Job.recognising"]["value"], shown["Job.completed"]["value"]]
+    # Examples with the same id are one job: what was asked stays, and its times never change once they are known.
+    jobs: dict[str, dict[str, Any]] = {}
+    for example in (e["value"] for key, e in shown.items() if key.startswith("Job.")):
+        asked = {k: example.get(k) for k in ("reference", "mode", "priority")}
+        asked |= {"sources": example["outputs"]["captions"]["sources"]}
+        asked |= {k: v for k, v in example["times"].items() if k != "ended"}
+        known = jobs.setdefault(example["id"], {})
+        assert known | asked == asked | known, f"{example['state']}: {asked} is not {known}"
+        known |= asked
+    assert events[0]["since"] < events[1]["since"]
     # Every call stands in one of the page's groups.
     calls = [call for path in API["paths"].values() for verb, call in path.items() if verb != "parameters"]
     assert {tag for call in calls for tag in call["tags"]} == {group["name"] for group in API["tags"]}

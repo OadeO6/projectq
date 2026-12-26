@@ -31,7 +31,7 @@ var (
 const Path = "/docs"
 
 // policy lets the page load and call only where it came from. Swagger UI's icons are data: addresses.
-// Safari's console complains about inline styles, and the page looks the same with them allowed (compared 2026-12-26).
+// WebKit, Safari's engine, notes inline styles in its console; the page looks the same with them allowed (2026-12-26).
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
 	"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 

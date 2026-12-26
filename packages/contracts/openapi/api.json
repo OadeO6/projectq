@@ -148,6 +148,9 @@
                   "completed": {
                     "$ref": "#/components/examples/Job.completed"
                   },
+                  "already-known": {
+                    "$ref": "#/components/examples/Job.already-known"
+                  },
                   "no-recitation": {
                     "$ref": "#/components/examples/Job.no-recitation"
                   },
@@ -182,7 +185,7 @@
         ],
         "operationId": "followJob",
         "summary": "Follow a job live",
-        "description": "Server-sent events. Each has the name job and the whole Job as its data, first as it is now and then at every change; the stream ends after a final state. Nothing is missed by connecting again, because each event is complete. On the docs page it shows only when it has ended: curl -N follows it.",
+        "description": "Server-sent events. Each has the name job and the whole Job as its data, first as it is now and then at every change; the stream ends after a final state. Nothing is missed by connecting again, because each event is complete. On the docs page it shows only when it has ended: to follow it, take the curl command of \"Read a job\" and add /events and -N.",
         "responses": {
           "200": {
             "description": "The stream.",
@@ -191,7 +194,7 @@
                 "schema": {
                   "type": "string"
                 },
-                "example": "event: job\ndata: {\"id\":\"019b4a10-7c00-7a11-8000-000000000011\",\"reference\":\"post_8812\",\"state\":\"recognising\",\"since\":\"2026-12-24T09:15:07.900Z\",\"mode\":\"gpu\",\"priority\":\"waiting\",\"remaining\":{\"low\":2500,\"high\":9000},\"audio\":\"019b4a10-7c00-7a14-8000-000000000014\",\"outputs\":{\"captions\":{\"state\":\"pending\",\"sources\":[\"yusuf_ali\"]}},\"times\":{\"created\":\"2026-12-24T09:15:02.120Z\",\"uploaded\":\"2026-12-24T09:15:06.300Z\",\"queued\":\"2026-12-24T09:15:07.050Z\",\"started\":\"2026-12-24T09:15:07.900Z\"}}\n\nevent: job\ndata: {\"id\":\"019b4a10-7c00-7a11-8000-000000000011\",\"reference\":\"post_8812\",\"state\":\"completed\",\"since\":\"2026-12-24T09:15:03.480Z\",\"mode\":\"gpu\",\"priority\":\"waiting\",\"audio\":\"019b4a10-7c00-7a14-8000-000000000014\",\"outputs\":{\"captions\":{\"state\":\"completed\",\"sources\":[\"pickthall\"],\"recognition\":\"019b4a10-7c00-7a15-8000-000000000015\",\"files\":{\"pickthall\":\"https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json\"},\"recitation_percent\":95.7,\"surahs\":[{\"surah\":53,\"name\":\"An-Najm\",\"ayahs\":[24,25]}],\"review\":{\"needed\":true,\"reasons\":[\"verse_open_start\"]},\"warnings\":[],\"made_by\":{\"engine\":\"0\",\"build\":\"6948987\",\"mode\":\"cpu\",\"reused\":true}}},\"times\":{\"created\":\"2026-12-24T09:15:02.120Z\",\"uploaded\":\"2026-12-24T09:15:02.120Z\",\"queued\":\"2026-12-24T09:15:02.120Z\",\"ended\":\"2026-12-24T09:15:03.480Z\"}}\n\n"
+                "example": "event: job\ndata: {\"id\":\"019b4a10-7c00-7a11-8000-000000000011\",\"reference\":\"post_8812\",\"state\":\"recognising\",\"since\":\"2026-12-24T09:15:07.900Z\",\"mode\":\"gpu\",\"priority\":\"waiting\",\"remaining\":{\"low\":2500,\"high\":9000},\"audio\":\"019b4a10-7c00-7a14-8000-000000000014\",\"outputs\":{\"captions\":{\"state\":\"pending\",\"sources\":[\"yusuf_ali\"]}},\"times\":{\"created\":\"2026-12-24T09:15:02.120Z\",\"uploaded\":\"2026-12-24T09:15:06.300Z\",\"queued\":\"2026-12-24T09:15:07.050Z\",\"started\":\"2026-12-24T09:15:07.900Z\"}}\n\nevent: job\ndata: {\"id\":\"019b4a10-7c00-7a11-8000-000000000011\",\"reference\":\"post_8812\",\"state\":\"completed\",\"since\":\"2026-12-24T09:15:11.900Z\",\"mode\":\"gpu\",\"priority\":\"waiting\",\"audio\":\"019b4a10-7c00-7a14-8000-000000000014\",\"outputs\":{\"captions\":{\"state\":\"completed\",\"sources\":[\"yusuf_ali\"],\"recognition\":\"019b4a10-7c00-7a15-8000-000000000015\",\"files\":{\"yusuf_ali\":\"https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/yusuf_ali-1.json\"},\"recitation_percent\":95.7,\"surahs\":[{\"surah\":53,\"name\":\"An-Najm\",\"ayahs\":[24,25]}],\"review\":{\"needed\":true,\"reasons\":[\"verse_open_start\"]},\"warnings\":[],\"made_by\":{\"engine\":\"0\",\"build\":\"6948987\",\"mode\":\"gpu\",\"reused\":false}}},\"times\":{\"created\":\"2026-12-24T09:15:02.120Z\",\"uploaded\":\"2026-12-24T09:15:06.300Z\",\"queued\":\"2026-12-24T09:15:07.050Z\",\"started\":\"2026-12-24T09:15:07.900Z\",\"ended\":\"2026-12-24T09:15:11.900Z\"}}\n\n"
               }
             }
           },
@@ -1512,6 +1515,61 @@
           "id": "019b4a10-7c00-7a11-8000-000000000011",
           "reference": "post_8812",
           "state": "completed",
+          "since": "2026-12-24T09:15:11.900Z",
+          "mode": "gpu",
+          "priority": "waiting",
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {
+              "state": "completed",
+              "sources": [
+                "yusuf_ali"
+              ],
+              "recognition": "019b4a10-7c00-7a15-8000-000000000015",
+              "files": {
+                "yusuf_ali": "https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/yusuf_ali-1.json"
+              },
+              "recitation_percent": 95.7,
+              "surahs": [
+                {
+                  "surah": 53,
+                  "name": "An-Najm",
+                  "ayahs": [
+                    24,
+                    25
+                  ]
+                }
+              ],
+              "review": {
+                "needed": true,
+                "reasons": [
+                  "verse_open_start"
+                ]
+              },
+              "warnings": [],
+              "made_by": {
+                "engine": "0",
+                "build": "6948987",
+                "mode": "gpu",
+                "reused": false
+              }
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:06.300Z",
+            "queued": "2026-12-24T09:15:07.050Z",
+            "started": "2026-12-24T09:15:07.900Z",
+            "ended": "2026-12-24T09:15:11.900Z"
+          }
+        }
+      },
+      "Job.already-known": {
+        "summary": "Completed at once: the sound was known already",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000023",
+          "reference": "post_9020",
+          "state": "completed",
           "since": "2026-12-24T09:15:03.480Z",
           "mode": "gpu",
           "priority": "waiting",
@@ -1563,7 +1621,7 @@
       "Job.no-recitation": {
         "summary": "Completed, and nobody recites in it",
         "value": {
-          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "id": "019b4a10-7c00-7a11-8000-000000000022",
           "state": "completed",
           "since": "2026-12-24T09:15:03.480Z",
           "mode": "cpu",
@@ -1607,7 +1665,7 @@
       "Job.failed": {
         "summary": "Failed: the file has no sound",
         "value": {
-          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "id": "019b4a10-7c00-7a11-8000-000000000021",
           "state": "failed",
           "since": "2026-12-24T09:15:03.480Z",
           "mode": "cpu",
@@ -1723,7 +1781,7 @@
             {
               "id": "019b4a10-7c00-7a18-8000-000000000018",
               "type": "job.completed",
-              "at": "2026-12-24T09:15:03.480Z",
+              "at": "2026-12-24T09:15:11.900Z",
               "job": "019b4a10-7c00-7a11-8000-000000000011",
               "reference": "post_8812"
             }
