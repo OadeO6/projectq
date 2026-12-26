@@ -35,6 +35,8 @@ Set per product by the owner and changed without a release:
 | Minutes of audio a day, per mode | refused with `limit_reached` |
 | GPU spending a day, in dollars | the job runs on CPU if it allows the other mode, otherwise `gpu_budget_reached` |
 
+The backend itself enforces them. A limit that only Caddy knew would not hold on the private network, where the internal side answers `/v1/` too (`api.md`, "Reading and trying it").
+
 Besides these, for everyone together:
 
 - **A ceiling on GPU spending a day** (R27): **$10 before production** (R30). Modal's bill arrives hours late, so we count ourselves: the seconds each container lived, times the price. At 80 % the owner is told; at 100 % no new GPU work starts. The number of calls running at once is capped as well (tested, record 0006).

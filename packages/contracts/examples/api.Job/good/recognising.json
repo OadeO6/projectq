@@ -1,13 +1,14 @@
 {
  "id": "019b4a10-7c00-7a11-8000-000000000011",
+ "reference": "post_8812",
  "state": "recognising",
- "since": "2026-12-24T09:15:03.480Z",
+ "since": "2026-12-24T09:15:07.900Z",
+ "mode": "gpu",
+ "priority": "waiting",
  "remaining": {
   "low": 2500,
   "high": 9000
  },
- "mode": "gpu",
- "priority": "normal",
  "audio": "019b4a10-7c00-7a14-8000-000000000014",
  "outputs": {
   "captions": {
@@ -19,8 +20,8 @@
  },
  "times": {
   "created": "2026-12-24T09:15:02.120Z",
-  "uploaded": "2026-12-24T09:15:02.120Z",
-  "queued": "2026-12-24T09:15:03.480Z",
-  "started": "2026-12-24T09:15:03.480Z"
+  "uploaded": "2026-12-24T09:15:06.300Z",
+  "queued": "2026-12-24T09:15:07.050Z",
+  "started": "2026-12-24T09:15:07.900Z"
  }
 }

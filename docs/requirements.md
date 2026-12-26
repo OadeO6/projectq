@@ -63,3 +63,4 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 - **R37 [owner 12-23]** Everything planned, the architecture and the design choices included, can change when an agent or a session has a justifiable reason. "i dont want our preplaning to affect the qulity and creativity of our system"
 - **R38 [owner 12-23]** Each part of the work is reviewed by a subagent before it is considered good to go.
 - **R39 [owner 12-24]** Before M1, the groundwork for traces and metrics is laid: the code is instrumented and exposes them. Where they are kept and viewed (dashboards, alert rules, error tracking) comes later (R21).
+- **R40 [owner 12-26]** The API can be read and tried on a page (Swagger), before M1 builds the calls, so that the owner can review it. The owner reaches it, and the other pages of the local setup, from their laptop over their own Tailscale network. "pls proceed to the full sager setup pls make it solid"

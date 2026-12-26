@@ -136,8 +136,14 @@
                   "checking": {
                     "$ref": "#/components/examples/Job.checking"
                   },
+                  "queued": {
+                    "$ref": "#/components/examples/Job.queued"
+                  },
                   "recognising": {
                     "$ref": "#/components/examples/Job.recognising"
+                  },
+                  "finishing": {
+                    "$ref": "#/components/examples/Job.finishing"
                   },
                   "completed": {
                     "$ref": "#/components/examples/Job.completed"
@@ -150,6 +156,9 @@
                   },
                   "cancelled": {
                     "$ref": "#/components/examples/Job.cancelled"
+                  },
+                  "expired": {
+                    "$ref": "#/components/examples/Job.expired"
                   }
                 }
               }
@@ -173,7 +182,7 @@
         ],
         "operationId": "followJob",
         "summary": "Follow a job live",
-        "description": "Server-sent events. Each has the name job and the whole Job as its data, first as it is now and then at every change; the stream ends after a final state. Nothing is missed by connecting again, because each event is complete.",
+        "description": "Server-sent events. Each has the name job and the whole Job as its data, first as it is now and then at every change; the stream ends after a final state. Nothing is missed by connecting again, because each event is complete. On the docs page it shows only when it has ended: curl -N follows it.",
         "responses": {
           "200": {
             "description": "The stream.",
@@ -181,7 +190,8 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string"
-                }
+                },
+                "example": "event: job\ndata: {\"id\":\"019b4a10-7c00-7a11-8000-000000000011\",\"reference\":\"post_8812\",\"state\":\"recognising\",\"since\":\"2026-12-24T09:15:07.900Z\",\"mode\":\"gpu\",\"priority\":\"waiting\",\"remaining\":{\"low\":2500,\"high\":9000},\"audio\":\"019b4a10-7c00-7a14-8000-000000000014\",\"outputs\":{\"captions\":{\"state\":\"pending\",\"sources\":[\"yusuf_ali\"]}},\"times\":{\"created\":\"2026-12-24T09:15:02.120Z\",\"uploaded\":\"2026-12-24T09:15:06.300Z\",\"queued\":\"2026-12-24T09:15:07.050Z\",\"started\":\"2026-12-24T09:15:07.900Z\"}}\n\nevent: job\ndata: {\"id\":\"019b4a10-7c00-7a11-8000-000000000011\",\"reference\":\"post_8812\",\"state\":\"completed\",\"since\":\"2026-12-24T09:15:03.480Z\",\"mode\":\"gpu\",\"priority\":\"waiting\",\"audio\":\"019b4a10-7c00-7a14-8000-000000000014\",\"outputs\":{\"captions\":{\"state\":\"completed\",\"sources\":[\"pickthall\"],\"recognition\":\"019b4a10-7c00-7a15-8000-000000000015\",\"files\":{\"pickthall\":\"https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json\"},\"recitation_percent\":95.7,\"surahs\":[{\"surah\":53,\"name\":\"An-Najm\",\"ayahs\":[24,25]}],\"review\":{\"needed\":true,\"reasons\":[\"verse_open_start\"]},\"warnings\":[],\"made_by\":{\"engine\":\"0\",\"build\":\"6948987\",\"mode\":\"cpu\",\"reused\":true}}},\"times\":{\"created\":\"2026-12-24T09:15:02.120Z\",\"uploaded\":\"2026-12-24T09:15:02.120Z\",\"queued\":\"2026-12-24T09:15:02.120Z\",\"ended\":\"2026-12-24T09:15:03.480Z\"}}\n\n"
               }
             }
           },
@@ -278,7 +288,7 @@
         ],
         "operationId": "getCaptions",
         "summary": "Get the captions, in any enabled Source (translation)",
-        "description": "Leads to a CaptionFile. It is made on the first request and is a plain file afterwards.",
+        "description": "Leads to a CaptionFile. It is made on the first request and is a plain file afterwards. The docs page cannot follow the 302 into storage and says \"Failed to fetch\": use its curl command with -L.",
         "parameters": [
           {
             "name": "source",
@@ -458,6 +468,9 @@
               "$ref": "#/components/schemas/ErrorAnswer"
             },
             "examples": {
+              "unauthorized": {
+                "$ref": "#/components/examples/ErrorAnswer.unauthorized"
+              },
               "unknown-source": {
                 "$ref": "#/components/examples/ErrorAnswer.unknown-source"
               }
@@ -1385,10 +1398,11 @@
         "summary": "The file is here and is being checked",
         "value": {
           "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "reference": "post_8812",
           "state": "checking",
-          "since": "2026-12-24T09:15:02.120Z",
+          "since": "2026-12-24T09:15:06.300Z",
           "mode": "gpu",
-          "priority": "normal",
+          "priority": "waiting",
           "outputs": {
             "captions": {
               "state": "pending",
@@ -1399,22 +1413,23 @@
           },
           "times": {
             "created": "2026-12-24T09:15:02.120Z",
-            "uploaded": "2026-12-24T09:15:02.120Z"
+            "uploaded": "2026-12-24T09:15:06.300Z"
           }
         }
       },
-      "Job.recognising": {
-        "summary": "The engine is at work",
+      "Job.queued": {
+        "summary": "Waiting for its turn",
         "value": {
           "id": "019b4a10-7c00-7a11-8000-000000000011",
-          "state": "recognising",
-          "since": "2026-12-24T09:15:03.480Z",
-          "remaining": {
-            "low": 2500,
-            "high": 9000
-          },
+          "reference": "post_8812",
+          "state": "queued",
+          "since": "2026-12-24T09:15:07.050Z",
           "mode": "gpu",
-          "priority": "normal",
+          "priority": "waiting",
+          "remaining": {
+            "low": 4000,
+            "high": 14000
+          },
           "audio": "019b4a10-7c00-7a14-8000-000000000014",
           "outputs": {
             "captions": {
@@ -1426,9 +1441,68 @@
           },
           "times": {
             "created": "2026-12-24T09:15:02.120Z",
-            "uploaded": "2026-12-24T09:15:02.120Z",
-            "queued": "2026-12-24T09:15:03.480Z",
-            "started": "2026-12-24T09:15:03.480Z"
+            "uploaded": "2026-12-24T09:15:06.300Z",
+            "queued": "2026-12-24T09:15:07.050Z"
+          }
+        }
+      },
+      "Job.recognising": {
+        "summary": "The engine is at work",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "reference": "post_8812",
+          "state": "recognising",
+          "since": "2026-12-24T09:15:07.900Z",
+          "mode": "gpu",
+          "priority": "waiting",
+          "remaining": {
+            "low": 2500,
+            "high": 9000
+          },
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {
+              "state": "pending",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:06.300Z",
+            "queued": "2026-12-24T09:15:07.050Z",
+            "started": "2026-12-24T09:15:07.900Z"
+          }
+        }
+      },
+      "Job.finishing": {
+        "summary": "The captions are being written",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "reference": "post_8812",
+          "state": "finishing",
+          "since": "2026-12-24T09:15:11.400Z",
+          "mode": "gpu",
+          "priority": "waiting",
+          "remaining": {
+            "low": 300,
+            "high": 900
+          },
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {
+              "state": "pending",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:06.300Z",
+            "queued": "2026-12-24T09:15:07.050Z",
+            "started": "2026-12-24T09:15:07.900Z"
           }
         }
       },
@@ -1562,10 +1636,11 @@
         "summary": "Cancelled",
         "value": {
           "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "reference": "post_8812",
           "state": "cancelled",
-          "since": "2026-12-24T09:15:05.900Z",
+          "since": "2026-12-24T09:15:09.700Z",
           "mode": "gpu",
-          "priority": "normal",
+          "priority": "waiting",
           "audio": "019b4a10-7c00-7a14-8000-000000000014",
           "outputs": {
             "captions": {
@@ -1577,10 +1652,33 @@
           },
           "times": {
             "created": "2026-12-24T09:15:02.120Z",
-            "uploaded": "2026-12-24T09:15:02.120Z",
-            "queued": "2026-12-24T09:15:03.480Z",
-            "started": "2026-12-24T09:15:03.480Z",
-            "ended": "2026-12-24T09:15:05.900Z"
+            "uploaded": "2026-12-24T09:15:06.300Z",
+            "queued": "2026-12-24T09:15:07.050Z",
+            "started": "2026-12-24T09:15:07.900Z",
+            "ended": "2026-12-24T09:15:09.700Z"
+          }
+        }
+      },
+      "Job.expired": {
+        "summary": "Expired: no file came within an hour",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "reference": "post_8812",
+          "state": "expired",
+          "since": "2026-12-24T10:15:02.120Z",
+          "mode": "gpu",
+          "priority": "waiting",
+          "outputs": {
+            "captions": {
+              "state": "cancelled",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "ended": "2026-12-24T10:15:02.120Z"
           }
         }
       },
@@ -1640,8 +1738,18 @@
           "next": "184467"
         }
       },
+      "ErrorAnswer.unauthorized": {
+        "summary": "The API key is missing or wrong (any call)",
+        "value": {
+          "error": {
+            "code": "unauthorized",
+            "message": "the API key is missing or not known",
+            "retryable": false
+          }
+        }
+      },
       "ErrorAnswer.unknown-source": {
-        "summary": "A Source that is not enabled",
+        "summary": "A Source that is not enabled (creating a job, asking for captions)",
         "value": {
           "error": {
             "code": "source_not_enabled",

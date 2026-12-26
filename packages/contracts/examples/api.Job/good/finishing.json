@@ -1,0 +1,27 @@
+{
+ "id": "019b4a10-7c00-7a11-8000-000000000011",
+ "reference": "post_8812",
+ "state": "finishing",
+ "since": "2026-12-24T09:15:11.400Z",
+ "mode": "gpu",
+ "priority": "waiting",
+ "remaining": {
+  "low": 300,
+  "high": 900
+ },
+ "audio": "019b4a10-7c00-7a14-8000-000000000014",
+ "outputs": {
+  "captions": {
+   "state": "pending",
+   "sources": [
+    "yusuf_ali"
+   ]
+  }
+ },
+ "times": {
+  "created": "2026-12-24T09:15:02.120Z",
+  "uploaded": "2026-12-24T09:15:06.300Z",
+  "queued": "2026-12-24T09:15:07.050Z",
+  "started": "2026-12-24T09:15:07.900Z"
+ }
+}

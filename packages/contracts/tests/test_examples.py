@@ -267,6 +267,17 @@ def test_the_api_shows_the_examples_that_are_tested() -> None:
             schema = media["schema"]["$ref"].split("/")[-1]
             refs = [e["$ref"].removeprefix("#/components/examples/") for e in media["examples"].values()]
             assert refs and all(r in shown and r.startswith(schema + ".") for r in refs), f"{schema}: {refs}"
+    # Reading a job shows it in every state it can be in, and the live stream shows two of them.
+    ok = API["paths"]["/v1/jobs/{id}"]["get"]["responses"]["200"]["content"]["application/json"]["examples"]
+    states = {shown[e["$ref"].split("/")[-1]]["value"]["state"] for e in ok.values()}
+    assert states == set(API["components"]["schemas"]["JobState"]["enum"])
+    stream = API["paths"]["/v1/jobs/{id}/events"]["get"]["responses"]["200"]["content"]["text/event-stream"]["example"]
+    events = [json.loads(e.removeprefix("event: job\ndata: ")) for e in stream.split("\n\n") if e]
+    assert events == [shown["Job.recognising"]["value"], shown["Job.completed"]["value"]]
+    # Every call stands in one of the page's groups.
+    calls = [call for path in API["paths"].values() for verb, call in path.items() if verb != "parameters"]
+    assert {tag for call in calls for tag in call["tags"]} == {group["name"] for group in API["tags"]}
+    assert all(len(call["tags"]) == 1 for call in calls)
 
 
 def contents(node: Any) -> Iterator[dict[str, Any]]:

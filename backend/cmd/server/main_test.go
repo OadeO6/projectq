@@ -78,10 +78,13 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 	if code, body := get(t, at["public"]+"/metrics"); code != 404 {
 		t.Errorf("/metrics is reachable on the public side: %d %s", code, body)
 	}
+	if code, body := get(t, at["internal"]+"/v1/x"); code != 404 { // the public side's answer, and counted there
+		t.Errorf("/v1/x: %d %s", code, body)
+	}
 	if code, body := get(t, at["internal"]+"/metrics"); code != 200 {
 		t.Errorf("/metrics: %d %s", code, body)
 	} else {
-		for _, want := range []string{`dependency_up{dependency="database"} 0`, `http_request_duration_seconds_count{method="GET",route="unmatched",side="public",status="404"} 2`,
+		for _, want := range []string{`dependency_up{dependency="database"} 0`, `http_request_duration_seconds_count{method="GET",route="unmatched",side="public",status="404"} 3`,
 			"db_pool_connections_max", "go_goroutines", "process_resident_memory_bytes", `build_info{build="1262c40"} 1`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("/metrics does not have %s", want)
@@ -136,7 +139,7 @@ func TestTheInternalSideAnswersTheAPIAsThePublicSideDoes(t *testing.T) {
 	public.Get("/other", func(http.ResponseWriter, *http.Request) {})
 	internal.Get("/node/v1/x", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "a worker's") })
 	both := withAPI(internal, public)
-	for path, want := range map[string]string{"/v1/jobs/7": "200 job 7 for Bearer k", "/v1/nothing": "404", "/other": "404", "/node/v1/x": "200 a worker's"} {
+	for path, want := range map[string]string{"/v1/jobs/7": "200 job 7 for Bearer k", "/v1/nothing": "404", "/other": "404", "/v1x": "404", "/node/v1/x": "200 a worker's"} {
 		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)
 		r.Header.Set("Authorization", "Bearer k")
 		both.ServeHTTP(w, r)
@@ -154,7 +157,7 @@ func TestTheInternalSideAnswersTheAPIAsThePublicSideDoes(t *testing.T) {
 		counted = append(counted, fmt.Sprint(l[2].GetValue(), " ", l[1].GetValue(), " ", m.GetHistogram().GetSampleCount()))
 	}
 	slices.Sort(counted)
-	if want := []string{"internal /node/v1/x 1", "internal unmatched 1", "public /v1/jobs/{id} 1", "public unmatched 1"}; !slices.Equal(counted, want) {
+	if want := []string{"internal /node/v1/x 1", "internal unmatched 2", "public /v1/jobs/{id} 1", "public unmatched 1"}; !slices.Equal(counted, want) {
 		t.Errorf("counted as %v", counted)
 	}
 }

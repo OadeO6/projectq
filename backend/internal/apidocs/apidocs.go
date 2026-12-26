@@ -2,7 +2,7 @@
 // internal side (docs/api.md, "Reading and trying it").
 //
 // Everything it needs is inside the program. We take Swagger UI's files from swaggest/swgui, and not its page: that one
-// needs inline scripts, and can be told to fetch any address on a visitor's behalf.
+// needs inline scripts, which our policy forbids.
 package apidocs
 
 import (
@@ -30,9 +30,9 @@ var (
 // Path is where the page is mounted.
 const Path = "/docs"
 
-// policy lets the page load and call only where it came from. Swagger UI sets styles inline and draws its icons from
-// data: addresses.
-const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+// policy lets the page load and call only where it came from. Swagger UI's icons are data: addresses.
+// Safari's console complains about inline styles, and the page looks the same with them allowed (compared 2026-12-26).
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
 	"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // New serves the page for an OpenAPI document. Mount it at Path, where strangers do not reach: it has no login.
@@ -51,7 +51,8 @@ func New(api []byte) (http.Handler, error) {
 	}
 
 	r := chi.NewRouter()
-	r.Use(middleware.Compress(5)) // the script is 1.4 MB
+	// The outer router's GetHead does not see the root of a mounted one. The script is 1.4 MB: it travels packed.
+	r.Use(middleware.GetHead, middleware.Compress(5))
 	page := file("text/html; charset=utf-8", index)
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == Path { // the page names its files relative to itself
@@ -89,6 +90,7 @@ func unpacked(name string) ([]byte, error) {
 func file(kind string, body []byte) http.HandlerFunc {
 	tag := fmt.Sprintf(`W/"%x"`, sha256.Sum256(body))
 	return func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del("Range") // a part of what is packed afterwards would be the wrong part
 		h := w.Header()
 		h.Set("Content-Type", kind)
 		h.Set("Cache-Control", "no-cache")
