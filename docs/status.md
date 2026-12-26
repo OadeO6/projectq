@@ -4,7 +4,7 @@
 
 **Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone. It does nothing for a caller yet: no job can be created until M1.
 
-**M0b, traces and metrics, is done on the branch `m0b-observability`** (2026-12-24, worktree `/home/ubuntu/projectq-m0`; evidence in `plans/README.md`) and not merged yet: a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side.
+**M0b, traces and metrics, is done on the branch `m0b-observability`** (2026-12-24, worktree `/home/ubuntu/projectq-m0`; evidence in `plans/README.md`) and not merged yet: a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side. On the same branch since 2026-12-26: the API's docs page, `/docs/` on the internal side (`api.md`), asked for by the owner to review the calls before M1.
 
 The design is complete enough to build on: the orchestrator is chosen and tested, and the path up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal, in the spikes.
 

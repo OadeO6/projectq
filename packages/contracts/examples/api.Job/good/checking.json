@@ -1,0 +1,19 @@
+{
+ "id": "019b4a10-7c00-7a11-8000-000000000011",
+ "state": "checking",
+ "since": "2026-12-24T09:15:02.120Z",
+ "mode": "gpu",
+ "priority": "normal",
+ "outputs": {
+  "captions": {
+   "state": "pending",
+   "sources": [
+    "yusuf_ali"
+   ]
+  }
+ },
+ "times": {
+  "created": "2026-12-24T09:15:02.120Z",
+  "uploaded": "2026-12-24T09:15:02.120Z"
+ }
+}

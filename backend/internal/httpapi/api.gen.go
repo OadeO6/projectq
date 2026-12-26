@@ -588,31 +588,31 @@ type CreateJobJSONRequestBody = JobRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetCapacity The expected wait per mode, and what is accepted
+	// GetCapacity Read the expected wait per mode, and what is accepted
 	// (GET /v1/capacity)
 	GetCapacity(w http.ResponseWriter, r *http.Request)
-	// ListEvents Every event since a point, for a caller that was away
+	// ListEvents List every event since a point, for a caller that was away
 	// (GET /v1/events)
 	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
 	// CreateJob Create a job
 	// (POST /v1/jobs)
 	CreateJob(w http.ResponseWriter, r *http.Request, params CreateJobParams)
-	// GetJob The job now
+	// GetJob Read a job: its state, times and result
 	// (GET /v1/jobs/{id})
 	GetJob(w http.ResponseWriter, r *http.Request, id JobId)
-	// CancelJob Stop waiting for it
+	// CancelJob Cancel a job
 	// (POST /v1/jobs/{id}/cancel)
 	CancelJob(w http.ResponseWriter, r *http.Request, id JobId)
-	// FollowJob The same, live
+	// FollowJob Follow a job live
 	// (GET /v1/jobs/{id}/events)
 	FollowJob(w http.ResponseWriter, r *http.Request, id JobId)
-	// ConfirmUpload The file is in storage
+	// ConfirmUpload Say that the file is uploaded
 	// (POST /v1/jobs/{id}/uploaded)
 	ConfirmUpload(w http.ResponseWriter, r *http.Request, id JobId)
-	// GetCaptions The captions in any enabled Source
+	// GetCaptions Get the captions, in any enabled Source (translation)
 	// (GET /v1/recognitions/{id}/captions)
 	GetCaptions(w http.ResponseWriter, r *http.Request, id Id, params GetCaptionsParams)
-	// ListSources The enabled Sources
+	// ListSources List the enabled Sources (translations)
 	// (GET /v1/sources)
 	ListSources(w http.ResponseWriter, r *http.Request)
 }
@@ -620,13 +620,13 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
 
-// GetCapacity The expected wait per mode, and what is accepted
+// GetCapacity Read the expected wait per mode, and what is accepted
 // (GET /v1/capacity)
 func (_ Unimplemented) GetCapacity(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ListEvents Every event since a point, for a caller that was away
+// ListEvents List every event since a point, for a caller that was away
 // (GET /v1/events)
 func (_ Unimplemented) ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -638,37 +638,37 @@ func (_ Unimplemented) CreateJob(w http.ResponseWriter, r *http.Request, params 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetJob The job now
+// GetJob Read a job: its state, times and result
 // (GET /v1/jobs/{id})
 func (_ Unimplemented) GetJob(w http.ResponseWriter, r *http.Request, id JobId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// CancelJob Stop waiting for it
+// CancelJob Cancel a job
 // (POST /v1/jobs/{id}/cancel)
 func (_ Unimplemented) CancelJob(w http.ResponseWriter, r *http.Request, id JobId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// FollowJob The same, live
+// FollowJob Follow a job live
 // (GET /v1/jobs/{id}/events)
 func (_ Unimplemented) FollowJob(w http.ResponseWriter, r *http.Request, id JobId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ConfirmUpload The file is in storage
+// ConfirmUpload Say that the file is uploaded
 // (POST /v1/jobs/{id}/uploaded)
 func (_ Unimplemented) ConfirmUpload(w http.ResponseWriter, r *http.Request, id JobId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// GetCaptions The captions in any enabled Source
+// GetCaptions Get the captions, in any enabled Source (translation)
 // (GET /v1/recognitions/{id}/captions)
 func (_ Unimplemented) GetCaptions(w http.ResponseWriter, r *http.Request, id Id, params GetCaptionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// ListSources The enabled Sources
+// ListSources List the enabled Sources (translations)
 // (GET /v1/sources)
 func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1517,31 +1517,31 @@ func (response ListSourcesdefaultJSONResponse) VisitListSourcesResponse(w http.R
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetCapacity The expected wait per mode, and what is accepted
+	// GetCapacity Read the expected wait per mode, and what is accepted
 	// (GET /v1/capacity)
 	GetCapacity(ctx context.Context, request GetCapacityRequestObject) (GetCapacityResponseObject, error)
-	// ListEvents Every event since a point, for a caller that was away
+	// ListEvents List every event since a point, for a caller that was away
 	// (GET /v1/events)
 	ListEvents(ctx context.Context, request ListEventsRequestObject) (ListEventsResponseObject, error)
 	// CreateJob Create a job
 	// (POST /v1/jobs)
 	CreateJob(ctx context.Context, request CreateJobRequestObject) (CreateJobResponseObject, error)
-	// GetJob The job now
+	// GetJob Read a job: its state, times and result
 	// (GET /v1/jobs/{id})
 	GetJob(ctx context.Context, request GetJobRequestObject) (GetJobResponseObject, error)
-	// CancelJob Stop waiting for it
+	// CancelJob Cancel a job
 	// (POST /v1/jobs/{id}/cancel)
 	CancelJob(ctx context.Context, request CancelJobRequestObject) (CancelJobResponseObject, error)
-	// FollowJob The same, live
+	// FollowJob Follow a job live
 	// (GET /v1/jobs/{id}/events)
 	FollowJob(ctx context.Context, request FollowJobRequestObject) (FollowJobResponseObject, error)
-	// ConfirmUpload The file is in storage
+	// ConfirmUpload Say that the file is uploaded
 	// (POST /v1/jobs/{id}/uploaded)
 	ConfirmUpload(ctx context.Context, request ConfirmUploadRequestObject) (ConfirmUploadResponseObject, error)
-	// GetCaptions The captions in any enabled Source
+	// GetCaptions Get the captions, in any enabled Source (translation)
 	// (GET /v1/recognitions/{id}/captions)
 	GetCaptions(ctx context.Context, request GetCaptionsRequestObject) (GetCaptionsResponseObject, error)
-	// ListSources The enabled Sources
+	// ListSources List the enabled Sources (translations)
 	// (GET /v1/sources)
 	ListSources(ctx context.Context, request ListSourcesRequestObject) (ListSourcesResponseObject, error)
 }

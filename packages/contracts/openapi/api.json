@@ -15,9 +15,26 @@
       "key": []
     }
   ],
+  "tags": [
+    {
+      "name": "Jobs",
+      "description": "A recording in, and what becomes of it."
+    },
+    {
+      "name": "Captions",
+      "description": "The result, in any enabled translation."
+    },
+    {
+      "name": "Capacity",
+      "description": "What to expect before sending."
+    }
+  ],
   "paths": {
     "/v1/jobs": {
       "post": {
+        "tags": [
+          "Jobs"
+        ],
         "operationId": "createJob",
         "summary": "Create a job",
         "description": "The job exists before its file: the answer says where to put it. Creating twice with the same Idempotency-Key gives the same job.",
@@ -40,6 +57,17 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/JobRequest"
+              },
+              "examples": {
+                "upload": {
+                  "$ref": "#/components/examples/JobRequest.upload"
+                },
+                "smallest": {
+                  "$ref": "#/components/examples/JobRequest.smallest"
+                },
+                "known-audio-again": {
+                  "$ref": "#/components/examples/JobRequest.known-audio-again"
+                }
               }
             }
           }
@@ -51,6 +79,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Job"
+                },
+                "examples": {
+                  "waiting-for-upload": {
+                    "$ref": "#/components/examples/Job.waiting-for-upload"
+                  }
                 }
               }
             }
@@ -61,6 +94,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Job"
+                },
+                "examples": {
+                  "recognising": {
+                    "$ref": "#/components/examples/Job.recognising"
+                  }
                 }
               }
             }
@@ -78,8 +116,11 @@
         }
       ],
       "get": {
+        "tags": [
+          "Jobs"
+        ],
         "operationId": "getJob",
-        "summary": "The job now",
+        "summary": "Read a job: its state, times and result",
         "responses": {
           "200": {
             "description": "The job.",
@@ -87,6 +128,29 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Job"
+                },
+                "examples": {
+                  "waiting-for-upload": {
+                    "$ref": "#/components/examples/Job.waiting-for-upload"
+                  },
+                  "checking": {
+                    "$ref": "#/components/examples/Job.checking"
+                  },
+                  "recognising": {
+                    "$ref": "#/components/examples/Job.recognising"
+                  },
+                  "completed": {
+                    "$ref": "#/components/examples/Job.completed"
+                  },
+                  "no-recitation": {
+                    "$ref": "#/components/examples/Job.no-recitation"
+                  },
+                  "failed": {
+                    "$ref": "#/components/examples/Job.failed"
+                  },
+                  "cancelled": {
+                    "$ref": "#/components/examples/Job.cancelled"
+                  }
                 }
               }
             }
@@ -104,8 +168,11 @@
         }
       ],
       "get": {
+        "tags": [
+          "Jobs"
+        ],
         "operationId": "followJob",
-        "summary": "The same, live",
+        "summary": "Follow a job live",
         "description": "Server-sent events. Each has the name job and the whole Job as its data, first as it is now and then at every change; the stream ends after a final state. Nothing is missed by connecting again, because each event is complete.",
         "responses": {
           "200": {
@@ -131,8 +198,11 @@
         }
       ],
       "post": {
+        "tags": [
+          "Jobs"
+        ],
         "operationId": "confirmUpload",
-        "summary": "The file is in storage",
+        "summary": "Say that the file is uploaded",
         "description": "Starts the work. Saying it twice is harmless; when nobody says it, we look for the file ourselves after a while.",
         "responses": {
           "200": {
@@ -141,6 +211,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Job"
+                },
+                "examples": {
+                  "checking": {
+                    "$ref": "#/components/examples/Job.checking"
+                  }
                 }
               }
             }
@@ -158,8 +233,11 @@
         }
       ],
       "post": {
+        "tags": [
+          "Jobs"
+        ],
         "operationId": "cancelJob",
-        "summary": "Stop waiting for it",
+        "summary": "Cancel a job",
         "description": "Another job for the same sound is not touched. A job that has ended stays as it is.",
         "responses": {
           "200": {
@@ -168,6 +246,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Job"
+                },
+                "examples": {
+                  "cancelled": {
+                    "$ref": "#/components/examples/Job.cancelled"
+                  }
                 }
               }
             }
@@ -190,8 +273,11 @@
         }
       ],
       "get": {
+        "tags": [
+          "Captions"
+        ],
         "operationId": "getCaptions",
-        "summary": "The captions in any enabled Source",
+        "summary": "Get the captions, in any enabled Source (translation)",
         "description": "Leads to a CaptionFile. It is made on the first request and is a plain file afterwards.",
         "parameters": [
           {
@@ -234,8 +320,11 @@
     },
     "/v1/sources": {
       "get": {
+        "tags": [
+          "Captions"
+        ],
         "operationId": "listSources",
-        "summary": "The enabled Sources",
+        "summary": "List the enabled Sources (translations)",
         "responses": {
           "200": {
             "description": "The Sources.",
@@ -243,6 +332,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SourceList"
+                },
+                "examples": {
+                  "one": {
+                    "$ref": "#/components/examples/SourceList.one"
+                  }
                 }
               }
             }
@@ -255,8 +349,11 @@
     },
     "/v1/capacity": {
       "get": {
+        "tags": [
+          "Capacity"
+        ],
         "operationId": "getCapacity",
-        "summary": "The expected wait per mode, and what is accepted",
+        "summary": "Read the expected wait per mode, and what is accepted",
         "responses": {
           "200": {
             "description": "Now.",
@@ -264,6 +361,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Capacity"
+                },
+                "examples": {
+                  "gpu-budget-used": {
+                    "$ref": "#/components/examples/Capacity.gpu-budget-used"
+                  }
                 }
               }
             }
@@ -276,8 +378,11 @@
     },
     "/v1/events": {
       "get": {
+        "tags": [
+          "Jobs"
+        ],
         "operationId": "listEvents",
-        "summary": "Every event since a point, for a caller that was away",
+        "summary": "List every event since a point, for a caller that was away",
         "parameters": [
           {
             "name": "after",
@@ -307,6 +412,14 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventPage"
+                },
+                "examples": {
+                  "one": {
+                    "$ref": "#/components/examples/EventPage.one"
+                  },
+                  "nothing-new": {
+                    "$ref": "#/components/examples/EventPage.nothing-new"
+                  }
                 }
               }
             }
@@ -343,6 +456,11 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorAnswer"
+            },
+            "examples": {
+              "unknown-source": {
+                "$ref": "#/components/examples/ErrorAnswer.unknown-source"
+              }
             }
           }
         }
@@ -1181,6 +1299,354 @@
             },
             "minItems": 2,
             "maxItems": 2
+          }
+        }
+      }
+    },
+    "examples": {
+      "JobRequest.upload": {
+        "summary": "A recording to be uploaded",
+        "value": {
+          "reference": "post_8812",
+          "user": "u_193",
+          "mode": "gpu",
+          "allow_other_mode": true,
+          "priority": "waiting",
+          "file": {
+            "bytes": 250098,
+            "type": "audio/mp4",
+            "name": "recitation.m4a"
+          },
+          "outputs": {
+            "captions": {
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          }
+        }
+      },
+      "JobRequest.smallest": {
+        "summary": "The least one can send",
+        "value": {
+          "mode": "cpu",
+          "file": {
+            "bytes": 1,
+            "type": "audio/ogg"
+          },
+          "outputs": {
+            "captions": {}
+          }
+        }
+      },
+      "JobRequest.known-audio-again": {
+        "summary": "An Audio we already have, processed again",
+        "value": {
+          "mode": "cpu",
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {}
+          },
+          "force": true
+        }
+      },
+      "Job.waiting-for-upload": {
+        "summary": "Created: put the file at upload.url",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "reference": "post_8812",
+          "state": "waiting_for_upload",
+          "since": "2026-12-24T09:15:02.120Z",
+          "mode": "gpu",
+          "priority": "waiting",
+          "upload": {
+            "method": "PUT",
+            "url": "https://example.r2.cloudflarestorage.com/projectq-dev/uploads/019b4a10-7c00-7a12-8000-000000000012?X-Amz-Signature=example",
+            "headers": {
+              "Content-Type": "audio/mp4",
+              "Content-Length": "250098"
+            },
+            "expires": "2026-12-24T10:15:02.120Z"
+          },
+          "outputs": {
+            "captions": {
+              "state": "pending",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z"
+          }
+        }
+      },
+      "Job.checking": {
+        "summary": "The file is here and is being checked",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "state": "checking",
+          "since": "2026-12-24T09:15:02.120Z",
+          "mode": "gpu",
+          "priority": "normal",
+          "outputs": {
+            "captions": {
+              "state": "pending",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:02.120Z"
+          }
+        }
+      },
+      "Job.recognising": {
+        "summary": "The engine is at work",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "state": "recognising",
+          "since": "2026-12-24T09:15:03.480Z",
+          "remaining": {
+            "low": 2500,
+            "high": 9000
+          },
+          "mode": "gpu",
+          "priority": "normal",
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {
+              "state": "pending",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:02.120Z",
+            "queued": "2026-12-24T09:15:03.480Z",
+            "started": "2026-12-24T09:15:03.480Z"
+          }
+        }
+      },
+      "Job.completed": {
+        "summary": "Completed",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "reference": "post_8812",
+          "state": "completed",
+          "since": "2026-12-24T09:15:03.480Z",
+          "mode": "gpu",
+          "priority": "waiting",
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {
+              "state": "completed",
+              "sources": [
+                "pickthall"
+              ],
+              "recognition": "019b4a10-7c00-7a15-8000-000000000015",
+              "files": {
+                "pickthall": "https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json"
+              },
+              "recitation_percent": 95.7,
+              "surahs": [
+                {
+                  "surah": 53,
+                  "name": "An-Najm",
+                  "ayahs": [
+                    24,
+                    25
+                  ]
+                }
+              ],
+              "review": {
+                "needed": true,
+                "reasons": [
+                  "verse_open_start"
+                ]
+              },
+              "warnings": [],
+              "made_by": {
+                "engine": "0",
+                "build": "6948987",
+                "mode": "cpu",
+                "reused": true
+              }
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:02.120Z",
+            "queued": "2026-12-24T09:15:02.120Z",
+            "ended": "2026-12-24T09:15:03.480Z"
+          }
+        }
+      },
+      "Job.no-recitation": {
+        "summary": "Completed, and nobody recites in it",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "state": "completed",
+          "since": "2026-12-24T09:15:03.480Z",
+          "mode": "cpu",
+          "priority": "background",
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {
+              "state": "completed",
+              "sources": [
+                "pickthall"
+              ],
+              "recognition": "019b4a10-7c00-7a15-8000-000000000015",
+              "files": {
+                "pickthall": "https://files.example.com/captions/019b4a10-7c00-7a15-8000-000000000015/pickthall-1.json"
+              },
+              "recitation_percent": 0,
+              "surahs": [],
+              "review": {
+                "needed": true,
+                "reasons": [
+                  "no_recitation_found"
+                ]
+              },
+              "warnings": [
+                "no_recitation_found"
+              ],
+              "made_by": {
+                "engine": "0",
+                "build": "6948987",
+                "mode": "cpu",
+                "reused": false
+              }
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "ended": "2026-12-24T09:15:03.480Z"
+          }
+        }
+      },
+      "Job.failed": {
+        "summary": "Failed: the file has no sound",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "state": "failed",
+          "since": "2026-12-24T09:15:03.480Z",
+          "mode": "cpu",
+          "priority": "normal",
+          "outputs": {
+            "captions": {
+              "state": "failed",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "error": {
+            "code": "no_audio_stream",
+            "message": "the file has no sound",
+            "retryable": false
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:02.120Z",
+            "ended": "2026-12-24T09:15:03.480Z"
+          }
+        }
+      },
+      "Job.cancelled": {
+        "summary": "Cancelled",
+        "value": {
+          "id": "019b4a10-7c00-7a11-8000-000000000011",
+          "state": "cancelled",
+          "since": "2026-12-24T09:15:05.900Z",
+          "mode": "gpu",
+          "priority": "normal",
+          "audio": "019b4a10-7c00-7a14-8000-000000000014",
+          "outputs": {
+            "captions": {
+              "state": "cancelled",
+              "sources": [
+                "yusuf_ali"
+              ]
+            }
+          },
+          "times": {
+            "created": "2026-12-24T09:15:02.120Z",
+            "uploaded": "2026-12-24T09:15:02.120Z",
+            "queued": "2026-12-24T09:15:03.480Z",
+            "started": "2026-12-24T09:15:03.480Z",
+            "ended": "2026-12-24T09:15:05.900Z"
+          }
+        }
+      },
+      "SourceList.one": {
+        "summary": "One Source is enabled",
+        "value": {
+          "main": "pickthall",
+          "sources": [
+            {
+              "id": "pickthall",
+              "language": "en",
+              "direction": "ltr",
+              "translator": "Mohammed Marmaduke William Pickthall",
+              "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+            }
+          ]
+        }
+      },
+      "Capacity.gpu-budget-used": {
+        "summary": "The day's GPU money is used up",
+        "value": {
+          "cpu": {
+            "available": true,
+            "wait": {
+              "low": 0,
+              "high": 14000
+            },
+            "longest": 3600000,
+            "largest": 524288000
+          },
+          "gpu": {
+            "available": false,
+            "longest": 3600000,
+            "largest": 524288000
+          }
+        }
+      },
+      "EventPage.one": {
+        "summary": "One job was completed",
+        "value": {
+          "events": [
+            {
+              "id": "019b4a10-7c00-7a18-8000-000000000018",
+              "type": "job.completed",
+              "at": "2026-12-24T09:15:03.480Z",
+              "job": "019b4a10-7c00-7a11-8000-000000000011",
+              "reference": "post_8812"
+            }
+          ],
+          "next": "184467"
+        }
+      },
+      "EventPage.nothing-new": {
+        "summary": "Nothing new",
+        "value": {
+          "events": [],
+          "next": "184467"
+        }
+      },
+      "ErrorAnswer.unknown-source": {
+        "summary": "A Source that is not enabled",
+        "value": {
+          "error": {
+            "code": "source_not_enabled",
+            "message": "sahih is not enabled: see GET /v1/sources",
+            "retryable": false
           }
         }
       }

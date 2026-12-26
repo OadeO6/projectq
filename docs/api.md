@@ -89,6 +89,15 @@ A finished job:
 - **The same `Idempotency-Key` with a different request is refused** (`idempotency_conflict`): answering with the first job would hide a caller's mistake.
 - **A field we do not know in a request is refused**; one a caller does not know in an answer is to be ignored (rule 5).
 
+## Reading and trying it [built and tested]
+
+**`/docs/` on the internal side shows the contract as a page** (Swagger UI): every call, what it takes and answers, with the same examples that both languages are tested on. `make up` prints its address. The page and its script are part of the backend, so it always shows the contract that backend was built with.
+
+- **"Try it out" calls the real API**, with the key typed under "Authorize". Until M1 builds the calls, each answers `not_found`. The live stream (`/events`) is better followed with `curl -N`: the page shows it only once it has ended.
+- **Why on the internal side:** it is for us. The page has no login, so it goes where strangers cannot reach. If a caller outside ever needs it, the contract can be shown on the public side as it is: it holds nothing secret.
+- **For that, the internal side answers `/v1/` as well**, through the public side's own handler: same keys, same limits, logged and counted as `public`. The other way of making "Try it out" work was letting pages from another address call the public API (CORS), which needs a setting per environment and opens more. What follows from it: a limit that only Caddy enforces does not hold on the private network, so limits belong in the backend.
+- **Nothing is loaded from or sent to outside**, held by the page's own policy (Content-Security-Policy). Swagger UI would otherwise send the page's address to `validator.swagger.io`. A typed key stays in the open page and is gone when it closes.
+
 ## States
 
 `waiting_for_upload → checking → queued → recognising → finishing → completed`, or `failed`, `cancelled`, `expired`.

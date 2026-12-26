@@ -52,7 +52,7 @@ Done means: a new agent reading only these files would reach your conclusion and
 
 ## Commands
 
-- `make up`: our Postgres, Hatchet, a trace receiver and the backend, on 127.0.0.1. Ends when everything the backend needs answers, and prints the addresses, among them the one where traces are shown (Jaeger). Safe to run again: it rebuilds the backend and keeps the data.
+- `make up`: our Postgres, Hatchet, a trace receiver and the backend, on 127.0.0.1. Ends when everything the backend needs answers, and prints the addresses, among them the API's docs page and the one where traces are shown (Jaeger). Safe to run again: it rebuilds the backend and keeps the data.
 - `make check`: every test and lint, about 25 s once built (the first time it builds tools). It needs `make up`, again after a change to the backend: the tests across parts talk to the running one, and refuse one older than the code. Nothing is good to go while it is red.
 - `make generate`: after changing `packages/contracts/openapi/api.json`. How to change any contract: `packages/contracts/README.md`.
 - `make down` stops the setup and keeps its data; `make reset` deletes its data and secrets.

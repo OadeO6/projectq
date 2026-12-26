@@ -17,7 +17,8 @@ What the parts exchange, in a form no language owns. What each document means an
 
 1. Change the schema, and add an example: a good one that uses the change, and a wrong one if it sets a new limit.
 2. Change the types on both sides, or run `make generate` for the API. In the same commit.
-3. `make check`. Tell whoever works on the other side.
+3. For the API: `components.examples` in `api.json` are copies of files in `examples/api.*`, for the docs page. A test names the one that differs.
+4. `make check`. Tell whoever works on the other side.
 
 Do not use `propertyNames`: the Go library then reports a wrong place now and then (v6.0.3). `patternProperties` with `additionalProperties: false` says the same.
 

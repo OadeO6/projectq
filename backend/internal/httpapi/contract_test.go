@@ -43,6 +43,18 @@ func TestExamples(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := doc.Validate(t.Context()); err != nil { // the examples in it too
+		t.Error(err)
+	}
+	// The docs page calls the API where the page is, and cmd/server passes on what begins with /v1/.
+	if len(doc.Servers) != 1 || doc.Servers[0].URL != "/" {
+		t.Errorf("the servers are %v", doc.Servers)
+	}
+	for path := range doc.Paths.Map() {
+		if !strings.HasPrefix(path, "/v1/") {
+			t.Errorf("%s could not be tried on the docs page", path)
+		}
+	}
 	root := "../../../packages/contracts/examples"
 	dirs, err := filepath.Glob(filepath.Join(root, "api.*"))
 	if err != nil || len(dirs)+1 != len(types) {

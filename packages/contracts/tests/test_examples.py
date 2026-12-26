@@ -253,6 +253,31 @@ def test_an_address_is_not_printed() -> None:
     assert "Signature" not in str(refused.value)
 
 
+def test_the_api_shows_the_examples_that_are_tested() -> None:
+    shown = API["components"]["examples"]
+    for key, example in shown.items():
+        document, name = key.split(".")
+        path = ROOT / f"examples/api.{document}/good/{name}.json"
+        assert example["value"] == json.loads(path.read_text()), (
+            f"components.examples.{key} is not {path.name} any more"
+        )
+    # Whatever is JSON on the docs page has one, and each is of the document it stands beside.
+    for where in [*API["paths"].values(), API["components"]["responses"]]:
+        for media in contents(where):
+            schema = media["schema"]["$ref"].split("/")[-1]
+            refs = [e["$ref"].removeprefix("#/components/examples/") for e in media["examples"].values()]
+            assert refs and all(r in shown and r.startswith(schema + ".") for r in refs), f"{schema}: {refs}"
+
+
+def contents(node: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "application/json":
+                yield value
+            else:
+                yield from contents(value)
+
+
 def test_schemas_are_valid() -> None:
     for schema in SCHEMAS.values():
         Draft202012Validator.check_schema(schema)

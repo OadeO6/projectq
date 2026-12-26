@@ -15,11 +15,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"projectq/backend/internal/apidocs"
 	"projectq/backend/internal/config"
 	"projectq/backend/internal/db"
 	"projectq/backend/internal/health"
@@ -29,6 +31,7 @@ import (
 	"projectq/backend/internal/processing"
 	"projectq/backend/internal/store"
 	"projectq/backend/internal/tracing"
+	"projectq/contracts"
 )
 
 func main() {
@@ -110,8 +113,25 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 	// Never on the public side: they describe our insides.
 	internal.Method(http.MethodGet, "/readyz", ready)
 	internal.Method(http.MethodGet, "/metrics", metrics.Handler(registry, log))
+	docs, err := apidocs.New(contracts.API)
+	if err != nil {
+		return err
+	}
+	internal.Mount(apidocs.Path, docs)
 
-	return listen(ctx, log, side{"public", s.Listen.Public, public}, side{"internal", s.Listen.Internal, internal})
+	return listen(ctx, log, side{"public", s.Listen.Public, public}, side{"internal", s.Listen.Internal, withAPI(internal, public)})
+}
+
+// withAPI answers the API on the internal side too, because "Try it out" on the docs page calls where the page came from.
+// It is the public side's own handler, with its keys and limits, and the request is logged and counted as a public one.
+func withAPI(internal, public http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			public.ServeHTTP(w, r)
+			return
+		}
+		internal.ServeHTTP(w, r)
+	})
 }
 
 type side struct {

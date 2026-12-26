@@ -12,13 +12,18 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus"
+
 	"projectq/backend/internal/db"
 	"projectq/backend/internal/dbtest"
 	"projectq/backend/internal/health"
+	"projectq/backend/internal/httpapi"
 	"projectq/backend/internal/logging"
 )
 
@@ -83,6 +88,12 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 			}
 		}
 	}
+	if code, body := get(t, at["public"]+"/docs/"); code != 404 {
+		t.Errorf("/docs/ is reachable on the public side: %d %s", code, body)
+	}
+	if code, body := get(t, at["internal"]+"/docs/openapi.json"); code != 200 || !strings.Contains(body, "createJob") {
+		t.Errorf("/docs/openapi.json: %d %.100s", code, body)
+	}
 	code, body := get(t, at["internal"]+"/readyz")
 	var rep health.Report
 	if err := json.Unmarshal([]byte(body), &rep); err != nil || code != 503 || len(rep.Checks) != 4 {
@@ -111,6 +122,40 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 		if !json.Valid([]byte(l)) {
 			t.Errorf("not a JSON line: %s", l)
 		}
+	}
+}
+
+// The docs page tries the API from the internal side: it must meet the API itself, once, and nothing else may move there.
+func TestTheInternalSideAnswersTheAPIAsThePublicSideDoes(t *testing.T) {
+	registry := prometheus.NewRegistry()
+	public := httpapi.NewRouter(httpapi.Public, logging.Discard(), registry)
+	internal := httpapi.NewRouter(httpapi.Internal, logging.Discard(), registry)
+	public.Get("/v1/jobs/{id}", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprintf(w, "job %s for %s", chi.URLParam(r, "id"), r.Header.Get("Authorization"))
+	})
+	public.Get("/other", func(http.ResponseWriter, *http.Request) {})
+	internal.Get("/node/v1/x", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "a worker's") })
+	both := withAPI(internal, public)
+	for path, want := range map[string]string{"/v1/jobs/7": "200 job 7 for Bearer k", "/v1/nothing": "404", "/other": "404", "/node/v1/x": "200 a worker's"} {
+		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Authorization", "Bearer k")
+		both.ServeHTTP(w, r)
+		if got := fmt.Sprintf("%d %s", w.Code, w.Body); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %q", path, got)
+		}
+	}
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var counted []string
+	for _, m := range families[0].GetMetric() {
+		l := m.GetLabel()
+		counted = append(counted, fmt.Sprint(l[2].GetValue(), " ", l[1].GetValue(), " ", m.GetHistogram().GetSampleCount()))
+	}
+	slices.Sort(counted)
+	if want := []string{"internal /node/v1/x 1", "internal unmatched 1", "public /v1/jobs/{id} 1", "public unmatched 1"}; !slices.Equal(counted, want) {
+		t.Errorf("counted as %v", counted)
 	}
 }
 
