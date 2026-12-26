@@ -16,7 +16,7 @@ import (
 )
 
 var mounted = sync.OnceValues(func() (http.Handler, error) {
-	docs, err := New(contracts.API)
+	docs, err := New("1262c40", contracts.API, answers("GET /healthz"))
 	r := chi.NewRouter()
 	if err == nil {
 		r.Mount(Path, docs)
@@ -78,12 +78,6 @@ func TestThePageHasAllItNeedsAndNothingFromOutside(t *testing.T) {
 	}
 	if !strings.Contains(page, `<div id="docs">`) || strings.Contains(settings, "queryConfigEnabled") {
 		t.Error("the page would be empty, or show whatever document its address names")
-	}
-}
-
-func TestTheDocumentIsTheContract(t *testing.T) {
-	if ask(t, "/docs/openapi.json").Body.String() != string(contracts.API) {
-		t.Error("changed on the way")
 	}
 }
 

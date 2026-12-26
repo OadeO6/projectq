@@ -103,7 +103,7 @@ cat "$RUN/readyz.json"; echo
 curl -sf -o /dev/null "http://127.0.0.1:$INTERNAL_PORT/readyz" || { echo "not ready after a minute: see $RUN/backend.log" >&2; exit 1; }
 cat <<EOF
 API          http://127.0.0.1:$PUBLIC_PORT/healthz
-API docs     http://127.0.0.1:$INTERNAL_PORT/docs/
+Docs         http://127.0.0.1:$INTERNAL_PORT/docs/
 Internal     http://127.0.0.1:$INTERNAL_PORT/readyz and /metrics
 Traces       http://127.0.0.1:$TRACES_UI_PORT
 Hatchet      http://127.0.0.1:$HATCHET_API_PORT   (dev@projectq.invalid, password in dev/.env)

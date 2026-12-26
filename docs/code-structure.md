@@ -67,7 +67,7 @@ backend/
         events/       events and progress
         checker/      the checks of operations.md
     httpapi/        the public HTTP API: chi routes generated from the contract, middleware; each module mounts its own group
-    apidocs/        the page that shows the API and lets one try it: /docs on the internal side (api.md)
+    apidocs/        the page that shows what the backend answers now: /docs on the internal side (api.md)
     nodeapi/        HTTP for workers: progress, results
     contract/       what is exchanged with the workers: tasks, reports, the Recognition; read against the schemas
     health/         /healthz and /readyz (operations.md)

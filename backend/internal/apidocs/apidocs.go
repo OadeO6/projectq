@@ -1,5 +1,5 @@
-// Package apidocs is the page that shows the API and lets one try it: Swagger UI over the contract, /docs on the
-// internal side (docs/api.md, "Reading and trying it").
+// Package apidocs is the page that shows what the backend answers and lets one try it: Swagger UI, /docs on the internal
+// side (docs/api.md, "Reading and trying it").
 //
 // Everything it needs is inside the program. We take Swagger UI's files from swaggest/swgui, and not its page: that one
 // needs inline scripts, which our policy forbids.
@@ -35,8 +35,13 @@ const Path = "/docs"
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
 	"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
-// New serves the page for an OpenAPI document. Mount it at Path, where strangers do not reach: it has no login.
-func New(api []byte) (http.Handler, error) {
+// New serves the page for what the routers answer now, as the contract and service.json describe it. Call it when they
+// have all their routes, and mount it at Path, where strangers do not reach: it has no login.
+func New(build string, contract []byte, routers ...chi.Routes) (http.Handler, error) {
+	api, err := document(build, contract, routers...)
+	if err != nil {
+		return nil, fmt.Errorf("apidocs: %w", err)
+	}
 	css, err := unpacked("swagger-ui.css.gz")
 	if err != nil {
 		return nil, err

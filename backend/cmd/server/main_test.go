@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -94,9 +95,7 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 	if code, body := get(t, at["public"]+"/docs/"); code != 404 {
 		t.Errorf("/docs/ is reachable on the public side: %d %s", code, body)
 	}
-	if code, body := get(t, at["internal"]+"/docs/openapi.json"); code != 200 || !strings.Contains(body, "createJob") {
-		t.Errorf("/docs/openapi.json: %d %.100s", code, body)
-	}
+	shown(t, at["internal"])
 	code, body := get(t, at["internal"]+"/readyz")
 	var rep health.Report
 	if err := json.Unmarshal([]byte(body), &rep); err != nil || code != 503 || len(rep.Checks) != 4 {
@@ -125,6 +124,37 @@ func TestServeWithoutItsDependencies(t *testing.T) {
 		if !json.Valid([]byte(l)) {
 			t.Errorf("not a JSON line: %s", l)
 		}
+	}
+}
+
+// shown holds the docs page to the running program: what it shows is answered, and in the form it says.
+func shown(t *testing.T, internal string) {
+	_, body := get(t, internal+"/docs/openapi.json")
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(body))
+	if err != nil {
+		t.Fatalf("%v in %.200s", err, body)
+	}
+	for path, item := range doc.Paths.Map() {
+		if item.Get == nil || strings.Contains(path, "{") {
+			continue
+		}
+		code, body := get(t, internal+path)
+		answer := item.Get.Responses.Status(code)
+		if answer == nil {
+			t.Errorf("%s answers %d, and the page does not say so", path, code)
+			continue
+		}
+		if media := answer.Value.Content.Get("application/json"); media != nil {
+			var v any
+			if err := json.Unmarshal([]byte(body), &v); err != nil {
+				t.Errorf("%s: %v", path, err)
+			} else if err := media.Schema.Value.VisitJSON(v); err != nil {
+				t.Errorf("%s does not answer as the page says: %v", path, err)
+			}
+		}
+	}
+	if doc.Paths.Len() == 0 || doc.Info.Version != "1262c40" {
+		t.Errorf("%d calls of build %s", doc.Paths.Len(), doc.Info.Version)
 	}
 }
 

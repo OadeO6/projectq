@@ -113,7 +113,7 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 	// Never on the public side: they describe our insides.
 	internal.Method(http.MethodGet, "/readyz", ready)
 	internal.Method(http.MethodGet, "/metrics", metrics.Handler(registry, log))
-	docs, err := apidocs.New(contracts.API)
+	docs, err := apidocs.New(s.Build, contracts.API, public, internal) // last: it shows the routes above
 	if err != nil {
 		return err
 	}

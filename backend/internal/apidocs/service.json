@@ -1,0 +1,260 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "projectq backend",
+    "version": "",
+    "description": "What this backend answers now; the number beside the title is its build. The page is made from the calls that are really there: a planned call is not on it until it is built."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Service",
+      "description": "Is it running, and how is it doing? For us, not for callers of the API."
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "getHealth",
+        "summary": "Is the program alive?",
+        "description": "Looks at nothing outside the program. The only one of these that the public side answers too.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "It is.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "getReadiness",
+        "summary": "Can it do its work?",
+        "description": "Asks everything the backend needs, at most every 5 seconds. Internal side only.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Everything it needs answers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "at",
+                    "checks"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "not_ready"
+                      ]
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When the dependencies were asked. An answer is given again for 5 seconds."
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "ok",
+                          "took"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "took": {
+                            "type": "integer",
+                            "description": "In milliseconds."
+                          },
+                          "error": {
+                            "type": "string",
+                            "description": "Present when it failed."
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ready",
+                  "at": "2026-12-26T12:00:08.763Z",
+                  "checks": [
+                    {
+                      "name": "database",
+                      "ok": true,
+                      "took": 18
+                    },
+                    {
+                      "name": "hatchet-engine",
+                      "ok": true,
+                      "took": 14
+                    },
+                    {
+                      "name": "hatchet-api",
+                      "ok": true,
+                      "took": 32
+                    },
+                    {
+                      "name": "storage",
+                      "ok": true,
+                      "took": 173
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something it needs does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "at",
+                    "checks"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "not_ready"
+                      ]
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "When the dependencies were asked. An answer is given again for 5 seconds."
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "ok",
+                          "took"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "took": {
+                            "type": "integer",
+                            "description": "In milliseconds."
+                          },
+                          "error": {
+                            "type": "string",
+                            "description": "Present when it failed."
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "status": "not_ready",
+                  "at": "2026-12-26T12:03:41.020Z",
+                  "checks": [
+                    {
+                      "name": "database",
+                      "ok": false,
+                      "took": 3,
+                      "error": "connect: connection refused"
+                    },
+                    {
+                      "name": "hatchet-engine",
+                      "ok": true,
+                      "took": 14
+                    },
+                    {
+                      "name": "hatchet-api",
+                      "ok": true,
+                      "took": 32
+                    },
+                    {
+                      "name": "storage",
+                      "ok": true,
+                      "took": 173
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": [
+          "Service"
+        ],
+        "operationId": "getMetrics",
+        "summary": "Read the metrics",
+        "description": "In the Prometheus format: requests, dependencies, database pool, build, memory. Internal side only.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "One measurement on each line.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "dependency_up{dependency=\"database\"} 1\n"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
