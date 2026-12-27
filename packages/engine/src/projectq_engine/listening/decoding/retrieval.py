@@ -25,7 +25,7 @@ _MASK = "ـ"
 
 
 @dataclass(frozen=True)
-class Heard:
+class Consonants:
     """The consonants of a text that the main model wrote."""
 
     letters: str
@@ -35,9 +35,9 @@ class Heard:
     """For each letter, its first row and the row after its last."""
 
 
-def consonants(text: Sequence[Written]) -> Heard:
+def consonants(text: Sequence[Written]) -> Consonants:
     found = [(letter, n, word.signs[at][1:]) for n, word in enumerate(text) for letter, at in skeleton_at(word.text)]
-    return Heard("".join(f[0] for f in found), np.array([f[1] for f in found], np.int64), [f[2] for f in found])
+    return Consonants("".join(f[0] for f in found), np.array([f[1] for f in found], np.int64), [f[2] for f in found])
 
 
 @dataclass(frozen=True)
@@ -127,18 +127,18 @@ class Retrieval:
 
     # The text as passages of the Quran
 
-    def passages(self, heard: Heard, formulas: Sequence[Formula]) -> list[Found]:
+    def passages(self, consonants: Consonants, formulas: Sequence[Formula]) -> list[Found]:
         """What of the text is from where. Passages may be repeated, and jump."""
-        letters = heard.letters
+        letters = consonants.letters
         for formula in formulas:
             letters = letters[: formula.first] + _MASK * (formula.end - formula.first) + letters[formula.end :]
         found = []
         for first, end, offset in self._chain(letters):
-            passage = self._trimmed(letters, heard.word, first, end, offset)
+            passage = self._trimmed(letters, consonants.word, first, end, offset)
             if passage and passage.alike >= 0.6 and passage.last_written - passage.first_written >= 2:
                 found.append(passage)
         for formula in formulas:
-            written = int(heard.word[formula.first]), int(heard.word[formula.end - 1])
+            written = int(consonants.word[formula.first]), int(consonants.word[formula.end - 1])
             numbers = self._quran.formulas[formula.name]
             found.append(Found(*written, numbers[0], numbers[-1], formula.alike, formula.name))
         found.sort(key=lambda passage: passage.first_written)
@@ -252,14 +252,16 @@ class Retrieval:
         return max(tried, key=lambda t: t[0])[1] if tried else near
 
 
-def rows_of_formula(heard: Heard, formula: Formula, paused: Callable[[float, float], bool]) -> tuple[int, int]:
+def rows_of_formula(
+    consonants: Consonants, formula: Formula, paused: Callable[[float, float], bool]
+) -> tuple[int, int]:
     """From the first row of a formula to the row after its last.
 
     The model often writes it in one word with the verse before or after it, and the match may borrow a few letters
     there. So the letters are taken apart where more than a second and a pause lie between two of them, and a group of
     three, or of a quarter of the formula, is not the formula's.
     """
-    rows = heard.rows[formula.first : formula.end]
+    rows = consonants.rows[formula.first : formula.end]
     groups = [[rows[0]]]
     for before, after in zip(rows, rows[1:], strict=False):
         if (after[0] - before[1]) * ROW > 1.0 and paused(before[1] * ROW, after[0] * ROW):

@@ -5,7 +5,7 @@ from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-from projectq_engine.listening.decoding.retrieval import Formula, Heard, Retrieval, Window
+from projectq_engine.listening.decoding.retrieval import Consonants, Formula, Retrieval, Window
 from projectq_engine.listening.writing import ROW, Writing, Written
 from projectq_engine.quran import Quran, Verse
 
@@ -50,11 +50,11 @@ class Candidates:
             places[letters[at : at + _SEED].tobytes()].append(at)
         self._places = {seed: at for seed, at in places.items() if len(at) <= _TOO_COMMON}
 
-    def of(self, text: Sequence[Written], heard: Heard, formulas: Sequence[Formula]) -> list[Verse]:
+    def of(self, text: Sequence[Written], consonants: Consonants, formulas: Sequence[Formula]) -> list[Verse]:
         """The verses that this text could be from, in the order of the Quran."""
-        found = self._voted(self._retrieval.windows(heard.letters, 8))
+        found = self._voted(self._retrieval.windows(consonants.letters, 8))
         words_of_that_verse = 0
-        for passage in self._retrieval.passages(heard, formulas):
+        for passage in self._retrieval.passages(consonants, formulas):
             if passage.formula:
                 continue
             first, last = self._quran.verse(passage.first), self._quran.verse(passage.last)
