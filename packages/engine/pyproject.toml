@@ -3,7 +3,9 @@ name = "projectq-engine"
 version = "0"
 description = "The engine: prepare, listen, render (docs/engine.md)."
 requires-python = "==3.12.*"
-dependencies = []
+dependencies = [
+    "numpy==2.5.4",  # to the digit what engine1-fork runs with, until no recording is worse (docs/engine.md)
+]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.15"]

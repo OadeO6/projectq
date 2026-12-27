@@ -2,7 +2,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from tests.parity.recordings import census, fast_set
+from tests.parity.prepared import differences
+from tests.parity.recordings import Recording, census, fast_set
 from tests.parity.report import PARTS, report
 
 IN_PART = 3
@@ -21,6 +22,7 @@ def main() -> int:
     comparing.add_argument(
         "--without", action="append", default=[], choices=PARTS, help="do not compare this; may be repeated"
     )
+    calls.add_parser("prepare").add_argument("reference", type=Path)
     a = args.parse_args()
 
     listed = census() if a.census else fast_set()
@@ -30,9 +32,20 @@ def main() -> int:
     if a.call == "list":
         print(*(f"{r.name}\t{r.file}" for r in recordings), sep="\n")
         return 0
+    if a.call == "prepare":
+        return prepare(recordings, a.reference, left_out=len(listed) - len(recordings))
     made = report(recordings, a.reference, a.new, without=a.without, left_out=len(listed) - len(recordings))
     print(made.text(), end="")
     return (IN_PART if made.left_out else 0) if made.passes else 1
+
+
+def prepare(recordings: list[Recording], reference: Path, left_out: int) -> int:
+    different = 0
+    for recording, differs in differences(recordings, reference):
+        different += bool(differs)
+        print(f"{recording.name}: {differs or 'same'}", flush=True)
+    print(f"{len(recordings)} files prepared, {different} differ; {left_out} left out")
+    return 1 if different else IN_PART if left_out else 0
 
 
 if __name__ == "__main__":
