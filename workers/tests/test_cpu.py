@@ -10,6 +10,7 @@ from projectq_contracts.node import RecognizeOrder
 from projectq_contracts.recognition import Recognition
 from projectq_workers.attempt import Stopped, carry_out
 from projectq_workers.cpu import Ears, limit
+from projectq_workers.engine1 import link
 from projectq_workers.fault import Fault
 
 from tests.plane import ATTEMPT, DISPATCH, Plane, Task
@@ -22,11 +23,15 @@ class Engine:
         self.busy = 0
         self.most = 0
         self.does: list[Exception | float] = []
+        self.is_loaded = True
+        self.heard = 0
 
-    def wait(self, stop: Event) -> None: ...
+    def loaded(self) -> bool:
+        return self.is_loaded
 
     def listen(self, sound: Path, stop: Event) -> Recognition:
         assert sound.read_bytes() == b"flac"
+        self.heard += 1
         self.busy += 1
         self.most = max(self.most, self.busy)
         try:
@@ -69,6 +74,22 @@ def test_an_engine_hears_one_recording_at_a_time(plane: Plane) -> None:
     for t in threads:
         t.join(20)
     assert engine.most == 1 and len(plane.said("result")) == 3
+
+
+def test_an_idle_engine_is_not_passed_over(plane: Plane) -> None:
+    away, idle = Engine(), Engine()
+    away.is_loaded, ears = False, Ears([away, idle])
+    assert [hear(plane, ears) for _ in range(3)] == ["accepted"] * 3
+    assert (away.heard, idle.heard) == (0, 3)
+
+
+def test_nobody_waits_for_ever_for_an_engine(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(link, "GONE", 0.5)
+    gone = Engine()
+    gone.is_loaded = False
+    with pytest.raises(RuntimeError, match="^engine_failed$"):
+        hear(plane, Ears([gone]))
+    assert plane.said("failure")[0]["retryable"]
 
 
 def test_an_engine_comes_back_after_every_end(plane: Plane) -> None:

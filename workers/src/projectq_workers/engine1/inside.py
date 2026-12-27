@@ -36,6 +36,7 @@ TRACKS = {
 
 
 OURS = ("Cannot allocate memory", "Too many open files")
+MEMORY = 4 << 30  # of addresses, for this process and each tool: until prepare has a container of its own
 NOT_STARTED = (126, 127)  # setpriv found no such program
 VERDICTS = ("empty_file", "not_audio", "no_audio_stream", "no_audio_samples", "audio_too_short", "decode_failed")
 
@@ -97,6 +98,7 @@ def prepare(file, sound, track, longest):
     # are for the two minutes of stereo that engine1-fork looks at first.
     most = max(longest * 32, 8_000_000, os.path.getsize(file)) + (1 << 20)  # 16,000 samples of 2 bytes a second
     resource.setrlimit(resource.RLIMIT_FSIZE, (most, most))
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
     show = "stream=codec_type,codec_name:stream_disposition=attached_pic"
     seen = run(["ffprobe", "-v", "error", *SAFE, "-show_entries", show, "-of", "json", "file:" + file], 60)
     if seen.returncode:
@@ -114,6 +116,14 @@ def prepare(file, sound, track, longest):
     import soundfile
 
     audio_extract.subprocess = Guarded()
+    pad = audio_extract._pad_front
+
+    def short_pad(path, samples):  # a file may declare hours of silence before its sound, made in memory
+        if (audio_extract._frames(path) + samples) * 1000 / audio_extract.SR > longest:
+            raise No("too_long", "with the silence that it declares before its sound")
+        pad(path, samples)
+
+    audio_extract._pad_front = short_pad
     wav = sound + ".wav"
     try:
         found = audio_extract.extract(file, wav)

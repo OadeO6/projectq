@@ -5,13 +5,13 @@
 Hatchet's SDK starts a helper process that imports this file again: an engine loaded at import would be loaded twice.
 """
 
-import queue
 import tempfile
+import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 from typing import Any, Protocol
 
 from hatchet_sdk import Context, Hatchet
@@ -22,9 +22,11 @@ from projectq_contracts.tasks import Output, RecognizeInput
 
 from projectq_workers import files, logs, node
 from projectq_workers.about import about
-from projectq_workers.attempt import Attempt, Given, carry_out
+from projectq_workers.attempt import Attempt, Given, Stopped, carry_out
 from projectq_workers.control import Control
+from projectq_workers.engine1 import link
 from projectq_workers.engine1.link import Engine1, Listener
+from projectq_workers.fault import Fault
 from projectq_workers.tasks import ONE_RUN, WAITING, task
 
 
@@ -34,9 +36,9 @@ class CpuSettings(node.NodeSettings):
 
 
 class Listens(Protocol):
-    """engine.md's `listen`, and `wait`: until it is loaded."""
+    """engine.md's `listen`, and whether it is loaded."""
 
-    def wait(self, stop: Event) -> None: ...
+    def loaded(self) -> bool: ...
     def listen(self, sound: Path, stop: Event) -> Recognition: ...
 
 
@@ -48,36 +50,42 @@ def limit(order: Given) -> float:
 
 
 class Ears:
-    """The engines, handed out one at a time. There are as many slots as engines."""
+    """The engines, each given to one recording at a time. There are as many slots as engines."""
 
     def __init__(self, engines: Sequence[Listens]) -> None:
-        self._free: queue.SimpleQueue[Listens] = queue.SimpleQueue()
-        for engine in engines:
-            self._free.put(engine)
+        self._free, self._lock = list(engines), Lock()
 
     @contextmanager
     def _one(self, a: Attempt) -> Iterator[Listens]:
-        while True:  # after a cancel Hatchet hands out the slot at once, and the engine follows
-            a.check()
-            try:
-                engine = self._free.get(timeout=0.1)
-                break
-            except queue.Empty:
-                continue
+        """One that is loaded: after a cancel an engine is away for a minute, and another may be idle."""
+        end = time.monotonic() + link.GONE
+        while (engine := self._take()) is None:
+            if a.stop.wait(0.1):
+                raise Stopped
+            if time.monotonic() > end:
+                raise Fault("recognize", "engine_failed", True, "no engine is loaded")
         try:
             yield engine
         finally:
-            self._free.put(engine)
+            with self._lock:
+                self._free.append(engine)
+
+    def _take(self) -> Listens | None:
+        with self._lock:
+            engine = next((e for e in self._free if e.loaded()), None)
+            if engine is not None:
+                self._free.remove(engine)
+            return engine
 
     def listen(self, a: Attempt) -> RecognizeResult:
-        with self._one(a) as engine, tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory() as folder:
             sound = Path(folder) / "sound.flac"
             a.stage("read")
             files.fetch(a.address(lambda order: order.read), sound, a.stop)
             a.check()
-            engine.wait(a.stop)
-            a.stage("acoustic")  # the first of the engine's stages. engine1-fork says the others only at its end
-            return RecognizeResult(at=logs.now(), recognition=engine.listen(sound, a.stop))
+            with self._one(a) as engine:
+                a.stage("acoustic")  # the first of the engine's stages. engine1-fork says the others only at its end
+                return RecognizeResult(at=logs.now(), recognition=engine.listen(sound, a.stop))
 
 
 def tasks(hatchet: Hatchet, ears: Ears, control: Control) -> list[BaseWorkflow[Any]]:

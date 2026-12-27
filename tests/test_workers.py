@@ -44,7 +44,9 @@ FOUND = {
 class Node:
     """One of our programs, started as it is in production."""
 
-    def __init__(self, program: str, plane: Plane, folder: Path, engine: str = ENGINE, connects: bool = True) -> None:
+    def __init__(
+        self, program: str, plane: Plane, folder: Path, engine: str = ENGINE, connects: bool = True, first: str = ""
+    ) -> None:
         self.root = folder / "engine1"
         self.root.mkdir()
         (self.root / "COMMIT").write_text("6948987\n")
@@ -59,7 +61,10 @@ class Node:
         )
         self.log = folder / "log"
         with self.log.open("w") as out:
-            command = [sys.executable, "-m", f"projectq_workers.{program}"]
+            command = ["setpriv", "--pdeathsig", "KILL", sys.executable]  # not left behind when the test is killed
+            command += ["-m", f"projectq_workers.{program}"]
+            if first:  # of the program, for what is no setting
+                command[-2:] = ["-c", f"{first}; from projectq_workers import {program}; {program}.main()"]
             self.process = subprocess.Popen(command, cwd=ROOT, env=settings, stdout=out, stderr=out)
         try:
             sign = "waiting for tasks" if connects else '"listening"'
@@ -218,6 +223,27 @@ def test_a_node_without_its_engine_takes_nothing_and_can_be_stopped(plane: Plane
         assert "starting hatchet" not in node.log.read_text()
         node.process.terminate()
         node.process.wait(5)
+    finally:
+        node.end()
+
+
+def test_a_node_whose_engine_is_gone_gives_up_what_waits_for_it_and_ends(
+    plane: Plane, tmp_path: Path, control: Hatchet
+) -> None:
+    """The engine crashes on a recording and is never loaded again. Hatchet gives the run to another node."""
+    dies = ENGINE.replace(
+        "import json", "import json, os; os.path.exists('gone') and os._exit(3)\nimport json", 1
+    ).replace("    json.dump", "    open('gone', 'w'); os._exit(9)\n    json.dump", 1)
+    node = Node("cpu", plane, tmp_path, engine=dies, first="from projectq_workers.engine1 import link; link.GONE = 6")
+    try:
+        to_hear(plane)
+        recognize(control, new_id())
+        eventually("the crash is told", lambda: len(plane.said("failure")) >= 1)
+        assert plane.said("failure")[0]["code"] == "engine_crashed"
+        eventually("the node ends", lambda: node.process.poll() is not None, 40)
+        assert node.process.returncode == 1, "to be started again"
+        assert {f["code"] for f in plane.said("failure")[1:]} <= {"engine_failed"}, "what waited was given back"
+        assert not plane.said("result")
     finally:
         node.end()
 

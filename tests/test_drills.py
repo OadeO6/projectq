@@ -5,6 +5,8 @@ uv run pytest tests/test_drills.py --drill ill -s      its database is away for 
 uv run pytest tests/test_drills.py --drill lost -s     its database is lost; make up makes a new one, with new tokens
 uv run pytest tests/test_drills.py --drill real -s     four real recordings through the real engine1-fork: it needs 5 GB
                                                        of free memory, and the reference's results (REFERENCE, a folder)
+uv run pytest tests/test_drills.py --drill sounds -s   our prepare gives the reference's sound: its recordings, the
+                                                       smallest first, for as many SECONDS (60)
 """
 
 import json
@@ -18,6 +20,7 @@ from threading import Event
 import pytest
 from projectq_workers.engine1.link import Engine1, Listener
 from projectq_workers.engine1.recognition import recognition
+from projectq_workers.fault import Fault
 
 from tests.local import ROOT, eventually
 from tests.plane import Plane
@@ -124,6 +127,27 @@ def test_real_recordings(drill: Callable[[str], None], tmp_path: Path) -> None:
         made_by = heard.made_by.model_dump()
         assert heard == recognition(reference["json"], made_by), name
         print(f"{name}: the same {len(heard.words)} words, with the same times, in {len(heard.captions)} captions")
+
+
+def test_our_sound_is_the_references(drill: Callable[[str], None], tmp_path: Path) -> None:
+    drill("sounds")
+    engine = Engine1(ROOT / "dev/run/engine1", "/usr/bin/python3", ROOT / "data/quran/tanzil-uthmani-1.1.txt")
+    known = [json.loads(f.read_text()) for f in (Path(os.environ["REFERENCE"]) / "results").glob("*/result.json")]
+    known.sort(key=lambda one: Path(one["about"]["file"]).stat().st_size)
+    end, tried, refused = time.monotonic() + float(os.environ.get("SECONDS", 60)), 0, 0
+    for one in known:
+        if time.monotonic() > end:
+            break
+        file, error = Path(one["about"]["file"]), one["json"].get("error")
+        try:
+            made = engine.prepare(file, tmp_path / "sound", tmp_path / "track", 3_600_000, Event())
+            assert not error and made["sound_hash"] == one["about"]["sound"], file
+        except Fault as fault:
+            assert error and (fault.code, fault.retryable) == (error["code"], False), f"{file}: {fault}"
+            refused += 1
+        tried += 1
+    print(f"{tried} of {len(known)} recordings: the same sound, or refused for the same reason ({refused})")
+    assert tried
 
 
 def test_hatchet_loses_its_database(drill: Callable[[str], None], tmp_path: Path) -> None:

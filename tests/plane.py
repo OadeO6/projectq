@@ -81,7 +81,16 @@ class Plane:
                 return None
 
             def do_PUT(self) -> None:
-                body = self._body()
+                if self.headers.get("content-length") is None or self.headers.get("transfer-encoding"):
+                    return self._say(411, b"<Error>")  # storage wants to know the length first
+                left = int(self.headers.get("content-length", 0))
+                while plane.slow and left > 0:  # a megabyte, and then a while nothing
+                    if not self.rfile.read(min(left, 1 << 20)):
+                        self.close_connection = True
+                        return None
+                    left -= 1 << 20
+                    time.sleep(plane.slow)
+                body = b"" if plane.slow else self._body()
                 if plane.fail_files:
                     return self._say(plane.fail_files.pop(0), b"<Error>")
                 plane.files[self.path.split("?")[0]] = body

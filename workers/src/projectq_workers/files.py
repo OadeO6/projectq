@@ -5,13 +5,15 @@ this file, not even as the cause of ours.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from threading import Event
+from typing import BinaryIO
 
 import urllib3
 from projectq_contracts.node import Address
 
+from projectq_workers.attempt import Stopped
 from projectq_workers.fault import Fault
 
 log = logging.getLogger(__name__)
@@ -19,6 +21,7 @@ log = logging.getLogger(__name__)
 _http = urllib3.PoolManager(maxsize=16, retries=False, timeout=urllib3.Timeout(connect=10, read=60))
 _WAITS = (1, 2, 4, 8, 15)  # between the tries, in seconds: then the Attempt fails, and Hatchet begins another
 _CHUNK = 1 << 20
+_PART = 1 << 16  # small, so that a stop is noticed on a slow line
 
 Fresh = Callable[[bool], Address]
 """Gives the address of a file. True: the last one was refused, a new one is needed."""
@@ -47,9 +50,16 @@ def store(address: Fresh, file: Path, stop: Event, kind: str | None = None) -> N
         headers = dict(at.headers or {}) | ({"content-type": kind} if kind else {})
         headers["content-length"] = str(file.stat().st_size)
         with file.open("rb") as data:
-            return int(_http.request("PUT", at.url, body=data, headers=headers).status)
+            return int(_http.request("PUT", at.url, body=_parts(data, stop), headers=headers).status)
 
     _keep_trying("write", once, address, stop)
+
+
+def _parts(data: BinaryIO, stop: Event) -> Iterator[bytes]:
+    while part := data.read(_PART):
+        if stop.is_set():
+            raise Stopped
+        yield part
 
 
 def _keep_trying(step: str, once: Callable[[Address], int], address: Fresh, stop: Event) -> None:

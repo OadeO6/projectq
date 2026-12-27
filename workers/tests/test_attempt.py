@@ -1,11 +1,13 @@
 """An Attempt from its order to its receipt, against a control plane that is away, refuses, or changes its mind."""
 
+import io
 import logging
+import socket
 import time
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
-from threading import Timer
+from threading import Event, Thread, Timer
 from typing import Any
 
 import pytest
@@ -13,12 +15,12 @@ from hatchet_sdk import NonRetryableError
 from opentelemetry.sdk.trace import TracerProvider
 from projectq_contracts.node import Address, RenderOrder, RenderResult
 from projectq_contracts.tasks import Output
-from projectq_workers import attempt, files, logs
+from projectq_workers import attempt, control, files, logs
 from projectq_workers.attempt import Attempt, Stopped, carry_out
 from projectq_workers.fault import Fault
 from urllib3.exceptions import ProtocolError
 
-from tests.plane import ATTEMPT, DISPATCH, SECRET, SOON, Plane, Task
+from tests.plane import ATTEMPT, DISPATCH, LATER, SECRET, SOON, Plane, Task
 
 
 @pytest.fixture
@@ -139,6 +141,17 @@ def test_what_breaks_before_the_work_is_told_too(plane: Plane) -> None:
     assert [f["code"] for f in plane.said("failure")] == ["internal"]
 
 
+def test_an_answer_that_breaks_the_contract_is_not_asked_for_for_ever(
+    plane: Plane, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(control, "_ENOUGH", 3)
+    plane.order |= {"read": {"url": plane.order["read"]["url"]}}  # until when it is valid, it does not say
+    with pytest.raises(RuntimeError, match="^internal$"):
+        run(plane, lambda a: pytest.fail("worked"))
+    assert len(plane.said("start")) == 3
+    assert "breaks the contract at render.read.expires" in caplog.text and SECRET not in caplog.text
+
+
 def test_the_token_is_being_replaced(plane: Plane, tmp_path: Path) -> None:
     token = (tmp_path / "token").read_text()
     (tmp_path / "token").unlink()
@@ -231,6 +244,17 @@ def test_a_refused_report_ends_the_work_with_an_error(plane: Plane) -> None:
     with pytest.raises(NonRetryableError, match="^internal$"):
         run(plane, work)
     assert not plane.said("failure"), "it would be refused as well"
+
+
+def test_what_the_work_found_out_is_told_although_a_report_was_refused(plane: Plane) -> None:
+    def work(a: Attempt) -> RenderResult:
+        plane.fail = [422]
+        a.stage("decode")
+        raise Fault("prepare", "too_long", False)
+
+    with pytest.raises(NonRetryableError, match="^too_long$"):
+        run(plane, work)
+    assert [f["code"] for f in plane.said("failure")] == ["too_long"]
 
 
 def test_reports_belong_to_the_trace_of_the_task(plane: Plane) -> None:
@@ -375,9 +399,24 @@ def test_nor_in_the_text_of_the_librarys_errors(
     assert SECRET not in caplog.text and SECRET not in str(plane.said("failure"))
 
 
-def test_a_signed_address_is_not_in_the_librarys_own_lines() -> None:
-    logs.setup("test")
-    assert not logging.getLogger("urllib3.connectionpool").isEnabledFor(logging.WARNING)
+def test_a_signed_address_is_not_in_the_librarys_own_lines(tmp_path: Path) -> None:
+    """The library warns of an answer with a header that is none, and names the whole address."""
+    out = io.StringIO()
+    logs.setup("test", out)
+    storage = socket.create_server(("127.0.0.1", 0))
+
+    def answer() -> None:
+        connection, _ = storage.accept()
+        connection.recv(1 << 16)
+        connection.sendall(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nthis is no header\r\n\r\nok")
+        connection.close()
+
+    Thread(target=answer).start()
+    at = Address.model_validate({"url": f"http://127.0.0.1:{storage.getsockname()[1]}/x?{SECRET}", "expires": LATER})
+    files.fetch(lambda refused: at, tmp_path / "got", Event())
+    storage.close()
+    logging.getLogger("projectq_workers").warning("a line of ours")
+    assert "a line of ours" in out.getvalue() and SECRET not in out.getvalue()
 
 
 def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -408,6 +447,27 @@ def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
     assert took[0] < 2
+
+
+def test_a_stop_is_noticed_while_storage_takes_a_file_slowly(plane: Plane, tmp_path: Path) -> None:
+    """The whole file would take 10 s."""
+    out, task, took = tmp_path / "out", Task(), list[float]()
+    with out.open("wb") as file:
+        file.truncate(50 << 20)
+
+    def work(a: Attempt) -> RenderResult:
+        plane.slow = 0.2
+        Timer(0.5, setattr, (task, "is_cancelled", True)).start()
+        begin = time.monotonic()
+        try:
+            files.store(a.address(written), out, a.stop)
+        finally:
+            took.append(time.monotonic() - begin)
+        return result()
+
+    with pytest.raises(RuntimeError, match="^cancelled$"):
+        run(plane, work, task)
+    assert took[0] < 3
 
 
 def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

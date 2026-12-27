@@ -25,6 +25,7 @@ from pydantic import Field
 
 from projectq_workers import metrics, traces
 from projectq_workers.control import Control
+from projectq_workers.engine1 import link
 from projectq_workers.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -32,8 +33,6 @@ log = logging.getLogger(__name__)
 LOOK = 5.0
 LOST = 60.0
 """Seconds in which Hatchet is well and this worker is not connected. Its own way back takes about 10."""
-GONE = 300.0
-"""Seconds without an engine. It is loaded in 70 to 90, also after every cancel."""
 
 
 class NodeSettings(Settings):
@@ -73,7 +72,9 @@ def run(
     worker = hatchet.worker(settings.node_name, slots=slots, workflows=work(hatchet))
     ended = Event()
     troubles = [Trouble("Hatchet is well and does not know it", LOST, lambda: not connected(port) and knows(hatchet))]
-    troubles += [Trouble(f"{name} does not load any more", GONE, _not(is_there)) for name, is_there in loaded.items()]
+    troubles += [
+        Trouble(f"{name} does not load any more", link.GONE, _not(is_there)) for name, is_there in loaded.items()
+    ]
     Thread(target=end_in_trouble, args=(troubles, ended), name="trouble", daemon=True).start()
     worker.start()
     if ended.is_set():

@@ -178,6 +178,16 @@ def test_a_length_that_is_only_guessed_refuses_nobody(engine: Engine1, tmp_path:
     assert abs(found["duration"] - 40_000) < 100
 
 
+@real
+def test_silence_that_is_only_declared_does_not_fill_the_memory(engine: Engine1, tmp_path: Path) -> None:
+    late = ["-itsoffset", "4000", "-f", "lavfi", "-i", "sine=duration=2", "-map", "0:v", "-map", "1:a", "-c:a", "aac"]
+    picture = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=64x64:duration=2:rate=1"]
+    subprocess.run([*picture, *late, str(tmp_path / "in.mp4")], check=True)
+    assert (tmp_path / "in.mp4").stat().st_size < 100_000
+    with pytest.raises(Fault, match="too_long: with the silence"):
+        engine.prepare(tmp_path / "in.mp4", tmp_path / "sound", tmp_path / "track", 60_000, Event())
+
+
 def tool(folder: Path, name: str, does: str) -> None:
     folder.mkdir(exist_ok=True)
     (folder / name).write_text(f"#!/bin/sh\n{does}\n")

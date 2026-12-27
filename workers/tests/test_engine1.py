@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from projectq_workers.attempt import Stopped
+from projectq_workers.engine1 import link
 from projectq_workers.engine1.link import Engine1, Kept, Listener, Renderer
 from projectq_workers.engine1.recognition import recognition
 from projectq_workers.fault import Fault
@@ -283,8 +284,18 @@ def test_one_that_does_not_start_is_not_started_all_the_time(engine: Engine1, tm
     listener, stop = Listener(engine), Event()
     Timer(2.5, stop.set).start()
     with pytest.raises(Stopped):
-        listener.wait(stop)
+        listener.listen(tmp_path / "one.flac", stop)
     assert not listener.loaded() and starts(engine) <= 3
+
+
+def test_nobody_waits_for_ever_for_one_that_does_not_load(
+    engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(link, "GONE", 0.5)
+    (tmp_path / "quran_worker.py").write_text("")
+    with pytest.raises(Fault, match="does not load") as gone:
+        Listener(engine).listen(tmp_path / "one.flac", Event())
+    assert gone.value.retryable
 
 
 def test_nothing_of_ours_reaches_it(engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

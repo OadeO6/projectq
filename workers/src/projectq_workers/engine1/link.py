@@ -24,6 +24,8 @@ log = logging.getLogger(__name__)
 
 _INSIDE = str(Path(__file__).with_name("inside.py"))
 _POLL = 0.1  # how soon a stop is noticed
+GONE = 300.0
+"""Seconds after which an engine that is not loaded does not come back. It takes 70 to 90, also after every cancel."""
 Said = dict[str, Any]
 
 
@@ -120,9 +122,12 @@ class Kept:
         return self._ready.is_set()
 
     def wait(self, stop: Event) -> None:
+        end = time.monotonic() + GONE
         while not self._ready.wait(_POLL):
             if stop.is_set():
                 raise Stopped
+            if time.monotonic() > end:
+                raise Fault("load", "internal", True, f"{self.name} does not load")
 
     def ask(self, question: Said, stop: Event) -> Said:
         """What it answers. A stop kills it, and it is loaded again at once, for whoever comes next."""
@@ -252,7 +257,7 @@ class Listener:
         self._engine = engine
         begin = lambda: engine.begin(str(engine.root / "quran_worker.py"))  # noqa: E731
         self._process = Kept(name, begin, lambda said: said.get("event") == "ready")
-        self.loaded, self.wait = self._process.loaded, self._process.wait
+        self.loaded = self._process.loaded
 
     def listen(self, sound: Path, stop: Event) -> Recognition:
         out = sound.with_suffix(".json")

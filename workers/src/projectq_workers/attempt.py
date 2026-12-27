@@ -230,8 +230,8 @@ def _carry_out(
             with a:
                 found = work(a)
         except BaseException as error:
-            if a is not None and a.refused is not None:
-                raise a.refused from None
+            if a is not None and a.refused is not None and not isinstance(error, Fault):
+                raise a.refused from None  # and what the work itself found out is told all the same
             why = _failure(error, a)
             if why.code != "cancelled":
                 log.warning("the attempt failed", exc_info=True, extra={"code": why.code, "retryable": why.retryable})
@@ -269,7 +269,7 @@ def _failure(error: BaseException, a: Attempt | None) -> Failure:
     # a sound that crashes a build is remembered, and refused.
     if why == "timed_out":
         return Failure(at=at, code="timed_out", retryable=True, stage=stage)
-    if why is not None:
+    if why is not None and why != "refused":
         return Failure(at=at, code="cancelled", retryable=False, stage=stage)
     if isinstance(error, Fault):
         detail = str(error)[:4000]

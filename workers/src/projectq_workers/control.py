@@ -1,5 +1,6 @@
 """The control plane, as a worker talks to it (docs/system-design.md, "Tasks and reports")."""
 
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from projectq_workers.fault import Fault
 log = logging.getLogger(__name__)
 
 _AGAIN = {408, 429}  # and every 5xx: nobody has looked at the message
+_ENOUGH = 5  # answers that break the contract
 
 
 Meanwhile = Callable[[float], None]
@@ -23,6 +25,10 @@ Meanwhile = Callable[[float], None]
 
 class Away(Exception):
     """Nobody answered, or a 5xx, or something that is no answer of ours. The same message again may be taken."""
+
+
+class Broken(Away):
+    """An answer in JSON that breaks the contract. It is not half of one, and may be the same the next time."""
 
 
 class Refused(Fault):
@@ -53,11 +59,14 @@ class Control:
         self, path: str, message: BaseModel, read: Callable[[bytes], T], meanwhile: Meanwhile = time.sleep
     ) -> T:
         """Keeps the message until somebody answers: that is how work survives a lost connection."""
-        wait, said = 0.5, 0.0
+        wait, said, broken = 0.5, 0.0, 0
         while True:
             try:
                 return self._ask(path, message, read)
             except Away as error:
+                broken += isinstance(error, Broken)
+                if broken == _ENOUGH:  # one of the two sides is wrong, and waiting does not mend it
+                    raise Refused(path.rsplit("/", 1)[-1], "internal", True, str(error)) from None
                 if time.monotonic() > said + 60:
                     said = time.monotonic()
                     log.warning("the control plane does not answer", extra={"path": path, "cause": str(error)})
@@ -85,8 +94,19 @@ class Control:
             raise _refused(path, answer.status, answer.data)
         try:
             return read(answer.data)
-        except ValidationError:  # something that stands in between, or half an answer
-            raise Away("status 200, and no answer of ours") from None
+        except ValidationError as error:
+            if _is_json(answer.data):
+                where = [".".join(map(str, e["loc"])) for e in error.errors(include_input=False)]
+                raise Broken(f"an answer that breaks the contract at {', '.join(where)[:200]}") from None
+            raise Away("status 200, and no answer of ours") from None  # half of one, or from something in between
+
+
+def _is_json(body: bytes) -> bool:
+    try:
+        json.loads(body)
+    except ValueError:
+        return False
+    return True
 
 
 def _refused(path: str, status: int, body: bytes) -> Refused:
