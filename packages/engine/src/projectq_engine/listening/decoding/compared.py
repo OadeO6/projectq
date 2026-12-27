@@ -24,7 +24,7 @@ _ENOUGH = 4
 """Words at the speed of a recitation that are believed without a look at how well they fit."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class _Difference:
     """Words that only one of the readings has, or each another one, close to each other in time."""
 
@@ -58,36 +58,13 @@ class Comparison:
         spans = [(p.start, p.end) for p in free if not p.formula]
         added = {w for words in one_after_the_other(only_bound) if self._believed(words, spans, ours) for w in words}
 
-        better = [
-            d for d in differences if d.free and d.bound and self._is_better(d, [w for w in ours if w in in_both])
-        ]
-        taken, dropped = self._chosen(better, [*ours, *(w for w in theirs if w in added)])
-        kept = without(free, dropped)
-        new = without(bound, {w for passage in bound for w in passage.words if w not in added | taken})
+        common = [w for w in ours if w in in_both]
+        better = [d for d in differences if d.free and d.bound and self._is_better(d, common)]
+        chosen = _chosen(better, [*ours, *(w for w in theirs if w in added)])
+        kept = without(free, {w for d in chosen for w in d.free})
+        taken = added.union(*(d.bound for d in chosen))
+        new = without(bound, {w for passage in bound for w in passage.words if w not in taken})
         return sorted([*kept, *new], key=lambda passage: passage.start), added
-
-    @staticmethod
-    def _chosen(better: Sequence[_Difference], words: list[Word]) -> tuple[set[Word], set[Word]]:
-        """Which words come from the bound reading, and which go for them. Three words or more that follow each other
-        do. Others must go on from the words around them, as these are by then: a word of another verse between them is
-        no reading."""
-        taken: set[Word] = set()
-        dropped: set[Word] = set()
-        certain = [len(d.bound) >= _PHRASE and follow_each_other(d.bound) for d in better]
-        rounds = [[d for d, sure in zip(better, certain, strict=True) if sure is it] for it in (True, False)]
-        for n in range(3):  # the second round of the uncertain ones: what is around them may have changed
-            waiting = []
-            for difference in rounds[min(n, 1)]:
-                after = [*(w for w in words if w not in difference.free), *difference.bound]
-                if n == 0 or _continue_their_neighbours(difference.bound, in_time(after)):
-                    words = after
-                    taken |= set(difference.bound)
-                    dropped |= set(difference.free)
-                else:
-                    waiting.append(difference)
-            if n:
-                rounds[1] = waiting
-        return taken, dropped
 
     def _take_same_phrases(self, ours: Sequence[Word], theirs: Sequence[Word]) -> None:
         """The end of 35:11 is word for word all of 22:70. A phrase from a verse outside the surah, that the bound
@@ -164,6 +141,27 @@ class Comparison:
             return False
         only_by_second = self._evidence.has_second and self._evidence.by_main(*rows, letters) < SURE
         return not (only_by_second and out_of_place(words, ours, self._flow, self._quran, self._writing))
+
+
+def _chosen(better: Sequence[_Difference], words: Sequence[Word]) -> list[_Difference]:
+    """Where the bound reading is taken. Always, if it has three words or more there that follow each other. Fewer must
+    go on from the words around them, as these are by then: a word of another verse between them is no reading."""
+    chosen = [d for d in better if len(d.bound) >= _PHRASE and follow_each_other(d.bound)]
+    for difference in chosen:
+        words = _exchanged(words, difference)
+    waiting = [d for d in better if d not in chosen]
+    for _ in range(2):  # one that is taken can make place for another
+        for difference in list(waiting):
+            after = _exchanged(words, difference)
+            if _continue_their_neighbours(difference.bound, in_time(after)):
+                words = after
+                chosen.append(difference)
+                waiting.remove(difference)
+    return chosen
+
+
+def _exchanged(words: Sequence[Word], difference: _Difference) -> list[Word]:
+    return [*(w for w in words if w not in difference.free), *difference.bound]
 
 
 def _at_one_time(one: Word, other: Word) -> bool:

@@ -135,14 +135,37 @@ Seen, and kept as it is:
 - **Another processor: not known.** All of this was measured on one kind (Intel Xeon 8259CL). Intel's library is told to use the AVX-512 instructions without the newer ones for whole numbers, as in engine1-fork. Nothing checks whether a processor has them, what it does without them was not tried, and the compiled code is made for the processor it runs on. So before a new kind of machine takes work, some recordings go through it and are compared with `steps`. The setting is read once, at the library's first product: a program that has used torch before it imports `listening` comes too late with it.
 - **The process gets an environment of its own,** as for `prepare`: torch and the libraries around it follow dozens of variables.
 
+### The first words, as they are now [tested 2026-12-27]
+
+`listening/decoding`; `first.py` says in which order. What comes out is all that the sound says clearly by itself. The passes that follow complete and correct it.
+
+1. **Which verses could it be?** The main model's letters are looked up in the whole Quran, once by consonants (`retrieval.py`) and once by all letters (`candidates.py`). The two formulas before a recitation are found here too, and hidden from what follows.
+2. **What was recited, if it was of these?** The numbers are read again as if only these verses existed (`search.py`), and the result becomes passages with times (`stretches.py`).
+3. **Which surah is it?** If nearly all words are of one, the search is made again among its verses. Where the two readings differ, the sound decides, and where it cannot, the surah (`prior.py`, `compared.py`). Whole verses are looked for in sound that no word explains (`spotted.py`). Here the second model is asked, where the main one is not sure (`likelihood/evidence.py`).
+4. **Was much of it not understood?** Then the main model hears a copy without echo and noise, unless the sound is plainly talk (`again.py`, `sound/enhanced.py`).
+5. **Times and places:** no word goes on into a pause or is held longer than anybody holds it (`times.py`); a verse that stands in several places of the Quran is the one that its neighbours show (`labels.py`).
+
+**Compared** from the numbers that the reference kept: RESULT_OF_THE_RUN
+
+Each threshold stands beside its reason where engine1-fork's code or documents give one, and where nobody knows it, that is said.
+
+Otherwise than in engine1-fork, on purpose:
+
+- **What fails, fails.** There, an error while the clearer copy is made, or in the second model, was logged and the recording went on without it. Here it ends the attempt, as rows 1 and 2 of "What changes" want it: the same sound must give the same words, whether memory was short or not.
+- **The second model is a part of the engine,** not an option that is off when a file is missing.
+- **The tables are made from the text when the engine starts** (TABLE_SECONDS), not read from pickles. They were the same, entry by entry.
+- **The Arabic is Tanzil's** (decision 0012), in the folder of models as `quran.txt`, so that its checksum is part of the set's name. All 77,429 words have the letters that engine1-fork's text gave them, and all verses the same twins.
+
+**What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, NUMBA_SECONDS) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model.
+
 ### Before the first comparison
 
 - **The runner** [built], `tests/parity/run_package.py`: the package over a list of recordings, one process, resuming like the reference's. For each it keeps what `results.py` reads. The engine's commit is the last one that changed the engine or its libraries; a tree in which they are changed and not committed is refused, and so are a folder with results of another commit or other models, an engine imported from elsewhere, and libraries in other versions than `uv.lock` names. Switches for the libraries in somebody's shell do not reach them. A failure of the engine is no result: the others go on, and it is tried again at the next start.
-- **The first half of `listen`** [built], from the sound to the main model's numbers: below, "The main model, as it is now".
+- **The first half of `listen`** [built], from the sound to the main model's numbers: above, "The main model, as it is now".
 - **The models are a folder** [built] with names of our own, `models.json` with the checksum of each file, and that file's own checksum as the name of the set (`made_by.models`). The name is given only after every file was read and is the one listed (5 s for the main model): a damaged one is loaded without a word. `tests/parity/make_models.py` makes it from the frozen engine1-fork; here it is `/home/ubuntu/projectq-engine-models`, with links to engine1-fork's files. It grows with each part that is moved.
 - **Two facts about each word of the Quran instead of the translations inside `listen`** [made]: which punctuation of the inner English reference follows it, and whether it has English of its own. They are `words.json` in that folder, 285 KB, made by the same script. Not in git: it comes from Saheeh International, which is in copyright (`licences.md`), and is made anew when that one is replaced. Tried on the frozen engine1-fork: thirteen recordings, 272 captions, with nothing but this table in the place of the inner reference and with another translation on show, gave the same words, cuts, times, doubts and notes as the reference (tested 12-27). So `listen` takes nothing else from a translation.
-- **The way in for saved output** [proposed]. The second half of `listen` takes the sound and the main model's numbers and gives the Recognition. The public call joins both; the runner may call the second alone, with the numbers the reference kept. Then a comparison of the steps takes a third of the time.
-- **What each pass did** [proposed]. The runner writes `passes.json` in the reference's form as well: what each pass changed, and the words after each, for `steps`. The one file that says in which order the passes run keeps this when it is asked to; the public `listen` does not ask.
+- **The way in for saved output** [built]. The second half of `listen` takes the sound and the main model's numbers. The runner's `--numbers REFERENCE` gives it those that the reference kept, also for the clearer copy, and `steps` then says that the main model was not compared. Results with and without it do not go into one folder.
+- **What each pass did** [built as far as the engine goes]. The runner writes `passes.json` in the reference's form: the words after each step, for `steps`. The one file that says in which order the passes run will keep this when it is asked to; the public `listen` does not ask.
 
 ### What moves, and where [proposed]
 

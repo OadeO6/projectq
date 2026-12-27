@@ -18,7 +18,7 @@ None of these is shown to a user. They sit inside the engine and influence where
 
 | Inside the engine | Now from | Trouble | Replace by |
 |---|---|---|---|
-| Everyday spelling of the Arabic words | Quran.com | same terms as the text | Tanzil's "Simple" text, same licence |
+| Everyday spelling of the Arabic words. In our own engine: `spelling.json` in the folder of models, not in git | Quran.com | same terms as the text | Tanzil's "Simple" text, same licence |
 | English word meanings, used to divide translations | Quran.com | same | Learning from the verses alone. The engine already does that for Persian and Russian |
 | Saheeh International, used as the inner reference for cutting. In our own engine: only `words.json` in the folder of models, two digits for each word that were derived from it (`engine.md`), never the text | Quran.com | in copyright, no permission found | A public-domain translation; or cut for each language apart (`recognition-format.md`), which also cures the empty captions |
 | Arabic grammar table | a changed copy of the Quranic Arabic Corpus | no licence on the copy; GPL and "no changes" on the original | MASAQ, a grammar data set built on Tanzil's text, CC BY 3.0 according to its article. Not tried |
