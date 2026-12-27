@@ -178,9 +178,11 @@ create table processing.attempts (
   ended    timestamptz,
   outcome  text check (outcome in ('accepted', 'late', 'kept')), -- what it was told, and is told again
   error    text,                      -- it ended with a failure
+  retryable boolean,                  -- which another try could mend, or not
   unique (dispatch, key),
   check ((ended is null) = (outcome is null)),
-  check (error is null or ended is not null)
+  check (error is null or ended is not null),
+  check ((error is null) = (retryable is null))
 );
 
 -- What happened, and when. Only appended. A job's end is the notice to its caller, written with the change itself.

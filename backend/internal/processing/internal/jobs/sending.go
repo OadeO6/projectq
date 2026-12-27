@@ -57,10 +57,11 @@ func pauseBefore(lost int32) time.Duration {
 }
 
 // SendAgain replaces a Dispatch whose run Hatchet has lost, or ended without a result. It does nothing when that is not
-// wanted any more, or while a node is still at work on it: that node will deliver.
-func (j *Jobs) SendAgain(ctx context.Context, dispatch uuid.UUID) (again bool, err error) {
+// wanted any more, or while a node is still at work on it: that node will deliver. deaf: nodes could not report lately, so
+// their silence says nothing.
+func (j *Jobs) SendAgain(ctx context.Context, dispatch uuid.UUID, deaf bool) (again bool, err error) {
 	return inTx(ctx, j, func(q *queries.Queries) (bool, error) {
-		s, idle, err := lost(ctx, q, dispatch)
+		s, idle, err := lost(ctx, q, dispatch, deaf)
 		if err != nil || !idle {
 			return false, err
 		}
@@ -70,37 +71,40 @@ func (j *Jobs) SendAgain(ctx context.Context, dispatch uuid.UUID) (again bool, e
 		if err := q.StopQuietly(ctx, dispatch); err != nil {
 			return false, err
 		}
-		if err := q.SendAgain(ctx, queries.SendAgainParams{ID: dispatch, Seconds: pauseBefore(s.dispatch.Before + 1).Seconds()}); err != nil {
-			return false, err
+		pause := pauseBefore(s.dispatch.Before + 1)
+		if err := q.SendAgain(ctx, queries.SendAgainParams{ID: dispatch, Seconds: pause.Seconds()}); err != nil || pause > 0 {
+			return err == nil, err
 		}
 		return true, q.Wake(ctx)
 	})
 }
 
-// RunFailed notes that a run has failed for good: Hatchet has tried as often as the task allows. The last Attempt says why.
-func (j *Jobs) RunFailed(ctx context.Context, dispatch uuid.UUID) (failed bool, err error) {
+// RunFailed notes that a run has failed for good: Hatchet has tried as often as the task allows. The last failure says why.
+// deaf: as for SendAgain.
+func (j *Jobs) RunFailed(ctx context.Context, dispatch uuid.UUID, deaf bool) (failed bool, err error) {
 	return inTx(ctx, j, func(q *queries.Queries) (bool, error) {
-		s, idle, err := lost(ctx, q, dispatch)
+		s, idle, err := lost(ctx, q, dispatch, deaf)
 		if err != nil || !idle {
 			return false, err
 		}
 		code, build := "internal", (*string)(nil)
-		last, err := maybe(q.LastAttempt(ctx, dispatch))
+		last, err := maybe(q.LastFailure(ctx, queries.LastFailureParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering}))
 		if err != nil {
 			return false, err
 		}
-		if last != nil && last.Error != nil && *last.Error != stopped {
-			code, build = *last.Error, &last.Build
+		again := true
+		if last != nil {
+			code, build, again = *last.Error, &last.Build, *last.Retryable
 		}
-		return true, s.giveUp(ctx, q, code, true, build)
+		return true, s.giveUp(ctx, q, code, again, build)
 	})
 }
 
 // lost locks what a Dispatch is for. idle: it is still to be done, and no node is at work on it.
-func lost(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subject, idle bool, err error) {
+func lost(ctx context.Context, q *queries.Queries, dispatch uuid.UUID, deaf bool) (s subject, idle bool, err error) {
 	if s, err = lock(ctx, q, dispatch); err != nil || !s.open || s.dispatch.Stopped != nil {
 		return s, false, err
 	}
-	atWork, err := q.AtWork(ctx, dispatch)
+	atWork, err := s.atWork(ctx, q, deaf)
 	return s, !atWork, err
 }

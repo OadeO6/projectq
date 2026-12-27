@@ -249,7 +249,7 @@ const slack = 100
 
 // Recognized takes the result of a recognize. Its file is in storage already, under the id that NewID gave. The first
 // result closes the Work and moves every job on that waits for it. When its own Work was cancelled or has failed
-// meanwhile, and new Work was begun for the same sound, that is the one it closes.
+// meanwhile, and new Work was begun for the same sound, that is the one it closes: unless its build was replaced meanwhile.
 func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said string, r contract.Recognition) (string, error) {
 	at, err := moment(said)
 	if err != nil {
@@ -276,7 +276,7 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 		}
 		closes, have := s.thing.work, s.done // the Work it closes
 		if !s.open && !s.done {
-			if closes, err = maybe(q.OpenWork(ctx, s.audio.ID)); err != nil {
+			if closes, err = maybe(q.OpenWorkFor(ctx, queries.OpenWorkForParams{Audio: s.audio.ID, Build: a.Build})); err != nil {
 				return "", err
 			}
 			if have, err = q.HasRecognition(ctx, queries.HasRecognitionParams{Audio: s.audio.ID, Build: &a.Build}); err != nil {
@@ -412,7 +412,7 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 		if s.done {
 			out = late
 		}
-		if err := q.AttemptEnded(ctx, queries.AttemptEndedParams{ID: a.ID, Outcome: &out, Error: &m.Code}); err != nil {
+		if err := q.AttemptEnded(ctx, queries.AttemptEndedParams{ID: a.ID, Outcome: &out, Error: &m.Code, Retryable: &m.Retryable}); err != nil {
 			return "", err
 		}
 		if err := attemptEvent(ctx, q, a.ID, "failure", at, info{"code": m.Code, "retryable": m.Retryable, "in": m.Stage, "detail": m.Detail}); err != nil {
@@ -428,12 +428,23 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 // giveUp ends a Dispatch that will bring nothing. What it is for goes on as long as another copy of it is under way: the
 // provider's budget is used up, and a node of ours is at work on the same. Without one, that ends too, and with it every
 // job that waits for it. again: would sending the same once more make sense?
+//
+// While another node is at work on this Dispatch, or one that was silent is back, nothing ends, not even the Dispatch: the
+// reconciler comes to it again, and so hears when that node ends without a result.
+//
+// What is wrong with a file is wrong for every node: that ends its job at once.
 func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, again bool, build *string) error {
+	final := s.thing.job != nil && slices.Contains(fileCodes, code)
+	if !final {
+		if working, err := s.atWork(ctx, q, false); err != nil || working {
+			return err
+		}
+	}
 	if err := q.StopQuietly(ctx, s.dispatch.ID); err != nil {
 		return err
 	}
-	if s.thing.job == nil {
-		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Work: s.thing.work, Rendering: s.thing.rendering})
+	if !final {
+		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering})
 		if err != nil || len(others) > 0 {
 			return err
 		}
@@ -463,6 +474,11 @@ func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, ag
 	}
 	public, retryable := shown(code, again)
 	return q.JobsFailed(ctx, queries.JobsFailedParams{Jobs: jobs, Error: public, Retryable: retryable, Info: info{"code": code}.bytes()})
+}
+
+// atWork: is a node working on it? deaf: no report could reach us, so any node that has not ended counts.
+func (s subject) atWork(ctx context.Context, q *queries.Queries, deaf bool) (bool, error) {
+	return q.AtWork(ctx, queries.AtWorkParams{ID: s.dispatch.ID, Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Deaf: deaf})
 }
 
 func attemptOf(ctx context.Context, q *queries.Queries, attempt uuid.UUID) (a queries.Attempt, d queries.Dispatch, err error) {

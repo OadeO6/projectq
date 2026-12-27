@@ -173,6 +173,24 @@ func (q *Queries) OpenWork(ctx context.Context, audio uuid.UUID) (uuid.UUID, err
 	return id, err
 }
 
+const openWorkFor = `-- name: OpenWorkFor :one
+select id from processing.works where audio = $1 and kind = 'recognition' and state = 'open'
+  and exists (select from processing.engine_builds b where b.build = $2 and b.status = 'accepted')
+`
+
+type OpenWorkForParams struct {
+	Audio uuid.UUID
+	Build string
+}
+
+// The open Work for a sound that a result of this build may close: a replaced build's results are not reused.
+func (q *Queries) OpenWorkFor(ctx context.Context, arg OpenWorkForParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, openWorkFor, arg.Audio, arg.Build)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const preparedAudio = `-- name: PreparedAudio :one
 insert into processing.audios (sound_hash, duration, decoder, upload, sound_key, sound_made) values ($1, $2, $3, $4, $5, statement_timestamp())
 on conflict (sound_hash) do update set upload = excluded.upload, sound_key = excluded.sound_key, sound_made = excluded.sound_made

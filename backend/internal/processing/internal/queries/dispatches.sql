@@ -9,12 +9,16 @@ select * from processing.dispatches where id = $1;
 select d.id, d.mode, d.priority, exists (
   select from processing.attempts a where a.dispatch = d.id and a.ended is null and a.heard > statement_timestamp() - interval '2 minutes') as at_work
 from processing.dispatches d
-where d.stopped is null and (d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering));
+where d.stopped is null and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering));
 
--- name: StopDispatches :exec
+-- name: StopDispatches :one
 -- What they were for has ended. A run that was started is to be cancelled in Hatchet, except the one that brought the end.
-update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null and id is distinct from sqlc.narg(by))
-where stopped is null and (job = sqlc.narg(job) or work = sqlc.narg(work) or rendering = sqlc.narg(rendering));
+-- Is there one to cancel?
+with stopped as (
+  update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null and id is distinct from sqlc.narg(by))
+  where stopped is null and (job = sqlc.narg(job) or work = sqlc.narg(work) or rendering = sqlc.narg(rendering))
+  returning cancel)
+select coalesce(bool_or(cancel), false)::boolean from stopped;
 
 -- name: StopThese :exec
 update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null)
@@ -40,7 +44,8 @@ select * from processing.attempts where id = $1 for no key update;
 update processing.attempts set heard = statement_timestamp(), n = $2, stage = $3, part = $4 where id = $1;
 
 -- name: AttemptEnded :exec
-update processing.attempts set heard = statement_timestamp(), ended = statement_timestamp(), outcome = $2, error = $3 where id = $1;
+update processing.attempts set heard = statement_timestamp(), ended = statement_timestamp(), outcome = $2, error = $3, retryable = $4
+where id = $1;
 
 -- name: Wanted :one
 -- Does somebody still wait for what this Dispatch is for?

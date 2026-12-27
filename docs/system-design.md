@@ -123,7 +123,7 @@ Every task sets its own limits, because Hatchet's defaults would hurt us (`resea
 |---|---|---|
 | No node online | The job waits and runs when one arrives | tested |
 | Hatchet loses a run | The reconciler stores a new Dispatch, and it is sent again | tested |
-| Hatchet is away, or we stop between storing and sending | The Dispatch waits and is sent afterwards; its key keeps it to one run | key tested, the sender is M1 (`data-model.md`) |
+| Hatchet is away, or we stop between storing and sending | The Dispatch waits and is sent afterwards; its key keeps it to one run | tested (`data-model.md`, "Sending") |
 | A node dies mid-job | Restarted elsewhere after about 28 s | tested |
 | A node loses its network for a short time | Nothing; it carries on | tested, 12 s |
 | ... for longer | Another node runs the job too; the late copy is refused; the node works again afterwards | tested, 120 s |
@@ -131,7 +131,7 @@ Every task sets its own limits, because Hatchet's defaults would hurt us (`resea
 | Hatchet restarts | Running and waiting jobs all complete, none twice | tested |
 | The control plane restarts | Same | tested |
 | The user cancels | Engine stopped within 0.1 s, slot free at once; a waiting job never starts | tested |
-| A recording crashes the engine again and again | After 3 attempts the reconciler marks the job failed; the next job is unharmed | tested, without an error code yet |
+| A recording crashes the engine again and again | After 3 attempts the reconciler marks the job failed; the next job is unharmed | tested; the job shows `processing_failed`, the Work remembers the code and the build |
 | The provider is down | Retry; use the other mode only if the job allows it (R8) | proposed |
 | Modal refuses for its own budget | As a provider outage | proposed (`security.md`) |
 | A stage takes far longer than its history | Marked slow, the owner told | proposed (`operations.md`) |

@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -404,6 +405,75 @@ func TestCancellingTheLastStopsTheWork(t *testing.T) {
 	}
 }
 
+func TestAReplacedBuildClosesNoNewWork(t *testing.T) {
+	w := newWorld(t)
+	a := w.job("a", nil)
+	old := w.start(w.only("work", w.work(a)), "b1")
+	w.ok(w.j.Cancel(t.Context(), a))
+	w.exec(`update processing.engine_builds set status = 'replaced' where build = 'b1'`) // its captions may be wrong
+	b := w.job("a", nil)
+	good := w.start(w.only("work", w.work(b)), "b2")
+	w.says(kept)(w.recognized(old, "b1"))
+	w.is(b, "recognising")
+	w.says(accepted)(w.recognized(good, "b2"))
+	w.is(b, "finishing")
+	if got := w.text(`select build from processing.recognitions r join processing.job_outputs o on o.recognition = r.id where o.job = $1 limit 1`, b); got != "b2" {
+		t.Errorf("the job got what build %s heard", got)
+	}
+}
+
+// listening counts the signals that are committed from now on.
+func (w *world) listening() (signals func() int) {
+	w.Helper()
+	conn, err := w.pool.Acquire(w.Context())
+	w.ok(err)
+	w.Cleanup(conn.Release)
+	_, err = conn.Exec(w.Context(), "listen "+Signal)
+	w.ok(err)
+	return func() (n int) {
+		for {
+			ctx, cancel := context.WithTimeout(w.Context(), 200*time.Millisecond)
+			_, err := conn.Conn().WaitForNotification(ctx)
+			cancel()
+			if err != nil {
+				return n
+			}
+			n++
+		}
+	}
+}
+
+func TestTheSenderIsWokenOnlyForSomethingToDo(t *testing.T) {
+	w := newWorld(t)
+	signals := w.listening()
+	a := w.job("a", nil)
+	if signals() == 0 {
+		t.Error("something is to be sent, and nobody was woken")
+	}
+	w.ok(w.j.Cancel(t.Context(), a)) // nothing had been sent: nothing is to be cancelled
+	if n := signals(); n != 0 {
+		t.Errorf("woken %d times for nothing", n)
+	}
+	b := w.job("a", nil)
+	w.sentToHatchet()
+	signals()
+	w.ok(w.j.Cancel(t.Context(), b)) // its run is
+	if signals() == 0 {
+		t.Error("a run is to be cancelled, and nobody was woken")
+	}
+	c := w.job("a", nil)
+	w.sentToHatchet()
+	signals()
+	for lost, want := range []int{1, 0} { // the first time at once, then after a pause
+		w.sentToHatchet()
+		again, err := w.j.SendAgain(t.Context(), w.id(`select id from processing.dispatches where work = $1 and stopped is null`, w.work(c)), false)
+		w.ok(err)
+		if n := signals(); !again || n != want {
+			t.Errorf("lost %d times: sent again %t, woken %d times", lost+1, again, n)
+		}
+	}
+}
+
 func TestSomebodyMoreUrgentJoins(t *testing.T) {
 	w := newWorld(t)
 	work := w.work(w.job("a", nil))
@@ -639,6 +709,7 @@ func TestFailures(t *testing.T) {
 	fails(w.start(d, "b1"), "cancelled", false) // Hatchet stopped it: no fault
 	w.is(a, "recognising")
 	kept1 := w.start(d, "b1")
+	w.exec(`update processing.attempts set heard = now() - interval '3 minutes' where id = $1`, kept1.Attempt) // cut off
 	fails(w.start(d, "b1"), "engine_crashed", false)
 	w.is(a, "failed processing_failed false")
 	w.is(b, "failed processing_failed false")
