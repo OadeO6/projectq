@@ -46,6 +46,12 @@ class Result:
             raise ValueError(f"{wrong}: not one text for each of the {captions} captions")
 
 
+def check_apart(reference: Path, new: Path) -> None:
+    """A folder agrees with itself, whatever is in it."""
+    if reference.resolve() == new.resolve():
+        raise ValueError(f"{reference} is compared with itself")
+
+
 def read(path: Path) -> Result:
     """`result.json` of a recording, as run_engine1.py writes it (`json`, `about`) or as a run of the package does:
 

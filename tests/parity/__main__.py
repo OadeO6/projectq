@@ -1,15 +1,14 @@
 import argparse
 import sys
-from collections import Counter
 from pathlib import Path
 
 from tests.parity.prepared import differences
 from tests.parity.recordings import Recording, census, fast_set
 from tests.parity.report import PARTS, report
-from tests.parity.steps import together
+from tests.parity.steps import follow
 
 IN_PART = 3
-"""The exit code when nothing is wrong with what was compared, and something was left out on request."""
+"""The exit code when nothing is wrong with what was compared, and something was not compared."""
 
 
 def main() -> int:
@@ -40,7 +39,9 @@ def main() -> int:
     if a.call == "prepare":
         return prepare(recordings, a.reference, left_out=len(listed) - len(recordings))
     if a.call == "steps":
-        return steps(recordings, a.reference, a.new)
+        followed = follow(recordings, a.reference, a.new, left_out=len(listed) - len(recordings))
+        print(followed.text(), end="")
+        return 1 if followed.parted else IN_PART if followed.not_compared else 0
     made = report(recordings, a.reference, a.new, without=a.without, left_out=len(listed) - len(recordings))
     print(made.text(), end="")
     return (IN_PART if made.left_out else 0) if made.passes else 1
@@ -53,21 +54,6 @@ def prepare(recordings: list[Recording], reference: Path, left_out: int) -> int:
         print(f"{recording.name}: {differs or 'same'}", flush=True)
     print(f"{len(recordings)} files prepared, {different} differ; {left_out} left out")
     return 1 if different else IN_PART if left_out else 0
-
-
-def steps(recordings: list[Recording], reference: Path, new: Path) -> int:
-    """0: all go the whole way together. 3: none parts, but some are not there or have not gone all of the way."""
-    ends: Counter[str] = Counter()
-    for r in recordings:
-        if missing := [str(f) for f in (reference / r.name, new / r.name) if not (f / "result.json").exists()]:
-            ends["missing"] += 1
-            print(f"{r.name}: missing: {', '.join(missing)}")
-            continue
-        found = together(reference / r.name, new / r.name)
-        ends["parts" if found.parts_at else "the whole way" if found.whole else f"as far as {found.until}"] += 1
-        print(f"{r.name}: {found}")
-    print(", ".join(f"{end}: {n}" for end, n in ends.most_common()))
-    return 1 if ends["parts"] else 0 if set(ends) == {"the whole way"} else IN_PART
 
 
 if __name__ == "__main__":

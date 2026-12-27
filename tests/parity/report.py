@@ -18,7 +18,7 @@ from typing import Any
 from tests.parity.compare import Difference, clock, compare
 from tests.parity.quran import arabic
 from tests.parity.recordings import Recording
-from tests.parity.results import MADE_BY, Result, read
+from tests.parity.results import MADE_BY, Result, check_apart, read
 from tests.parity.run_engine1 import why_not
 
 VERDICTS = Path(__file__).with_name("verdicts.toml")
@@ -125,8 +125,7 @@ def report(
     left_out: int = 0,
 ) -> Report:
     """`left_out`: how many recordings of the list are not among these."""
-    if reference.resolve() == new.resolve():
-        raise ValueError(f"{reference} is compared with itself")
+    check_apart(reference, new)
     made = Report(verdicts=read_verdicts(verdicts), not_compared=[NOT_YET, NEVER])
     made.left_out += [PARTS[part] for part in sorted(without)]
     made.left_out += [f"{left_out} other recordings of the list"] if left_out else []

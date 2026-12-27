@@ -1,6 +1,7 @@
 """How the main model is asked, with a tiny one of random weights in its place. That the real one gives engine1-fork's
 numbers to the bit is shown by `python -m tests.parity steps` (docs/engine.md)."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,23 +13,39 @@ import soundfile
 import torch
 from projectq_engine.listening.models.main import MainModel, Numbers
 from projectq_engine.listening.sound import RATE, Samples, read
+from torch._dynamo.exc import FailOnRecompileLimitHit
 from transformers import Wav2Vec2Config, Wav2Vec2ForCTC
 
 
+class Compiled:
+    """Stands in the place of what torch.compile gives, which takes minutes to make."""
+
+    def __init__(self, model: Any, dynamic: bool) -> None:
+        assert dynamic, "or it would be compiled for each length anew"
+        self._model = model
+        self.threads: list[int] = []
+        """How many there were, each time it heard something."""
+
+    def __call__(self, sound: torch.Tensor) -> Any:
+        self.threads.append(torch.get_num_threads())
+        return self._model(sound)
+
+
 @pytest.fixture(scope="module")
-def model(tmp_path_factory: pytest.TempPathFactory) -> MainModel:
+def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
     folder = tmp_path_factory.mktemp("main")
-    layers: dict[str, Any] = {
-        "num_hidden_layers": 1,
-        "num_attention_heads": 2,
-        "hidden_size": 16,
-        "intermediate_size": 16,
-    }
-    torch.manual_seed(1)
+    layers: dict[str, Any] = {"num_hidden_layers": 1, "num_attention_heads": 2, "hidden_size": 16}
     kind: dict[str, Any] = {"feat_extract_norm": "layer", "do_stable_layer_norm": True}  # as the real one's
-    Wav2Vec2ForCTC(Wav2Vec2Config(vocab_size=5, conv_dim=(16,) * 7, **kind, **layers)).save_pretrained(folder)
-    with pytest.MonkeyPatch.context() as patch:  # compiling it would take longer than all the rest
-        patch.setattr(torch, "compile", lambda model, dynamic: model)
+    config = Wav2Vec2Config(vocab_size=5, conv_dim=(16,) * 7, intermediate_size=16, **kind, **layers)
+    torch.manual_seed(1)
+    Wav2Vec2ForCTC(config).save_pretrained(folder)
+    return folder
+
+
+@pytest.fixture(scope="module")
+def model(folder: Path) -> MainModel:
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(torch, "compile", Compiled)
         return MainModel(folder)
 
 
@@ -69,8 +86,37 @@ def test_a_last_window_of_less_than_four_seconds_is_not_opened(model: MainModel)
         assert rows[:-1] == joints, seconds
 
 
-def test_every_machine_takes_as_many_threads(model: MainModel) -> None:
-    assert torch.get_num_threads() == 2, "with another number the real model gives other numbers"
+def test_the_compiled_model_hears_every_window_with_two_threads(model: MainModel) -> None:
+    """With another number of threads, or not compiled, the real model gives other numbers."""
+    compiled = model._model
+    assert isinstance(compiled, Compiled)
+    compiled.threads.clear()
+    torch.set_num_threads(5)  # as another library in the process may do
+    model.hear(noise(100))
+    assert compiled.threads == [2, 2, 2]
+
+
+def test_it_does_not_go_on_with_a_model_that_is_not_compiled(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    told = "told not to compile"
+    with torch._dynamo.config.patch(disable=True), pytest.raises(RuntimeError, match=told):  # TORCH_COMPILE_DISABLE
+        MainModel(folder)
+    with torch._dynamo.config.patch(suppress_errors=True), pytest.raises(AssertionError, match="suppress_error"):
+        MainModel(folder)  # TORCHDYNAMO_SUPPRESS_ERRORS
+    monkeypatch.setenv("TORCHDYNAMO_DISABLE", "1")
+    with pytest.raises(RuntimeError, match=told):
+        MainModel(folder)
+
+
+@pytest.mark.filterwarnings("ignore:Dynamo detected a call")
+def test_nor_when_torch_has_compiled_it_too_often(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Short sounds need another one. torch gives up at some number, and would go on without a word."""
+    compile = torch.compile
+    monkeypatch.setattr(torch, "compile", lambda model, dynamic: compile(model, dynamic=dynamic, backend="eager"))
+    with torch._dynamo.config.patch(recompile_limit=1):
+        model = MainModel(folder)
+        model.hear(noise(2))
+        with pytest.raises(FailOnRecompileLimitHit):
+            model.hear(noise(0.5))
 
 
 def test_there_are_as_many_rows_as_engine1_fork_counts(model: MainModel) -> None:
@@ -99,8 +145,31 @@ def test_a_sound_is_read_as_it_was_written(tmp_path: Path) -> None:
             read(tmp_path / "other.wav")
 
 
+HEAVY = "{'torch', 'transformers', 'ctranslate2', 'onnxruntime', 'numba', 'scipy', 'soundfile'}"
+
+
 def test_preparing_needs_none_of_the_models_libraries() -> None:
     """The light worker installs the package without the extra `listen` (docs/code-structure.md)."""
-    heavy = "{'torch', 'transformers', 'ctranslate2', 'onnxruntime', 'numba', 'scipy', 'soundfile'}"
-    asked = f"import sys, projectq_engine; print(sorted({heavy} & sys.modules.keys()))"
-    assert subprocess.run([sys.executable, "-c", asked], check=True, capture_output=True, text=True).stdout == "[]\n"
+    assert said_by(f"import sys, projectq_engine; print(sorted({HEAVY} & sys.modules.keys()))") == "[]"
+
+
+def test_intels_library_is_told_its_instructions_before_it_is_there() -> None:
+    """It reads that once. Whatever a shell or a container says of it does not count."""
+    told = """
+import os, sys
+class Told:
+    def find_spec(self, name, *_):
+        if name in ("torch", "ctranslate2"):
+            print(name, os.environ["MKL_ENABLE_INSTRUCTIONS"])
+sys.meta_path.insert(0, Told())
+import projectq_engine.listening.models.main
+"""
+    assert said_by(told, MKL_ENABLE_INSTRUCTIONS="AVX2").splitlines()[0] == "torch AVX512"
+
+
+def said_by(program: str, **environment: str) -> str:
+    asked = subprocess.run(
+        [sys.executable, "-c", program], env=os.environ | environment, capture_output=True, text=True
+    )
+    assert asked.returncode == 0, asked.stderr
+    return asked.stdout.strip()

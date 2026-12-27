@@ -27,19 +27,23 @@ own edge, where it knows what comes before and after."""
 
 class MainModel:
     def __init__(self, folder: Path) -> None:
-        """The model is compiled when it first hears something, which needs a C++ compiler and takes a minute or two,
-        once on a machine: torch keeps the result in a cache of its own.
+        """The model is compiled when it first hears something, and again for the first sound under 1.28 s, under 0.42 s
+        and so on: five times at most. That needs a C++ compiler, and minutes on a machine that has never done it
+        (docs/engine.md).
 
-        When that fails the engine fails, and does not go on with the plain model as engine1-fork did: that one gives
-        slightly other numbers.
+        Without compiling, the model gives slightly other numbers. So whatever makes torch go on without it is a
+        failure here: a switch in the environment, an error of the compiler, too many kinds of length.
         """
-        torch.set_num_threads(THREADS)
-        model: torch.nn.Module = Wav2Vec2ForCTC.from_pretrained(folder)
-        self._model = torch.compile(model, dynamic=True)  # for windows of any length: compiled once, not for each
+        torch.compiler.config.fail_on_recompile_limit_hit = True  # torch refuses this together with hiding errors
+        model: torch.nn.Module = Wav2Vec2ForCTC.from_pretrained(folder, local_files_only=True)
+        self._model = torch.compile(model, dynamic=True)
+        if self._model is model or torch._dynamo.config.disable:
+            raise RuntimeError("torch is told not to compile (TORCHDYNAMO_DISABLE or TORCH_COMPILE_DISABLE)")
 
     def hear(self, sound: Samples) -> Numbers:
         """One window at a time. Several at once would be faster and give slightly other numbers, enough to turn a close
         decision between two verses."""
+        torch.set_num_threads(THREADS)  # each time: it holds for the whole process, and other libraries set it too
         shared = _WINDOW - _STEP  # a window that would hold no more than this has nothing new to hear
         starts = range(0, max(1, len(sound) - shared), _STEP)
         windows = [self._window(sound[start : start + _WINDOW]) for start in starts]
