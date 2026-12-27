@@ -10,11 +10,11 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
-- **Room on the disk.** 88 % is used (12-27). The Go build cache, `/home/ubuntu/.cache/go-build`, holds 9 GB and can be deleted; other Go projects on this server use it too, and their next build would be slower.
-- **The go for M1 step 3 (storage) and step 5 (the API).** A real recording can go from upload to captions only when both exist. Recommended: yes to both, step 3 first. It uses the bucket `projectq-dev`, which is there and empty; the cost is cents.
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
+
+**M1 step 3 (storage) and step 5 (the API) are under way** (the owner's go, 2026-12-28), by a second agent in the `projectq` Herdr tab; the first goes on with the workers and the engine. What is needed but not now, with the moment each must be done by: `plans/later.md`.
 
 **M1 steps 1 and 2 are done** (2026-12-27; evidence in `plans/README.md`): what is stored, the rules a job follows, and the sender, the reconciler and the checker, which run inside the backend. Nothing calls them yet: a job can be made only by a test, until steps 3 to 5.
 

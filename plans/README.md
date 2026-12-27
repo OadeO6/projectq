@@ -184,4 +184,4 @@ The setup per machine with HTTPS (`docs/deployment.md`), backups with one restor
 
 ## Later on purpose
 
-None of these changes the processing path: the private network and remote nodes (one server today), the CDN domain, Telegram or Slack, anything about users (R31), the second copy of files.
+What is known to be needed but not now, each with the moment it must be done by: `plans/later.md`.
