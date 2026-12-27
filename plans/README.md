@@ -171,6 +171,9 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
    - Left: the light worker still calls engine1-fork.
 4. **`listen`,** as it is. Done when the fast set passes from the files.
    **Under way.** The first half, from the sound to the main model's numbers, gives the reference's numbers to the bit (2026-12-27).
+   - Then the second half, in the order in which the words are made, each part held against the reference with `steps`: the text and what is measured of the sound, up to the first words (`decode`); the passes in their order; the last passes and the captions.
+   - 21 of the 174 recordings ask the reading model for more verses after a first round of passes, and may then be decoded a second time. The reference keeps the words of the last round only, so these can be compared from `decode` on only when all passes are there.
+   - How many recordings a pass changes says how much it can be trusted once it is moved: `B`, `U`, `M`, `T` and `W` change 44 to 75 of them, `Z`, `V`, `J` and `surah-open` one each.
 5. **`render`,** and with it the comparison of whole caption files. Done when the fast set passes in Yusuf Ali, and the other Sources once.
 6. **The checkpoint:** the census passes, and the package takes the place of the stand-in behind the CPU node.
 7. **The clean-up,** step by step (`docs/engine.md`, "What changes, and in which order"), each checked with the fast set.
