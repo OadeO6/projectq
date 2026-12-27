@@ -127,7 +127,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
 
 ## M3: the engine package (alongside M1 and M2)
 
-`docs/engine.md`, "Moving it". The longest chain before launch: identical captions first, then the replacements in `docs/licences.md` one at a time, each checked the same way, then a new Modal deployment (the owner's call). It starts early so launch does not wait on it. Its heavy checks need a machine (waits for the owner, `docs/status.md`). Done when the package replaces engine1-fork behind the contract.
+`docs/engine.md`, "Moving it". The longest chain before launch: no recording worse first (identical, or different and as correct: `docs/engine.md`, R41), then the replacements in `docs/licences.md` one at a time, each checked the same way, then a new Modal deployment (the owner's call). It starts early so launch does not wait on it. Its heavy checks run on this server, selectively (`docs/engine.md`, "Moving it"). Done when the package replaces engine1-fork behind the contract.
 
 ## M4: ready to go live
 

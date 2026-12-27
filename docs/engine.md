@@ -45,8 +45,16 @@ That rendering apart from listening is sound was checked twice: a result re-rend
 
 1. Freeze engine1-fork at a tag. It is the reference.
 2. Move only the runtime (about 60 of its 230 modules) behind these three calls.
-3. Acceptance: **identical captions**, compared through the conversion in `../spikes/recognition-format/`, on the census (716 recordings), the 101 real videos and the QAB excerpts. Only after that, clean up, one step at a time, each step checked the same way.
-4. Models become versioned, checksummed files in object storage.
+3. **Acceptance: no recording worse.** A result can differ and still be correct (R41): another processor, the int8 path or a cleanup can move an end by a few milliseconds, or choose a cut that is just as right. So every difference is classified, as engine1-fork's replays do (`engine1-fork/docs/WORKING_AGREEMENTS.md`, rules 8 and 10), compared through the conversion in `../spikes/recognition-format/`:
+   - **same**;
+   - **timing only:** beginnings stay exact; small differences at an end are fine, as long as the text does not vanish before its word is finished;
+   - **structural:** another verse, word, cut or flag. Each one is read against the audio, and listened to, and judged better, as good, or worse. One worse is a failure.
+4. **Selective, not exhaustive** (R41). The experiment already did the heavy lifting, so runs are chosen, not repeated:
+   - **while working, a fast set:** the 101 real videos, the QAB excerpts, and the census recordings that cover the classes engine1-fork found hard (`engine1-fork/docs/ISSUES.md`), a few hours;
+   - **the full census only at checkpoints:** once when the move is complete, and after each licence replacement;
+   - **on this server** (R32): the reference engine is run here once and its results kept, because both sides of a comparison must come from the same machine. Heavy runs go at low priority, preferably overnight, and nobody takes timings meanwhile.
+   Then clean up one step at a time, each step checked with the fast set.
+5. Models become versioned, checksummed files in object storage.
 
 Accuracy work follows the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`, wherever the code lives.
 
