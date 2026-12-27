@@ -10,7 +10,7 @@ import json
 import signal
 import subprocess
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Buffer, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Thread
@@ -33,9 +33,16 @@ the sound of somebody else's."""
 _MEMORY = 4 << 30
 """Bytes of addresses for each tool."""
 
-_OUR_TROUBLE = (b"Cannot allocate memory", b"Resource temporarily unavailable", b"Too many open files")
-"""What a tool says when this machine has no room for it. ffmpeg 6.1.1 then ends as after a broken file, or waits for a
-thread that never comes (both seen); and nobody says that it cannot go on without a part of the sound."""
+_OUR_TROUBLE = (
+    b"Cannot allocate memory",
+    b"Resource temporarily unavailable",
+    b"Too many open files",
+    b"prlimit: ",
+    b"setpriv: ",
+)
+"""What is said when this machine has no room for a tool, or when its limits cannot be set. ffmpeg 6.1.1 then ends as
+after a broken file, or waits for a thread that never comes (both seen); and nobody says that it cannot go on without a
+part of the sound."""
 
 _NOT_ITS_OWN_END = (126, 127, 255)
 """How a tool ends that could not be started (126, 127), and ffmpeg when it is asked to stop (255)."""
@@ -80,7 +87,7 @@ def decode(file: Path, most: int, *how: str, before: Sequence[str] = (), channel
     return ended.out
 
 
-def store(samples: bytes, sound: Path) -> None:
+def store(samples: Buffer, sound: Path) -> None:
     """Writes the samples of one channel as FLAC, which loses nothing."""
     form = ["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0"]
     ended = _run(["ffmpeg", "-v", "error", "-y", *form, "-f", "flac", _name(sound)], given=samples)
@@ -116,7 +123,9 @@ class _Ended:
     too_large: bool
 
 
-def _run(command: list[str], *, given: bytes = b"", most: int = 1 << 20, most_written: int | None = None) -> _Ended:
+def _run(
+    command: list[str], *, given: Buffer | None = None, most: int = 1 << 20, most_written: int | None = None
+) -> _Ended:
     """Runs a tool to its end, or until it has given `most` bytes. An end that says nothing about the file is raised as
     trouble of ours; for any other, `well` says whether the tool was content.
 
@@ -125,7 +134,7 @@ def _run(command: list[str], *, given: bytes = b"", most: int = 1 << 20, most_wr
     limits = [f"--as={_MEMORY}"] + ([f"--fsize={most_written}"] if most_written else [])
     started = subprocess.Popen(
         ["prlimit", *limits, "setpriv", "--pdeathsig", "KILL", *command],  # it ends when we do
-        stdin=subprocess.PIPE if given else subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL if given is None else subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -134,7 +143,7 @@ def _run(command: list[str], *, given: bytes = b"", most: int = 1 << 20, most_wr
         listener = _Listener(tool, tool.stderr)
         listener.start()
         try:
-            if tool.stdin:
+            if tool.stdin and given is not None:
                 _give(given, tool.stdin)
             out = tool.stdout.read(most)
             enough = len(out) == most
@@ -151,7 +160,7 @@ def _run(command: list[str], *, given: bytes = b"", most: int = 1 << 20, most_wr
     return _Ended(out, said, well=enough or code == 0, too_large=too_large)
 
 
-def _give(given: bytes, to: IO[bytes]) -> None:
+def _give(given: Buffer, to: IO[bytes]) -> None:
     try:
         with to:
             to.write(given)

@@ -54,10 +54,9 @@ def _prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     declared = look(file)
     turned = declared.channels == 2 and _cancel_each_other(file)
     samples = _decode(file, declared, turned, most=longest * RATE // 1000)
-    raw = samples.tobytes()
-    tools.store(raw, sound)
+    tools.store(samples, sound)
     return Prepared(
-        sound_hash=hashlib.sha256(raw).hexdigest(),
+        sound_hash=hashlib.sha256(samples).hexdigest(),
         duration=round(len(samples) * 1000 / RATE),
         decoder=tools.version(),
         track=tools.copy_track(file, declared.codec, track) if declared.film else None,

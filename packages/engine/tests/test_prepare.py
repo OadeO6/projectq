@@ -5,6 +5,7 @@ import hashlib
 import os
 import struct
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -146,6 +147,7 @@ def test_a_voice_that_two_channels_cancel_is_heard(tmp_path: Path) -> None:
         f"{VOICE}|{VOICE}",
         f"{VOICE}|0",
         f"{VOICE}|0.3*sin(3100*t)",  # two sounds that have nothing to do with each other
+        f"{VOICE}|-0.083*{VOICE}+0.0685*sin(3100*t)",  # a trace of the voice, turned, under something else
         "0.00005*sin(2500*t)|-0.00005*sin(2500*t)",  # as good as silent
     ],
 )
@@ -298,6 +300,14 @@ def test_a_tool_gets_no_more_memory_than_it_may_have(tmp_path: Path, monkeypatch
     song = make(tmp_path / "song.mp3")
     monkeypatch.setattr(tools, "_MEMORY", 100_000_000)  # less than it needs to begin
     assert refusal(song).code == "internal"
+
+
+def test_limits_that_cannot_be_set_are_our_trouble_too(tmp_path: Path) -> None:
+    song = make(tmp_path / "song.mp3")
+    begin = "import sys; from pathlib import Path; from projectq_engine import prepare; "
+    call = begin + "prepare(*map(Path, sys.argv[1:]), longest=9)"
+    tight = ["prlimit", "--as=3000000000", sys.executable, "-c", call, str(song), "x", "x"]  # less than a tool gets
+    assert "EngineError: internal: ffprobe" in subprocess.run(tight, capture_output=True, text=True).stderr
 
 
 # Rule 3: what a file holds decides, and not what it declares; and rule 4
