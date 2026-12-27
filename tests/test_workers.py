@@ -103,10 +103,15 @@ def light(plane: Plane, tmp_path: Path) -> Iterator[Node]:
     node.end()
 
 
-@pytest.fixture(scope="module")
-def control() -> Hatchet:
+def sender() -> Hatchet:
+    """Hatchet with the control plane's token."""
     path = SECRETS / "hatchet_control_token"
     return Settings(node_name="t", hatchet_token_file=path, hatchet_tls=False, listen_internal="127.0.0.1:0").hatchet()
+
+
+@pytest.fixture(scope="module")
+def control() -> Hatchet:
+    return sender()
 
 
 def new_id() -> str:

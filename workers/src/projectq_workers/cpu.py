@@ -99,12 +99,10 @@ def tasks(hatchet: Hatchet, ears: Ears, control: Control) -> list[BaseWorkflow[A
 def main() -> None:
     settings = CpuSettings()
     engine = Engine1(settings.engine1_root, settings.engine1_python, settings.quran)
-    hatchet = settings.hatchet()
     listeners = [Listener(engine, f"engine-{n + 1}") for n in range(settings.engines)]
+    ears, control = Ears(listeners), settings.control(engine.build)
     ready: dict[str, Callable[[], bool]] = {f"engine-{n + 1}": e.loaded for n, e in enumerate(listeners)}
-    node.run(
-        "cpu", settings, hatchet, tasks(hatchet, Ears(listeners), settings.control(engine.build)), len(listeners), ready
-    )
+    node.run("cpu", settings, lambda hatchet: tasks(hatchet, ears, control), len(listeners), ready)
 
 
 logs.setup("cpu")

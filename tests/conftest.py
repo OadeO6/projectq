@@ -10,6 +10,10 @@ import pytest
 from tests.local import ROOT, WORKER, eventually, worker_settings
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--drill", help="run this drill of tests/test_drills.py")
+
+
 @pytest.fixture(scope="session")
 def worker(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     """A worker that is connected, with the workers' token, by its log."""

@@ -39,7 +39,7 @@ In the workers every span is made with `projectq_workers.traces.span`, which kee
 
 ### Metrics
 
-Counts and times, in the Prometheus format, which every monitoring stack reads: **`/metrics` on the internal side** of the backend, and at a worker's `LISTEN_INTERNAL` (there the library answers on every path). Never on the public side.
+Counts and times, in the Prometheus format, which every monitoring stack reads: **`/metrics` on the internal side** of the backend, and at a worker's `LISTEN_INTERNAL` (there every path but `/healthz` and `/readyz` gives them). Never on the public side.
 
 | Metric | Says |
 |---|---|
@@ -75,7 +75,8 @@ Rules:
 - **Restarts look only at `/healthz`.** If the database is briefly unreachable, restarting the control plane mends nothing; `/readyz` tells people and checks, not the restart policy.
 - **`/readyz` answers from a result at most 5 s old**, so frequent probes do not hit the database, Hatchet and R2 each time. Reading `/metrics` asks the same way and shares that answer.
 - **`/readyz` answers only on the internal side** (localhost, later the private network), never through the public address: its detail describes our insides. Neither endpoint shows a secret.
-- The workers get the same pair when they are built; Hatchet already sees whether a worker is connected.
+- **The workers answer the same pair**, on their internal side. Their `/readyz` names each engine, or the renderer, and says whether it is loaded; and `hatchet`: whether Hatchet takes this worker's heartbeats. That comes from the helper process of Hatchet's SDK, over localhost, because the SDK's own status stays `HEALTHY` for a worker that Hatchet refuses (tested).
+- **A worker that Hatchet does not know any more ends itself**, with status 1, once it has finished and delivered what it had: Hatchet's database was lost or restored, or the token changed, and the SDK would try for ever with what it was given at its start. It has been so for a minute while Hatchet can be reached (`node.py`). Whoever runs the worker must start it again, always (`deployment.md`): it then registers anew, with the token that is in the file by then. While Hatchet is away the worker stays, and finds back by itself.
 
 ## What counts as trouble
 

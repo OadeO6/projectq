@@ -104,7 +104,7 @@ Both sides check every document against its schema and its rules. A result is ke
 **Pull node.** One Python process connected to Hatchet, with one engine process per slot.
 - The engine is loaded once, by the main process only. Hatchet's SDK starts a helper process that imports the worker file again: an engine loaded at import time was loaded twice (4 GB and 55 s wasted in the test).
 - An engine dies with its node (`PR_SET_PDEATHSIG`).
-- Cancel means killing the engine process. The next job then pays the reload (about 70 s on CPU), so a node should keep a spare or reload at once [proposed].
+- Cancel means killing the engine process. The next job then pays the reload (about 70 s on CPU), so it is loaded again at once, not when the next job comes [built]. A spare would hide the wait and cost 4 GB [not now].
 - Without network, a node finishes its work and delivers it when the connection returns.
 - On the main server the node runs under CPU and memory limits, so that it cannot starve the API: an engine can reach 6 GB [proposed].
 - Adding a node: install, give it a token, start it. Removing one: stop it with enough grace; it takes no new work, finishes what it has, and leaves [tested].

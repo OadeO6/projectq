@@ -154,11 +154,11 @@ def _file(name: str) -> Callable[[Given], Address]:
 def main() -> None:
     settings = LightSettings()
     engine = Engine1(settings.engine1_root, settings.engine1_python, settings.quran)
-    hatchet = settings.hatchet()
     renderer = Renderer(engine)
     light = Light(engine.prepare, renderer.render, settings.renderer)
-    work = tasks(hatchet, light, settings.control(engine.build), settings.control(settings.renderer))
-    node.run("light", settings, hatchet, work, settings.slots, {"renderer": renderer.loaded})
+    preparer, rendering = settings.control(engine.build), settings.control(settings.renderer)
+    ready = {"renderer": renderer.loaded}
+    node.run("light", settings, lambda hatchet: tasks(hatchet, light, preparer, rendering), settings.slots, ready)
 
 
 logs.setup("light")
