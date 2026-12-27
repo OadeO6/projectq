@@ -2,14 +2,17 @@
 
 Each structural difference needs a verdict, given after reading it against the sound and listening: `better`, `as good`
 or `worse`. One that is worse, or not judged yet, or a recording without a result, and the answer is no. So it is when
-the new results hold no texts, or not what the main model gave: a run without them says so by name (`without`), and
-the report repeats it beside the answer.
+the new results come from several builds, hold no texts, or not what the main model gave, unless a run without those was
+asked for (`without`). Whatever was not compared, for this or any other reason, stands in the answer itself.
 """
 
+import datetime
 import tomllib
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 from tests.parity.compare import Difference, clock, compare
 from tests.parity.quran import arabic
@@ -18,22 +21,39 @@ from tests.parity.results import read
 
 VERDICTS = Path(__file__).with_name("verdicts.toml")
 ALLOWED = ("better", "as good", "worse")
-PARTS = ("texts", "main-model")
-"""What a run may leave out, and must then say: the rendered texts, and the numbers of the main model, which has not
+PARTS = {"texts": "the texts", "main-model": "the main model's numbers"}
+"""What a run may leave out, when it is asked to: the rendered texts, and the numbers of the main model, which has not
 run when they were taken from the reference."""
+NOT_YET = "what render says beside the texts (review, repeats, surahs, percent)"
+"""engine1-fork's results have it and the conversion drops it. To be compared as soon as render is moved."""
 
 
 @dataclass(frozen=True)
 class Verdict:
     verdict: str
+    by: str
+    on: datetime.date
+    heard: tuple[float, float]
+    """From when to when it was listened to, in seconds of the recording."""
     why: str
+
+    def __post_init__(self) -> None:
+        if self.verdict not in ALLOWED:
+            raise ValueError(f"the verdict is one of {ALLOWED}")
+        if type(self.on) is not datetime.date or not self.by.strip():
+            raise ValueError("a verdict says who gave it (`by`) and when (`on`, a date)")
+        if len(self.heard) != 2 or not 0 <= self.heard[0] < self.heard[1]:
+            raise ValueError("a verdict says which seconds were listened to (`heard`, from and to)")
+        if len(self.why.split()) < 4:
+            raise ValueError("a verdict says in a sentence `why`")
 
 
 @dataclass
 class Report:
     compared: dict[Recording, list[Difference]] = field(default_factory=dict)
     absent: list[tuple[Recording, str]] = field(default_factory=list)
-    without: Collection[str] = ()
+    builds: Counter[str] = field(default_factory=Counter)
+    not_compared: list[str] = field(default_factory=list)
     verdicts: Mapping[str, Mapping[str, Verdict]] = field(default_factory=dict)
 
     def verdict(self, recording: Recording, difference: Difference) -> str:
@@ -46,17 +66,23 @@ class Report:
 
     @property
     def passes(self) -> bool:
-        return bool(self.compared) and not (self.absent or self.structural("worse") or self.structural("not judged"))
+        unsettled = self.absent or self.structural("worse") or self.structural("not judged")
+        return len(self.builds) == 1 and not unsettled
+
+    @property
+    def answer(self) -> str:
+        return ("PASSES" if self.passes else "DOES NOT PASS") + f". NOT COMPARED: {'; '.join(self.not_compared)}"
 
     def text(self) -> str:
         kinds = [{d.kind for d in found} for found in self.compared.values()]
         structural = sum("structural" in k for k in kinds)
         timing = sum(k == {"timing"} for k in kinds)
+        builds = ", ".join(f"{build} ({n})" for build, n in self.builds.most_common())
         lines = [
             f"{len(kinds)} recordings compared: {sum(not k for k in kinds)} the same, {timing} timing only, "
             f"{structural} structural; {len(self.absent)} with something missing",
-            ("PASSES" if self.passes else "DOES NOT PASS")
-            + "".join(f", NOT COMPARED: {part}" for part in self.without),
+            self.answer,
+            f"new results of build {builds}" if len(self.builds) == 1 else f"NEW RESULTS OF SEVERAL BUILDS: {builds}",
         ]
         lines += [f"  missing: {r.name}: {what}" for r, what in self.absent]
         for verdict in ("worse", "not judged", "as good", "better"):
@@ -72,13 +98,14 @@ class Report:
         return "\n".join(lines) + "\n"
 
     def _lines(self, recording: Recording, d: Difference) -> list[str]:
-        given = self.verdicts.get(recording.name, {}).get(d.id)
-        return [
+        lines = [
             f"  {d.id}  {clock(d.start)} to {clock(d.end)}  {d.what}",
             *_readable("reference:", d.reference),
             *_readable("new:", d.new),
-            *([f"      because:   {given.why}"] if given else []),
         ]
+        if v := self.verdicts.get(recording.name, {}).get(d.id):
+            lines.append(f"      because:   {v.why} ({v.by}, {v.on}, heard {v.heard[0]:g} to {v.heard[1]:g} s)")
+        return lines
 
 
 def report(
@@ -87,21 +114,41 @@ def report(
     new: Path,
     verdicts: Path = VERDICTS,
     without: Collection[str] = (),
+    left_out: int = 0,
 ) -> Report:
-    made = Report(verdicts=read_verdicts(verdicts), without=sorted(without))
+    """`left_out`: how many recordings of the list are not among these."""
+    made = Report(verdicts=read_verdicts(verdicts))
+    no_numbers = 0
     for recording in recordings:
         files = [folder / recording.name / "result.json" for folder in (reference, new)]
         if missing := [str(f) for f in files if not f.exists()]:
             made.absent.append((recording, " and ".join(missing)))
             continue
         one, other = map(read, files)
-        made.compared[recording] = compare(one, other)
-        if other.recognition:  # a refusal has neither
+        made.builds[other.build] += 1
+        if "main-model" in without:
+            one, other = replace(one, logprobs={}), replace(other, logprobs={})
+        if one.recognition and other.recognition:  # a refusal has neither texts nor numbers
             if "texts" not in without and (sources := one.texts.keys() - other.texts.keys()):
                 made.absent.append((recording, f"the texts of {', '.join(sorted(sources))}"))
-            if "main-model" not in without and one.logprobs and not other.logprobs:
-                made.absent.append((recording, "what the main model gave"))
+            if "main-model" not in without and "main" in one.logprobs and "main" not in other.logprobs:
+                made.absent.append((recording, PARTS["main-model"]))
+            no_numbers += "main" not in one.logprobs
+        made.compared[recording] = compare(one, other)
+        _heard_there(recording, made)
+    made.not_compared += [PARTS["texts"]] if "texts" in without else []
+    made.not_compared += [f"{PARTS['main-model']} of {no_numbers} recordings"] if no_numbers else []
+    made.not_compared += [f"{left_out} other recordings of the list"] if left_out else []
+    made.not_compared.append(NOT_YET)
     return made
+
+
+def _heard_there(recording: Recording, made: Report) -> None:
+    for d in made.compared[recording]:
+        given = made.verdicts.get(recording.name, {}).get(d.id)
+        if given and not (given.heard[0] * 1000 <= d.end and d.start <= given.heard[1] * 1000):
+            place = f"{clock(d.start)} to {clock(d.end)}"
+            raise ValueError(f"{recording.name}.{d.id} is at {place}, and something else was listened to")
 
 
 def read_verdicts(path: Path) -> dict[str, dict[str, Verdict]]:
@@ -109,15 +156,21 @@ def read_verdicts(path: Path) -> dict[str, dict[str, Verdict]]:
 
     [video-2981cb0b.1f3a9c2e]
     verdict = "as good"
+    by = "who listened"
+    on = 2026-12-28
+    heard = [12.5, 19.0]
     why = "what is heard there, and why the new caption serves a viewer no less"
     """
     if not path.exists():
         return {}
+    listed: dict[str, dict[str, dict[str, Any]]] = tomllib.loads(path.read_text(encoding="utf-8"))
     found: dict[str, dict[str, Verdict]] = {}
-    for recording, given in tomllib.loads(path.read_text(encoding="utf-8")).items():
-        found[recording] = {id_: Verdict(**v) for id_, v in given.items()}
-        if wrong := [id_ for id_, v in found[recording].items() if v.verdict not in ALLOWED or not v.why.strip()]:
-            raise ValueError(f"{recording}: {wrong} needs a `why` and one of {ALLOWED}")
+    for recording, given in listed.items():
+        for id_, v in given.items():
+            try:
+                found.setdefault(recording, {})[id_] = Verdict(**v)
+            except (TypeError, ValueError) as e:
+                raise ValueError(f"{recording}.{id_}: {e}") from e
     return found
 
 
@@ -129,7 +182,7 @@ def _by_recording(some: list[tuple[Recording, Difference]]) -> list[tuple[Record
 
 
 def _readable(side: str, shown: str) -> list[str]:
-    """A caption a line, with its Arabic."""
+    """A caption a line, with the Arabic of its words."""
     captions = shown.split(" | ") if shown else ["nothing"]
     lines = ["   ".join(filter(None, (caption, arabic(caption)))) for caption in captions]
     return [f"      {side if n == 0 else '':10} {line}" for n, line in enumerate(lines)]

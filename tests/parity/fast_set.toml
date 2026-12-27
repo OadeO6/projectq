@@ -8,7 +8,8 @@
 # names of its passes. What those 606 never made happen, nothing here proves: a pass that never fires in them, a file
 # that is refused (but for the small files below).
 #
-# 174 recordings, 4.8 hours of sound.
+# 4.8 hours of sound in all.
+recordings = 174
 
 [folders]
 videos = "/home/ubuntu/samples"
@@ -23,6 +24,7 @@ made = "/home/ubuntu/projectq-engine-reference/files" # by make_files.py
 # left out whose sound is in the fast set already: the 101 videos, the QAB recordings, copies of both, and the ones
 # listed below. recordings.py does that by the hash of the sound, in `sounds`.
 [census]
+recordings = 514
 folder = "census"
 list = "/home/ubuntu/projectq-engine-reference/tree/scripts/census_716.txt"
 sounds = "/home/ubuntu/quran_exp_r25/census/keys.json"

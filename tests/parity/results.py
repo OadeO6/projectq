@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -28,8 +29,10 @@ class Result:
     warnings: frozenset[str]
     texts: Texts = field(default_factory=dict)
     """By Source, for each caption: its Arabic and its translation."""
-    logprobs: Path | None = None
-    """What the main model gave, when it ran."""
+    logprobs: Mapping[str, Path] = field(default_factory=dict)
+    """What the main model gave for the `main` sound, when it ran, and for the `enhanced` copy, when one was made."""
+    build: str = ""
+    """The commit of the engine that made it."""
 
     def __post_init__(self) -> None:
         if (self.recognition is None) == (self.error is None):
@@ -44,14 +47,16 @@ class Result:
 def read(path: Path) -> Result:
     """`result.json` of a recording, as run_engine1.py writes it (`json`, `about`) or as a run of the package does:
 
-    {"recognition": a Recognition | null, "error": a code | null, "sound": sha256 | null, "warnings": [codes],
-     "texts": {source: [[arabic, translation], ...]}}
+    {"build": the engine's commit, "recognition": a Recognition | null, "error": a code | null, "sound": sha256 | null,
+     "warnings": [codes], "texts": {source: [[arabic, translation], ...]}}
+
+    and beside it, when the main model ran, logprobs-main.npy and logprobs-enhanced.npy.
     """
     document = json.loads(path.read_text(encoding="utf-8"))
-    logprobs = path.with_name("logprobs-main.npy")
-    ran = logprobs if logprobs.exists() else None
+    files = {which: path.with_name(f"logprobs-{which}.npy") for which in ("main", "enhanced")}
+    logprobs = {which: file for which, file in files.items() if file.exists()}
     if "json" in document:
-        return from_engine1(document["json"], document["about"].get("sound"), ran)
+        return from_engine1(document["json"], document["about"].get("sound"), logprobs)
     heard = document["recognition"]
     return Result(
         None if heard is None else Recognition.model_validate_json(json.dumps(heard)),
@@ -59,17 +64,18 @@ def read(path: Path) -> Result:
         document["sound"],
         frozenset(document["warnings"]),
         {source: tuple((ar, text) for ar, text in texts) for source, texts in document["texts"].items()},
-        ran,
+        logprobs,
+        document["build"],
     )
 
 
-def from_engine1(result: dict[str, Any], sound: str | None, logprobs: Path | None = None) -> Result:
+def from_engine1(result: dict[str, Any], sound: str | None, logprobs: Mapping[str, Path] | None = None) -> Result:
     if "error" in result:
-        return Result(None, result["error"]["code"], sound, frozenset())
+        return Result(None, result["error"]["code"], sound, frozenset(), build=MADE_BY["build"])
     codes = {w["code"] for w in result["summary"]["warnings"]}
     recognition = Recognition.model_validate_json(json.dumps(recognition_of(result)))
     texts = {result["translation"]["id"]: tuple((s["ar"], s["en"]) for s in result["segments"])}
-    return Result(recognition, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs)
+    return Result(recognition, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs or {}, MADE_BY["build"])
 
 
 # The conversion of spikes/recognition-format/recognition.py, tested there on 707 results by turning them back.

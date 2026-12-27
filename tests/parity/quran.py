@@ -1,7 +1,8 @@
-"""The words that a reference such as 17:9:4-7 stands for, so that a report can be read. From Tanzil's text (decision
-0012). Only for reports: the engine package brings its own reading of the text."""
+"""The words that a reference such as 17:9:4-7 stands for, from Tanzil's text (decision 0012): to read a report, and to
+check the Arabic of a caption. The engine package brings its own reading of the text; this one stays apart from it."""
 
 import re
+import unicodedata
 from functools import cache
 from pathlib import Path
 
@@ -16,13 +17,32 @@ FORMULAS = {
 REFERENCE = re.compile(r"(?<![\d:])(\d+:\d+|basmala|istiadha):(\d+)(?:-(\d+))?")
 
 
+NO_WORD = "(no such word)"
+
+
 def arabic(shown: str) -> str:
     """The words of every reference in a text, in their order there."""
-    found = []
-    for verse, first, last in REFERENCE.findall(shown):
-        words = FORMULAS.get(verse) or _verses()[verse]
-        found.append(" ".join(words[int(first) - 1 : int(last or first)]))
-    return " | ".join(found)
+    return " | ".join(
+        " ".join(word_at(f"{verse}:{n}") for n in range(int(first), int(last or first) + 1))
+        for verse, first, last in REFERENCE.findall(shown)
+    )
+
+
+def word_at(ref: str) -> str:
+    """What stands at 17:9:4 or basmala:2. The contract lets through numbers that no verse has, such as 19:99:1."""
+    verse, _, number = ref.rpartition(":")
+    words = FORMULAS.get(verse) or _verses().get(verse, [])
+    return words[int(number) - 1] if int(number) <= len(words) else NO_WORD
+
+
+def same_writing(a: str, b: str) -> bool:
+    """But for a space before a pause sign and the order of invisible marks, in which copies of the text differ."""
+    return _plain(a) == _plain(b)
+
+
+def _plain(text: str) -> str:
+    text = re.sub(rf"\s+(?=[{''.join(sorted(SIGNS))}])|\u200f", "", text)
+    return unicodedata.normalize("NFC", text).strip()
 
 
 @cache

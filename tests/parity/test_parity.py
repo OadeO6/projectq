@@ -10,8 +10,9 @@ import numpy as np
 import pytest
 from projectq_contracts.recognition import Cut, Note, Recognition, Word
 
+from tests.parity import __main__ as command_line
 from tests.parity.compare import Difference, compare
-from tests.parity.quran import arabic
+from tests.parity.quran import arabic, same_writing, word_at
 from tests.parity.recordings import Recording, census, fast_set
 from tests.parity.report import read_verdicts, report
 from tests.parity.results import Result, read
@@ -57,6 +58,15 @@ def without_word(n: int) -> Change:
     return change
 
 
+def placed(time: str, ms: int) -> Change:
+    """The note of starts-inside-a-verse lies elsewhere."""
+    return lambda r: r["notes"][0].update({"start": 0, "end": 12000, time: ms})
+
+
+def unexplained(ms: int) -> Change:
+    return lambda r: r.update(unexplained=ms)
+
+
 def one_caption_of(first: int) -> Change:
     """The caption and the one after it become one."""
 
@@ -95,12 +105,22 @@ def test_who_made_it_and_what_the_reference_does_not_write_are_no_difference(cha
         ("weak-evidence", [later("captions", 1, "end", -100)], ["a caption ends elsewhere"]),
         ("weak-evidence", [later("words", 0, "end", 100)], ["a word ends elsewhere"]),
         ("weak-evidence", [later("words", 0, "end", -100)], ["a word ends elsewhere"]),
-        (  # the ends of two words moved by 30, so what they explain may change by that and a step of 10 for each
+        (  # the last word of a caption ends 10 later: that explains 10 more of the sound, and a step of 10
             "weak-evidence",
-            [later("words", 0, "end", 10), later("words", 3, "end", -20), lambda r: r.update(unexplained=260)],
+            [later("words", 1, "end", 10), lambda r: r.update(unexplained=190)],
+            ["how much is unexplained", "a word ends elsewhere"],
+        ),
+        (
+            "weak-evidence",
+            [later("words", 1, "end", -20), unexplained(240)],
+            ["how much is unexplained", "a word ends elsewhere"],
+        ),
+        (  # what the later end of another caption explains is not held against it
+            "weak-evidence",
+            [later("words", 1, "end", -20), later("words", 6, "end", 50), unexplained(240)],
             ["how much is unexplained", "a word ends elsewhere", "a word ends elsewhere"],
         ),
-        *(("starts-inside-a-verse", [later("notes", 0, t, 100)], ["a note moved"]) for t in ("start", "end", "voiced")),
+        ("starts-inside-a-verse", [later("notes", 0, "voiced", 100)], ["a note moved"]),
     ],
 )
 def test_an_end_that_moved_a_little_is_timing_only(name: str, changes: list[Change], what: list[str]) -> None:
@@ -238,12 +258,19 @@ def test_an_end_that_moved_a_little_is_timing_only(name: str, changes: list[Chan
         ("no-recitation", [lambda r: r["notes"].clear()], "a note is gone", '{"code":"no_recitation_found"}', ""),
         ("weak-evidence", [lambda r: r.update(sound=27640)], "how much sound", "27650 ms", "27640 ms"),
         ("weak-evidence", [lambda r: r.update(unexplained=220)], "how much is unexplained", "210 ms", "220 ms"),
-        (  # one word's end moved by 20: 30 is the most that follows from it
-            "weak-evidence",
-            [later("words", 0, "end", 20), lambda r: r.update(unexplained=250)],
-            "how much is unexplained",
-            "210 ms",
-            "250 ms",
+        *(
+            (
+                "weak-evidence",
+                [later("words", n, "end", by), unexplained(ms)],
+                "how much is unexplained",
+                "210 ms",
+                f"{ms} ms",
+            )
+            for n, by, ms in (
+                (1, -20, 250),  # 30 is the most that follows from it
+                (1, 20, 220),  # it explains more now, not less
+                (0, -20, 220),  # a word inside a caption changes nothing
+            )
         ),
         ("weak-evidence", [lambda r: r.update(duration=30030)], "the length", "30020 ms", "30030 ms"),
     ],
@@ -253,10 +280,29 @@ def test_anything_else_is_structural(name: str, changes: list[Change], what: str
     assert [(d.what, d.reference, d.new) for d in found] == [(what, reference, new)]
 
 
-@pytest.mark.parametrize("time", ["start", "end", "voiced"])
-def test_a_note_does_not_move_far(time: str) -> None:
-    [found] = differences("starts-inside-a-verse", later("notes", 0, time, 101))
-    assert (found.kind, found.what) == ("structural", "a note moved")
+def test_a_note_moves_with_the_end_it_is_placed_by() -> None:
+    # The first caption ends at 2850, its word at 2500; the note begins at one of them, or up to 1500 later.
+    for at, end in ((2850, "captions"), (4350, "captions"), (2500, "words")):
+        moved = later(end, 0, "end", -100)
+        found = differences("starts-inside-a-verse", moved, placed("start", at - 100), before=placed("start", at))
+        assert [d.kind for d in found] == ["timing", "timing"]
+        assert "a note moved" in {d.what for d in found}
+
+
+@pytest.mark.parametrize(
+    ("at", "changes"),
+    [
+        (0, [later("notes", 0, "voiced", 101)]),
+        (0, [placed("start", 10)]),  # no end moved with it
+        (0, [later("notes", 0, "end", 10)]),  # where a caption begins
+        (2850, [later("captions", 0, "end", -40), placed("start", 2800)]),
+        (2850, [later("captions", 0, "end", 101), placed("start", 2951)]),
+        (4351, [later("captions", 0, "end", -40), placed("start", 4311)]),  # that end is too far away
+    ],
+)
+def test_a_note_does_not_move_by_itself_or_far(at: int, changes: list[Change]) -> None:
+    every = differences("starts-inside-a-verse", *changes, before=placed("start", at))
+    assert [(d.kind, d.what) for d in every if "note" in d.what] == [("structural", "a note moved")]
 
 
 @pytest.mark.parametrize("change", [{"probably_recited": True}, {"words": ["53:24:1"]}, {"code": "words_missing"}])
@@ -271,7 +317,7 @@ def test_of_two_notes_alike_the_nearer_one_is_meant() -> None:
 
     assert [d.what for d in differences("weak-evidence", lambda r: r["notes"].pop(0), before=two)] == ["a note is gone"]
     found = differences("weak-evidence", lambda r: r["notes"].reverse(), before=two)
-    assert [(d.kind, d.what) for d in found] == [("structural", "notes in another order")]
+    assert [(d.kind, d.what, d.end) for d in found] == [("structural", "notes in another order", 30020)]
 
 
 WORSE: list[Change] = [
@@ -393,8 +439,13 @@ def test_the_file_itself_is_compared() -> None:
     r = recognition("weak-evidence")
     refused = Result(None, "not_audio", None, frozenset())
     assert compare(refused, refused) == []
-    assert "refused" in {d.what for d in compare(heard(r), refused)}
-    assert "refused" in {d.what for d in compare(refused, heard(r))}
+    [found] = [d for d in compare(refused, heard(r)) if d.what == "refused"]
+    assert (found.reference, found.new[:43]) == ("not_audio", "18:1:1-2 from 0:00.120 to 0:02.000 | 18:1:3")
+    [back] = [d for d in compare(heard(r), refused) if d.what == "refused"]
+    assert (back.reference, back.new) == (found.new, "not_audio")
+    # Accepting an answer where there was none covers that answer, not any.
+    another = compare(refused, heard(recognition("weak-evidence", later("words", 3, "end", 10))))
+    assert found.id not in {d.id for d in another}
     assert [(d.kind, d.what) for d in compare(heard(r), heard(r, sound="ab" * 32))] == [
         ("structural", "the sound itself")
     ]
@@ -408,15 +459,54 @@ def test_the_file_itself_is_compared() -> None:
         compare(heard(r), heard(newer))
 
 
-def test_the_text_of_each_caption_is_compared() -> None:
+BASMALA = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
+
+
+def rendered(r: Recognition, *captions: tuple[str, str]) -> Result:
+    return heard(r, texts={"yusuf_ali": captions})
+
+
+def test_the_translation_of_each_caption_is_compared() -> None:
     r = recognition("opening-formula")
-    shown = heard(r, texts={"yusuf_ali": (("بِسْمِ ٱللَّهِ ۖ", "In the name of Allah"),)})
-    spaced = heard(r, texts={"yusuf_ali": (("بِسْمِ ٱللَّهِۖ", "In the name of Allah"),)})
-    assert compare(shown, spaced) == []  # Tanzil's text has no space before a pause sign
-    for arabic_, english in (("بِسْمِ ٱللَّهُ ۖ", "In the name of Allah"), ("بِسْمِ ٱللَّهِ ۖ", "In the name of God")):
-        [found] = compare(shown, heard(r, texts={"yusuf_ali": ((arabic_, english),)}))
-        assert found.kind == "structural"
-        assert found.what == ("another text (yusuf_ali)" if "God" in english else "another text (Arabic)")
+    one = rendered(r, (BASMALA, "In the name of Allah"))
+    assert compare(one, one) == []
+    [found] = compare(one, rendered(r, (BASMALA, "In the name of God")))
+    assert (found.kind, found.what) == ("structural", "another text (yusuf_ali)")
+    assert (found.reference, found.new) == ("basmala:1-4: In the name of Allah", "basmala:1-4: In the name of God")
+
+
+@pytest.mark.parametrize("wrong", ["", BASMALA.replace(" ", ""), BASMALA[2:], BASMALA.replace("ٱللَّهِ", "ٱللَّهُ")])
+def test_the_arabic_is_that_of_the_captions_words(wrong: str) -> None:
+    r = recognition("opening-formula")
+    one = rendered(r, (BASMALA, "In the name of Allah"))
+    [found] = compare(one, rendered(r, (wrong, "In the name of Allah")))
+    assert (found.kind, found.what) == ("structural", "another Arabic than its words")
+    assert (found.reference, found.new) == (BASMALA, f"basmala:1-4: {wrong or 'nothing'}")
+    assert found in compare(Result(None, "not_audio", None, frozenset()), rendered(r, (wrong, "…")))
+
+
+def test_wrong_arabic_shows_in_a_caption_cut_elsewhere_too() -> None:
+    def shown(r: Recognition, wrong: int = -1) -> Result:
+        cuts = [" ".join(word_at(w.ref) for w in r.words[c.first : c.last + 1]) for c in r.captions]
+        return rendered(r, *(("" if n == wrong else cut, "…") for n, cut in enumerate(cuts)))
+
+    before, after = recognition("weak-evidence"), recognition("weak-evidence", one_caption_of(0))
+    assert [d.what for d in compare(shown(before), shown(after))] == ["another cut"]
+    assert {d.what for d in compare(shown(before), shown(after, 0))} == {"another cut", "another Arabic than its words"}
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("ٱللَّهِ ۖ", "ٱللَّهِۖ", True),  # Tanzil's text has no space before a pause sign
+        ("ٱللَّهِ مَا", "ٱللَّهِمَا", False),
+        ("بِسْمِ", "بِ سْمِ", False),
+        ("\u0644\u064e\u0651", "\u0644\u0651\u064e", True),  # the same marks in another order
+        ("لَّهِ", "لَهِ", False),
+    ],
+)
+def test_the_same_writing(one: str, other: str, same: bool) -> None:
+    assert same_writing(one, other) == same
 
 
 def test_what_the_main_model_gave_is_compared(tmp_path: Path) -> None:
@@ -424,17 +514,24 @@ def test_what_the_main_model_gave_is_compared(tmp_path: Path) -> None:
     lp = np.log(np.full((4, 5), 0.2, np.float32))
     other = lp.copy()
     other[2, 3] = np.log(0.3)
-    for name, numbers in (("a", lp), ("b", lp), ("c", other), ("d", lp[:3])):
+    for name, numbers in (("a", lp), ("b", lp), ("c", other), ("d", lp[:3]), ("e", lp[:3] - 1)):
         np.save(tmp_path / f"{name}.npy", numbers)
 
-    def against(name: str) -> list[Difference]:
-        return compare(heard(r, logprobs=tmp_path / "a.npy"), heard(r, logprobs=tmp_path / f"{name}.npy"))
+    def ran(**sounds: str) -> Result:
+        return heard(r, logprobs={which: tmp_path / f"{name}.npy" for which, name in sounds.items()})
 
-    assert against("b") == []
-    [found] = against("c")
+    assert compare(ran(main="a", enhanced="d"), ran(main="b", enhanced="d")) == []
+    [found] = compare(ran(main="a"), ran(main="c"))
     assert (found.kind, found.new) == ("structural", "1 of 4 steps with another letter, a probability off by up to 0.1")
-    [found] = against("d")
+    [found] = compare(ran(main="a"), ran(main="d"))
     assert (found.kind, found.reference, found.new) == ("structural", "(4, 5)", "(3, 5)")
+    [other_numbers] = compare(ran(main="a"), ran(main="e"))
+    assert (other_numbers.new, other_numbers.id == found.id) == (found.new, False)
+    [found] = compare(ran(enhanced="d"), ran(enhanced="e"))
+    assert found.what == "the main model's numbers for the enhanced sound"
+    for one, two, said in ((ran(enhanced="d"), ran(), "False"), (ran(), ran(enhanced="d"), "True")):
+        [found] = compare(one, two)
+        assert (found.kind, found.what, found.new) == ("structural", "an enhanced copy was heard", said)
 
 
 @pytest.mark.parametrize(
@@ -450,7 +547,7 @@ def test_a_result_that_says_nothing_or_too_much_is_refused(tmp_path: Path, wrong
         read(tmp_path / "result.json")
 
 
-@pytest.mark.parametrize("field", ["recognition", "error", "sound", "warnings", "texts"])
+@pytest.mark.parametrize("field", ["build", "recognition", "error", "sound", "warnings", "texts"])
 def test_every_field_of_a_result_is_needed(tmp_path: Path, field: str) -> None:
     document = as_written(recognition("weak-evidence"))
     del document[field]
@@ -460,8 +557,9 @@ def test_every_field_of_a_result_is_needed(tmp_path: Path, field: str) -> None:
 
 
 def as_written(r: Recognition) -> Document:
-    texts = {"yusuf_ali": [["…", "…"]] * len(r.captions)}
-    return {"recognition": json.loads(r.to_json()), "error": None, "sound": SOUND, "warnings": [], "texts": texts}
+    cuts = [" ".join(word_at(w.ref) for w in r.words[c.first : c.last + 1]) for c in r.captions]
+    result = {"build": "1234567", "recognition": json.loads(r.to_json()), "error": None, "sound": SOUND, "warnings": []}
+    return result | {"texts": {"yusuf_ali": [[cut, "…"] for cut in cuts]}}
 
 
 def test_a_result_is_read_as_it_was_written(tmp_path: Path) -> None:
@@ -470,18 +568,27 @@ def test_a_result_is_read_as_it_was_written(tmp_path: Path) -> None:
         json.dumps(as_written(r) | {"warnings": ["audio_very_short"], "sound": "ab" * 32})
     )
     (tmp_path / "logprobs-main.npy").touch()
+    (tmp_path / "logprobs-enhanced.npy").touch()
     got = read(tmp_path / "result.json")
     assert got == heard(
         r,
         sound="ab" * 32,
         warnings=frozenset({"audio_very_short"}),
-        texts={"yusuf_ali": (("…", "…"),) * 6},
-        logprobs=tmp_path / "logprobs-main.npy",
+        texts={"yusuf_ali": tuple((cut, "…") for cut, _ in as_written(r)["texts"]["yusuf_ali"])},
+        logprobs={"main": tmp_path / "logprobs-main.npy", "enhanced": tmp_path / "logprobs-enhanced.npy"},
+        build="1234567",
     )
-    refused: Document = {"recognition": None, "error": "not_audio", "sound": None, "warnings": [], "texts": {}}
+    refused: Document = {
+        "build": "1234567",
+        "recognition": None,
+        "error": "not_audio",
+        "sound": None,
+        "warnings": [],
+        "texts": {},
+    }
     (tmp_path / "other").mkdir()
     (tmp_path / "other/result.json").write_text(json.dumps(refused))
-    assert read(tmp_path / "other/result.json") == Result(None, "not_audio", None, frozenset())
+    assert read(tmp_path / "other/result.json") == Result(None, "not_audio", None, frozenset(), build="1234567")
 
 
 def of_engine1_fork(segments: list[Document], warnings: list[Document]) -> Document:
@@ -523,7 +630,7 @@ def test_a_result_of_engine1_fork_becomes_a_recognition(tmp_path: Path) -> None:
     ]
     got = converted(tmp_path, of_engine1_fork(segments, warnings))
     about_the_file = frozenset({"stereo_out_of_phase", "audio_very_short", "audio_shorter_than_declared"})
-    assert (got.error, got.sound, got.warnings) == (None, "ab" * 32, about_the_file)
+    assert (got.error, got.sound, got.warnings, got.build) == (None, "ab" * 32, about_the_file, "6948987")
     assert got.texts == {"yusuf_ali": (("a", "b"), ("c", "d"))}
     assert got.recognition is not None
     assert got.recognition.text == recognition("weak-evidence").text
@@ -554,7 +661,8 @@ def test_a_result_of_engine1_fork_becomes_a_recognition(tmp_path: Path) -> None:
     del segments[1]["words"][0]
     with pytest.raises(ValueError, match="5 words and 4 times"):
         converted(tmp_path, of_engine1_fork(segments, warnings))
-    assert converted(tmp_path, {"error": {"code": "not_audio"}}).error == "not_audio"
+    refused = converted(tmp_path, {"error": {"code": "not_audio"}})
+    assert (refused.error, refused.build) == ("not_audio", "6948987")
 
 
 def test_a_reference_is_shown_with_its_words() -> None:
@@ -563,6 +671,9 @@ def test_a_reference_is_shown_with_its_words() -> None:
     assert arabic("2:181:3-4") == "بَعْدَ مَا سَمِعَهُۥ"  # "ba'da ma" has one number
     assert arabic("12:30:1-2") == "۞ وَقَالَ نِسْوَةٌۭ"  # the mark of a section, with the word after it
     assert arabic("210 ms, too_fast") == ""
+    # The contract lets such numbers through: the report has to show them.
+    assert arabic("19:99:1") == "(no such word)"
+    assert arabic("112:1:4-5") == "أَحَدٌ (no such word)"
 
 
 def write(folder: Path, name: str, *changes: Change, ran: bool = True, **more: object) -> None:
@@ -571,10 +682,20 @@ def write(folder: Path, name: str, *changes: Change, ran: bool = True, **more: o
     (folder / name / "result.json").write_text(json.dumps(document))
     if ran:
         np.save(folder / name / "logprobs-main.npy", np.zeros((2, 2)))
+    else:
+        (folder / name / "logprobs-main.npy").unlink(missing_ok=True)
 
 
 def recordings(*names: str) -> list[Recording]:
     return [Recording(n, Path(f"/{n}.wav"), "real videos") for n in names]
+
+
+HEARD = """verdict = "{0}"
+by = "me"
+on = 2026-12-27
+heard = [2.0, 9.5]
+why = "the word is not said there"
+"""
 
 
 def test_only_a_judged_difference_passes(tmp_path: Path) -> None:
@@ -589,7 +710,7 @@ def test_only_a_judged_difference_passes(tmp_path: Path) -> None:
     [difference] = made.compared[some[2]]
     assert not made.passes
     text = made.text()
-    head = "3 recordings compared: 1 the same, 1 timing only, 1 structural; 0 with something missing\nDOES NOT PASS\n"
+    head = "3 recordings compared: 1 the same, 1 timing only, 1 structural; 0 with something missing\nDOES NOT PASS. "
     assert text.startswith(head)
     assert (
         f"NOT JUDGED: 1\nword   real videos   /word.wav\n  {difference.id}  0:02.000 to 0:09.130  other words\n" in text
@@ -598,14 +719,28 @@ def test_only_a_judged_difference_passes(tmp_path: Path) -> None:
     assert "ends: 1, such as a caption ends elsewhere: 18:1:8-11 until 0:13.340 -> 18:1:8-11 until 0:13.350" in text
 
     for verdict, passes in (("worse", False), ("as good", True), ("better", True)):
-        verdicts.write_text(f'[word.{difference.id}]\nverdict = "{verdict}"\nwhy = "heard it"\n')
+        verdicts.write_text(f"[word.{difference.id}]\n" + HEARD.format(verdict))
         made = report(some, a, b, verdicts)
         assert (made.passes, verdict.upper() + ": 1" in made.text()) == (passes, True)
-        assert "because:   heard it" in made.text()
+        assert "because:   the word is not said there (me, 2026-12-27, heard 2 to 9.5 s)" in made.text()
 
     # The verdict was given to that difference: another one in its place is judged anew.
     write(b, "word", without_word(4))
     assert not report(some, a, b, verdicts).passes
+
+
+def test_a_verdict_is_for_what_was_listened_to(tmp_path: Path) -> None:
+    write(tmp_path / "a", "word")
+    write(tmp_path / "b", "word", without_word(3))
+    where = tmp_path / "a", tmp_path / "b", tmp_path / "verdicts.toml"
+    [difference] = report(recordings("word"), *where).compared[recordings("word")[0]]
+    for heard_, there in (("[9.13, 12.0]", True), ("[1.0, 2.0]", True), ("[9.2, 12.0]", False), ("[1.0, 1.9]", False)):
+        where[2].write_text(f"[word.{difference.id}]\n" + HEARD.format("better").replace("[2.0, 9.5]", heard_))
+        if there:
+            assert report(recordings("word"), *where).passes
+        else:
+            with pytest.raises(ValueError, match="is at 0:02.000 to 0:09.130, and something else was listened to"):
+                report(recordings("word"), *where)
 
 
 @pytest.mark.parametrize("side", ["a", "b"])
@@ -619,23 +754,63 @@ def test_a_recording_without_a_result_does_not_pass(tmp_path: Path, side: str) -
     assert not report([], tmp_path, tmp_path, tmp_path / "none").passes  # nothing compared is no proof either
 
 
-def test_what_was_not_compared_is_said(tmp_path: Path) -> None:
+def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:
     a, b, none = tmp_path / "a", tmp_path / "b", tmp_path / "none"
+    rest = "what render says beside the texts (review, repeats, surahs, percent)"
     write(a, "one")
+    write(b, "one")
+    assert report(recordings("one"), a, b, none).answer == f"PASSES. NOT COMPARED: {rest}"
+    made = report(recordings("one"), a, b, none, left_out=3)
+    assert made.answer == f"PASSES. NOT COMPARED: 3 other recordings of the list; {rest}"
+
     write(b, "one", ran=False, texts={})
     made = report(recordings("one"), a, b, none)
     assert not made.passes
-    assert "missing: one: the texts of yusuf_ali\n  missing: one: what the main model gave\n" in made.text()
+    assert "missing: one: the texts of yusuf_ali\n  missing: one: the main model's numbers\n" in made.text()
     assert not report(recordings("one"), a, b, none, without=["texts"]).passes
     made = report(recordings("one"), a, b, none, without=["texts", "main-model"])
+    numbers = "the main model's numbers of 1 recordings"
+    assert made.answer == f"PASSES. NOT COMPARED: the texts; {numbers}; {rest}"
+
+    # The census: the main model did not run for the reference. Whether it ran for the new one changes nothing.
+    write(a, "one", ran=False)
+    for ran in (False, True):
+        write(b, "one", ran=ran)
+        assert report(recordings("one"), a, b, none).answer == f"PASSES. NOT COMPARED: {numbers}; {rest}"
+
+
+def test_results_of_two_builds_do_not_pass(tmp_path: Path) -> None:
+    for name in ("one", "two"):
+        write(tmp_path / "a", name)
+        write(tmp_path / "b", name)
+    where = tmp_path / "a", tmp_path / "b", tmp_path / "none"
+    made = report(recordings("one", "two"), *where)
     assert made.passes
-    assert "PASSES, NOT COMPARED: main-model, NOT COMPARED: texts\n" in made.text()
+    assert "\nnew results of build 1234567 (2)\n" in made.text()
+    write(tmp_path / "b", "two", build="7654321")
+    made = report(recordings("one", "two"), *where)
+    assert not made.passes
+    assert "\nNEW RESULTS OF SEVERAL BUILDS: 1234567 (1), 7654321 (1)\n" in made.text()
 
 
-@pytest.mark.parametrize("given", ['verdict = "fine"\nwhy = "x"', 'verdict = "as good"\nwhy = " "'])
-def test_a_verdict_needs_a_reason(tmp_path: Path, given: str) -> None:
-    (tmp_path / "v.toml").write_text(f"[one.12345678]\n{given}\n")
-    with pytest.raises(ValueError, match="needs a `why`"):
+@pytest.mark.parametrize(
+    ("field", "value", "why"),
+    [
+        ("verdict", '"fine"', "the verdict is one of"),
+        ("by", '" "', "who gave it"),
+        ("on", '"yesterday"', "who gave it"),
+        ("heard", "[]", "which seconds"),
+        ("heard", "[9.0, 9.0]", "which seconds"),
+        ("why", '"x"', "in a sentence"),
+        ("on", None, "missing 1 required positional argument: 'on'"),
+        ("heard", None, "missing 1 required positional argument: 'heard'"),
+    ],
+)
+def test_a_verdict_says_who_when_what_and_why(tmp_path: Path, field: str, value: str | None, why: str) -> None:
+    lines = [line for line in HEARD.format("better").splitlines() if not line.startswith(f"{field} =")]
+    lines += [f"{field} = {value}"] if value else []
+    (tmp_path / "v.toml").write_text("[one.12345678]\n" + "\n".join(lines))
+    with pytest.raises(ValueError, match=f"one.12345678: .*{why}"):
         read_verdicts(tmp_path / "v.toml")
 
 
@@ -655,7 +830,10 @@ def test_the_lists_can_be_read(tmp_path: Path) -> None:
     ):
         assert f'"{real}"' in listed
         listed = listed.replace(f'"{real}"', f'"{tmp_path}/{here}"')
-    (tmp_path / "set.toml").write_text(listed)
+    with pytest.raises(ValueError, match="67 recordings, and fast_set.toml says 174"):  # 98 videos and 8 files are gone
+        (tmp_path / "set.toml").write_text(listed)
+        fast_set(tmp_path / "set.toml")
+    (tmp_path / "set.toml").write_text(listed.replace("= 174", "= 67").replace("= 514", "= 2"))
     found = fast_set(tmp_path / "set.toml")
     assert [r.name for r in found if r.kind == "real videos"] == ["video-aaaaaaaa", "video-bbbbbbbb"]
     assert [r.name for r in found if r.kind == "files that need care"] == ["empty"]
@@ -667,6 +845,31 @@ def test_the_lists_can_be_read(tmp_path: Path) -> None:
     (tmp_path / "716.txt").write_text("\n".join(sounds))
     assert [r.name for r in census(tmp_path / "set.toml")] == ["dev__new", "dev__new__pa_mosque"]
 
+    (tmp_path / "716.txt").write_text("dev__new.flac")
+    with pytest.raises(ValueError, match="1 recordings, and fast_set.toml says 2"):
+        census(tmp_path / "set.toml")
+
     (tmp_path / "made/empty.mp3").unlink()
     with pytest.raises(ValueError, match="no recordings in"):
         fast_set(tmp_path / "set.toml")
+
+
+def test_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(command_line, "fast_set", lambda: recordings("one", "two", "three"))
+    for name in ("one", "two"):
+        write(tmp_path / "a", name)
+        write(tmp_path / "b", name, ran=False)
+
+    def called(*args: str) -> tuple[int, str]:
+        monkeypatch.setattr("sys.argv", ["parity", *args])
+        return command_line.main(), capsys.readouterr().out
+
+    folders = str(tmp_path / "a"), str(tmp_path / "b")
+    assert called("--only", "two", "--only", "one", "list") == (0, "one\t/one.wav\ntwo\t/two.wav\n")
+    assert called("--only", "one", "compare", *folders)[0] == 1
+    code, out = called("--only", "one", "compare", *folders, "--without", "main-model")
+    assert code == 0
+    assert "PASSES. NOT COMPARED: the main model's numbers of 1 recordings; 2 other recordings of the list; " in out
+    with pytest.raises(SystemExit):
+        called("--only", "one", "--only", "four", "list")
+    assert "not in the list: four" in capsys.readouterr().err

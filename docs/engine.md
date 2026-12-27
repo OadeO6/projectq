@@ -56,9 +56,11 @@ Accuracy work follows the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS
 
 ### How the two are compared
 
-`tests/parity/`: `python -m tests.parity compare REFERENCE NEW` turns both results into Recognitions and lists every difference with its class, its place in the sound and its Arabic. Everything is compared, always: words, cuts, times, flags, notes and figures, the hash of the sound `prepare` made, what it says of the file or why it refused it, the text of each caption, and, when the main model ran, its numbers, which must be equal. The answer is PASSES only when nothing is missing and no difference is worse or unjudged; a run without texts or without the main model has to be asked for by name, and the report says so beside the answer.
+`tests/parity/`: `python -m tests.parity compare REFERENCE NEW` turns both results into Recognitions and lists every difference with its class, its place in the sound and its Arabic. Compared are: words, cuts, times, flags, notes and figures; the hash of the sound `prepare` made, what it says of the file, or why it refused it; the translation of each caption, and whether its Arabic is that of its words; and, when the main model ran, its numbers, which must be equal. **Not yet:** what `render` says beside the texts (whether a review is needed and why, repeats, surahs, how much is recitation). The conversion drops it; it is compared as soon as `render` is here and writes caption files.
 
-A structural difference needs a verdict with a reason in `verdicts.toml`. It is given to that one difference, as it is: when anything about it changes, it is judged anew. Captions with other words or another cut are judged together, with all a viewer would see of them.
+The answer is PASSES only when nothing is missing, all new results are of one build, and no difference is worse or unjudged. Whatever was not compared stands in that same line: the above, a run without texts or without the main model (it has to be asked for by name), recordings left out. The lists say how long they are, so that none grows shorter unnoticed.
+
+A structural difference needs a verdict in `verdicts.toml`: who gave it and when, which seconds were listened to, and why. It is given to that one difference, as it is: when anything about it changes, it is judged anew. Captions with other words or another cut are judged together, with all a viewer would see of them.
 
 Runs are chosen, not repeated (R41), and both sides come from this server (R32). Heavy ones go at low priority, preferably overnight; nobody takes timings meanwhile.
 

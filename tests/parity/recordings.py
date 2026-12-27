@@ -32,7 +32,7 @@ def fast_set(path: Path = FAST_SET) -> list[Recording]:
     names = [r.name for r in found]
     if twice := {n for n in names if names.count(n) > 1}:
         raise ValueError(f"two recordings of one name: {sorted(twice)}")
-    return found
+    return _as_many_as(listed["recordings"], found)
 
 
 def census(path: Path = FAST_SET) -> list[Recording]:
@@ -48,6 +48,13 @@ def census(path: Path = FAST_SET) -> list[Recording]:
         if sounds[name] not in seen:
             seen.add(sounds[name])
             found.append(Recording(Path(name).stem, folder / name, "census"))
+    return _as_many_as(listed["census"]["recordings"], found)
+
+
+def _as_many_as(expected: int, found: list[Recording]) -> list[Recording]:
+    """A file that is gone from a folder must not make the list shorter unnoticed."""
+    if len(found) != expected:
+        raise ValueError(f"{len(found)} recordings, and fast_set.toml says {expected}")
     return found
 
 
