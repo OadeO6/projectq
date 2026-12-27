@@ -5,7 +5,6 @@ import json
 import logging
 import os
 import queue
-import signal
 import subprocess
 import time
 from collections import deque
@@ -19,6 +18,7 @@ from projectq_contracts.recognition import Recognition
 from projectq_workers.attempt import Stopped
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
+from projectq_workers.processes import Process, begin, kill
 
 log = logging.getLogger(__name__)
 
@@ -44,53 +44,11 @@ class Engine1:
             "QURAN_DEVICE": "cpu",
         }  # nothing of ours: engine1-fork follows dozens of variables
 
-    def begin(self, *arguments: str) -> "subprocess.Popen[str]":
-        """A process of engine1's Python that is killed when the thread that started it ends, and so never outlives the
-        node. That it is the thread, and not the program, is how Linux does it: whoever calls must stay."""
-        return subprocess.Popen(
-            ["setpriv", "--pdeathsig", "KILL", self.python, *arguments],
-            cwd=self.root,
-            env=self._environment,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",  # what it prints beside its answers may be anything
-            start_new_session=True,  # it starts others: they are killed with it
-        )
-
-    def prepare(self, file: Path, sound: Path, track: Path, longest: int, stop: Event) -> Said:
-        """engine.md's `prepare`, in a process of its own for each file: it opens what a stranger sent."""
-        process = self.begin(_INSIDE, str(self.root), "prepare", "-")
-        asked = json.dumps({"file": str(file), "sound": str(sound), "track": str(track), "longest": longest})
-        answer: list[tuple[str, str]] = []
-        reader = Thread(target=lambda: answer.append(process.communicate(asked + "\n")), daemon=True)
-        reader.start()
-        while reader.is_alive():
-            if stop.is_set():
-                _kill(process)
-                raise Stopped
-            reader.join(_POLL)
-        out, said_beside = answer[0] if answer else ("", "")
-        said: Said = json.loads(out) if out.strip() else {}
-        if "no" in said:  # what is wrong with the file, and nothing else: it is wrong for every node
-            raise Fault("prepare", str(said["no"]), False, str(said.get("why", "")))
-        if "ok" not in said:
-            why = f"the process ended with {process.returncode}: {' | '.join(said_beside.splitlines()[-3:])}"
-            raise Fault("prepare", "internal", True, why)
-        found: Said = said["ok"]
-        return found
+    def begin(self, *arguments: str) -> Process:
+        return begin([self.python, *arguments], self._environment, self.root)
 
 
-def _kill(process: "subprocess.Popen[str]") -> None:
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    process.wait()
-
-
-def _close(process: "subprocess.Popen[str]") -> None:
+def _close(process: Process) -> None:
     for pipe in (process.stdin, process.stdout, process.stderr):
         if pipe is not None:
             try:
@@ -110,9 +68,9 @@ class Kept:
     Each question has a number, and only what carries that number is its answer: an engine also prints other things, and
     the answer to one question must never be taken for that to the next."""
 
-    def __init__(self, name: str, begin: Callable[[], "subprocess.Popen[str]"], ready: Callable[[Said], bool]) -> None:
+    def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool]) -> None:
         self.name, self._begin, self._is_ready = name, begin, ready
-        self._process: subprocess.Popen[str] | None = None
+        self._process: Process | None = None
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
         self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
         self._pause = 1.0  # before the next start, when the last one came to nothing
@@ -153,7 +111,7 @@ class Kept:
         while True:
             if stop.is_set():
                 self._ready.clear()
-                _kill(process)
+                kill(process)
                 raise Stopped
             try:
                 said = self._said.get(timeout=_POLL)
@@ -202,7 +160,7 @@ class Kept:
         finally:
             self._ready.clear()
             status = _status(process)
-            _kill(process)  # whatever it had started, too
+            kill(process)  # whatever it had started, too
             beside.join(1)
             _close(process)
         more = {"engine": self.name, "status": status, "loaded": loaded, "said": [line.strip()[:300] for line in last]}
@@ -218,7 +176,7 @@ def _answer(line: str) -> Said | None:
     return said if isinstance(said, dict) else None
 
 
-def _status(process: "subprocess.Popen[str]") -> int | None:
+def _status(process: Process) -> int | None:
     """What it ended with by itself. None: it has only closed its output."""
     try:
         return process.wait(1)
@@ -232,7 +190,7 @@ class Renderer:
     def __init__(self, engine: Engine1) -> None:
         if not engine.quran.is_file():
             raise FileNotFoundError(f"the text of the Quran is not at {engine.quran}")
-        begin = lambda: engine.begin(_INSIDE, str(engine.root), "render", str(engine.quran))  # noqa: E731
+        begin = lambda: engine.begin(_INSIDE, str(engine.root), str(engine.quran))  # noqa: E731
         self._process = Kept("render", begin, lambda said: "ready" in said)
         self.loaded = self._process.loaded
 
