@@ -1,6 +1,6 @@
 # Status
 
-*2026-12-24. Replace what is no longer true; history is in git and in the decision records.*
+*2026-12-27. Replace what is no longer true; history is in git and in the decision records.*
 
 **Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone. It does nothing for a caller yet: no job can be created until M1.
 
@@ -10,13 +10,11 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
-- The go for M1.
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
-- A machine for heavy runs (the engine's identical-captions check, `engine.md`). This server loses CPU under long loads and will also run the platform; engine1-fork's server `regular` has not answered since mid-December; whole-corpus runs on Modal are against the owner's rule.
 
 ## Next
 
-**M1: a recording in, captions out, on CPU, on this server**, when the owner says so. Its first steps can run at the same time as S2's and S3's: the streams are in the plan. A new worktree takes its own local setup: `make up SLOT=1`.
+**Under way since 2026-12-27, with the owner's go:** M1 steps 1 and 2 (the data model and job rules; sending and the reconciler), the workers (S2), and the engine package (S3, M3), handed to one agent in the `projectq` Herdr tab. First, Hatchet's Python SDK moves from 2.1.1 to a version with the tracing fix (2.1.2 or later). The engine's heavy checks run on this server, selectively (R41, `engine.md`); `regular` still did not answer on 2026-12-27. The streams are in the plan. A new worktree takes its own local setup: `make up SLOT=1`.
 
 ## Not known yet
 
