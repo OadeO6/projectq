@@ -63,6 +63,7 @@ Uploads are hostile until proven otherwise. A media tool reads many formats, and
 **Tested 12-22** with three disguised uploads (an HLS playlist and an `ffconcat` list pointing at a local web address and at a local file), run through engine1-fork's audio extraction:
 - Nothing reached the web server, in any variant.
 - **A playlist named `.m3u8` and pointing at a local file was accepted: its sound was taken from that other file.** On a server holding other users' uploads, that is a leak. Named `.mp4`, or with no extension at all, it was refused.
+- **A DASH list (`<MPD`) is followed whatever the file is called**, with no extension too, to any file on the machine (tested 12-27, ffmpeg 6.1.1): the name protects against HLS only.
 - With the formats limited to a list (MP4 family, Matroska/WebM, MP3, Ogg, WAV, FLAC, AAC) and only the `file` protocol allowed, the playlist was refused and a real video still read.
 
 The rules, all of them, because no single one is enough:

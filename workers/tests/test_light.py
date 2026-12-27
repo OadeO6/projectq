@@ -17,6 +17,7 @@ from projectq_contracts.captions import CaptionFile
 from projectq_contracts.recognition import Recognition
 from projectq_workers.attempt import carry_out
 from projectq_workers.engine1.link import Engine1, Renderer
+from projectq_workers.fault import Fault
 from projectq_workers.light import Light
 
 from tests.plane import ATTEMPT, DISPATCH, Plane, Task
@@ -24,6 +25,11 @@ from tests.plane import ATTEMPT, DISPATCH, Plane, Task
 ROOT = Path(__file__).parents[2]
 EXAMPLES = ROOT / "packages/contracts/examples"
 RECOGNITION = "019b4a10-7c00-7a01-8000-000000000001"
+PLAYLIST = """<?xml version="1.0"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT2S"
+ profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet mimeType="audio/mp4">
+<Representation id="1" bandwidth="64000" codecs="mp4a.40.2"><BaseURL>file://{}</BaseURL><SegmentBase/></Representation>
+</AdaptationSet></Period></MPD>"""
 real = pytest.mark.skipif("ENGINE1_ROOT" not in os.environ, reason="needs engine1-fork: set ENGINE1_ROOT")
 
 
@@ -138,6 +144,23 @@ def sound(path: Path, *options: str) -> bytes:
     return path.read_bytes()
 
 
+def more_than_it_declares(path: Path) -> bytes:
+    """200 s of which a program sees less than 60: it guesses the length of such a file from how it begins."""
+    made = sound(path, "-f", "lavfi", "-i", "anoisesrc=duration=2,apad=whole_dur=200", "-map", "1:a", "-b:a", "192k")
+    ask = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)]
+    assert float(subprocess.run(ask, capture_output=True, text=True).stdout) < 60
+    return made
+
+
+@real
+def test_a_file_that_lies_does_not_fill_the_disk(engine: Engine1, tmp_path: Path) -> None:
+    more_than_it_declares(tmp_path / "in.aac")
+    with pytest.raises(Fault, match="too_long"):
+        engine.prepare(tmp_path / "in.aac", tmp_path / "sound", tmp_path / "track", 60_000, Event())
+    written = sum(f.stat().st_size for f in tmp_path.iterdir() if f.name != "in.aac")
+    assert 0 < written < 4_000_000, "its 200 s are 6.4 MB"
+
+
 @real
 def test_a_real_video(plane: Plane, engine: Engine1, tmp_path: Path) -> None:
     picture = ["-f", "lavfi", "-i", "color=size=64x64:duration=2", "-c:v", "libx264", "-c:a", "aac"]
@@ -158,8 +181,10 @@ def test_a_real_video(plane: Plane, engine: Engine1, tmp_path: Path) -> None:
     [
         (b"", 3_600_000, "empty_file"),
         (b"no sound at all", 3_600_000, "not_audio"),
-        (b"#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:9,\n/etc/passwd\n#EXT-X-ENDLIST\n", 3_600_000, "not_audio"),
-        ("sound", 1_000, "too_long"),
+        ("a playlist", 3_600_000, "not_audio"),
+        ("sound", 500, "too_long"),
+        ("sound", 1_500, "too_long"),  # what it declares passes, being only an estimate: what it holds does not
+        ("more than it declares", 60_000, "too_long"),
         ("film", 3_600_000, "no_audio_stream"),
     ],
 )
@@ -168,6 +193,16 @@ def test_uploads_that_are_refused(
 ) -> None:
     if upload == "sound":
         upload = sound(tmp_path / "in.mp3")
+    elif upload == "a playlist":  # it names somebody else's recording on this machine, which would become this upload
+        sound(tmp_path / "other.mp4", "-c:a", "aac")
+        upload = PLAYLIST.format(tmp_path / "other.mp4").encode()
+        (tmp_path / "in").write_bytes(upload)
+        followed = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_streams", str(tmp_path / "in")], capture_output=True
+        )
+        assert b"codec_name=aac" in followed.stdout, "ffmpeg by itself follows it"
+    elif upload == "more than it declares":
+        upload = more_than_it_declares(tmp_path / "in.aac")
     elif upload == "film":
         upload = sound(tmp_path / "in.mp4", "-f", "lavfi", "-i", "color=size=64x64:duration=1", "-map", "1:v")
     assert isinstance(upload, bytes)

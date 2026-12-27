@@ -220,6 +220,27 @@ def test_a_signed_address_never_leaves_the_worker(plane: Plane, caplog: pytest.L
     assert SECRET not in caplog.text and SECRET not in str(plane.said("failure"))
 
 
+def test_nor_in_the_text_of_the_librarys_errors(
+    plane: Plane, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caplog.set_level(logging.DEBUG, "projectq_workers")
+    monkeypatch.setattr(files, "_WAITS", (0.05,))
+
+    def broken(method: str, url: str, **_: Any) -> Any:
+        raise ProtocolError(f"connection reset while asking for {url}")
+
+    monkeypatch.setattr(files._http, "request", broken)
+
+    def work(a: Attempt) -> RenderResult:
+        files.fetch(a.address(lambda order: order.read), Path("/dev/null"), a.stop)
+        return result()
+
+    with pytest.raises(RuntimeError, match="^storage_failed$"):
+        run(plane, work)
+    assert "ProtocolError" in caplog.text
+    assert SECRET not in caplog.text and SECRET not in str(plane.said("failure"))
+
+
 def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(files, "_WAITS", (0.05, 0.05))
     out = tmp_path / "out"

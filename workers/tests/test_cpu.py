@@ -50,7 +50,7 @@ def plane(tmp_path: Path) -> Iterator[Plane]:
 
 
 def hear(plane: Plane, ears: Ears, task: Task | None = None) -> str:
-    return carry_out(task or Task(), plane.control, DISPATCH, limit, ears.listen).outcome
+    return carry_out(task or Task(), plane.control, DISPATCH, lambda _: 15, ears.listen).outcome
 
 
 def test_what_was_heard_is_delivered_as_it_is(plane: Plane) -> None:
