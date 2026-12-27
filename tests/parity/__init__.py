@@ -2,6 +2,7 @@
 
     python -m tests.parity list                        the fast set, as run_engine1.py reads it
     python -m tests.parity compare REFERENCE NEW       what differs, and whether that passes
+    python -m tests.parity steps REFERENCE NEW         how far both go together on each recording, step by step
     python -m tests.parity prepare REFERENCE           `prepare` alone, run now over the files: the same sound?
 
 All take `--census` in front, for the recordings of a checkpoint, and `--only NAME` for some of them. `fast_set.toml`

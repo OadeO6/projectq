@@ -1,0 +1,70 @@
+"""Makes the folder of models that the engine package reads, from the frozen engine1-fork.
+
+    /usr/bin/python3 -B tests/parity/make_models.py REFERENCE MODELS
+
+MODELS then holds, by the names the package gives them:
+
+    main/          the main model (a link to engine1-fork's file, as for every model)
+    words.json     two facts about each word of the Quran, which `listen` once took from a translation
+    models.json    the sha256 of each file. Its own sha256 names the set: `made_by.models` in a Recognition
+
+It runs with the server's own Python, where engine1-fork's libraries are, and can be run again at any time.
+
+The facts of words.json are about the English text that engine1-fork was tuned with (Yusuf Ali), laid along the Arabic
+word by word. For each verse there are two strings, with a digit for each word:
+
+    what stands after the English of that word: 3 the end of a sentence, 2 one of ; : -, 1 a comma, 0 nothing
+    1 when the word has no English of its own, because that of a neighbour says both
+
+They come from a text whose rights are not cleared (docs/licences.md). So the file is not in git, and is made anew when
+that text is replaced.
+"""
+
+import hashlib
+import importlib
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+LINKED = {
+    "main/config.json": "models/w2v-quran-large/config.json",
+    "main/model.safetensors": "models/w2v-quran-large/model.safetensors",
+}
+
+
+def word_facts(tree: Path) -> dict[str, list[str]]:
+    sys.path[:0] = [str(tree), str(tree / "tools")]
+    bfeat, qtext, sahih_split2 = (importlib.import_module(name) for name in ("bfeat", "qtext", "sahih_split2"))
+    text: dict[str, Any] = qtext.Q
+    facts = {}
+    for surah in range(1, 115):
+        for verse in text[str(surah)]["verses"]:
+            ayah, count = verse["ayah"], len(verse["words"])
+            first = qtext.VERSE_START[(surah, ayah)]
+            sahih_split2.align_verse(surah, ayah)  # what it cannot lay along the Arabic, `eng_punct` would call 0
+            bare = sahih_split2.empty_pieces(surah, ayah)
+            facts[f"{surah}:{ayah}"] = [
+                "".join(str(bfeat.eng_punct(g)) for g in range(first, first + count)),
+                "".join(str(int(word in bare)) for word in range(1, count + 1)),
+            ]
+    return facts
+
+
+def main() -> None:
+    reference, models = (Path(a).resolve() for a in sys.argv[1:])
+    for name, source in LINKED.items():
+        link = models / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.unlink(missing_ok=True)
+        link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
+    (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
+    sums = {}
+    for name in sorted([*LINKED, "words.json"]):
+        with (models / name).open("rb") as file:
+            sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
+    (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main()
