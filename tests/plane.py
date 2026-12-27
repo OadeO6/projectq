@@ -2,6 +2,7 @@
 when told to."""
 
 import json
+import time
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -27,6 +28,8 @@ class Plane:
         self.wanted = True
         self.fail: list[int] = []  # the next answers of the control plane, instead of 200
         self.fail_files: list[int] = []
+        self.slow = 0.0  # seconds before each answer to a report, and before each byte of a file
+        self.short = 0  # so many files break off in the middle
         self.heard = Event()
         token = folder / "token"
         token.write_text("n0de-token\n")
@@ -52,6 +55,8 @@ class Plane:
                     status = plane.fail.pop(0)
                     error = {"error": {"code": "unknown_attempt", "message": "never heard of it", "retryable": False}}
                     return self._say(status, json.dumps(error).encode())
+                if self.path.endswith("/progress"):
+                    time.sleep(plane.slow)
                 plane.headers.append({name.lower(): value for name, value in self.headers.items()})
                 self._say(200, json.dumps(plane.take(self.path, body)).encode())
 
@@ -59,7 +64,21 @@ class Plane:
                 if plane.fail_files:
                     return self._say(plane.fail_files.pop(0), b"<Error>")
                 body = plane.files.get(self.path.split("?")[0])
-                self._say(404 if body is None else 200, body or b"")
+                if body is None or not (plane.slow or plane.short):
+                    return self._say(404 if body is None else 200, body or b"")
+                self.send_response(200)
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                if plane.short:
+                    plane.short -= 1
+                    self.wfile.write(body[:-1])
+                    self.close_connection = True
+                    return None
+                for byte in body:
+                    time.sleep(plane.slow)
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+                return None
 
             def do_PUT(self) -> None:
                 body = self._body()
@@ -109,6 +128,10 @@ class Task:
     def __init__(self) -> None:
         self.is_cancelled = False
         self.limit = timedelta()
+        self.away = 0  # so many questions Hatchet does not answer
 
     def refresh_timeout(self, increment_by: timedelta) -> None:
-        self.limit = increment_by
+        if self.away:
+            self.away -= 1
+            raise ConnectionError("Hatchet does not answer")
+        self.limit += increment_by

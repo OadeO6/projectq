@@ -90,3 +90,5 @@ def setup(part: str, stream: TextIO = sys.stdout) -> None:
         library = logging.getLogger(name)
         library.handlers.clear()
         library.propagate = True
+    # Its warnings about an answer's headers name the whole address, and a signed one is a secret.
+    logging.getLogger("urllib3.connectionpool").setLevel(logging.ERROR)

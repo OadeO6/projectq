@@ -5,13 +5,15 @@ import time
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
+from threading import Timer
 from typing import Any
 
 import pytest
 from hatchet_sdk import NonRetryableError
+from opentelemetry.sdk.trace import TracerProvider
 from projectq_contracts.node import Address, RenderOrder, RenderResult
 from projectq_contracts.tasks import Output
-from projectq_workers import attempt, files
+from projectq_workers import attempt, files, logs
 from projectq_workers.attempt import Attempt, Stopped, carry_out
 from projectq_workers.fault import Fault
 from urllib3.exceptions import ProtocolError
@@ -81,7 +83,7 @@ def test_what_is_not_wanted_is_not_begun(plane: Plane) -> None:
     assert run(plane, lambda a: pytest.fail("worked")) == Output(outcome="unwanted")
 
 
-@pytest.mark.parametrize("statuses", [[503, 502, 429], []])
+@pytest.mark.parametrize("statuses", [[503, 502, 429], [200], []])  # 200: with something that is no answer of ours
 def test_a_result_waits_until_somebody_takes_it(plane: Plane, statuses: list[int], monkeypatch: Any) -> None:
     def work(a: Attempt) -> RenderResult:
         a.__exit__()  # its last stage is said; what fails from here on is the result
@@ -99,6 +101,49 @@ def test_a_result_waits_until_somebody_takes_it(plane: Plane, statuses: list[int
 
     assert run(plane, work).outcome == "accepted"
     assert len(plane.said("result")) == 1
+
+
+def test_an_order_that_is_long_in_coming(plane: Plane) -> None:
+    """The control plane is away. Hatchet would stop the run after its first minutes, and count it as a try."""
+    plane.fail, task = [503, 200, 503], Task()
+    assert run(plane, lambda a: result(), task).outcome == "accepted"
+    assert task.limit > timedelta(seconds=120 + 3 * 40), "more time was asked for at each try"
+
+    plane.fail, task = [503] * 50, Task()
+    Timer(0.5, setattr, (task, "is_cancelled", True)).start()
+    begin = time.monotonic()
+    with pytest.raises(RuntimeError, match="^cancelled$"):
+        run(plane, lambda a: pytest.fail("worked"), task)
+    assert time.monotonic() - begin < 2
+
+
+def test_hatchet_is_away_when_more_time_is_asked_for(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(attempt, "_PAUSE", 0.05)
+    task = Task()
+    task.away = 2
+
+    def work(a: Attempt) -> RenderResult:
+        time.sleep(1)
+        return result()
+
+    assert run(plane, work, task).outcome == "accepted"
+    assert task.limit == timedelta(seconds=120), "it was asked until it answered"
+
+
+def test_what_breaks_before_the_work_is_told_too(plane: Plane) -> None:
+    def no_limit(order: attempt.Given) -> float:
+        raise AssertionError("another step's order")
+
+    with pytest.raises(RuntimeError, match="^internal$"):
+        carry_out(Task(), plane.control, DISPATCH, no_limit, lambda a: pytest.fail("worked"))
+    assert [f["code"] for f in plane.said("failure")] == ["internal"]
+
+
+def test_the_token_is_being_replaced(plane: Plane, tmp_path: Path) -> None:
+    token = (tmp_path / "token").read_text()
+    (tmp_path / "token").unlink()
+    Timer(0.8, (tmp_path / "token").write_text, (token,)).start()
+    assert run(plane, lambda a: result()).outcome == "accepted"
 
 
 def test_a_refused_result_ends_the_task_with_a_code(plane: Plane) -> None:
@@ -140,6 +185,75 @@ def test_work_that_hangs_is_not_reported_for_ever(plane: Plane, monkeypatch: pyt
 
     run(plane, work, limit=0.5)
     assert said[0] >= 2 and said[1] == said[0], "it is silent, and the control plane finds somebody else"
+
+
+def test_reports_go_on_whatever_is_answered(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(attempt, "HEARTBEAT", 0.1)
+    monkeypatch.setattr(attempt, "_PAUSE", 0.05)
+    ask, errors = plane.control.progress, iter([ValueError("a bug of ours")])
+
+    def broken(*args: Any) -> bool:
+        if error := next(errors, None):
+            raise error
+        return ask(*args)
+
+    monkeypatch.setattr(plane.control, "progress", broken)
+
+    def work(a: Attempt) -> RenderResult:
+        plane.fail = [200]  # with something that is no answer of ours
+        a.stage("render")
+        time.sleep(1)
+        return result()
+
+    run(plane, work)
+    assert len(plane.said("progress")) >= 3
+
+
+def test_a_report_that_hangs_does_not_hide_a_cancel(plane: Plane) -> None:
+    plane.slow, task = 3, Task()
+
+    def work(a: Attempt) -> RenderResult:
+        a.stage("render")
+        time.sleep(0.3)
+        task.is_cancelled = True
+        assert a.stop.wait(1), "it is noticed at once"
+        raise Stopped
+
+    with pytest.raises(RuntimeError, match="^cancelled$"):
+        run(plane, work, task)
+
+
+def test_a_refused_report_ends_the_work_with_an_error(plane: Plane) -> None:
+    def work(a: Attempt) -> RenderResult:
+        plane.fail = [404]
+        return until_stopped(a)
+
+    with pytest.raises(NonRetryableError, match="^internal$"):
+        run(plane, work)
+    assert not plane.said("failure"), "it would be refused as well"
+
+
+def test_reports_belong_to_the_trace_of_the_task(plane: Plane) -> None:
+    def work(a: Attempt) -> RenderResult:
+        a.stage("render")
+        time.sleep(0.3)
+        return result()
+
+    with TracerProvider().get_tracer("test").start_as_current_span("the task"):
+        run(plane, work)
+    assert len(plane.headers) == 3 and len({h["traceparent"].split("-")[1] for h in plane.headers}) == 1
+
+
+@pytest.mark.parametrize("order", [{"step": "none"}, {"attempt": ATTEMPT[:-1] + "9"}])
+def test_an_order_that_is_not_ours_any_more_ends_the_work(plane: Plane, tmp_path: Path, order: dict[str, Any]) -> None:
+    plane.order |= {"read": plane.file("recognition", expires=SOON)}
+
+    def work(a: Attempt) -> RenderResult:
+        plane.order = plane.order | order if "attempt" in order else order
+        files.fetch(a.address(lambda order: order.read), tmp_path / "got", a.stop)
+        pytest.fail("it went on")
+
+    assert run(plane, work) == Output(attempt=ATTEMPT, outcome="unwanted")
 
 
 def test_nobody_wants_it_any_more(plane: Plane) -> None:
@@ -256,6 +370,39 @@ def test_nor_in_the_text_of_the_librarys_errors(
         run(plane, work)
     assert "ProtocolError" in caplog.text
     assert SECRET not in caplog.text and SECRET not in str(plane.said("failure"))
+
+
+def test_a_signed_address_is_not_in_the_librarys_own_lines() -> None:
+    logs.setup("test")
+    assert not logging.getLogger("urllib3.connectionpool").isEnabledFor(logging.WARNING)
+
+
+def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(files, "_WAITS", (0.05, 0.05))
+    plane.short = 1
+
+    def work(a: Attempt) -> RenderResult:
+        files.fetch(a.address(lambda order: order.read), tmp_path / "got", a.stop)
+        return result()
+
+    run(plane, work)
+    assert (tmp_path / "got").read_bytes() == b"what was heard" and plane.short == 0
+
+
+def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
+    task = Task()
+
+    def work(a: Attempt) -> RenderResult:
+        plane.slow = 0.3  # 14 bytes: 4 s
+        Timer(0.5, setattr, (task, "is_cancelled", True)).start()
+        begin = time.monotonic()
+        files.fetch(a.address(lambda order: order.read), tmp_path / "got", a.stop)
+        assert time.monotonic() - begin < 2
+        a.check()
+        pytest.fail("not stopped")
+
+    with pytest.raises(RuntimeError, match="^cancelled$"):
+        run(plane, work, task)
 
 
 def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

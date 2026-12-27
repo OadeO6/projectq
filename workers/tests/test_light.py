@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from threading import Event
@@ -144,21 +145,75 @@ def sound(path: Path, *options: str) -> bytes:
     return path.read_bytes()
 
 
-def more_than_it_declares(path: Path) -> bytes:
-    """200 s of which a program sees less than 60: it guesses the length of such a file from how it begins."""
-    made = sound(path, "-f", "lavfi", "-i", "anoisesrc=duration=2,apad=whole_dur=200", "-map", "1:a", "-b:a", "192k")
+def declared(path: Path) -> float:
     ask = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)]
-    assert float(subprocess.run(ask, capture_output=True, text=True).stdout) < 60
+    return float(subprocess.run(ask, capture_output=True, text=True).stdout)
+
+
+def more_than_it_declares(path: Path, seconds: int = 200) -> bytes:
+    """Of its length a program sees less than 60 s: it guesses that of such a file from how it begins."""
+    made = sound(
+        path, "-f", "lavfi", "-i", f"anoisesrc=duration=2,apad=whole_dur={seconds}", "-map", "1:a", "-b:a", "192k"
+    )
+    assert declared(path) < 60
     return made
 
 
 @real
 def test_a_file_that_lies_does_not_fill_the_disk(engine: Engine1, tmp_path: Path) -> None:
-    more_than_it_declares(tmp_path / "in.aac")
+    more_than_it_declares(tmp_path / "in.aac", 600)
     with pytest.raises(Fault, match="too_long"):
         engine.prepare(tmp_path / "in.aac", tmp_path / "sound", tmp_path / "track", 60_000, Event())
     written = sum(f.stat().st_size for f in tmp_path.iterdir() if f.name != "in.aac")
-    assert 0 < written < 4_000_000, "its 200 s are 6.4 MB"
+    assert 0 < written < 10_000_000, "its 600 s are 19 MB"
+
+
+@real
+def test_a_length_that_is_only_guessed_refuses_nobody(engine: Engine1, tmp_path: Path) -> None:
+    quiet_first = "aevalsrc=if(lt(t\\,20)\\,0\\,random(0)-0.5):d=40:s=44100"
+    made = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", quiet_first, "-b:a", "192k", str(tmp_path / "in.aac")]
+    subprocess.run(made, check=True)
+    assert declared(tmp_path / "in.aac") > 61, "a program guesses that it is too long"
+    found = engine.prepare(tmp_path / "in.aac", tmp_path / "sound", tmp_path / "track", 60_000, Event())
+    assert abs(found["duration"] - 40_000) < 100
+
+
+def tool(folder: Path, name: str, does: str) -> None:
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text(f"#!/bin/sh\n{does}\n")
+    (folder / name).chmod(0o755)
+
+
+@real
+@pytest.mark.parametrize("what", ["ffprobe is killed", "ffmpeg is killed", "no ffmpeg", "nowhere to write"])
+def test_our_own_trouble_is_no_verdict_on_the_file(tmp_path: Path, what: str) -> None:
+    """A job ends for good with what is wrong with its file. That a node has no memory is not wrong with the file."""
+    sound(tmp_path / "in.mp3")
+    ours, folder = Engine1(Path(os.environ["ENGINE1_ROOT"]), "/usr/bin/python3", Path("none")), tmp_path
+    if what == "nowhere to write":
+        folder = tmp_path / "not there"
+    else:
+        ends = "echo setpriv: failed to execute >&2; exit 127" if what == "no ffmpeg" else "kill -9 $$"
+        tool(tmp_path / "bin", "ffprobe" if "ffprobe" in what else "ffmpeg", ends)
+        ours._environment["PATH"] = f"{tmp_path}/bin:{os.environ['PATH']}"
+    with pytest.raises(Fault) as failed:
+        ours.prepare(tmp_path / "in.mp3", folder / "sound", folder / "track", 60_000, Event())
+    assert (failed.value.code, failed.value.retryable) == ("internal", True), failed.value.message
+
+
+@real
+def test_every_look_into_a_file_is_guarded(engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rule 1 of docs/security.md, for engine1-fork's own calls as well."""
+    for name in ("ffmpeg", "ffprobe"):
+        tool(tmp_path / "bin", name, f'echo "{name} $*" >> {tmp_path}/calls; exec /usr/bin/{name} "$@"')
+    monkeypatch.setitem(engine._environment, "PATH", f"{tmp_path}/bin:{os.environ['PATH']}")
+    sound(tmp_path / "in.mp4", "-f", "lavfi", "-i", "color=size=64x64:duration=2", "-ac", "2", "-c:a", "aac")
+    engine.prepare(tmp_path / "in.mp4", tmp_path / "sound", tmp_path / "track", 60_000, Event())
+    looks = [call for call in (tmp_path / "calls").read_text().splitlines() if "in.mp4" in call]
+    assert len(looks) >= 6, looks
+    for call in looks:
+        before = call.split(" -i ")[0] if call.startswith("ffmpeg") else call
+        assert "-protocol_whitelist file -format_whitelist mov," in before, call
 
 
 @real
@@ -223,6 +278,17 @@ def test_real_captions_are_those_of_the_contract(plane: Plane, engine: Engine1) 
         carry_out(Task(), plane.control, DISPATCH, lambda _: 60, light.render)
         CaptionFile.model_validate_json(plane.files["/captions"])
         assert json.loads(plane.files["/captions"]) == want, file.name
+
+
+def test_captions_are_made_only_for_the_text_they_were_heard_with(tmp_path: Path) -> None:
+    (tmp_path / "COMMIT").write_text("6948987\n")
+    (tmp_path / "text").touch()
+    heard = json.loads((EXAMPLES / "recognition/good/repeated-verse.json").read_bytes())
+    heard["text"]["checksum"] = "0" * 12
+    with pytest.raises(Fault, match="another text"):
+        Renderer(Engine1(tmp_path, sys.executable, tmp_path / "text")).render(
+            Recognition.model_validate_json(json.dumps(heard)), "pickthall", Event()
+        )
 
 
 @real

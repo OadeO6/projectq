@@ -746,6 +746,7 @@ name = "projectq-workers"
 version = "0"
 source = { editable = "workers" }
 dependencies = [
+    { name = "grpcio" },
     { name = "hatchet-sdk" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -758,6 +759,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "grpcio" },
     { name = "hatchet-sdk", specifier = "==2.1.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.46,<2" },
     { name = "opentelemetry-sdk", specifier = ">=1.46,<2" },

@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import resource
+import signal
 import subprocess
 import sys
 
@@ -34,8 +35,22 @@ TRACKS = {
 }
 
 
-class No(Exception):
-    pass
+OURS = ("Cannot allocate memory", "Too many open files")
+NOT_STARTED = (126, 127)  # setpriv found no such program
+VERDICTS = ("empty_file", "not_audio", "no_audio_stream", "no_audio_samples", "audio_too_short", "decode_failed")
+
+
+# These two are no Exceptions: engine1-fork catches every Exception in places, and goes on with a poorer sound.
+class No(BaseException):
+    """What is wrong with the file. Its job ends with it, whichever node looks: so only what is certain is said."""
+
+    def __init__(self, code, why=""):
+        super().__init__(code)
+        self.code, self.why = code, why
+
+
+class Ours(BaseException):
+    """What went wrong here, and says nothing about the file: it is tried again."""
 
 
 def answer(**what):
@@ -43,71 +58,85 @@ def answer(**what):
     ANSWERS.flush()
 
 
-def run(*command, limit=1200):
-    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=limit, check=False)
+def run(command, limit=1200, **how):
+    """A media tool, which ends when this process ends."""
+    how = {"stdin": subprocess.DEVNULL, "capture_output": True, "text": True, "timeout": limit} | how
+    made = subprocess.run(["setpriv", "--pdeathsig", "KILL", *command], check=False, **how)
+    if made.returncode == -signal.SIGXFSZ:
+        raise No("too_long", "it holds more sound than the longest accepted recording")
+    said = made.stderr if isinstance(made.stderr, str) else (made.stderr or b"").decode(errors="replace")
+    if (
+        made.returncode < 0
+        or made.returncode in NOT_STARTED
+        or (made.returncode and any(words in said for words in OURS))
+    ):
+        raise Ours(f"{command[0]} ended with {made.returncode}: {said[-300:]}")
+    return made
+
+
+class Guarded:
+    """Stands in the place of `subprocess` in engine1-fork's extraction: each ffmpeg and ffprobe gets our list of
+    formats (rule 1 of docs/security.md), and an end that is not the file's fault is told apart from one that is."""
+
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+    def run(self, command, **how):
+        if os.path.basename(command[0]) in ("ffmpeg", "ffprobe") and "-version" not in command:
+            at = command.index("-i") if "-i" in command else 1
+            command = [*command[:at], *SAFE, *command[at:]]
+        limit = how.pop("timeout", 1200)
+        return run(command, limit, **how)
 
 
 def prepare(file, sound, track, longest):
     """file: the upload. sound, track: where to write the normalised sound, and a video's own. longest: milliseconds."""
     if os.path.getsize(file) == 0:
         raise No("empty_file")
-    # Whatever the file claims of itself: no more than the longest accepted sound is ever written (R26).
-    most = max(longest * 32, os.path.getsize(file)) + (1 << 20)  # 16,000 samples of 2 bytes a second
+    # Whatever the file claims of itself: hardly more than the longest accepted sound is ever written (R26). The 8 MB
+    # are for the two minutes of stereo that engine1-fork looks at first.
+    most = max(longest * 32, 8_000_000, os.path.getsize(file)) + (1 << 20)  # 16,000 samples of 2 bytes a second
     resource.setrlimit(resource.RLIMIT_FSIZE, (most, most))
-    show = "format=duration:stream=codec_type,codec_name:stream_disposition=attached_pic"
-    seen = run("ffprobe", "-v", "error", *SAFE, "-show_entries", show, "-of", "json", "file:" + file, limit=60)
+    show = "stream=codec_type,codec_name:stream_disposition=attached_pic"
+    seen = run(["ffprobe", "-v", "error", *SAFE, "-show_entries", show, "-of", "json", "file:" + file], 60)
     if seen.returncode:
-        raise No("not_audio")
-    seen = json.loads(seen.stdout)
-    sounds = [s for s in seen.get("streams", []) if s.get("codec_type") == "audio"]
+        raise No("not_audio", seen.stderr[-300:])
+    streams = json.loads(seen.stdout).get("streams", [])
+    sounds = [s for s in streams if s.get("codec_type") == "audio"]
     pictures = [
-        s
-        for s in seen.get("streams", [])
-        if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")
+        s for s in streams if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")
     ]
     if not sounds:
         raise No("no_audio_stream")
-    if float(seen.get("format", {}).get("duration") or 0) * 1000 > longest + 1000:
-        raise No("too_long")
+    # The length it declares is not asked for: of many files it is only guessed, and may be several times too long.
 
     import audio_extract
     import soundfile
 
+    audio_extract.subprocess = Guarded()
     wav = sound + ".wav"
     try:
         found = audio_extract.extract(file, wav)
     except audio_extract.AudioInputError as error:
-        too_big = os.path.exists(wav) and os.path.getsize(wav) >= most
-        raise No("too_long" if too_big else error.code) from error
+        if error.code not in VERDICTS:
+            raise Ours(f"{error.code}: {error}") from error
+        if error.code == "decode_failed" and decodes(file):
+            raise Ours(f"it can be decoded, but was not written: {error}") from error
+        raise No(error.code, str(error)) from error
     samples, rate = soundfile.read(wav, dtype="int16")
     duration = round(len(samples) * 1000 / rate)
     if duration > longest:
-        raise No("too_long")
-    made = run("ffmpeg", "-v", "error", "-y", "-i", wav, "-c:a", "flac", "-f", "flac", sound)
+        raise No("too_long", f"{duration} ms")
+    made = run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-c:a", "flac", "-f", "flac", sound])
     if made.returncode:
-        raise RuntimeError("flac: " + made.stderr[-300:])
+        raise Ours("flac: " + made.stderr[-300:])
     kind = None
     if pictures:  # the video stays as it is, and its sound is kept beside it, copied unchanged (R29)
         form, kind = TRACKS.get(sounds[0].get("codec_name"), ("matroska", "audio/x-matroska"))
-        copied = run(
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            *SAFE,
-            "-i",
-            "file:" + file,
-            "-map",
-            "0:a:0",
-            "-vn",
-            "-c:a",
-            "copy",
-            "-f",
-            form,
-            track,
-        )
+        copy = ["-map", "0:a:0", "-vn", "-c:a", "copy", "-f", form, track]
+        copied = run(["ffmpeg", "-v", "error", "-y", *SAFE, "-i", "file:" + file, *copy])
         if copied.returncode:
-            raise RuntimeError("track: " + copied.stderr[-300:])
+            raise Ours("track: " + copied.stderr[-300:])
     return {
         "sound_hash": hashlib.sha256(samples.tobytes()).hexdigest(),
         "duration": duration,
@@ -115,6 +144,11 @@ def prepare(file, sound, track, longest):
         "track": kind,
         "warnings": sorted({w["code"] for w in audio_extract.json_warnings(found, duration / 1000)}),
     }
+
+
+def decodes(file):
+    """Can its sound be decoded when nothing is written? Then it is not the file that is broken."""
+    return run(["ffmpeg", "-v", "error", *SAFE, "-i", "file:" + file, "-vn", "-f", "null", "-"]).returncode == 0
 
 
 def ms(seconds):
@@ -239,17 +273,19 @@ def main():
     if what == "prepare":
         try:
             answer(ok=prepare(**json.loads(sys.stdin.readline())))
+        except subprocess.TimeoutExpired as late:
+            raise Ours("a media tool did not end") from late
         except No as no:
-            answer(no=str(no))
+            answer(no=no.code, why=no.why[:500])
         return
     render = Renderer(text)
     answer(ready=True)
     for line in sys.stdin:
         asked = json.loads(line)
         try:
-            answer(ok=render(asked["recognition"], asked["source"]))
+            answer(id=asked["id"], ok=render(asked["recognition"], asked["source"]))
         except (Exception, SystemExit) as error:  # engine1-fork exits for a Source it does not know: the others go on
-            answer(error=f"{type(error).__name__}: {error}")
+            answer(id=asked["id"], error=f"{type(error).__name__}: {error}")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,9 @@
-"""The workers' real programs with the real dev Hatchet. The control plane is a stand-in (tests/plane.py), and a small
-program stands in engine1-fork's place: what is tried here is what lies between them."""
+"""The workers' real programs with the real dev Hatchet. The control plane is a stand-in (tests/plane.py). The light
+worker has the real engine1-fork; for the CPU node, which would need 4 GB, a small program stands in its place."""
 
+import gzip
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -31,7 +33,7 @@ for line in sys.stdin:
     while os.path.exists("hold"):
         time.sleep(0.05)
     json.dump(json.load(open("result")), open(asked["out"], "w"))
-    print(json.dumps({"event": "done", "id": 1}), flush=True)
+    print(json.dumps({"event": "done", "id": asked["id"]}), flush=True)
 """
 FOUND = {
     "segments": [],
@@ -42,24 +44,29 @@ FOUND = {
 class Node:
     """One of our programs, started as it is in production."""
 
-    def __init__(self, program: str, plane: Plane, folder: Path) -> None:
+    def __init__(self, program: str, plane: Plane, folder: Path, engine: str = ENGINE, connects: bool = True) -> None:
         self.root = folder / "engine1"
         self.root.mkdir()
         (self.root / "COMMIT").write_text("6948987\n")
-        (self.root / "quran_worker.py").write_text(ENGINE)
+        (self.root / "quran_worker.py").write_text(engine)
         (self.root / "result").write_text(json.dumps(FOUND))
-        settings = worker_settings(
+        settings = worker_settings(  # nothing that has a default: the defaults are tried too
             "hatchet_worker_token",
             CONTROL_PLANE=plane.address,
             NODE_TOKEN_FILE=str(folder / "token"),
-            ENGINE1_ROOT=str(self.root),
-            ENGINE1_PYTHON=sys.executable,
+            ENGINE1_ROOT="dev/run/engine1" if program == "light" else str(self.root),
+            HOME=os.environ["HOME"],  # where engine1-fork's Python finds its libraries on this server
         )
         self.log = folder / "log"
         with self.log.open("w") as out:
             command = [sys.executable, "-m", f"projectq_workers.{program}"]
             self.process = subprocess.Popen(command, cwd=ROOT, env=settings, stdout=out, stderr=out)
-        eventually("it is connected", lambda: "waiting for tasks" in self.log.read_text())
+        try:
+            sign = "waiting for tasks" if connects else '"listening"'
+            eventually("it has started", lambda: sign in self.log.read_text())
+        except AssertionError:
+            self.end()
+            raise
         self.address = next(line["address"] for line in log_lines(self.log) if line["msg"] == "listening")
 
     def ask(self, path: str) -> tuple[int, str]:
@@ -98,6 +105,8 @@ def cpu(plane: Plane, tmp_path: Path) -> Iterator[Node]:
 
 @pytest.fixture
 def light(plane: Plane, tmp_path: Path) -> Iterator[Node]:
+    if not (ROOT / "dev/run/engine1/COMMIT").exists():
+        pytest.skip("needs engine1-fork: dev/engine1.sh")
     node = Node("light", plane, tmp_path)
     yield node
     node.end()
@@ -148,8 +157,30 @@ def runs_once(control: Hatchet, plane: Plane, task: str, **ids: str) -> None:
     assert [s["dispatch"] for s in plane.said("start")].count(dispatch) == 1
 
 
-def test_a_task_of_the_light_worker_started_twice_runs_once(plane: Plane, light: Node, control: Hatchet) -> None:
-    """The key belongs to what a worker registers, and Hatchet does not say when there is none: M1 step 2's list."""
+def test_the_light_worker(plane: Plane, light: Node, control: Hatchet, tmp_path: Path) -> None:
+    eventually("it is ready", lambda: light.ask("/readyz")[0] == 200)
+    example = ROOT / "packages/contracts/examples"
+    heard = gzip.compress((example / "recognition/good/repeated-verse.json").read_bytes())
+    want = json.loads((example / "captions/good/repeated-verse.json").read_bytes())
+    plane.order = {"step": "render", "attempt": ATTEMPT, "recognition": want["recognition"], "source": "pickthall"}
+    plane.order |= {"read": plane.file("recognition", heard), "write": plane.file("captions")}
+    ids = {"rendering": new_id(), "recognition": want["recognition"], "source": "pickthall"}
+    rendered = send(control, "render", new_id(), **ids)
+    eventually("it is rendered", lambda: status(control, rendered) == "COMPLETED")
+    assert json.loads(plane.files["/captions"]) == want | {"renderer": "0"}
+
+    video = ["-f", "lavfi", "-i", "color=size=64x64:duration=2", "-c:a", "aac", str(tmp_path / "in.mp4")]
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2", *video], check=True)
+    plane.order = {"step": "prepare", "attempt": ATTEMPT, "longest": 60_000}
+    plane.order |= {"read": plane.file("upload", (tmp_path / "in.mp4").read_bytes())}
+    plane.order |= {"write_sound": plane.file("sound"), "write_track": plane.file("track")}
+    prepared = send(control, "prepare", new_id(), job=new_id(), upload=new_id())
+    eventually("it is prepared", lambda: status(control, prepared) == "COMPLETED")
+    assert plane.files["/sound"].startswith(b"fLaC") and plane.types["/track"] == "audio/mp4"
+    assert not plane.said("failure")
+
+    # The key belongs to what a worker registers, and Hatchet does not say when there is none: M1 step 2's list.
+    plane.order = {"step": "none"}
     runs_once(control, plane, "prepare", job=new_id(), upload=new_id())
     runs_once(control, plane, "render", rendering=new_id(), recognition=new_id(), source="pickthall")
 
@@ -175,6 +206,20 @@ def test_the_cpu_node(plane: Plane, cpu: Node, control: Hatchet) -> None:
     done = recognize(control, new_id())
     eventually("the next recording is heard", lambda: status(control, done) == "COMPLETED")
     assert len(plane.said("result")) == 1 and len(set(cpu.heard())) == 2, "by a new engine"
+
+
+def test_a_node_without_its_engine_takes_nothing_and_can_be_stopped(plane: Plane, tmp_path: Path) -> None:
+    node = Node("cpu", plane, tmp_path, engine="raise SystemExit('no such model')", connects=False)
+    try:
+        eventually("it says what is missing", lambda: "no such model" in node.log.read_text())
+        assert node.ask("/healthz")[0] == 200
+        code, said = node.ask("/readyz")
+        assert code == 503 and {"name": "engine-1", "ok": False} in json.loads(said)["checks"]
+        assert "starting hatchet" not in node.log.read_text()
+        node.process.terminate()
+        node.process.wait(5)
+    finally:
+        node.end()
 
 
 def test_a_node_that_is_stopped_finishes_and_delivers(plane: Plane, cpu: Node, control: Hatchet) -> None:

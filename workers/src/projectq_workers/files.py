@@ -31,7 +31,7 @@ def fetch(address: Fresh, to: Path, stop: Event) -> None:
             to.open("wb") as out,
         ):
             if answer.status == 200:
-                for chunk in answer.stream(_CHUNK):
+                while chunk := answer.read1(_CHUNK):  # what is there, so that a stop is noticed on a slow line too
                     out.write(chunk)
                     if stop.is_set():
                         break
