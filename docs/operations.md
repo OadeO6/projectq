@@ -2,7 +2,7 @@
 
 What counts as trouble, how the owner hears of it, what a waiting user is told, and the first steps when something breaks. Read before adding a check or an alert, or when something is wrong. **[proposed]**; the thresholds are first guesses from the measurements cited, to be corrected from real traffic.
 
-## Without a monitoring stack yet
+## Without a monitoring stack yet [begun: `internal/checker`, with one check, "Sending is stuck"]
 
 A full monitoring and tracing stack comes later (R21). Until then a **checker inside the control plane** runs every minute: SQL over our own tables (jobs, events, Work, Dispatches), plus Hatchet's metrics endpoint for slots and reassignments. It writes what it finds as events and sends alerts. The event log already holds every time and stage (R13), so a stack added later reads the same facts; nothing is thrown away.
 
@@ -46,11 +46,14 @@ Counts and times, in the Prometheus format, which every monitoring stack reads: 
 | `http_request_duration_seconds` by `side`, `method`, `route`, `status` | requests, errors and times. `route` is the pattern, or `unmatched` |
 | `dependency_up`, `dependency_check_seconds` by `dependency` | the readiness checks. Reading the metrics asks them, at most every 5 s, so they are watched even when nobody probes |
 | `db_pool_*` | how busy the connections to our Postgres are, and how long requests waited for one |
+| `dispatch_oldest_due_seconds` | for how long the oldest Dispatch that is to be sent has been due; 0 when all is well. The same from every copy |
+| `dispatches_sent_again_total` | how often the reconciler had to send again, counted by the copy that did it |
+| `jobs_open` by `state` | jobs that have not ended |
 | `task_duration_seconds` by `task`, `outcome` (`ok`, `error`, `cancelled`) | a worker's tasks. `cancelled` includes those that Hatchet's time limits stopped: from inside they look the same |
 | `build_info` by `build` | the commit that is running (`BUILD`, set by the image; `make up` sets it from git) |
 | `go_*`, `python_*`, `process_*` | the runtimes, memory, CPU |
 
-- **From M1, added as each part is built:** jobs by state, time waiting per mode, time per stage, the age of the oldest Dispatch to be sent, the reconciler's resends, Hatchet's slots, the day's GPU spending. Hatchet's engine has metrics of its own. The live stream of a job stays out of the request times: it lasts for minutes.
+- **Still to come, added as each part is built:** time waiting per mode, time per stage, Hatchet's slots, the day's GPU spending. Hatchet's engine has metrics of its own. The live stream of a job stays out of the request times: it lasts for minutes.
 - **Labels stay few and bounded:** a route pattern, a status, a mode, never an id or anything a caller chose. An id per label would grow without end.
 - **Each package registers its own** with the registry it is given: the router its requests, `db` its pool, `health` its checks.
 
@@ -123,3 +126,10 @@ An alert says what is wrong, since when, how many jobs it touches, and which ste
 | Spending at 100 % | which product used it, and on what | look for a loop or a leaked key before raising the limit |
 
 These steps are tried once before launch, on purpose: one node stopped, one bad release rolled back, one restore of the database.
+
+### Drills that exist
+
+Both run the real loops against a real Hatchet, from `backend/`, with the settings `make go` uses:
+
+- **Hatchet away for 2 minutes:** `go test ./internal/processing/internal/dispatch -run TestHatchetIsAway -slow -v`.
+- **Hatchet's database lost** while a node works for longer than 2 minutes: `-run TestHatchetLosesItsDatabase -lose -v -timeout 12m`, in a worktree whose setup may be destroyed (`make up SLOT=3`). When it says `LOSE NOW`: remove the Hatchet containers and their volumes, take the two token lines out of `dev/.env`, and `make up`.

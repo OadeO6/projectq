@@ -2,7 +2,7 @@
 
 *2026-12-27. Replace what is no longer true; history is in git and in the decision records.*
 
-**Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone. It does nothing for a caller yet: no job can be created until M1.
+**Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone. It does nothing for a caller yet: no job can be created until M1 is done.
 
 **M0b, traces and metrics, is done and merged into `main`** (2026-12-26; evidence in `plans/README.md`): a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side. With it came a docs page, `/docs/` on the internal side, made from the calls the backend really answers (R40, `api.md`); the planned calls are read in `api.md` and `packages/contracts/openapi/api.json`.
 
@@ -10,15 +10,22 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
+- **The go for M1 step 3 (storage) and step 5 (the API).** The workers are built up to the point where they need them: a real recording can go from upload to captions only when both exist. Recommended: yes to both, step 3 first. It uses the bucket `projectq-dev`, which is there and empty; the cost is cents.
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
 
-**Under way since 2026-12-27, with the owner's go:** M1 steps 1 and 2 (the data model and job rules; sending and the reconciler), the workers (S2), and the engine package (S3, M3), handed to one agent in the `projectq` Herdr tab. Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `research/orchestrator.md`). The engine's heavy checks run on this server, selectively (R41, `engine.md`); `regular` still did not answer on 2026-12-27. The streams are in the plan. A new worktree takes its own local setup: `make up SLOT=1`.
+**M1 steps 1 and 2 are done and merged into `main`** (2026-12-27; evidence in `plans/README.md`): what is stored, the rules a job follows, and the sender, the reconciler and the checker, which run inside the backend. Nothing calls them yet: a job can be made only by a test, until steps 3 to 5.
+
+**Under way, with the owner's go of 2026-12-27**, by one agent in the `projectq` Herdr tab:
+- **The workers (M1 step 4)**, branch `m1-workers` in `/home/ubuntu/projectq-workers`: the light worker and the CPU node run as real programs against the real Hatchet, with a stand-in for the control plane; engine1-fork does the listening. What is left needs storage and the node's calls (steps 3 and 5), which wait for the owner's go.
+- **The engine package (S3, M3)**, branch `engine-package` in `/home/ubuntu/projectq-engine`: the harness that compares results is written and under review; the reference run of engine1-fork is going on this server, at the lowest priority (`/home/ubuntu/projectq-engine-reference/README.md` says how far it is and how to stop it). `regular` still did not answer on 2026-12-27.
+
+Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `research/orchestrator.md`). A new worktree takes its own local setup: `make up SLOT=1`.
 
 ## Not known yet
 
-- The exchange between a worker and the control plane (`system-design.md`, "Tasks and reports") is a tested contract, not yet a running one.
+- The exchange between a worker and the control plane (`system-design.md`, "Tasks and reports"): each side is built and tested alone; they have not met yet.
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
 - `render` against direct runs over the whole corpus; one recording was checked.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
@@ -30,7 +37,8 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 ## Running now, and what exists outside git
 
 - The spike's containers (`projectq-spike-*`) are stopped; their data is kept. `spikes/hatchet/README.md` says how to start and how to remove them.
-- **The local setup** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18106 (containers `projectq-dev-0-*`); traces are shown at 18106. Since 2026-12-26 the owner reaches 18100, 18101, 18104 and 18106 over their own Tailscale network at `https://ade1.tail6bffd8.ts.net:<port>` (`tailscale serve`, not public; off again with `tailscale serve --https=<port> off`). `make down` there stops it.
+- **The local setup** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18106 (containers `projectq-dev-0-*`); traces are shown at 18106. Since 2026-12-26 the owner reaches 18100, 18101, 18104 and 18106 over their own Tailscale network at `https://ade1.tail6bffd8.ts.net:<port>` (`tailscale serve`, not public; off again with `tailscale serve --https=<port> off`). `make down` there stops it. Two more setups belong to the work under way: slot 3 (`/home/ubuntu/projectq-m1`) and slot 4 (`/home/ubuntu/projectq-workers`).
+- Stopped test containers `projectq-keepalive-*` (five) and the Docker network `projectq-keepalive`, from the test of a silent network on 2026-12-27: nothing in them is needed.
 - **An untested draft** of the platform and workers (`platform/`, `workers/`, `deploy/`, moved out of the repo to `/home/ubuntu/projectq-draft` on 2026-12-24 when M0 was merged; nothing deleted) was written on 2026-12-22 by mistake. It has never run. Do not commit it or trust it: it is a starting point for M1, and each piece is tested as it is taken over; M0's pieces have been. `deploy/.env` holds generated secrets: never commit it.
 - Docker images from that draft: `projectq-engine:6948987` (and `:current`) and `projectq-adapter:current`.
 - In the owner's Cloudflare account: the R2 bucket `projectq-dev`, empty, with the lifecycle rules of `storage.md`. Credentials stay in `~/.env.r2` (R33).

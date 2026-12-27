@@ -61,7 +61,7 @@ func run(ctx context.Context, args, environ []string, log *slog.Logger, out io.W
 }
 
 func migrate(ctx context.Context, s config.Settings, log *slog.Logger) error {
-	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read)
+	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read, db.Limits{})
 	if err != nil {
 		return err
 	}
@@ -87,12 +87,13 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 		defer cancel()
 		_ = stopTracing(end)
 	}()
-	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read)
+	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read, db.Limits{Connections: s.Database.Connections, Transaction: db.Serving})
 	if err != nil {
 		return err
 	}
 	defer closePool(pool, log)
-	proc, err := processing.New(s.Hatchet, out)
+	registry := metrics.New(s.Build)
+	proc, err := processing.New(pool, s.Hatchet, out, log, registry)
 	if err != nil {
 		return err
 	}
@@ -104,7 +105,6 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 		health.Check{Name: "storage", Run: files.Check},
 	)
 
-	registry := metrics.New(s.Build)
 	registry.MustRegister(ready, db.Metrics(pool))
 
 	public, internal := httpapi.NewRouter(httpapi.Public, log, registry), httpapi.NewRouter(httpapi.Internal, log, registry)
@@ -119,6 +119,11 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 	}
 	internal.Mount(apidocs.Path, docs)
 
+	// The background work begins with the program and ends with it, also when the program ends because it cannot listen.
+	working, stopWorking := context.WithCancel(ctx)
+	ended := make(chan struct{})
+	go func() { proc.Run(working); close(ended) }()
+	defer func() { stopWorking(); <-ended }()
 	return listen(ctx, log, side{"public", s.Listen.Public, public}, side{"internal", s.Listen.Internal, withAPI(internal, public)})
 }
 

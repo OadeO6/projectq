@@ -13,8 +13,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"projectq/backend/internal/config"
+	"projectq/backend/internal/db"
+	"projectq/backend/internal/logging"
 )
+
+// connect makes a Service on a database that is away: these tests are about Hatchet.
+func connect(t *testing.T, h config.Hatchet, sdkLog io.Writer) (*Service, error) {
+	t.Helper()
+	pool, err := db.Open(t.Context(), "postgres://u@127.0.0.1:1/x", func() (string, error) { return "", nil }, db.Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return New(pool, h, sdkLog, logging.Discard(), prometheus.NewRegistry())
+}
 
 func secret(t *testing.T, value string) config.SecretFile {
 	t.Helper()
@@ -31,7 +46,7 @@ func TestCheckHatchet(t *testing.T) {
 	if file == "" {
 		t.Fatal("this test needs the local setup: run `make up`, then `make check`")
 	}
-	s, err := New(config.Hatchet{Token: config.SecretFile(file)}, os.Stderr)
+	s, err := connect(t, config.Hatchet{Token: config.SecretFile(file)}, os.Stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +66,7 @@ func TestCheckHatchet(t *testing.T) {
 	}
 	parts := strings.Split(strings.TrimSpace(string(b)), ".")
 	parts[2] = strings.Repeat("A", len(parts[2]))
-	s, err = New(config.Hatchet{Token: secret(t, strings.Join(parts, "."))}, os.Stderr)
+	s, err = connect(t, config.Hatchet{Token: secret(t, strings.Join(parts, "."))}, os.Stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +79,7 @@ func TestCheckHatchet(t *testing.T) {
 
 func TestCheckHatchetWhenItIsAway(t *testing.T) {
 	var log bytes.Buffer
-	s, err := New(config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(time.Hour))}, &log) // starting must work without Hatchet
+	s, err := connect(t, config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(time.Hour))}, &log) // starting must work without Hatchet
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +116,7 @@ func TestTLSIsUsedWhenItIsOn(t *testing.T) {
 			first <- b[0]
 			_ = c.Close()
 		}()
-		s, err := New(config.Hatchet{Token: token(t, l.Addr().String(), "127.0.0.1:1", time.Now().Add(time.Hour)), TLS: tls}, io.Discard)
+		s, err := connect(t, config.Hatchet{Token: token(t, l.Addr().String(), "127.0.0.1:1", time.Now().Add(time.Hour)), TLS: tls}, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +132,7 @@ func TestTLSIsUsedWhenItIsOn(t *testing.T) {
 
 // An expired token does not stop the program: /readyz says that Hatchet refuses it.
 func TestAnExpiredTokenIsTaken(t *testing.T) {
-	if _, err := New(config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(-time.Hour))}, io.Discard); err != nil {
+	if _, err := connect(t, config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(-time.Hour))}, io.Discard); err != nil {
 		t.Error(err)
 	}
 }
@@ -128,14 +143,14 @@ func TestNewRefusesASettingsFileOfTheSDK(t *testing.T) {
 	if err := os.WriteFile("client.yaml", []byte("hostPort: elsewhere:1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(config.Hatchet{Token: good}, io.Discard); err == nil || !strings.Contains(err.Error(), "client.yaml") {
+	if _, err := connect(t, config.Hatchet{Token: good}, io.Discard); err == nil || !strings.Contains(err.Error(), "client.yaml") {
 		t.Errorf("beside a client.yaml: %v", err)
 	}
 }
 
 func TestNewRefusesWhatIsNoToken(t *testing.T) {
 	for _, value := range []string{"", "hello", "a.b.c"} {
-		if _, err := New(config.Hatchet{Token: secret(t, value)}, os.Stderr); err == nil {
+		if _, err := connect(t, config.Hatchet{Token: secret(t, value)}, os.Stderr); err == nil {
 			t.Errorf("%q was taken", value)
 		}
 	}

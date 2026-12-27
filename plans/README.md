@@ -103,6 +103,7 @@ Done when:
 The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole system flow and solidifying the processing flow and infra"). In order:
 
 1. Data model and job rules, with the time limit on transactions (`docs/data-model.md`, "Sending"). Done when the trial's concurrency test (24 callers, 8 nodes, 2,400 jobs, 3 runs) passes against this code with all seven rules holding.
+   **Done on 2026-12-27.** Three runs of 2,400 whole jobs (105, 137 and 145 s), every rule held, the seven and four more (`TestManyAtOnce`; `make check` runs a small one). The time limit: `TestATransactionLeftOpenIsEnded`. The review by a subagent found three bugs, each with a failing test: a paid result that could never be delivered, a panic for an Audio whose upload had moved, and a repeated request that named another job's upload. All are fixed, and each of the 17 places where the code was broken on purpose is noticed by a test. What the build changed in the design: `docs/data-model.md`. Nothing calls this code yet.
 2. Hatchet's setup, the sender and the reconciler, each behind its leader lock (decision 0015), by the rules of `docs/data-model.md`, "Sending, and what gets lost on the way". Done when the trial's failure tests pass against this code, and also with two copies of the backend running, and these do too:
    - a job accepted by the copy that does not send reaches Hatchet within a second;
    - jobs accepted while Hatchet is away for two minutes have all gone out 20 s after it is back, each processed once, with one new client however long it was away;
@@ -115,7 +116,19 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    - of two results for the same prepare, and for the same render, the first counts;
    - a transaction left open is ended at its limit, and the backend goes on working;
    - `/metrics` shows for how long the oldest Dispatch to be sent has been due, and the check in `docs/operations.md` notices it.
-3. Storage: signed addresses, keys, results in R2 (`projectq-dev`).
+
+   **Built on 2026-12-27, and tested against the real Hatchet with two copies of the loops, and with two whole programs; what needs the real workers is left for step 4.** Point by point, in `backend/internal/processing/internal/dispatch/` unless named otherwise:
+   - accepted by the copy that does not send: in Hatchet after 0.15 to 0.95 s, on this server at load 15 (`TestTwoCopiesSendAtOnce -slow`; `TestTwoCopiesOfTheProgram` in `backend/cmd/server`);
+   - Hatchet away for two minutes: 40 jobs went out 6.6 to 10.5 s after it was back, each processed once, one new client (`TestHatchetIsAwayForAWhile -slow`);
+   - killed between the call and the run id, and the answer lost: one run each, its id written (`TestARunOfWhichWeNeverHeard`);
+   - the sender's connection cut: a waiting job went out 0.1 to 1.2 s later (`TestTwoCopiesSendAtOnce`, `TestOneCopyLeadsAndAnotherTakesOver`);
+   - cancelled before it was sent (`TestWhatIsCancelledIsNotSent`); always refused (`TestOneBadDispatchDoesNotHoldUpTheOthers`, with a stand-in: we found nothing of ours that the real one refuses);
+   - just sent, lost, at work (`TestARunThatHatchetForgets`, `TestARunThatWasLostIsSentAgain`, `TestARunIsLeftAloneWhileANodeIsAtWork`); and with Hatchet's database really destroyed while a node worked for three minutes: that work was left alone and accepted, and the job nobody had begun was sent again once (`TestHatchetLosesItsDatabase -lose`);
+   - the first result counts, and the transaction left open: step 1's tests;
+   - `/metrics` and the check (`internal/checker`).
+   The review by a subagent, of this and of step 1's fixes, found four faults that had to go first, each now with a test that fails without its fix: a result of a replaced build could take the place of a good one; after an absence of our own every node counted as silent, and its work was sent again; a job failed although a node that had been silent was back at work on it; and one run that cannot be asked about would have kept the reconciler from all behind it. Its second look found that a verdict could come late, or be lost, while another node was still trying. Also changed after it: the leader's lock is free 25 s after a network goes silent, not after two hours; a refused Dispatch keeps nobody waiting; what `NOTIFY` costs is written down. All 46 places where step 2's code was broken on purpose are noticed.
+   Left for step 4: every real task started twice with the same Dispatch, and the trial's failure tests that need a node to kill or cut off (2, 3, 10 to 13 in `spikes/hatchet/README.md`), with the real workers and two copies of the backend. Two things found on the way that step 4 must hold: a key that does not fit the input is no error in Hatchet, the run just has none; and a worker whose token is refused must finish its work and deliver it (Hatchet's Go worker ends its program; try the Python one). And one from the review: a job waits for as long as a node reports on it, so a worker must end its work, and its reports, at its own time limit.
+3. Storage: signed addresses, keys, results in R2 (`projectq-dev`). Also: a normalised copy is removed after a day, and Work that waits longer than that for a node is handed a sound that is gone (its job fails, and may be sent again). Keeping the copies for a week costs cents; decide it here.
 4. The light worker and a CPU node. Until the engine package passes M3, engine1-fork stands in behind the contract, through the converter in `spikes/recognition-format/`.
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.
 
@@ -123,7 +136,7 @@ Done when, on this server: a recording goes in and its caption file comes out; t
 
 ## M2: the same on GPU
 
-The GPU adapter, calling the Modal app engine1-fork already has deployed (no new deployment), under the daily cap. Done when the captions are the same as on CPU.
+The GPU adapter, calling the Modal app engine1-fork already has deployed (no new deployment), under the daily cap. To decide with it: when the job that wanted the GPU is cancelled and one for the CPU still waits, the GPU copy goes on today, and costs money. Done when the captions are the same as on CPU.
 
 ## M3: the engine package (alongside M1 and M2)
 
