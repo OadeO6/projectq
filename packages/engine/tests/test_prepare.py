@@ -167,6 +167,28 @@ def test_a_download_that_broke_off_is_told(tmp_path: Path) -> None:
         assert made.warnings == ("audio_shorter_than_declared",) and 3000 < made.duration < 7000, name
 
 
+def test_so_is_one_whose_length_can_only_be_guessed(tmp_path: Path) -> None:
+    """An MP3 may say how large it is, and not how long. Then its length is guessed, here twice too long."""
+    song = make(tmp_path / "song.mp3", "-q:a", "4", voice="if(lt(t\\,5)\\,0\\,random(0)-0.5)", seconds=20)
+    data = bytearray(song.read_bytes())
+    said = data.index(b"Xing") + 4
+    _, _, size = struct.unpack_from(">III", data, said)
+    struct.pack_into(">II", data, said, 2, size)
+    song.write_bytes(data)
+    assert declared_length(song) > 35 and prepared(song).warnings == ()
+    song.write_bytes(data[: len(data) // 2])
+    assert prepared(song).warnings == ("audio_shorter_than_declared",)
+
+
+def test_so_is_an_mp4_that_holds_less_than_its_track_says(tmp_path: Path) -> None:
+    song = make(tmp_path / "song.m4a", "-use_editlist", "0")
+    data = bytearray(song.read_bytes())
+    clock = data.index(b"mdhd") + 16
+    struct.pack_into(">I", data, clock + 4, 5 * 44_100)
+    song.write_bytes(data)
+    assert prepared(song).warnings == ("audio_shorter_than_declared",)
+
+
 def test_a_video_that_outlasts_its_sound_is_whole(tmp_path: Path) -> None:
     picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=20:rate=1", "-c:v", "mpeg4")
     assert prepared(make(tmp_path / "video.mkv", *picture)).warnings == ()

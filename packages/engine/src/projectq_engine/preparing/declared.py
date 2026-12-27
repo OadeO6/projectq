@@ -37,12 +37,10 @@ def look(file: Path) -> Declared:
 
     edit, rate = None, int(first.get("sample_rate", 0))
     track = sound_track(file) if rate and whole.get("format_name", "").startswith("mov,") else None
-    if track:
-        reliable = reliable or track.seconds is not None
-        if edit := track.edit(rate):
-            seconds = edit.seconds
-        elif not track.edits:
-            seconds = track.seconds or seconds
+    if track and (edit := track.edit(rate)):
+        seconds = edit.seconds
+    elif track and not track.edits:
+        seconds = track.seconds or seconds
     return Declared(
         seconds,
         reliable,
