@@ -753,6 +753,7 @@ dependencies = [
     { name = "projectq-engine" },
     { name = "prometheus-client" },
     { name = "pydantic-settings" },
+    { name = "urllib3" },
 ]
 
 [package.metadata]
@@ -764,6 +765,7 @@ requires-dist = [
     { name = "projectq-engine", editable = "packages/engine" },
     { name = "prometheus-client", specifier = ">=0.27,<1" },
     { name = "pydantic-settings", specifier = ">=2.14,<3" },
+    { name = "urllib3", specifier = ">=2.6,<3" },
 ]
 
 [[package]]

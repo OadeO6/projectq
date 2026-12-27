@@ -56,6 +56,10 @@ def moment(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def now() -> str:
+    return moment(datetime.now(UTC).timestamp())
+
+
 class _Seldom(logging.Filter):
     """The tracing library says with every batch that its receiver is away. Once a minute is enough."""
 
