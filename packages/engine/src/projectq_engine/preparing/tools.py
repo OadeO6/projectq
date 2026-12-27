@@ -70,10 +70,9 @@ def look(file: Path) -> tuple[dict[str, Any], str]:
     show = ["-show_entries", f"{streams}:format=format_name,duration", "-of", "json"]
     ended = _run(["ffprobe", "-v", "warning", *_LISTED, *show, _name(file)])
     try:
-        found = json.loads(ended.out)
-    except ValueError:
-        found = {}
-    return found, ended.said
+        return json.loads(ended.out), ended.said
+    except ValueError as error:  # of a file it cannot read it gives an empty answer, but a whole one
+        raise trouble(f"ffprobe broke off its answer: {ended.said[-300:]}") from error
 
 
 def decode(file: Path, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytes:

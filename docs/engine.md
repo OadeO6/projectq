@@ -86,7 +86,7 @@ All 174 files of the fast set give the hash, the warnings or the error code of e
 
 It has no limit on its own time: whoever calls it runs it in a process of its own, and kills that. ffmpeg ends with it.
 
-Where it answers otherwise than engine1-fork, on purpose; no file of the fast set is among them:
+Where it answers otherwise than engine1-fork, on purpose. No file of the fast set is among them. Such files were made and given to both; what engine1-fork does without ffmpeg or without memory was read in its code:
 
 | File or moment | engine1-fork | Here |
 |---|---|---|
@@ -94,8 +94,8 @@ Where it answers otherwise than engine1-fork, on purpose; no file of the fast se
 | Longer than the longest accepted recording | its sound | `too_long` |
 | No such file, a folder, no ffmpeg, a probe of over 2 minutes | `file_not_found`, `not_audio`, `tool_missing`, `probe_timeout` | `internal`, retryable; for the time, the caller's limit |
 | ffmpeg is killed or without memory while it compares the two channels, or looks into the file | goes on: as if the channels were in order, or the file no audio | `internal`, retryable |
-| An MP4 whose edit list leaves nothing to play, or whose clock stands still | an empty sound, or a crash | what ffmpeg plays |
-| An MP4 that begins with a rare box (`uuid`, `junk`) | its edit list is not read | it is read |
+| An MP4 whose sound track has a clock of 0 units a second | a crash | what ffmpeg makes of it |
+| An MP4 that begins with a rare box (`uuid`) and whose sound begins late | the words come too early: its edit list is not read | they come in time |
 
 Seen, and kept as it is until the clean-up (row 5 below): of a video with several sound tracks the probe describes the first, and ffmpeg decodes the one it likes best; a track that says "length unknown" by the largest number is taken at its word, and warned of as broken off.
 

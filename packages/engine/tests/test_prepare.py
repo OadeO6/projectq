@@ -291,13 +291,16 @@ ENDS = {
     "is not there": "exit 127",
     "has no memory": "echo 'Error: Cannot allocate memory' >&2; exit 1",
     "has no memory and goes on": "echo 'Error: Cannot allocate memory' >&2",
+    "breaks off its answer": "echo '{'; exit 1",  # ffprobe with too little memory, and not a word of that
     "has no thread and waits": "echo 'pthread_create failed: Resource temporarily unavailable' >&2; exec sleep 60",
 }
 
 
 @pytest.mark.parametrize(
     ("call", "ends"),
-    [(call, "is killed") for call in CALLS] + [("decode", ends) for ends in list(ENDS)[1:]],
+    [(call, "is killed") for call in CALLS]
+    + [("probe", "breaks off its answer")]
+    + [("decode", ends) for ends in ENDS if ends not in ("is killed", "breaks off its answer")],
 )
 def test_a_tool_that_does_not_end_by_itself_is_our_trouble(
     most_calls: Path, wrapped: Wrapped, call: str, ends: str
