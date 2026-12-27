@@ -9,6 +9,7 @@ import pytest
 from projectq_contracts.recognition import Recognition
 
 from tests.parity.compare import END, Difference, compare
+from tests.parity.quran import arabic
 from tests.parity.recordings import Recording, fast_set
 from tests.parity.report import read_verdicts, report
 from tests.parity.results import Result, read
@@ -244,6 +245,13 @@ def test_a_result_of_engine1_fork_becomes_a_recognition(tmp_path: Path) -> None:
 
     (tmp_path / "result.json").write_text(json.dumps({"json": {"error": {"code": "not_audio"}}, "about": {}}))
     assert read(tmp_path / "result.json") == Result(None, "not_audio", None, frozenset())
+
+
+def test_a_reference_is_shown_with_its_words() -> None:
+    assert arabic("112:1:1-2 until 0:02.000") == "قُلْ هُوَ"  # without the basmala in front of the surah
+    assert arabic("basmala:1 | 1:2:1 at 0:01.500") == "بِسْمِ | ٱلْحَمْدُ"
+    assert arabic("2:181:3-4") == "بَعْدَ مَا سَمِعَهُۥ"  # "ba'da ma" has one number
+    assert arabic("210 ms, too_fast") == ""
 
 
 def write(folder: Path, name: str, change: Change = lambda r: None) -> None:

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.parity.compare import Difference, clock, compare
+from tests.parity.quran import arabic
 from tests.parity.recordings import Recording
 from tests.parity.results import read
 
@@ -67,8 +68,8 @@ class Report:
         given = self.verdicts.get(recording.name, {}).get(d.id)
         return [
             f"  {d.id}  {clock(d.start)} to {clock(d.end)}  {d.what}",
-            f"      reference: {d.reference or 'nothing'}",
-            f"      new:       {d.new or 'nothing'}",
+            f"      reference: {_readable(d.reference)}",
+            f"      new:       {_readable(d.new)}",
             *([f"      because:   {given.why}"] if given else []),
         ]
 
@@ -106,6 +107,10 @@ def _by_recording(some: list[tuple[Recording, Difference]]) -> list[tuple[Record
     for recording, difference in some:
         gathered.setdefault(recording, []).append(difference)
     return list(gathered.items())
+
+
+def _readable(shown: str) -> str:
+    return "   ".join(filter(None, (shown, arabic(shown)))) or "nothing"
 
 
 def _short(d: Difference) -> str:

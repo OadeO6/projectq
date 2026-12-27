@@ -8,7 +8,8 @@ from typing import Any
 
 from projectq_contracts.recognition import Recognition
 
-QURAN = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
+from tests.parity.quran import TEXT
+
 MADE_BY = {"engine": "0", "build": "6948987", "models": "engine1-fork", "mode": "cpu"}
 ABOUT_THE_FILE = {"audio_shorter_than_declared", "audio_very_short", "stereo_out_of_phase"}
 """engine1-fork warns of these in its result. Here they are what `prepare` says of the file, not what was heard."""
@@ -66,7 +67,7 @@ def recognition_of(result: dict[str, Any]) -> dict[str, Any]:
     summary = result["summary"]
     return {
         "format": 1,
-        "text": {"edition": "tanzil uthmani 1.1", "checksum": hashlib.sha256(QURAN.read_bytes()).hexdigest()[:12]},
+        "text": {"edition": "tanzil uthmani 1.1", "checksum": hashlib.sha256(TEXT.read_bytes()).hexdigest()[:12]},
         "made_by": MADE_BY,
         "duration": _ms(summary["duration"]),
         "sound": _ms(summary["sound_seconds"]),
