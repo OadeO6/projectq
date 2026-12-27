@@ -31,7 +31,7 @@ class Result:
     """By Source, for each caption: its Arabic and its translation."""
     logprobs: Mapping[str, Path] = field(default_factory=dict)
     """What the main model gave for the `main` sound, when it ran, and for the `enhanced` copy, when one was made."""
-    build: str = ""
+    build: str = MADE_BY["build"]
     """The commit of the engine that made it."""
 
     def __post_init__(self) -> None:
@@ -39,6 +39,8 @@ class Result:
             raise ValueError("a result is a recognition or an error, one of the two")
         if self.recognition and not self.sound:
             raise ValueError("a recognition without the hash of its sound")
+        if not self.build or (self.recognition and self.recognition.made_by.build != self.build):
+            raise ValueError(f"made by build {self.build!r}, and the recognition says something else")
         captions = len(self.recognition.captions) if self.recognition else 0
         if wrong := [source for source, texts in self.texts.items() if len(texts) != captions]:
             raise ValueError(f"{wrong}: not one text for each of the {captions} captions")
@@ -71,11 +73,11 @@ def read(path: Path) -> Result:
 
 def from_engine1(result: dict[str, Any], sound: str | None, logprobs: Mapping[str, Path] | None = None) -> Result:
     if "error" in result:
-        return Result(None, result["error"]["code"], sound, frozenset(), build=MADE_BY["build"])
+        return Result(None, result["error"]["code"], sound, frozenset())
     codes = {w["code"] for w in result["summary"]["warnings"]}
     recognition = Recognition.model_validate_json(json.dumps(recognition_of(result)))
     texts = {result["translation"]["id"]: tuple((s["ar"], s["en"]) for s in result["segments"])}
-    return Result(recognition, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs or {}, MADE_BY["build"])
+    return Result(recognition, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs or {})
 
 
 # The conversion of spikes/recognition-format/recognition.py, tested there on 707 results by turning them back.

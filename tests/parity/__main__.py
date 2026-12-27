@@ -5,6 +5,9 @@ from pathlib import Path
 from tests.parity.recordings import census, fast_set
 from tests.parity.report import PARTS, report
 
+IN_PART = 3
+"""The exit code when nothing is wrong with what was compared, and something was left out on request."""
+
 
 def main() -> int:
     args = argparse.ArgumentParser(prog="python -m tests.parity", description="see tests/parity/__init__.py")
@@ -29,7 +32,7 @@ def main() -> int:
         return 0
     made = report(recordings, a.reference, a.new, without=a.without, left_out=len(listed) - len(recordings))
     print(made.text(), end="")
-    return 0 if made.passes else 1
+    return (IN_PART if made.left_out else 0) if made.passes else 1
 
 
 if __name__ == "__main__":

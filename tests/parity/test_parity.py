@@ -2,7 +2,6 @@
 
 import json
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +30,8 @@ def recognition(name: str, *changes: Change) -> Recognition:
 
 
 def heard(r: Recognition, **more: Any) -> Result:
-    return replace(Result(r, None, SOUND, frozenset()), **more)
+    given: Document = {"recognition": r, "error": None, "sound": SOUND, "warnings": frozenset()}
+    return Result(**given | more)
 
 
 def differences(name: str, *changes: Change, before: Change = lambda r: None) -> list[Difference]:
@@ -92,7 +92,7 @@ def test_two_equal_results_are_the_same() -> None:
 
 
 @pytest.mark.parametrize(
-    "change", [lambda r: r["made_by"].update(build="new"), lambda r: r["words"][0].update({"break": 0.5})]
+    "change", [lambda r: r["made_by"].update(models="others"), lambda r: r["words"][0].update({"break": 0.5})]
 )
 def test_who_made_it_and_what_the_reference_does_not_write_are_no_difference(change: Change) -> None:
     assert differences("weak-evidence", change) == []
@@ -210,15 +210,15 @@ def test_an_end_that_moved_a_little_is_timing_only(name: str, changes: list[Chan
             "weak-evidence",
             [without_word(3)],
             "other words",
-            "18:1:3-7 from 0:02.000 to 0:09.130",
+            "18:1:3-7 from 0:02.000 to 0:09.130 | only here: 18:1:4 0:04.700 to 0:06.200",
             "18:1:3 18:1:5-7 from 0:02.000 to 0:09.130",
         ),
         (
             "weak-evidence",
             [lambda r: r["words"][3].update(ref="18:4:4")],
             "other words",
-            "18:1:3-7 from 0:02.000 to 0:09.130",
-            "18:1:3 18:4:4 18:1:5-7 from 0:02.000 to 0:09.130",
+            "18:1:3-7 from 0:02.000 to 0:09.130 | only here: 18:1:4 0:04.700 to 0:06.200",
+            "18:1:3 18:4:4 18:1:5-7 from 0:02.000 to 0:09.130 | only here: 18:4:4 0:04.700 to 0:06.200",
         ),
         (
             "weak-evidence",
@@ -325,7 +325,7 @@ WORSE: list[Change] = [
     later("captions", 0, "start", 700),
     later("captions", 1, "end", 60),
     lambda r: r["captions"][0].update(quoted=True),
-    later("words", 1, "end", 50),
+    later("words", 6, "end", 200),
     lambda r: r.update(unexplained=9000),
     lambda r: r.update(duration=35000),
     lambda r: r["words"][15].update(ref="18:9:1"),
@@ -342,6 +342,24 @@ def test_no_difference_hides_another(found_already: Change, worse: Change) -> No
 
     # The cut is made last: what `worse` did to its captions is inside it.
     assert ids(worse, found_already) - ids(found_already)
+
+
+def test_a_difference_shows_all_that_its_verdict_covers() -> None:
+    """Whoever is asked anew must see what is new; and what harms nobody asks nobody."""
+
+    def shown(*changes: Change) -> dict[str, tuple[str, str]]:
+        found = differences("weak-evidence", *changes)
+        return {d.id: (d.reference, d.new) for d in found if d.kind == "structural"}
+
+    for harmless in (later("words", 1, "end", 30), later("words", 4, "end", -20)):  # words inside the longer caption
+        assert shown(harmless, one_caption_of(0)) == shown(one_caption_of(0))
+    before, after = shown(without_word(3)), shown(without_word(3), later("words", 4, "end", 200))
+    assert set(before) < set(after)
+    moved = (
+        shown(lambda r: r["words"][3].update(ref="18:4:4")),
+        shown(lambda r: r["words"][3].update(ref="18:4:4", end=6300)),
+    )
+    assert set(moved[0].values()).isdisjoint(moved[1].values())
 
 
 def test_a_group_of_captions_tells_what_a_viewer_would_see() -> None:
@@ -363,6 +381,12 @@ def test_a_caption_under_another_verse_stands_beside_the_one_it_replaces() -> No
     [found] = differences("weak-evidence", another_verse)
     assert (found.start, found.end) == (9180, 13340)
     assert (found.reference[:9], found.new[:9]) == ("18:1:8-11", "20:3:7-10")
+
+
+def test_a_word_only_the_new_engine_heard() -> None:
+    [found] = compare(heard(recognition("weak-evidence", without_word(3))), heard(recognition("weak-evidence")))
+    assert (found.what, found.reference) == ("other words", "18:1:3 18:1:5-7 from 0:02.000 to 0:09.130")
+    assert found.new == "18:1:3-7 from 0:02.000 to 0:09.130 | only here: 18:1:4 0:04.700 to 0:06.200"
 
 
 def test_other_words_in_two_places_are_two_differences() -> None:
@@ -444,8 +468,13 @@ def test_the_file_itself_is_compared() -> None:
     [back] = [d for d in compare(heard(r), refused) if d.what == "refused"]
     assert (back.reference, back.new) == (found.new, "not_audio")
     # Accepting an answer where there was none covers that answer, not any.
-    another = compare(refused, heard(recognition("weak-evidence", later("words", 3, "end", 10))))
-    assert found.id not in {d.id for d in another}
+    for change in (
+        later("words", 3, "end", 10),
+        lambda r: r["notes"].append({"code": "words_skipped"}),
+        unexplained(9),
+    ):
+        [another] = [d for d in compare(refused, heard(recognition("weak-evidence", change))) if d.what == "refused"]
+        assert (another.id == found.id, another.new == found.new) == (False, False)
     assert [(d.kind, d.what) for d in compare(heard(r), heard(r, sound="ab" * 32))] == [
         ("structural", "the sound itself")
     ]
@@ -522,21 +551,35 @@ def test_what_the_main_model_gave_is_compared(tmp_path: Path) -> None:
 
     assert compare(ran(main="a", enhanced="d"), ran(main="b", enhanced="d")) == []
     [found] = compare(ran(main="a"), ran(main="c"))
-    assert (found.kind, found.new) == ("structural", "1 of 4 steps with another letter, a probability off by up to 0.1")
+    assert (found.kind, found.reference[:14]) == ("structural", "4 steps of 5, ")
+    assert found.new.endswith(": 1 steps with another letter, a probability off by up to 0.1")
     [found] = compare(ran(main="a"), ran(main="d"))
-    assert (found.kind, found.reference, found.new) == ("structural", "(4, 5)", "(3, 5)")
-    [other_numbers] = compare(ran(main="a"), ran(main="e"))
-    assert (other_numbers.new, other_numbers.id == found.id) == (found.new, False)
+    assert (found.kind, found.new[:14]) == ("structural", "3 steps of 5, ")
     [found] = compare(ran(enhanced="d"), ran(enhanced="e"))
     assert found.what == "the main model's numbers for the enhanced sound"
-    for one, two, said in ((ran(enhanced="d"), ran(), "False"), (ran(), ran(enhanced="d"), "True")):
+    # Other numbers, another difference: also where the shape is another one, or where the reference has none.
+    for one, two, three in (
+        (ran(main="a"), ran(main="d"), ran(main="e")),
+        (ran(), ran(enhanced="d"), ran(enhanced="e")),
+    ):
+        [found], [other_numbers] = compare(one, two), compare(one, three)
+        assert found.new != other_numbers.new
+    for one, two, side in ((ran(enhanced="d"), ran(), "new"), (ran(), ran(enhanced="d"), "reference")):
         [found] = compare(one, two)
-        assert (found.kind, found.what, found.new) == ("structural", "an enhanced copy was heard", said)
+        assert (found.kind, found.what) == ("structural", "an enhanced copy was heard")
+        assert getattr(found, side) == "none"
 
 
 @pytest.mark.parametrize(
     "wrong",
-    [{"recognition": None}, {"error": "not_audio"}, {"sound": None}, {"texts": {"yusuf_ali": [["one", "text"]]}}],
+    [
+        {"recognition": None},
+        {"error": "not_audio"},
+        {"sound": None},
+        {"build": ""},
+        {"build": "7654321"},
+        {"texts": {"yusuf_ali": [["one", "text"]]}},
+    ],
 )
 def test_a_result_that_says_nothing_or_too_much_is_refused(tmp_path: Path, wrong: Document) -> None:
     document = as_written(recognition("weak-evidence"))
@@ -544,6 +587,20 @@ def test_a_result_that_says_nothing_or_too_much_is_refused(tmp_path: Path, wrong
     assert read(tmp_path / "result.json").recognition is not None
     (tmp_path / "result.json").write_text(json.dumps(document | wrong))
     with pytest.raises(ValueError):
+        read(tmp_path / "result.json")
+
+
+def test_a_refusal_says_who_refused(tmp_path: Path) -> None:
+    refused: Document = {
+        "build": "",
+        "recognition": None,
+        "error": "not_audio",
+        "sound": None,
+        "warnings": [],
+        "texts": {},
+    }
+    (tmp_path / "result.json").write_text(json.dumps(refused))
+    with pytest.raises(ValueError, match="made by build ''"):
         read(tmp_path / "result.json")
 
 
@@ -556,9 +613,10 @@ def test_every_field_of_a_result_is_needed(tmp_path: Path, field: str) -> None:
         read(tmp_path / "result.json")
 
 
-def as_written(r: Recognition) -> Document:
+def as_written(r: Recognition, build: str = "1234567") -> Document:
     cuts = [" ".join(word_at(w.ref) for w in r.words[c.first : c.last + 1]) for c in r.captions]
-    result = {"build": "1234567", "recognition": json.loads(r.to_json()), "error": None, "sound": SOUND, "warnings": []}
+    made = r.model_copy(update={"made_by": r.made_by.model_copy(update={"build": build})})
+    result = {"build": build, "recognition": json.loads(made.to_json()), "error": None, "sound": SOUND, "warnings": []}
     return result | {"texts": {"yusuf_ali": [[cut, "…"] for cut in cuts]}}
 
 
@@ -570,8 +628,9 @@ def test_a_result_is_read_as_it_was_written(tmp_path: Path) -> None:
     (tmp_path / "logprobs-main.npy").touch()
     (tmp_path / "logprobs-enhanced.npy").touch()
     got = read(tmp_path / "result.json")
+    made_by = r.made_by.model_copy(update={"build": "1234567"})
     assert got == heard(
-        r,
+        r.model_copy(update={"made_by": made_by}),
         sound="ab" * 32,
         warnings=frozenset({"audio_very_short"}),
         texts={"yusuf_ali": tuple((cut, "…") for cut, _ in as_written(r)["texts"]["yusuf_ali"])},
@@ -676,14 +735,18 @@ def test_a_reference_is_shown_with_its_words() -> None:
     assert arabic("112:1:4-5") == "أَحَدٌ (no such word)"
 
 
-def write(folder: Path, name: str, *changes: Change, ran: bool = True, **more: object) -> None:
+def write(folder: Path, name: str, *changes: Change, ran: bool = True, build: str = "", **more: object) -> None:
+    """In the folder `a` as the reference's, in any other as a run of the package's."""
     (folder / name).mkdir(parents=True, exist_ok=True)
-    document = as_written(recognition("weak-evidence", *changes)) | more
-    (folder / name / "result.json").write_text(json.dumps(document))
+    document = as_written(
+        recognition("weak-evidence", *changes), build or ("6948987" if folder.name == "a" else "1234567")
+    )
+    (folder / name / "result.json").write_text(json.dumps(document | {"about": {}} | more))
+    (folder / name / "passes.json").write_text('{"diag": []}')
+    for which in ("main", "enhanced"):
+        (folder / name / f"logprobs-{which}.npy").unlink(missing_ok=True)
     if ran:
         np.save(folder / name / "logprobs-main.npy", np.zeros((2, 2)))
-    else:
-        (folder / name / "logprobs-main.npy").unlink(missing_ok=True)
 
 
 def recordings(*names: str) -> list[Recording]:
@@ -710,8 +773,13 @@ def test_only_a_judged_difference_passes(tmp_path: Path) -> None:
     [difference] = made.compared[some[2]]
     assert not made.passes
     text = made.text()
-    head = "3 recordings compared: 1 the same, 1 timing only, 1 structural; 0 with something missing\nDOES NOT PASS. "
+    head = """3 recordings compared: 1 the same, 1 timing only, 1 structural; 0 with something missing
+reference: build 6948987
+new: build 1234567 (3); models 3f9a1c07b2de on cpu (3)
+"""
     assert text.startswith(head)
+    assert text.splitlines()[-1] == made.answer
+    assert made.answer.startswith("DOES NOT PASS. ")
     assert (
         f"NOT JUDGED: 1\nword   real videos   /word.wav\n  {difference.id}  0:02.000 to 0:09.130  other words\n" in text
     )
@@ -730,17 +798,48 @@ def test_only_a_judged_difference_passes(tmp_path: Path) -> None:
 
 
 def test_a_verdict_is_for_what_was_listened_to(tmp_path: Path) -> None:
+    """The place is from 2.0 to 9.13, and the recording 30.02 long."""
     write(tmp_path / "a", "word")
     write(tmp_path / "b", "word", without_word(3))
     where = tmp_path / "a", tmp_path / "b", tmp_path / "verdicts.toml"
     [difference] = report(recordings("word"), *where).compared[recordings("word")[0]]
-    for heard_, there in (("[9.13, 12.0]", True), ("[1.0, 2.0]", True), ("[9.2, 12.0]", False), ("[1.0, 1.9]", False)):
+    for heard_, enough in (
+        ("[2.0, 9.13]", True),
+        ("[0.0, 30.02]", True),
+        ("[2.01, 9.13]", False),
+        ("[2.0, 9.12]", False),
+        ("[0.0, 30.03]", False),
+    ):
         where[2].write_text(f"[word.{difference.id}]\n" + HEARD.format("better").replace("[2.0, 9.5]", heard_))
-        if there:
+        if enough:
             assert report(recordings("word"), *where).passes
         else:
-            with pytest.raises(ValueError, match="is at 0:02.000 to 0:09.130, and something else was listened to"):
+            with pytest.raises(ValueError, match="is at 0:02.000 to 0:09.130 of 0:30.020: that is what"):
                 report(recordings("word"), *where)
+
+
+def test_the_last_word_may_end_after_the_recording(tmp_path: Path) -> None:
+    write(tmp_path / "a", "word")
+    write(tmp_path / "b", "word", later("words", 22, "end", 500))  # to 30.56
+    where = tmp_path / "a", tmp_path / "b", tmp_path / "verdicts.toml"
+    found = report(recordings("word"), *where).compared[recordings("word")[0]]
+    verdict = HEARD.format("better").replace("[2.0, 9.5]", "[20.0, 30.02]")
+    where[2].write_text("".join(f"[word.{d.id}]\n{verdict}" for d in found))
+    assert report(recordings("word"), *where).passes
+
+
+def test_the_reference_is_the_reference_and_counts(tmp_path: Path) -> None:
+    a, b, none = tmp_path / "a", tmp_path / "b", tmp_path / "none"
+    write(a, "one")
+    write(b, "one")
+    for swapped in ((b, a), (b, b)):
+        with pytest.raises(ValueError, match="is of build 1234567: that is not the reference"):
+            report(recordings("one"), *swapped, none)
+    assert report(recordings("one"), a, a, none).passes  # the reference heard a second time
+    (a / "one/passes.json").write_text('{"diag": [{"p": "Z-error", "error": "KeyError: 3"}]}')
+    made = report(recordings("one"), a, b, none)
+    assert not made.passes
+    assert "missing: one: a reference that counts (pass Z-error: KeyError: 3)\n" in made.text()
 
 
 @pytest.mark.parametrize("side", ["a", "b"])
@@ -756,12 +855,14 @@ def test_a_recording_without_a_result_does_not_pass(tmp_path: Path, side: str) -
 
 def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:
     a, b, none = tmp_path / "a", tmp_path / "b", tmp_path / "none"
-    rest = "what render says beside the texts (review, repeats, surahs, percent)"
+    rest = (
+        "what render says beside the texts (review, repeats, surahs, percent); break, which engine1-fork does not write"
+    )
     write(a, "one")
     write(b, "one")
     assert report(recordings("one"), a, b, none).answer == f"PASSES. NOT COMPARED: {rest}"
     made = report(recordings("one"), a, b, none, left_out=3)
-    assert made.answer == f"PASSES. NOT COMPARED: 3 other recordings of the list; {rest}"
+    assert made.answer == f"PASSES IN PART. NOT COMPARED: 3 other recordings of the list; {rest}"
 
     write(b, "one", ran=False, texts={})
     made = report(recordings("one"), a, b, none)
@@ -769,28 +870,37 @@ def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:
     assert "missing: one: the texts of yusuf_ali\n  missing: one: the main model's numbers\n" in made.text()
     assert not report(recordings("one"), a, b, none, without=["texts"]).passes
     made = report(recordings("one"), a, b, none, without=["texts", "main-model"])
-    numbers = "the main model's numbers of 1 recordings"
-    assert made.answer == f"PASSES. NOT COMPARED: the texts; {numbers}; {rest}"
+    assert made.answer == f"PASSES IN PART. NOT COMPARED: the main model's numbers; the texts; {rest}"
+    # The enhanced copy is another matter: whether one was made, the engine decided.
+    np.save(a / "one/logprobs-enhanced.npy", np.zeros((2, 2)))
+    assert not report(recordings("one"), a, b, none, without=["texts", "main-model"]).passes
 
     # The census: the main model did not run for the reference. Whether it ran for the new one changes nothing.
     write(a, "one", ran=False)
     for ran in (False, True):
         write(b, "one", ran=ran)
-        assert report(recordings("one"), a, b, none).answer == f"PASSES. NOT COMPARED: {numbers}; {rest}"
+        answer = f"PASSES. NOT COMPARED: {rest}; the main model's numbers of 1 recordings"
+        assert report(recordings("one"), a, b, none).answer == answer
 
 
-def test_results_of_two_builds_do_not_pass(tmp_path: Path) -> None:
+def test_the_new_results_are_all_made_the_same_way_and_on_the_cpu(tmp_path: Path) -> None:
     for name in ("one", "two"):
         write(tmp_path / "a", name)
         write(tmp_path / "b", name)
     where = tmp_path / "a", tmp_path / "b", tmp_path / "none"
-    made = report(recordings("one", "two"), *where)
-    assert made.passes
-    assert "\nnew results of build 1234567 (2)\n" in made.text()
+    assert report(recordings("one", "two"), *where).passes
     write(tmp_path / "b", "two", build="7654321")
     made = report(recordings("one", "two"), *where)
     assert not made.passes
-    assert "\nNEW RESULTS OF SEVERAL BUILDS: 1234567 (1), 7654321 (1)\n" in made.text()
+    assert "\nnew: build 1234567 (1) AND 7654321 (1); models 3f9a1c07b2de on cpu (2)\n" in made.text()
+    write(tmp_path / "b", "two", lambda r: r["made_by"].update(models="others"))
+    made = report(recordings("one", "two"), *where)
+    assert not made.passes
+    assert "\nnew: build 1234567 (2); models 3f9a1c07b2de on cpu (1) AND others on cpu (1)\n" in made.text()
+    write(tmp_path / "b", "two", lambda r: r["made_by"].update(mode="gpu"))
+    made = report(recordings("two"), *where)
+    assert not made.passes
+    assert "missing: two: a result made on the CPU" in made.text()
 
 
 @pytest.mark.parametrize(
@@ -801,7 +911,9 @@ def test_results_of_two_builds_do_not_pass(tmp_path: Path) -> None:
         ("on", '"yesterday"', "who gave it"),
         ("heard", "[]", "which seconds"),
         ("heard", "[9.0, 9.0]", "which seconds"),
-        ("why", '"x"', "in a sentence"),
+        ("heard", "[2.0, inf]", "which seconds"),
+        ("on", "2999-01-01", "a date that has been"),
+        ("why", '"a b c d"', "in a sentence"),
         ("on", None, "missing 1 required positional argument: 'on'"),
         ("heard", None, "missing 1 required positional argument: 'heard'"),
     ],
@@ -868,8 +980,13 @@ def test_the_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsy
     assert called("--only", "two", "--only", "one", "list") == (0, "one\t/one.wav\ntwo\t/two.wav\n")
     assert called("--only", "one", "compare", *folders)[0] == 1
     code, out = called("--only", "one", "compare", *folders, "--without", "main-model")
-    assert code == 0
-    assert "PASSES. NOT COMPARED: the main model's numbers of 1 recordings; 2 other recordings of the list; " in out
+    assert code == 3
+    answer = "PASSES IN PART. NOT COMPARED: the main model's numbers; 2 other recordings of the list; "
+    assert out.splitlines()[-1].startswith(answer)
+    for name in ("one", "two", "three"):
+        write(tmp_path / "a", name)
+        write(tmp_path / "b", name)
+    assert called("compare", *folders)[0] == 0
     with pytest.raises(SystemExit):
         called("--only", "one", "--only", "four", "list")
     assert "not in the list: four" in capsys.readouterr().err

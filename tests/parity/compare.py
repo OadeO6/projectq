@@ -7,7 +7,8 @@ A beginning that moved at all is structural: a caption has to appear when its fi
 vanishes before its word is finished, and a caption that runs into the next one, where the reference's did not.
 
 Every field is compared, always: no difference makes another one go unseen. Where captions hold other words or are cut
-elsewhere, they cannot be compared one by one; such a group is one difference, and shows its captions whole.
+elsewhere, they cannot be compared one by one; such a group is one difference, and shows all of its captions and the
+times of the words that only one side has. The words both have are compared one by one in any case.
 """
 
 import hashlib
@@ -51,12 +52,11 @@ class Difference:
     """Where to listen, in ms."""
     reference: str
     new: str
-    whole: str = ""
-    """Everything of the two results that the difference is about, where `reference` and `new` show only a part."""
 
     @property
     def id(self) -> str:
-        """The same as long as nothing about the difference changes: a verdict is given to it, not to a recording."""
+        """The same as long as nothing about the difference changes: a verdict is given to it, not to a recording. It is
+        made of what the report shows and of nothing else, so whoever is asked anew can see what is new."""
         return hashlib.sha256(repr(self).encode()).hexdigest()[:8]
 
 
@@ -72,9 +72,8 @@ def compare(reference: Result, new: Result) -> list[Difference]:
         if x != y
     ]
     if reference.error != new.error:
-        old, other = (r.error or " | ".join(map(str, _shown(r))) or "no captions" for r in (reference, new))
-        whole = repr([r and r.model_dump(exclude={"made_by"}) for r in (a, b)])
-        found.append(Difference("structural", "refused", 0, length, old, other, whole))
+        old, other = (r.error or _everything(r) for r in (reference, new))
+        found.append(Difference("structural", "refused", 0, length, old, other))
     if b:
         found += _arabic(new)
     if a and b:
@@ -158,9 +157,6 @@ class _Shown:
         text = "".join(f" {source}: “{translation}”" for source, (_, translation) in self.texts.items())
         return f"{spoken(self.words)} from {clock(self.cut.start)} to {clock(self.cut.end)}{about}{text}"
 
-    def whole(self) -> object:
-        return str(self), [(w.ref, w.start, w.end) for w in self.words], self.texts
-
 
 def _shown(result: Result) -> list[_Shown]:
     assert result.recognition is not None
@@ -176,6 +172,20 @@ def _shown(result: Result) -> list[_Shown]:
     ]
 
 
+def _alone(words: Iterable[Word]) -> list[str]:
+    """Words that the other result does not have, with their times: nothing else would tell of these."""
+    told = ", ".join(f"{w.ref} {clock(w.start)} to {clock(w.end)}" for w in words)
+    return [f"only here: {told}"] if told else []
+
+
+def _everything(result: Result) -> str:
+    """All of a recognition, where the other result has none."""
+    assert result.recognition is not None
+    r = result.recognition
+    figures = f"{r.duration} ms, {r.sound} of it sound, {r.unexplained} unexplained"
+    return " | ".join([*map(str, _shown(result)), *_alone(r.words), *map(_said, r.notes), figures])
+
+
 def _captions(reference: Result, new: Result, pairs: Pairs) -> Iterator[Difference]:
     a, b = _shown(reference), _shown(new)
     for left, right in _groups(a, b, pairs):
@@ -186,14 +196,16 @@ def _captions(reference: Result, new: Result, pairs: Pairs) -> Iterator[Differen
                 yield from _caption(one, other)
                 continue
         cuts = [a[m].cut for m in left] + [b[k].cut for k in right]
-        words = {i for m in left for i in range(a[m].cut.first, a[m].cut.last + 1)}
-        come = {j for k in right for j in range(b[k].cut.first, b[k].cut.last + 1)}
-        what = "another cut" if {pairs.get(i) for i in words} == come else "other words"
-        sides = [a[m] for m in left], [b[k] for k in right]
+        gone = [w for m in left for i, w in _numbered(a[m]) if i not in pairs]
+        come = [w for k in right for j, w in _numbered(b[k]) if j not in pairs.values()]
+        sides = [*(str(a[m]) for m in left), *_alone(gone)], [*(str(b[k]) for k in right), *_alone(come)]
+        what = "other words" if gone or come else "another cut"
         start, end = min(c.start for c in cuts), max(c.end for c in cuts)
-        old, new_ = (" | ".join(map(str, side)) for side in sides)
-        whole = repr([[c.whole() for c in side] for side in sides])
-        yield Difference("structural", what, start, end, old, new_, whole)
+        yield Difference("structural", what, start, end, *map(" | ".join, sides))
+
+
+def _numbered(c: _Shown) -> Iterable[tuple[int, Word]]:
+    return enumerate(c.words, c.cut.first)
 
 
 def _arabic(new: Result) -> Iterator[Difference]:
@@ -320,20 +332,26 @@ def _other_fields(
 def _main_model(which: str, a: Path | None, b: Path | None, length: int) -> Iterator[Difference]:
     """What the main model gave for the same sound must be the same numbers: a difference below a thousandth has
     changed captions before (engine1-fork docs/ISSUES.md, Round 24)."""
-    what = f"the main model's numbers for the {which} sound"
     if a is None or b is None:
         if which == "enhanced":  # it is made only when much of the sound was not understood: one engine found so
-            yield Difference("structural", "an enhanced copy was heard", 0, length, _said(bool(a)), _said(bool(b)))
+            yield Difference("structural", "an enhanced copy was heard", 0, length, _numbers(a), _numbers(b))
         return  # a side on which the main model did not run: report.py says so
     x, y = np.load(a), np.load(b)
-    whole = f"{y.shape} {hashlib.sha256(y.tobytes()).hexdigest()}"
-    if x.shape != y.shape:
-        yield Difference("structural", what, 0, length, f"{x.shape}", f"{y.shape}", whole)
-    elif not np.array_equal(x, y):
+    if np.array_equal(x, y):
+        return
+    said = _numbers(b)
+    if x.shape == y.shape:
         letters = int((x.argmax(1) != y.argmax(1)).sum())
         most = float(np.abs(np.exp(x) - np.exp(y)).max())
-        said = f"{letters} of {len(x)} steps with another letter, a probability off by up to {most:.2g}"
-        yield Difference("structural", what, 0, length, "", said, whole)
+        said += f": {letters} steps with another letter, a probability off by up to {most:.2g}"
+    yield Difference("structural", f"the main model's numbers for the {which} sound", 0, length, _numbers(a), said)
+
+
+def _numbers(file: Path | None) -> str:
+    if file is None:
+        return "none"
+    numbers = np.load(file)
+    return f"{len(numbers)} steps of {numbers.shape[1]}, {hashlib.sha256(numbers.tobytes()).hexdigest()[:12]}"
 
 
 def _little(a: int, b: int) -> Kind:
