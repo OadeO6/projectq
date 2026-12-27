@@ -10,17 +10,31 @@ from pathlib import Path
 import numpy as np
 import pytest
 from projectq_engine.listening.decoding.first import FirstWords
-from projectq_engine.listening.decoding.heard import Tables
+from projectq_engine.listening.decoding.heard import Heard, Tables
+from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
+from projectq_engine.listening.decoding.retrieval import consonants
+from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
 from projectq_engine.listening.models.main import Numbers
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import Word
-from projectq_engine.listening.writing import ROW, Writing
+from projectq_engine.listening.writing import ROW, Writing, read
 from projectq_engine.quran import Quran
 
 TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
-SOME = [(1, 1, 7), (2, 253, 255), (2, 266, 268), (3, 88, 90), (16, 97, 99), (24, 3, 6), (35, 1, 20), (36, 1, 40)]
+SOME = [
+    (1, 1, 7),
+    (2, 253, 255),
+    (2, 266, 268),
+    (3, 88, 90),
+    (16, 97, 99),
+    (24, 3, 6),
+    (26, 7, 10),
+    (26, 102, 105),
+    (35, 1, 20),
+    (36, 1, 40),
+]
 SOME += [(surah, 1, 11) for surah in range(101, 115)]
 """Surah, first and last ayah. In the whole Quran the search takes longer and finds the same."""
 
@@ -185,10 +199,38 @@ def test_no_word_goes_on_through_a_pause(tables: Tables) -> None:
         assert word.end <= end + 0.05 or word.start >= end + 1.95
 
 
+@pytest.mark.parametrize(
+    ("number", "start", "end", "becomes"),
+    [
+        (1, 1.0, 1.5, (1.0, 1.5)),
+        (1, 1.0, 2.6, (1.0, 2.0)),  # it goes on into the pause
+        (1, 2.4, 4.0, (3.0, 4.0)),  # it begins in the pause
+    ],
+)
+def test_the_times_of_a_word_end_at_a_pause(
+    tables: Tables, number: int, start: float, end: float, becomes: tuple[float, float]
+) -> None:
+    flow = Voice(tables).hold(2).pause(1).hold(2).flow
+    (word,) = outside_pauses([Word(number, start, end)], flow, tables.quran)
+    assert (word.start, word.end) == pytest.approx(becomes, abs=0.03)
+
+
+def test_a_verse_does_not_begin_in_the_last_breath_of_the_one_before(tables: Tables) -> None:
+    flow = Voice(tables).hold(2).pause(1).hold(2).flow
+    first = tables.quran.start[(36, 21)]
+    words = [Word(first - 1, 0.5, 1.7), Word(first, 1.8, 2.0), Word(first + 1, 3.5, 4.0)]
+    assert [round(w.start, 1) for w in outside_pauses(words, flow, tables.quran)] == [0.5, 3.0, 3.5]
+    later = [words[0], Word(first + 1, 1.8, 2.0), Word(first + 2, 3.5, 4.0)]  # not the first word of a verse
+    assert [round(w.start, 1) for w in outside_pauses(later, flow, tables.quran)] == [0.5, 1.8, 3.5]
+
+
 def test_a_word_is_held_only_so_long(tables: Tables) -> None:
     """What sounds after that may be other words, and later passes look for them."""
-    voice = Voice(tables).verse(36, 20).hold(9).verse(36, 21)
-    assert max(word.length for word in found(voice)) <= 1 + 0.3 * 12
+    quran, writing = tables.quran, tables.writing
+    short, long = quran.start[(112, 1)], quran.start[(36, 13)]  # two letters, and six
+    words = [Word(short, 0, 9), Word(long, 10, 19), Word(long, 20, 21), Word(quran.formulas["basmala"][0], 22, 30)]
+    lengths = [word.length for word in not_held_too_long(words, quran, writing)]
+    assert lengths == pytest.approx([2.5, 1 + 0.3 * len(writing.letters(long)), 1, 8])
 
 
 def test_formulas_are_found_by_name_and_do_not_hide_what_follows(tables: Tables) -> None:
@@ -198,10 +240,21 @@ def test_formulas_are_found_by_name_and_do_not_hide_what_follows(tables: Tables)
     assert [word.by for word in words[:9]] == ["istiadha"] * 5 + ["basmala"] * 4
 
 
-def test_the_verse_that_holds_the_istiadha_is_found_only_where_it_is_recited(tables: Tables) -> None:
+def test_a_formula_that_is_written_in_one_word_with_the_verse_does_not_hide_it(tables: Tables) -> None:
+    voice = Voice(tables).formula("basmala")
+    voice.symbols[-5] = 0  # the gap after its last word is not heard
+    voice.pause(1).verse(112, 1).verse(112, 2)
+    assert places(voice, found(voice)) == "0:1:1-4 112:1:1-4 112:2:1-2"
+
+
+def test_the_verse_that_holds_the_istiadha_is_looked_for_only_where_it_is_recited(tables: Tables) -> None:
     voice = Voice(tables).verse(16, 97).pause(0.6).verse(16, 98).pause(0.6).verse(16, 99)
-    assert "16:98:1-" in places(voice, found(voice))
+    # Its end is found as the formula too. A later pass takes that away.
+    assert {*tables.quran.numbers((16, 98))} < {word.number for word in found(voice)}
+    text = read(Voice(tables).verse(16, 98).numbers, tables.writing)
+    assert (16, 98) in tables.candidates.of(text, consonants(text), formulas=[])
     voice = Voice(tables).formula("istiadha").pause(1).verse(36, 1).pause(0.5).verse(36, 2).verse(36, 3).verse(36, 4)
+    assert (16, 98) not in Heard(tables, voice.numbers, voice.flow).verses()
     assert "16:98" not in places(voice, found(voice))
 
 
@@ -214,17 +267,68 @@ def test_of_two_places_with_the_same_words_the_neighbours_say_which(tables: Tabl
 
 
 def test_a_phrase_that_begins_two_verses_belongs_to_the_one_that_goes_on(tables: Tables) -> None:
-    """2:254 and 2:267 begin with the same five words."""
+    """2:254 and 2:267 begin with the same four words."""
     for ayah in (254, 267):
         voice = Voice(tables).verse(2, ayah)
         length = tables.quran.length[(2, ayah)]
         assert places(voice, found(voice)) == f"2:{ayah}:1-{length}"
 
 
+def said(tables: Tables, *verses: tuple[int, int]) -> list[Word]:
+    """The words of these verses, one a second."""
+    numbers = [number for verse in verses for number in tables.quran.numbers(verse)]
+    return [Word(number, n, n + 0.9) for n, number in enumerate(numbers)]
+
+
+def verses(tables: Tables, words: list[Word]) -> list[tuple[int, int]]:
+    return list(dict.fromkeys(tables.quran.verse(word.number) for word in words))
+
+
+@pytest.mark.parametrize(
+    ("recited", "are"),
+    [
+        ([(24, 4), (3, 89), (24, 6)], [(24, 4), (24, 5), (24, 6)]),
+        ([(24, 4), (3, 89)], [(24, 4), (24, 5)]),
+        ([(3, 88), (3, 89), (24, 6)], [(3, 88), (3, 89), (24, 6)]),  # it has a neighbour where it is
+        ([(36, 1), (3, 89), (36, 2)], [(36, 1), (3, 89), (36, 2)]),  # nobody knows
+        ([(26, 102), (26, 8), (26, 9), (26, 105)], [(26, n) for n in range(102, 106)]),  # two verses in a row
+        ([(26, 7), (26, 8), (26, 9), (26, 105)], [(26, 7), (26, 8), (26, 9), (26, 105)]),
+    ],
+)
+def test_a_verse_with_twins_is_the_one_beside_its_neighbour(
+    tables: Tables, recited: list[tuple[int, int]], are: list[tuple[int, int]]
+) -> None:
+    words = said(tables, *recited)
+    place_verses(words, tables.quran)
+    assert verses(tables, words) == are
+
+
+def test_the_places_are_found_in_a_recitation_of_several_surahs_too(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12).pause(1).verse(35, 5).pause(1)
+    voice.verse(24, 4).pause(1).talk("مرحبا بكم").pause(1).verse(24, 5).pause(1).talk("مرحبا").pause(1).verse(2, 267)
+    assert {(24, 4), (24, 5), (2, 267)} < {*verses(tables, found(voice))}
+    assert not {(3, 89), (2, 254)} & {*verses(tables, found(voice))}
+
+
+def test_a_word_that_stands_alone_is_the_one_that_leads_on(tables: Tables) -> None:
+    """101:1 is the second word of 101:2 too."""
+    first = tables.quran.start[(101, 1)]
+    words = [Word(first + 2, 0, 1), Word(first + 1, 2, 3)]
+    place_words(words, tables.quran, tables.writing)
+    assert [word.number for word in words] == [first, first + 1]
+
+
+def test_a_phrase_that_leads_to_a_word_of_another_verse_is_of_that_verse(tables: Tables) -> None:
+    one, other = tables.quran.start[(2, 254)], tables.quran.start[(2, 267)]
+    words = [Word(number, n, n + 0.9) for n, number in enumerate((*range(one, one + 4), other + 4))]
+    place_phrases(words, tables.quran, tables.writing)
+    assert [word.number for word in words] == [*range(other, other + 5)]
+
+
 def test_three_words_are_believed_only_near_others(tables: Tables) -> None:
     lost = Voice(tables).verse(35, 1).pause(9).verse(24, 6, 1, 3)
     assert "24:6" not in places(lost, found(lost))
-    near = Voice(tables).verse(35, 1).pause(1).verse(35, 2, 1, 3)
+    near = Voice(tables).verse(35, 1).pause(1).talk("مرحبا بكم").pause(1).verse(35, 2, 1, 3)
     assert places(near, found(near)).endswith("35:2:1-3")
 
 

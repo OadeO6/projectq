@@ -127,7 +127,7 @@ def place_words(words: Sequence[Word], quran: Quran, writing: Writing) -> None:
 
 
 def place_phrases(words: Sequence[Word], quran: Quran, writing: Writing) -> None:
-    """The same for the beginning of a verse: 2:254 and 2:267 begin with the same five words, and the sixth one shows
+    """The same for the beginning of a verse: 2:254 and 2:267 begin with the same four words, and the fifth one shows
     which it is."""
     ordered = in_time(word for word in words if not quran.is_formula(word.number))
     for n, (last, after) in enumerate(zip(ordered, ordered[1:], strict=False)):

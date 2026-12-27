@@ -68,6 +68,11 @@ def test_the_middle_of_a_long_silence_is_silent_too() -> None:
     assert len(pauses) == 1 and pauses[0].length == pytest.approx(6, abs=0.1)
 
 
+def test_a_pause_need_not_be_as_silent_as_the_most_silent_one() -> None:
+    pauses = flow((-12, 3), (-28, 0.5), (-12, 3), (-60, 1), (-12, 3)).pauses
+    assert np.allclose([pause.start for pause in pauses], [3, 6.5], atol=0.03)
+
+
 def test_a_loud_recording_has_shallow_pauses() -> None:
     assert len(flow((-12, 3), (-21, 0.5), (-12, 3)).pauses) == 1
 
