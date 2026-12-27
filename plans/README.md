@@ -175,7 +175,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
 
 ## M4: ready to go live
 
-The setup per machine with HTTPS (`docs/deployment.md`), backups with one restore rehearsed, the checks and alerts and the drills of `docs/operations.md`. And the container for `prepare` (rule 2 of `docs/security.md`): before that, no stranger may send us a file.
+The setup per machine with HTTPS (`docs/deployment.md`), backups with one restore rehearsed, the checks and alerts and the drills of `docs/operations.md`. And the container for `prepare` (rule 2 of `docs/security.md`): before that, no stranger may send us a file. And `/readyz` of the light worker says whether it can prepare: today an image without ffmpeg, prlimit or numpy would take uploads and fail each.
 
 ## Later on purpose
 

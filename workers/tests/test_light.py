@@ -28,11 +28,6 @@ from tests.plane import ATTEMPT, DISPATCH, Plane, Task
 ROOT = Path(__file__).parents[2]
 EXAMPLES = ROOT / "packages/contracts/examples"
 RECOGNITION = "019b4a10-7c00-7a01-8000-000000000001"
-PLAYLIST = """<?xml version="1.0"?>
-<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT2S"
- profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet mimeType="audio/mp4">
-<Representation id="1" bandwidth="64000" codecs="mp4a.40.2"><BaseURL>file://{}</BaseURL><SegmentBase/></Representation>
-</AdaptationSet></Period></MPD>"""
 real = pytest.mark.skipif("ENGINE1_ROOT" not in os.environ, reason="needs engine1-fork: set ENGINE1_ROOT")
 
 
@@ -88,7 +83,7 @@ def prepared(track: str | None) -> Callable[..., dict[str, Any]]:
     return prepares
 
 
-@pytest.mark.parametrize("track", ["audio/mp4", None])
+@pytest.mark.parametrize("track", ["audio/mp4", None])  # None: no video, or a sound that cannot be copied
 def test_prepare_stores_the_sound_and_a_videos_own(plane: Plane, track: str | None) -> None:
     to_prepare(plane, b"a video")
     light = Light(prepared(track), nothing, "0")
