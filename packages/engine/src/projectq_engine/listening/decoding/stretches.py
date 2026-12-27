@@ -9,7 +9,7 @@ from projectq_engine.listening.decoding.search import Stretch
 from projectq_engine.listening.likelihood.aligned import aligned
 from projectq_engine.listening.models.main import Numbers
 from projectq_engine.listening.sound.flow import Flow
-from projectq_engine.listening.words import Passage, Word
+from projectq_engine.listening.words import CONTINUES, Passage, Word
 from projectq_engine.listening.writing import ROW, Writing
 from projectq_engine.quran import Quran
 
@@ -18,8 +18,6 @@ _ENOUGH = 4
 and in time: noise reads like a word or two of any verse."""
 _ENOUGH_OF_FORMULA = 2
 _NEAR_WORDS, _NEAR_SECONDS = 8, 4.0
-_SAME_PASSAGE = 6.0
-"""Seconds between two words that follow each other in the Quran."""
 _MOST_MISSING = 5
 """Words that are put in between two words of a verse, when there are at most 0.9 s for each: they were nearly surely
 recited."""
@@ -41,7 +39,7 @@ def passages(stretches: Sequence[Stretch], flow: Flow, quran: Quran) -> list[Pas
             last = before[-1]
             gap, further = first.start - last.end, first.number - last.number
             if not quran.is_formula(first.number):
-                if further == 1 and gap <= _SAME_PASSAGE:
+                if further == 1 and gap <= CONTINUES:
                     before += words
                     continue
                 missing = further - 1

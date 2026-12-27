@@ -22,7 +22,7 @@ from numpy.typing import NDArray
 
 from tests.parity.compare import clock
 from tests.parity.recordings import Recording
-from tests.parity.results import MADE_BY, check_apart
+from tests.parity.results import KEPT, MADE_BY, check_apart
 from tests.parity.run_engine1 import why_not
 
 Word = tuple[int, float, float, str]
@@ -70,8 +70,15 @@ class Followed:
         return said + ([f"{self.left_out} other recordings of the list"] if self.left_out else [])
 
     @property
+    def _until(self) -> str:
+        """How far those go together that part nowhere."""
+        until = Counter(t.until or "nothing" for t in self.found.values() if not t.parts_at)
+        return ", ".join(f"{n} up to {step}" for step, n in until.most_common())
+
+    @property
     def answer(self) -> str:
         said = f"{len(self.found) - sum(bool(t.parts_at) for t in self.found.values())} recordings"
+        said += f" ({self._until})" if self._until else ""
         if self.parted:
             missing = f", and {len(self.absent)} of them have no new result" if self.absent else ""
             return f"THEY PART on {self.parted} recordings{missing}. In what was compared, {said} are the same."
@@ -91,6 +98,8 @@ def follow(recordings: Iterable[Recording], reference: Path, new: Path, left_out
     check_apart(reference, new)
     made, engines = Followed(left_out=left_out), Counter[str]()
     for name in (r.name for r in recordings):
+        if _is_of_the_package(reference / name):
+            raise ValueError(f"{reference / name} is not of the reference. Are the folders swapped?")
         if why := why_not(reference / name):
             made.no_reference[name] = why
         elif not (new / name / "result.json").exists():
@@ -112,19 +121,28 @@ class Way:
     finished: bool
     """There is a Recognition. Otherwise the engine goes only as far as this, or the file was refused."""
     made_by: str
-    is_reference: bool
+    numbers_kept: bool = False
+    """The new engine did not run the main model, but took the numbers that the reference kept."""
+    two_rounds: bool = False
+    """The reference asked its reading model for more verses. If it named any, the words were searched again among them,
+    and only the second round was kept."""
 
 
 def together(reference: Way, new: Way) -> Together:
-    if not reference.is_reference:
-        raise ValueError(f"made by {reference.made_by}: that is not the reference. Are the folders swapped?")
-    one, other = reference.steps, dict(new.steps)
+    one, other = dict(reference.steps), dict(new.steps)
     not_compared = []
     if _was_heard(reference):
-        if MAIN not in one:
+        if reference.two_rounds and not new.finished:
+            not_compared.append("the words after each step, of a second round that the new engine does not have yet")
+            one, other = ({k: made for k, made in way.items() if k in (PREPARE, MAIN)} for way in (one, other))
+        if new.numbers_kept:
+            not_compared.append("the main model, whose numbers were taken from the reference")
+            one.pop(MAIN, None)
+            other.pop(MAIN, None)
+        elif MAIN not in one:
             not_compared.append("the main model's numbers, which the reference did not keep")
             other.pop(MAIN, None)
-        if one.keys() <= {PREPARE, MAIN}:
+        if reference.steps.keys() <= {PREPARE, MAIN}:
             not_compared.append("the words after each step, which the reference did not keep")
             other = {step: made for step, made in other.items() if step in one}
     until = ""
@@ -148,11 +166,13 @@ def _was_heard(way: Way) -> bool:
 
 def _way(folder: Path) -> Way:
     document = json.loads((folder / "result.json").read_text(encoding="utf-8"))
-    is_reference = "json" in document
-    if is_reference:
+    two_rounds = False
+    if "json" in document:
         said, sound = document["json"], document["about"].get("sound")
         error, finished = said["error"]["code"] if "error" in said else None, True
         made_by = f"{MADE_BY['models']} {MADE_BY['build']}"
+        asked = folder.parents[1] / "tree/work/whisper_verses" / f"{document['about'].get('key')}.json"
+        two_rounds = asked.exists()
     else:
         sound, error = document["sound"], document["error"]
         finished = bool(document["recognition"])
@@ -164,7 +184,12 @@ def _way(folder: Path) -> Way:
     trace = json.loads(passes.read_text(encoding="utf-8")).get("trace") if passes.exists() else None
     for step, words in trace or []:
         steps[_once(step, steps)] = [tuple(w) for w in words]
-    return Way(steps, finished, made_by, is_reference)
+    return Way(steps, finished, made_by, document.get("numbers") == KEPT, two_rounds)
+
+
+def _is_of_the_package(folder: Path) -> bool:
+    result = folder / "result.json"
+    return result.exists() and "recognition" in json.loads(result.read_text(encoding="utf-8"))
 
 
 def _once(step: str, steps: dict[str, Any]) -> str:

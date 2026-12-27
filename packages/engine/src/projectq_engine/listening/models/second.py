@@ -36,9 +36,9 @@ class SecondModel:
         options.log_severity_level = 3
         # Exact whole numbers on processors without VNNI too: the same results on every machine.
         options.add_session_config_entry("session.x64quantprecision", "1")
-        model = folder / "onnx" / "model_int8.onnx"
+        model = folder / "model.onnx"
         self._session = onnxruntime.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
-        bands = np.fromfile(folder / "onnx" / "fb.bin", dtype=np.float32).reshape(80, 257)
+        bands = np.fromfile(folder / "bands.bin", dtype=np.float32).reshape(80, 257)
         self._bands = torch.from_numpy(bands)
         own = json.loads((folder / "vocab.json").read_text(encoding="utf-8"))
         self._columns = _columns(symbols, own)

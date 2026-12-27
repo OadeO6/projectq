@@ -1,7 +1,11 @@
 """What was recited and when, while it is being worked out."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+
+CONTINUES = 6.0
+"""Seconds. Two words that follow each other in the Quran belong together if there is no more time between them."""
+SEARCH = "search"
 
 
 @dataclass(eq=False, slots=True)
@@ -12,6 +16,8 @@ class Word:
     start: float
     end: float
     """Seconds."""
+    by: str = SEARCH
+    """What found it: the search, one of the passes after it, or the name of the formula that it is a word of."""
 
     @property
     def middle(self) -> float:
@@ -45,6 +51,22 @@ class Passage:
 
 def in_time(words: Iterable[Word]) -> list[Word]:
     return sorted(words, key=lambda word: word.start)
+
+
+def one_after_the_other(words: Iterable[Word]) -> list[list[Word]]:
+    """The words, in time, as runs of words that belong together."""
+    runs: list[list[Word]] = []
+    for word in in_time(words):
+        last = runs[-1][-1] if runs else None
+        if last and word.number == last.number + 1 and word.start - last.end <= CONTINUES:
+            runs[-1].append(word)
+        else:
+            runs.append([word])
+    return runs
+
+
+def follow_each_other(words: Sequence[Word]) -> bool:
+    return all(b.number == a.number + 1 for a, b in zip(words, words[1:], strict=False))
 
 
 def without(passages: Iterable[Passage], dropped: set[Word]) -> list[Passage]:

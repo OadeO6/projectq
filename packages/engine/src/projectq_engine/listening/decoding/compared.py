@@ -8,7 +8,7 @@ from projectq_engine.listening.decoding.plausible import FASTEST, SLOWEST, out_o
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, Evidence
 from projectq_engine.listening.likelihood.fit import likelihoods
 from projectq_engine.listening.sound.flow import Flow
-from projectq_engine.listening.words import Passage, Word, in_time, without
+from projectq_engine.listening.words import Passage, Word, follow_each_other, in_time, one_after_the_other, without
 from projectq_engine.listening.writing import ROW, Writing
 from projectq_engine.quran import Quran, Verse
 
@@ -20,8 +20,6 @@ _AROUND = 0.1
 """Seconds of sound on each side of words that are judged."""
 BETTER = 2.0
 """By how much the logarithm of a reading's likelihood must be higher."""
-_CONTINUES = 6.0
-"""Seconds between two words that follow each other in the Quran, as when passages are made."""
 _ENOUGH = 4
 """Words at the speed of a recitation that are believed without a look at how well they fit."""
 
@@ -58,7 +56,7 @@ class Comparison:
         only_bound = [w for d in differences if not d.free for w in d.bound]
         only_bound = [w for w in only_bound if not any(w.shared_with(other) > 0 for other in in_both)]
         spans = [(p.start, p.end) for p in free if not p.formula]
-        added = {w for words in _one_after_the_other(only_bound) if self._believed(words, spans, ours) for w in words}
+        added = {w for words in one_after_the_other(only_bound) if self._believed(words, spans, ours) for w in words}
 
         better = [
             d for d in differences if d.free and d.bound and self._is_better(d, [w for w in ours if w in in_both])
@@ -75,7 +73,7 @@ class Comparison:
         no reading."""
         taken: set[Word] = set()
         dropped: set[Word] = set()
-        certain = [len(d.bound) >= _PHRASE and _follow_each_other(d.bound) for d in better]
+        certain = [len(d.bound) >= _PHRASE and follow_each_other(d.bound) for d in better]
         rounds = [[d for d, sure in zip(better, certain, strict=True) if sure is it] for it in (True, False)]
         for n in range(3):  # the second round of the uncertain ones: what is around them may have changed
             waiting = []
@@ -184,17 +182,6 @@ def _differences(free: Sequence[Word], bound: Sequence[Word]) -> list[_Differenc
     return found
 
 
-def _one_after_the_other(words: Sequence[Word]) -> list[list[Word]]:
-    found: list[list[Word]] = []
-    for word in in_time(words):
-        last = found[-1][-1] if found else None
-        if last and word.number == last.number + 1 and word.start - last.end <= _CONTINUES:
-            found[-1].append(word)
-        else:
-            found.append([word])
-    return found
-
-
 def _runs_in_a_verse(words: Sequence[Word], quran: Quran) -> list[list[Word]]:
     runs: list[list[Word]] = []
     for word in words:
@@ -204,10 +191,6 @@ def _runs_in_a_verse(words: Sequence[Word], quran: Quran) -> list[list[Word]]:
         else:
             runs.append([word])
     return runs
-
-
-def _follow_each_other(words: Sequence[Word]) -> bool:
-    return all(b.number == a.number + 1 for a, b in zip(words, words[1:], strict=False))
 
 
 def _continue_their_neighbours(new: Sequence[Word], words: Sequence[Word]) -> bool:

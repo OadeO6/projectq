@@ -11,39 +11,40 @@ from typing import Any
 import numpy as np
 import pytest
 from projectq_engine.failure import trouble
+from projectq_engine.listening.words import SEARCH, Word
 
 from tests.parity import run_package
 from tests.parity.recordings import Recording
-from tests.parity.results import read
+from tests.parity.results import KEPT, read
 
 MADE_BY = {"build": "0123456", "models": "ab" * 6}
 OTHER_LIBRARIES = run_package.other_libraries  # some tests put another in its place
 
 
-class Model:
-    """Gives a row for each second. It fails on the sounds of `fails` seconds, once each."""
+class Engine:
+    """Gives a row and a word for each second. It fails on the sounds of `fails` seconds, once each."""
 
     fails: list[int] = []
     heard: list[int] = []
 
-    def __init__(self, folder: Path) -> None:
-        assert folder.name == "main"
+    def __init__(self, models: Path, kept: Path | None) -> None:
+        assert models.name == "results"
 
-    def hear(self, sound: Any) -> Any:
+    def listen(self, name: str, sound: Any) -> Any:
         seconds = len(sound) // 16000
         if seconds in self.fails:
             self.fails.remove(seconds)
             raise MemoryError("no room")
         self.heard.append(seconds)
-        return np.full((seconds, 3), 0.5, np.float32)
+        words = [Word(100 - n, n, n + 0.123456, by="basmala" if n else SEARCH) for n in range(seconds)]
+        return np.full((seconds, 3), 0.5, np.float32), words
 
 
 @pytest.fixture(autouse=True)
-def model(monkeypatch: pytest.MonkeyPatch) -> type[Model]:
-    monkeypatch.setattr(run_package, "MainModel", Model)
+def engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_package, "Engine", Engine)
     monkeypatch.setattr(run_package, "check_disk", lambda folder: None)
-    Model.fails, Model.heard = [], []
-    return Model
+    Engine.fails, Engine.heard = [], []
 
 
 @pytest.fixture
@@ -69,13 +70,25 @@ def test_what_is_kept_of_each_recording(recordings: list[Recording], results: Pa
     result = json.loads((results / "2s/result.json").read_text())
     assert result | MADE_BY == result and len(result["sound"]) == 64 and result["error"] is None
     assert np.load(results / "2s/logprobs-main.npy").shape == (2, 3)
+    words = [[99, 1, 1.12, "basmala"], [100, 0, 0.12, "q"]]  # as the reference keeps them
+    assert json.loads((results / "2s/passes.json").read_text()) == {"trace": [["decode", words]]}
     assert not (results / "under-way").exists()
     refused = read(results / "empty/result.json")
     assert (refused.error, refused.build) == ("empty_file", MADE_BY["build"])
     assert not (results / "empty/logprobs-main.npy").exists()
 
 
-def test_a_result_that_ends_at_the_main_model_is_no_result_for_the_comparison(
+def test_the_numbers_of_the_reference_are_not_kept_again_and_their_results_not_mixed_with_others(
+    recordings: list[Recording], results: Path
+) -> None:
+    assert run_package.run(recordings[:1], results, results, MADE_BY, kept=results) == []
+    assert not (results / "1s/logprobs-main.npy").exists()
+    assert json.loads((results / "1s/result.json").read_text())["numbers"] == KEPT
+    with pytest.raises(SystemExit, match="take another folder"):
+        run_package.run(recordings, results, results, MADE_BY)
+
+
+def test_a_result_that_ends_at_the_first_words_is_no_result_for_the_comparison(
     recordings: list[Recording], results: Path
 ) -> None:
     run_package.run(recordings[:1], results, results, MADE_BY)
@@ -86,15 +99,15 @@ def test_a_result_that_ends_at_the_main_model_is_no_result_for_the_comparison(
 def test_what_is_done_is_not_done_again(recordings: list[Recording], results: Path) -> None:
     run_package.run(recordings[:2], results, results, MADE_BY)
     run_package.run(recordings, results, results, MADE_BY)
-    assert Model.heard == [1, 2, 3]
+    assert Engine.heard == [1, 2, 3]
 
 
 def test_a_failure_does_not_stop_the_others_and_is_tried_again(recordings: list[Recording], results: Path) -> None:
-    Model.fails = [2]
+    Engine.fails = [2]
     assert run_package.run(recordings, results, results, MADE_BY) == ["2s"]
-    assert Model.heard == [1, 3] and not (results / "2s").exists()
+    assert Engine.heard == [1, 3] and not (results / "2s").exists()
     assert run_package.run(recordings, results, results, MADE_BY) == []
-    assert Model.heard == [1, 3, 2]
+    assert Engine.heard == [1, 3, 2]
 
 
 def test_trouble_of_this_machine_is_not_taken_for_a_refused_file(
@@ -115,7 +128,7 @@ def test_results_of_two_engines_are_not_mixed(
     run_package.run(recordings[:1], results, results, MADE_BY)
     with pytest.raises(SystemExit, match="1s/result.json was made by .* take another folder"):
         run_package.run(recordings[asked], results, results, MADE_BY | other)
-    assert Model.heard == [1]
+    assert Engine.heard == [1]
 
 
 def test_what_a_run_left_behind_that_was_ended_is_no_result(recordings: list[Recording], results: Path) -> None:

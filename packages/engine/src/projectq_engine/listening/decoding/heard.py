@@ -97,17 +97,17 @@ class Heard:
         for formula in self._formulas:
             first, end = self._written_in(formula)
             first, end = max(0, first - _ALIGNED_AROUND), min(len(self.numbers), end + _ALIGNED_AROUND)
-            words = self._aligned(self._tables.quran.formulas[formula.name], first, end)
+            words = self._aligned(formula.name, first, end)
             if words:
                 found.append(Passage(words, formula.name))
         return found
 
-    def _aligned(self, numbers: range, first: int, end: int) -> list[Word]:
-        """These words, laid over these rows."""
+    def _aligned(self, name: str, first: int, end: int) -> list[Word]:
+        """The words of a formula, laid over these rows."""
         writing = self._tables.writing
         symbols: list[int] = []
         slices = []
-        for number in numbers:
+        for number in self._tables.quran.formulas[name]:
             symbols += [writing.gap] if symbols else []
             written = writing.written(number).tolist()
             slices.append((number, len(symbols), len(symbols) + len(written)))
@@ -117,5 +117,5 @@ class Heard:
         for number, begins, ends in slices:
             begin, last = rows[begins], rows[ends - 1]
             if begin and last:
-                words.append(Word(number, (first + begin[0]) * ROW, (first + last[1] + 1) * ROW))
+                words.append(Word(number, (first + begin[0]) * ROW, (first + last[1] + 1) * ROW, name))
         return words

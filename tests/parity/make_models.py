@@ -5,6 +5,9 @@
 MODELS then holds, by the names the package gives them:
 
     main/          the main model (a link to engine1-fork's file, as for every model)
+    second/        the second one, with the bands of pitch that it listens to
+    quran.txt      the text of the Quran, a copy of projectq's
+    spelling.json  a link too: each word of it in the everyday spelling that the main model writes
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
     models.json    the sha256 of each file. Its own sha256 names the set: `made_by.models` in a Recognition
 
@@ -23,6 +26,7 @@ anew when the text is replaced.
 import hashlib
 import importlib
 import json
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -30,7 +34,13 @@ from typing import Any
 LINKED = {
     "main/config.json": "models/w2v-quran-large/config.json",
     "main/model.safetensors": "models/w2v-quran-large/model.safetensors",
+    "main/vocab.json": "models/w2v-quran-large/vocab.json",
+    "second/model.onnx": "models/fc-quran-ctc/onnx/model_int8.onnx",
+    "second/bands.bin": "models/fc-quran-ctc/onnx/fb.bin",
+    "second/vocab.json": "models/fc-quran-ctc/vocab.json",
+    "spelling.json": "ctc_text.json",
 }
+QURAN = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
 
 
 def word_facts(tree: Path) -> dict[str, list[str]]:
@@ -59,8 +69,9 @@ def main() -> None:
         link.unlink(missing_ok=True)
         link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
+    shutil.copyfile(QURAN, models / "quran.txt")
     sums = {}
-    for name in sorted([*LINKED, "words.json"]):
+    for name in sorted([*LINKED, "quran.txt", "words.json"]):
         with (models / name).open("rb") as file:
             sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
     (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")

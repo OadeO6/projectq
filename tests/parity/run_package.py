@@ -1,12 +1,17 @@
 """Runs the engine package over recordings and keeps what a comparison with engine1-fork needs.
 
-    nice -n 10 uv run python -m tests.parity.run_package MODELS RESULTS [--census] [--only NAME]...
+    nice -n 10 uv run python -m tests.parity.run_package MODELS RESULTS
+        [--census] [--only NAME]... [--numbers REFERENCE]
 
 MODELS is the folder that make_models.py makes. RESULTS gets a folder for each recording:
 
     result.json          what results.py reads: the engine's commit and models, what `prepare` made and said of the
                          file, the Recognition, or why the file was refused
     logprobs-main.npy    what the main model gave, to the bit
+    passes.json          the words after each step that the package has
+
+With --numbers, the main model is not run: its numbers are those in the reference's folder of results. It is two thirds
+of the time, and gives the same to the bit. `steps` does not count them as compared then.
 
 It can be stopped and started at any time: what is done is not done again. All results in a folder are of one commit of
 the engine and one set of models; after a change to either, take another folder. A recording on which the engine fails
@@ -15,7 +20,7 @@ is tried again at the next start. Ends with 0 when all are done, and with 3 when
 Before it begins it makes sure that those names are true: the engine is the one of this folder, its libraries are those
 of uv.lock, every model is the file that models.json names, and no switch from somebody's shell reaches a library.
 
-So far `listen` goes as far as the main model. There is no Recognition yet, and `compare` refuses such results;
+So far `listen` goes as far as the first words. There is no Recognition yet, and `compare` refuses such results;
 `python -m tests.parity steps` compares as far as they go.
 """
 
@@ -31,6 +36,8 @@ import tempfile
 import time
 import tomllib
 import traceback
+from collections.abc import Iterable
+from functools import cache
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -38,12 +45,21 @@ from typing import Any
 import numpy as np
 import projectq_engine
 from projectq_engine import EngineError, prepare
-from projectq_engine.listening import sound as listened
-from projectq_engine.listening.models.main import MainModel
+from projectq_engine.listening.decoding.first import FirstWords
+from projectq_engine.listening.decoding.heard import Tables
+from projectq_engine.listening.models.main import MainModel, Numbers
+from projectq_engine.listening.models.second import SecondModel
+from projectq_engine.listening.sound import Samples, read
+from projectq_engine.listening.sound.flow import Flow
+from projectq_engine.listening.sound.measured import measured
+from projectq_engine.listening.words import SEARCH, Word
+from projectq_engine.listening.writing import Writing
+from projectq_engine.quran import Quran
 from projectq_engine.runtime.models import checked
 
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, census, fast_set
+from tests.parity.results import KEPT, OWN
 from tests.parity.run_engine1 import INHERITED, NOT_DONE, check_disk, write
 
 ROOT = Path(__file__).parents[2]
@@ -107,23 +123,64 @@ def done(results: Path, made_by: dict[str, str]) -> set[str]:
     return found
 
 
-def one(engine: MainModel, file: Path, out: Path) -> dict[str, Any]:
+class Engine:
+    """As much of `listen` as there is."""
+
+    def __init__(self, models: Path, kept: Path | None) -> None:
+        """kept: the reference's results, for the main model's numbers."""
+        quran = Quran(models / "quran.txt")
+        writing = Writing(quran, models / "main/vocab.json", models / "spelling.json")
+        self._tables, self._kept = Tables(quran, writing), kept
+        self._main = None if kept else MainModel(models / "main")
+        self._second = SecondModel(models / "second", writing.symbols)
+
+    def listen(self, name: str, sound: Samples) -> tuple[Numbers, list[Word]]:
+        """The main model's numbers and the first words."""
+
+        @cache
+        def second() -> Numbers:
+            return self._second.hear(sound, len(numbers))
+
+        numbers = self._hear(name, "logprobs-main.npy", sound)
+        first = FirstWords(self._tables, lambda copy: self._hear(name, "logprobs-enhanced.npy", copy))
+        return numbers, first.find(sound, numbers, Flow(measured(sound)), second)
+
+    def _hear(self, name: str, kept: str, sound: Samples) -> Numbers:
+        if self._main:
+            return self._main.hear(sound)
+        assert self._kept
+        numbers: Numbers = np.load(self._kept / name / kept)
+        return numbers
+
+
+def traced(words: Iterable[Word]) -> list[tuple[int, float, float, str]]:
+    """As the reference keeps the words after a step."""
+    return sorted((w.number, round(w.start, 2), round(w.end, 2), "q" if w.by == SEARCH else w.by) for w in words)
+
+
+def one(engine: Engine, recording: Recording, out: Path, keep_numbers: bool) -> dict[str, Any]:
     """What result.json holds beside who made it. Raises when the engine fails."""
     with tempfile.TemporaryDirectory() as folder:
         sound = Path(folder) / "sound"
         try:
-            made = prepare(file, sound, Path(folder) / "track", LONGEST)
+            made = prepare(recording.file, sound, Path(folder) / "track", LONGEST)
         except EngineError as refused:
             if refused.retryable:
                 raise
             return {"recognition": None, "error": refused.code, "sound": None, "warnings": [], "texts": {}}
-        np.save(out / "logprobs-main.npy", engine.hear(listened.read(sound)))
+        numbers, words = engine.listen(recording.name, read(sound))
+    if keep_numbers:
+        np.save(out / "logprobs-main.npy", numbers)
+    (out / "passes.json").write_text(json.dumps({"trace": [["decode", traced(words)]]}))
     heard = {"sound": made.sound_hash, "warnings": made.warnings}
     return {"recognition": None, "error": None, "texts": {}, **heard}
 
 
-def run(recordings: list[Recording], models: Path, results: Path, made_by: dict[str, str]) -> list[str]:
-    """The names of those that failed."""
+def run(
+    recordings: list[Recording], models: Path, results: Path, made_by: dict[str, str], kept: Path | None = None
+) -> list[str]:
+    """The names of those that failed. kept: see Engine."""
+    made_by = made_by | {"numbers": KEPT if kept else OWN}
     under_way = results / "under-way"
     shutil.rmtree(under_way, ignore_errors=True)  # of a run that was ended
     there = done(results, made_by)
@@ -131,14 +188,14 @@ def run(recordings: list[Recording], models: Path, results: Path, made_by: dict[
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
     if not left:
         return []
-    engine, failed = MainModel(models / "main"), []
+    engine, failed = Engine(models, kept), []
     for number, recording in enumerate(left, 1):
         check_disk(results)
         shutil.rmtree(under_way, ignore_errors=True)
         under_way.mkdir()
         began = time.monotonic()
         try:
-            result = one(engine, recording.file, under_way)
+            result = one(engine, recording, under_way, keep_numbers=not kept)
         except Exception:
             failed.append(recording.name)
             print(f"{number}/{len(left)} {recording.name}: FAILED\n{traceback.format_exc()}", flush=True)
@@ -156,6 +213,7 @@ def main() -> int:
     args.add_argument("results", type=Path)
     args.add_argument("--census", action="store_true")
     args.add_argument("--only", action="append", default=[], metavar="NAME")
+    args.add_argument("--numbers", type=Path, metavar="REFERENCE")
     a = args.parse_args()
     recordings = [r for r in (census() if a.census else fast_set()) if not a.only or r.name in a.only]
     if unknown := set(a.only) - {r.name for r in recordings}:
@@ -169,7 +227,7 @@ def main() -> int:
             raise SystemExit(f"another run is at work in {a.results}") from None
         lock.write(str(os.getpid()))
         lock.flush()
-        failed = run(recordings, a.models, a.results, made_by)
+        failed = run(recordings, a.models, a.results, made_by, a.numbers)
     print(f"FAILED: {' '.join(failed)}" if failed else "ALL DONE", flush=True)
     return NOT_DONE if failed else 0
 

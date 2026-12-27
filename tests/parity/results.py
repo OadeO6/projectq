@@ -46,6 +46,10 @@ class Result:
             raise ValueError(f"{wrong}: not one text for each of the {captions} captions")
 
 
+OWN, KEPT = "its own", "of the reference"
+"""Whose numbers of the main model a result of the package was made from."""
+
+
 def check_apart(reference: Path, new: Path) -> None:
     """A folder agrees with itself, whatever is in it."""
     if reference.resolve() == new.resolve():

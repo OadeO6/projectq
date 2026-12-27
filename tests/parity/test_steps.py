@@ -9,6 +9,7 @@ import pytest
 
 from tests.parity.__main__ import main
 from tests.parity.recordings import Recording
+from tests.parity.results import KEPT, OWN
 from tests.parity.steps import Followed, Together, follow
 
 WORDS = [[10, 0.5, 1.0, "q"], [11, 1.0, 1.5, "q"]]
@@ -24,18 +25,29 @@ def reference(
     folder = root / "reference" / name
     folder.mkdir(parents=True)
     said = {"error": {"code": error}} if error else {}
-    (folder / "result.json").write_text(json.dumps({"json": said, "about": {} if error else {"sound": "ab"}}))
+    (folder / "result.json").write_text(
+        json.dumps({"json": said, "about": {} if error else {"sound": "ab", "key": f"key of {name}"}})
+    )
     (folder / "passes.json").write_text(json.dumps({"diag": None if error else [], "trace": None if error else trace}))
     if numbers is not None and not error:
         np.save(folder / "logprobs-main.npy", numbers)
     return folder.parent
 
 
-def package(root: Path, trace: Any = None, numbers: Any = NUMBERS, name: str = NAME, **result: Any) -> Path:
+def package(
+    root: Path, trace: Any = None, numbers: Any = NUMBERS, name: str = NAME, numbers_of: str = OWN, **result: Any
+) -> Path:
     """Of an engine that is not finished: it has no Recognition."""
     folder = root / "new" / name
     folder.mkdir(parents=True)
-    made = {"build": "0123456", "models": "ab" * 6, "sound": "ab", "error": None, "recognition": None}
+    made = {
+        "build": "0123456",
+        "models": "ab" * 6,
+        "sound": "ab",
+        "error": None,
+        "recognition": None,
+        "numbers": numbers_of,
+    }
     (folder / "result.json").write_text(json.dumps(made | result))
     if numbers is not None:
         np.save(folder / "logprobs-main.npy", numbers)
@@ -147,6 +159,32 @@ def test_so_are_the_words_after_each_step(tmp_path: Path, trace: Any) -> None:
     assert (found.steps, found.parts_at) == (2, "") and "the words after each step" in found.not_compared[0]
 
 
+def test_numbers_that_were_taken_from_the_reference_do_not_count_as_compared(tmp_path: Path) -> None:
+    reference(tmp_path)
+    package(tmp_path, TRACE[:1], numbers=None, numbers_of=KEPT)
+    found = on_one(tmp_path)
+    assert (found.steps, found.until, found.parts_at) == (2, "decode", "")
+    assert "the main model, whose numbers were taken from the reference" in found.not_compared
+    assert "(1 up to decode)" in followed(tmp_path).answer
+
+
+@pytest.mark.parametrize("finished", [False, True])
+def test_a_second_round_is_compared_only_with_an_engine_that_has_it(tmp_path: Path, finished: bool) -> None:
+    """The reference kept nothing of the first round then: even the same words would be no agreement."""
+    for name in (NAME, "b"):
+        reference(tmp_path, name=name)
+        package(tmp_path, changed(0, WORDS[:1])[:1], name=name, recognition=HEARD if finished else None)
+    (tmp_path / "tree/work/whisper_verses").mkdir(parents=True)
+    (tmp_path / f"tree/work/whisper_verses/key of {NAME}.json").write_text("{}")
+    found = followed(tmp_path, NAME, "b").found
+    assert found["b"].parts_at.startswith("decode: 1 words gone")
+    if finished:
+        assert found[NAME].parts_at.startswith("decode: 1 words gone")
+    else:
+        assert found[NAME].until == "main model" and "of a second round" in found[NAME].not_compared[0]
+        assert "(1 up to main model)" in followed(tmp_path, NAME, "b").answer
+
+
 def test_a_refused_file_has_no_way_beyond_that(tmp_path: Path) -> None:
     reference(tmp_path, error="empty_file")
     package(tmp_path, numbers=None, sound=None, error="empty_file")
@@ -188,9 +226,6 @@ def test_a_folder_is_not_compared_with_itself_nor_the_wrong_way_round(tmp_path: 
     recordings = [Recording(NAME, tmp_path, "made")]
     with pytest.raises(ValueError, match="compared with itself"):
         follow(recordings, there, there)
-    (here / NAME / "passes.json").write_text('{"diag": []}')
-    here_too = here / NAME / "result.json"
-    here_too.write_text(json.dumps(json.loads(here_too.read_text()) | {"about": {}}))
     with pytest.raises(ValueError, match="Are the folders swapped"):
         follow(recordings, here, there)
 
