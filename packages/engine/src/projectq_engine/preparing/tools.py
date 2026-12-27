@@ -17,7 +17,7 @@ from pathlib import Path
 from threading import Thread
 from typing import IO, Any
 
-from projectq_engine.failure import refused, trouble
+from projectq_engine.failure import EngineError, refused, trouble
 
 RATE = 16_000
 """The engine hears 16,000 samples a second, of 16 bits, in one channel."""
@@ -51,7 +51,7 @@ tried again in vain, which is better than a good one refused."""
 _NOT_ITS_OWN_END = (126, 127, 255)
 """How a tool ends that could not be started (126, 127), and ffmpeg when it is asked to stop (255)."""
 
-_BY_CODEC = {
+_FILES_FOR = {
     "aac": ("ipod", "audio/mp4"),
     "alac": ("ipod", "audio/mp4"),
     "mp3": ("mp4", "audio/mp4"),
@@ -59,10 +59,27 @@ _BY_CODEC = {
     "opus": ("webm", "audio/webm"),
     "vorbis": ("ogg", "audio/ogg"),
 }
-_FOR_ANY = (("mov", "audio/quicktime"), ("matroska", "audio/x-matroska"))
+_FILES_FOR_ANY = (("matroska", "audio/x-matroska"), ("mov", "audio/quicktime"))
 """The file that a copied track is put into, and that file's type: by its codec, then whatever holds it. Each can say
 that its sound begins late, as a plain MP3 or FLAC file cannot: without that the captions would not fit it. Vorbis has
 comments in a header of its own, and of these only Ogg writes that anew."""
+
+
+@dataclass(frozen=True)
+class Sound:
+    """The one of a file's sounds that is heard."""
+
+    stream: int
+    """Its number among all streams, which is how ffmpeg is told to take it."""
+    number: int
+    of: int
+    """Its number among the sounds, and how many these are."""
+    codec: str
+    rate: int
+    paired: bool
+    """It has two channels."""
+    video: bool
+    """There are pictures that move beside it. A cover is none."""
 
 
 def version() -> str:
@@ -71,49 +88,53 @@ def version() -> str:
     return f"{first[0]} {first[2]}"
 
 
-def look(file: Path) -> tuple[dict[str, Any], str]:
-    """What ffprobe finds in a file, and what it says beside that. Nothing is found in what is no audio or video."""
-    streams = "stream=codec_type,codec_name,sample_rate,channels,duration:stream_disposition=default,attached_pic"
-    show = ["-show_entries", f"{streams}:format=duration", "-of", "json"]
+def probe(file: Path) -> tuple[dict[str, Any] | None, str]:
+    """What ffprobe finds in a file, and what it says beside that. Nothing is found in what is no audio or video. None:
+    it gave up, as it does at the first stream that it cannot open, be it the pictures."""
+    show = ["-show_entries", "stream=index,codec_type,duration:format=duration", "-of", "json"]
     ended = _run(["ffprobe", "-v", "warning", *_LISTED, *show, _name(file)])
     try:
         return json.loads(ended.out), ended.said
     except ValueError as error:  # of a file it cannot read it gives an empty answer, but a whole one
         if "Could not open codec for input stream" in ended.said:
-            return _look_from_outside(file), ended.said
-        raise trouble(f"ffprobe broke off its answer: {ended.said[-300:]}") from error
+            return None, ended.said
+        raise trouble(f"ffprobe broke off its answer: {ended.why}") from error
 
 
-def _look_from_outside(file: Path) -> dict[str, Any]:
-    """The same, but for lengths and which sound is the default. ffprobe opens the decoder of every stream and gives up
-    at the first it cannot open, be it that of the pictures. ffmpeg lists them all without: `#sample_rate 1: 44100`."""
-    listing = ["-map", "0:v?", "-map", "0:a?", "-c", "copy", "-t", "0", "-f", "framecrc", "pipe:1"]
-    ended = _run(["ffmpeg", "-v", "error", *_LISTED, "-i", _name(file), *listing])
-    streams: dict[str, dict[str, str]] = {}
-    for what, number, value in re.findall(r"^#(\w+) (\d+): (.*)$", ended.out.decode(errors="replace"), re.MULTILINE):
-        streams.setdefault(number, {})[what] = value
-    return {
-        "streams": [
-            {
-                "codec_type": s.get("media_type"),
-                "codec_name": s.get("codec_id"),
-                "sample_rate": s.get("sample_rate", 0),
-                "channels": {"mono": 1, "stereo": 2}.get(s.get("channel_layout_name", ""), 0),
-                "disposition": {"default": 0, "attached_pic": 0},
-            }
-            for s in streams.values()
-        ]
-    }
+def heard(file: Path) -> Sound:
+    """Which sound ffmpeg takes when nobody tells it. It has rules of its own for that (one that holds nothing yet comes
+    last, for example), and any of ours would differ from them for some file. Nothing is decoded for this, so damaged
+    pictures do not matter."""
+    listing = ["-vn", "-map_metadata", "-1", "-c", "copy", "-t", "0", "-f", "framecrc", "pipe:1"]
+    ended = _run(["ffmpeg", "-v", "info", "-hide_banner", *_LISTED, "-i", _name(file), *listing])
+    about = dict(re.findall(r"^#(\w+) 0: (.*)$", ended.out.decode(errors="replace"), re.MULTILINE))
+    streams, _, mapping = ended.said.rpartition("\nOutput #0, ")  # from there on, nothing is quoted from the file
+    taken = re.search(r"^  Stream #0:(\d+) -> #0:0 ", mapping, re.MULTILINE)
+    if not about or not taken:
+        raise refused("decode_failed", ended.why)
+    sounds = re.findall(r"^  Stream #0:(\d+).*?: Audio: ", streams, re.MULTILINE)
+    layout = about["channel_layout_name"]
+    return Sound(
+        stream=int(taken[1]),
+        number=sounds.index(taken[1]),
+        of=len(sounds),
+        codec=about["codec_id"],
+        rate=int(about["sample_rate"]),
+        paired=layout in ("stereo", "downmix") or layout.startswith("2 channels"),
+        video=any(
+            "(attached pic)" not in line for line in re.findall(r"^  Stream #0:\d+.*?: Video: .*$", streams, re.M)
+        ),
+    )
 
 
-def decode(file: Path, number: int, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytearray:
-    """The samples of a sound, up to `most` of them for each channel. number: which sound of the file. how, before:
-    ffmpeg's options for what it writes and for how it reads."""
+def decode(file: Path, stream: int, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytearray:
+    """The samples of a sound, up to `most` of them for each channel. how, before: ffmpeg's options for what it writes
+    and for how it reads."""
     form = ["-ac", str(channels), "-ar", str(RATE), "-f", "s16le", "pipe:1"]
-    command = ["ffmpeg", "-v", "error", *before, *_LISTED, "-i", _name(file), "-map", f"0:a:{number}", *how, *form]
+    command = ["ffmpeg", "-v", "error", *before, *_LISTED, "-i", _name(file), "-map", f"0:{stream}", *how, *form]
     ended = _run(command, most=most * channels * 2)
     if not ended.well:
-        raise refused("decode_failed", ended.said[-300:])
+        raise refused("decode_failed", ended.why)
     return ended.out
 
 
@@ -122,21 +143,33 @@ def store(samples: Buffer, sound: Path) -> None:
     form = ["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0"]
     ended = _run(["ffmpeg", "-v", "error", "-y", *form, "-f", "flac", _name(sound)], given=samples)
     if not ended.well:
-        raise trouble(f"the sound was not written: {ended.said[-300:]}")
+        raise trouble(f"the sound was not written: {ended.why}")
 
 
-def copy_track(file: Path, number: int, codec: str, track: Path) -> str | None:
-    """Copies a sound of a video into a file of its own, as it is (R29), and nothing else that the video tells: no
+def copy_track(file: Path, sound: Sound, track: Path) -> str | None:
+    """Copies the sound of a video into a file of its own, as it is (R29), and nothing else that the video tells: no
     title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it."""
     with track.open("wb"):  # a place that cannot be written is our trouble, and no reason to go without
         most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats
-    bare = ["-map", f"0:a:{number}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
-    for form, kind in (*filter(None, [_BY_CODEC.get(codec)]), *_FOR_ANY):
+    bare = ["-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
+    files = [_FILES_FOR[sound.codec]] if sound.codec in _FILES_FOR else []
+    others = _FILES_FOR_ANY[::-1] if sound.codec.startswith("pcm_") else _FILES_FOR_ANY  # plain samples: as cameras do
+    for form, kind in (*files, *others):
         copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, "-i", _name(file), *bare, "-f", form, _name(track)]
-        if _run(copy, most_written=most).well:
+        if _run(copy, most_written=most).well and _can_be_heard(track):
             return kind
     track.unlink()
     return None
+
+
+def _can_be_heard(track: Path) -> bool:
+    """Of some codecs ffmpeg writes a file, is content, and cannot read it again."""
+    try:
+        return bool(decode(track, 0, RATE))
+    except EngineError as failed:
+        if failed.retryable:
+            raise
+        return False
 
 
 def _name(file: Path) -> str:
@@ -148,6 +181,10 @@ class _Ended:
     out: bytearray
     said: str
     well: bool
+
+    @property
+    def why(self) -> str:
+        return _own_words(self.said)
 
 
 def _run(
@@ -182,8 +219,13 @@ def _run(
     said, code = listener.said(), tool.returncode
     stopped = code in _NOT_ITS_OWN_END or (code < 0 and code != -signal.SIGXFSZ)  # this one is our limit
     if listener.our_trouble or (stopped and not enough):
-        raise trouble(f"{command[0]} ended with {code}: {said[-300:]}")
+        raise trouble(f"{command[0]} ended with {code}: {_own_words(said)}")
     return _Ended(out, said, well=enough or code == 0)
+
+
+def _own_words(said: str) -> str:
+    """The end of what a tool said, without what it quotes of a file: a title or a place, always set in."""
+    return "\n".join(line for line in said.splitlines() if not line.startswith(" "))[-300:]
 
 
 def _take(out: IO[bytes], most: int) -> bytearray:
@@ -214,9 +256,9 @@ class _Listener(Thread):
     def run(self) -> None:
         for line in self._words:
             self._last.append(line)
-            if any(words in line for words in _OUR_TROUBLE):
+            if not line.startswith(b" ") and any(words in line for words in _OUR_TROUBLE):  # no title of a song
                 self.our_trouble = True
                 self._tool.kill()
 
     def said(self) -> str:
-        return b"".join(self._last).decode(errors="replace").strip()
+        return b"".join(self._last).decode(errors="replace").rstrip()
