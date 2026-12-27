@@ -412,7 +412,7 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 		if s.done {
 			out = late
 		}
-		if err := q.AttemptEnded(ctx, queries.AttemptEndedParams{ID: a.ID, Outcome: &out, Error: &m.Code}); err != nil {
+		if err := q.AttemptEnded(ctx, queries.AttemptEndedParams{ID: a.ID, Outcome: &out, Error: &m.Code, Retryable: &m.Retryable}); err != nil {
 			return "", err
 		}
 		if err := attemptEvent(ctx, q, a.ID, "failure", at, info{"code": m.Code, "retryable": m.Retryable, "in": m.Stage, "detail": m.Detail}); err != nil {
@@ -429,17 +429,22 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 // provider's budget is used up, and a node of ours is at work on the same. Without one, that ends too, and with it every
 // job that waits for it. again: would sending the same once more make sense?
 //
-// While a node that was silent is back at work, nothing ends, not even this Dispatch: the reconciler comes to it again, and
-// so hears when that node ends without a result.
+// While another node is at work on this Dispatch, or one that was silent is back, nothing ends, not even the Dispatch: the
+// reconciler comes to it again, and so hears when that node ends without a result.
+//
+// What is wrong with a file is wrong for every node: that ends its job at once.
 func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, again bool, build *string) error {
-	if back, err := s.atWork(ctx, q, false); err != nil || back {
-		return err
+	final := s.thing.job != nil && slices.Contains(fileCodes, code)
+	if !final {
+		if working, err := s.atWork(ctx, q, false); err != nil || working {
+			return err
+		}
 	}
 	if err := q.StopQuietly(ctx, s.dispatch.ID); err != nil {
 		return err
 	}
-	if s.thing.job == nil {
-		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Work: s.thing.work, Rendering: s.thing.rendering})
+	if !final {
+		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering})
 		if err != nil || len(others) > 0 {
 			return err
 		}

@@ -11,19 +11,20 @@ import (
 )
 
 type Attempt struct {
-	ID       uuid.UUID
-	Dispatch uuid.UUID
-	Key      uuid.UUID
-	Node     string
-	Build    string
-	Started  time.Time
-	Heard    time.Time
-	N        int64
-	Stage    *string
-	Part     *float64
-	Ended    *time.Time
-	Outcome  *string
-	Error    *string
+	ID        uuid.UUID
+	Dispatch  uuid.UUID
+	Key       uuid.UUID
+	Node      string
+	Build     string
+	Started   time.Time
+	Heard     time.Time
+	N         int64
+	Stage     *string
+	Part      *float64
+	Ended     *time.Time
+	Outcome   *string
+	Error     *string
+	Retryable *bool
 }
 
 type Audio struct {

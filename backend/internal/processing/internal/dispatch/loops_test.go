@@ -35,7 +35,9 @@ type standIn struct {
 	cancelled []uuid.UUID
 	says      map[string]state // of a run; without an entry it is under way
 	cannotSay map[string]error
-	listed    bool // the list knows what is under way; it lags
+	noList    uuid.UUID // the list fails when it is asked about this Dispatch
+	asking    func()    // while it says what became of a run
+	listed    bool      // the list knows what is under way; it lags
 	asked     int
 }
 
@@ -73,6 +75,9 @@ func (h *standIn) Start(ctx context.Context, task string, input any, priority in
 
 func (h *standIn) alive(_ context.Context, ids []uuid.UUID, _ time.Time) (map[uuid.UUID]bool, error) {
 	out := map[uuid.UUID]bool{}
+	if slices.Contains(ids, h.noList) {
+		return nil, errors.New("a bug of Hatchet's")
+	}
 	for _, id := range ids {
 		out[id] = h.listed
 	}
@@ -81,6 +86,9 @@ func (h *standIn) alive(_ context.Context, ids []uuid.UUID, _ time.Time) (map[uu
 
 func (h *standIn) state(_ context.Context, run string) (state, error) {
 	h.asked++
+	if h.asking != nil {
+		h.asking()
+	}
 	return h.says[run], h.cannotSay[run]
 }
 
@@ -358,6 +366,22 @@ func TestMoreThanOneBatch(t *testing.T) {
 	}
 }
 
+func TestAListThatFailsKeepsNobodyElseFromIt(t *testing.T) {
+	b := newBench(t)
+	for range batch + 1 {
+		b.job(jobs.Normal)
+	}
+	b.sender.round(t.Context())
+	b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+	b.h.noList = uuid.MustParse(b.text(`select id::text from processing.dispatches order by id limit 1`))
+	b.h.says[b.text(`select run from processing.dispatches order by id desc limit 1`)] = unknown
+	b.rec.round(t.Context())
+	b.rec.round(t.Context())
+	if n := b.text(`select count(*)::text from processing.dispatches where before = 1`); n != "1" {
+		t.Error("the one behind the first hundred was lost, and not sent again")
+	}
+}
+
 func TestWhatIsCancelledIsNotSent(t *testing.T) {
 	b := newBench(t)
 	job := b.job(jobs.Normal)
@@ -493,27 +517,119 @@ func TestAfterOurOwnAbsenceSilenceSaysNothing(t *testing.T) {
 	}
 }
 
+func TestALongRoundIsNoAbsence(t *testing.T) {
+	b := newBench(t)
+	b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+	var asked time.Time
+	b.h.asking = func() { asked = time.Now() }
+	b.rec.round(t.Context())
+	if asked.IsZero() || b.rec.last.Before(asked) {
+		t.Error("the time without a round is counted from the begin of the last")
+	}
+}
+
+// two is a job on which one node is silent, and a second one has begun on the Dispatch that replaced the first's.
+func (b *bench) two(job uuid.UUID) (slow, second jobs.Order) {
+	b.Helper()
+	start := func() jobs.Order {
+		b.sender.round(b.Context())
+		b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+		o, err := b.j.Start(b.Context(), contract.Start{Dispatch: b.last(job), Key: uuid.NewString(), Node: "n", Build: "light"})
+		b.ok(err)
+		return o
+	}
+	slow = start()
+	b.silent(slow)
+	b.h.says[b.run(job)] = unknown
+	b.rec.round(b.Context()) // and so it is sent again
+	return slow, start()
+}
+
+func (b *bench) silent(o jobs.Order) {
+	b.Helper()
+	b.exec(`update processing.attempts set heard = now() - interval '3 minutes' where id = $1`, o.Attempt)
+}
+
+// run is that of a job's newest Dispatch.
+func (b *bench) run(job uuid.UUID) string {
+	b.Helper()
+	return b.text(`select run from processing.dispatches where id::text = $1`, b.last(job))
+}
+
+func (b *bench) fails(o jobs.Order, code string) {
+	b.Helper()
+	_, err := b.j.Failed(b.Context(), o.Attempt, contract.Failure{At: at(), Code: code})
+	b.ok(err)
+}
+
+func TestWhatIsWrongWithAFileEndsItsJobAtOnce(t *testing.T) {
+	b := newBench(t)
+	job := b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	node := func() jobs.Order {
+		o, err := b.j.Start(t.Context(), contract.Start{Dispatch: b.last(job), Key: uuid.NewString(), Node: "n", Build: "light"})
+		b.ok(err)
+		return o
+	}
+	node() // it died a moment ago, and nobody knows
+	b.fails(node(), "not_audio")
+	if got := b.state(job); got != "failed not_audio f" {
+		t.Errorf("the job is %s", got)
+	}
+}
+
+func TestANodeThatWasReplacedDoesNotEndTheJob(t *testing.T) {
+	b := newBench(t)
+	job := b.job(jobs.Normal)
+	slow, second := b.two(job)
+	b.fails(slow, "storage_failed") // it is back, only to say so
+	if got := b.state(job); got != "checking" {
+		t.Fatalf("the job is %s, and another node is at work on it", got)
+	}
+	out, err := b.j.Prepared(t.Context(), second.Attempt, contract.PrepareResult{At: at(), SoundHash: strings.Repeat("0a", 32), Duration: 1000, Decoder: "f", Warnings: []string{}})
+	if out != "accepted" || err != nil {
+		t.Errorf("%s, %v", out, err)
+	}
+}
+
+func TestAVerdictIsRememberedWhileAnotherNodeTries(t *testing.T) {
+	b := newBench(t)
+	job := b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	o, err := b.j.Start(t.Context(), contract.Start{Dispatch: b.last(job), Key: uuid.NewString(), Node: "n", Build: "light"})
+	b.ok(err)
+	_, err = b.j.Prepared(t.Context(), o.Attempt, contract.PrepareResult{At: at(), SoundHash: strings.Repeat("0a", 32), Duration: 1000, Decoder: "f", Warnings: []string{}})
+	b.ok(err)
+	b.sender.round(t.Context())
+	b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+	work := b.text(`select id::text from processing.dispatches where work is not null`)
+	node := func() jobs.Order {
+		o, err := b.j.Start(t.Context(), contract.Start{Dispatch: work, Key: uuid.NewString(), Node: "n", Build: "b1"})
+		b.ok(err)
+		return o
+	}
+	first, later := node(), node()
+	b.fails(first, "engine_crashed")
+	if got := b.state(job); got != "recognising" {
+		t.Fatalf("the job is %s, and another node is at work on it", got)
+	}
+	b.silent(later)
+	b.h.says[b.text(`select run from processing.dispatches where id::text = $1`, work)] = failed
+	b.rec.round(t.Context())
+	if got := b.state(job) + ", " + b.text(`select concat_ws(' ', state, error, build) from processing.works`); got != "failed processing_failed f, failed engine_crashed b1" {
+		t.Errorf("the job and its Work: %s", got)
+	}
+}
+
 func TestANodeThatIsBackKeepsTheJobAlive(t *testing.T) {
 	for _, ends := range []string{"it fails", "its run failed", "its run was lost"} {
 		t.Run(ends, func(t *testing.T) {
 			b := newBench(t)
 			job := b.job(jobs.Normal)
-			start := func() (jobs.Order, string) {
-				t.Helper()
-				b.sender.round(t.Context())
-				b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
-				o, err := b.j.Start(t.Context(), contract.Start{Dispatch: b.last(job), Key: uuid.NewString(), Node: "n", Build: "light"})
-				b.ok(err)
-				return o, b.text(`select run from processing.dispatches where id::text = $1`, b.last(job))
-			}
-			silent := func(o jobs.Order, minutes int) {
-				b.exec(`update processing.attempts set heard = now() - make_interval(mins => $2) where id = $1`, o.Attempt, minutes)
-			}
-			slow, lost := start()
-			silent(slow, 3)
-			b.h.says[lost] = unknown
-			b.rec.round(t.Context()) // and so it is sent again
-			second, run := start()
+			slow, second := b.two(job)
+			run := b.run(job)
 			if wanted, err := b.j.Progress(t.Context(), slow.Attempt, contract.Progress{N: 1, At: at(), Stage: "read"}); !wanted || err != nil {
 				t.Fatalf("the first node is back: wanted %t, %v", wanted, err)
 			}
@@ -522,14 +638,13 @@ func TestANodeThatIsBackKeepsTheJobAlive(t *testing.T) {
 				t.Helper()
 				switch ends {
 				case "it fails":
-					_, err := b.j.Failed(t.Context(), second.Attempt, contract.Failure{At: at(), Code: "not_audio"})
-					b.ok(err)
+					b.fails(second, "storage_failed")
 					b.h.says[run] = failed
 				case "its run failed":
-					silent(second, 3)
+					b.silent(second)
 					b.h.says[run] = failed
 				default:
-					silent(second, 3)
+					b.silent(second)
 					b.h.says[run] = unknown
 				}
 				b.rec.round(t.Context())
@@ -539,9 +654,9 @@ func TestANodeThatIsBackKeepsTheJobAlive(t *testing.T) {
 				t.Fatalf("%s, sent %s times, while the first node works on it", b.state(job), n)
 			}
 			// It falls silent for good: somebody notices.
-			silent(slow, 3)
+			b.silent(slow)
 			b.rec.round(t.Context())
-			want, sent := "failed not_audio f", "2"
+			want, sent := "failed processing_failed f", "2"
 			switch ends {
 			case "its run failed":
 				want = "failed processing_failed t"

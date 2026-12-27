@@ -9,7 +9,7 @@ select * from processing.dispatches where id = $1;
 select d.id, d.mode, d.priority, exists (
   select from processing.attempts a where a.dispatch = d.id and a.ended is null and a.heard > statement_timestamp() - interval '2 minutes') as at_work
 from processing.dispatches d
-where d.stopped is null and (d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering));
+where d.stopped is null and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering));
 
 -- name: StopDispatches :one
 -- What they were for has ended. A run that was started is to be cancelled in Hatchet, except the one that brought the end.
@@ -44,7 +44,8 @@ select * from processing.attempts where id = $1 for no key update;
 update processing.attempts set heard = statement_timestamp(), n = $2, stage = $3, part = $4 where id = $1;
 
 -- name: AttemptEnded :exec
-update processing.attempts set heard = statement_timestamp(), ended = statement_timestamp(), outcome = $2, error = $3 where id = $1;
+update processing.attempts set heard = statement_timestamp(), ended = statement_timestamp(), outcome = $2, error = $3, retryable = $4
+where id = $1;
 
 -- name: Wanted :one
 -- Does somebody still wait for what this Dispatch is for?

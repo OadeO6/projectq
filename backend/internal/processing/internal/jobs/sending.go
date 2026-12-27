@@ -79,7 +79,7 @@ func (j *Jobs) SendAgain(ctx context.Context, dispatch uuid.UUID, deaf bool) (ag
 	})
 }
 
-// RunFailed notes that a run has failed for good: Hatchet has tried as often as the task allows. The last Attempt says why.
+// RunFailed notes that a run has failed for good: Hatchet has tried as often as the task allows. The last failure says why.
 // deaf: as for SendAgain.
 func (j *Jobs) RunFailed(ctx context.Context, dispatch uuid.UUID, deaf bool) (failed bool, err error) {
 	return inTx(ctx, j, func(q *queries.Queries) (bool, error) {
@@ -88,14 +88,15 @@ func (j *Jobs) RunFailed(ctx context.Context, dispatch uuid.UUID, deaf bool) (fa
 			return false, err
 		}
 		code, build := "internal", (*string)(nil)
-		last, err := maybe(q.LastAttempt(ctx, dispatch))
+		last, err := maybe(q.LastFailure(ctx, dispatch))
 		if err != nil {
 			return false, err
 		}
-		if last != nil && last.Error != nil && *last.Error != stopped {
-			code, build = *last.Error, &last.Build
+		again := true
+		if last != nil {
+			code, build, again = *last.Error, &last.Build, *last.Retryable
 		}
-		return true, s.giveUp(ctx, q, code, true, build)
+		return true, s.giveUp(ctx, q, code, again, build)
 	})
 }
 

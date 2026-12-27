@@ -104,14 +104,16 @@ func (l Loop) lead(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) (l
 	}
 }
 
-// own is a connection beside the pool. When the network between us goes silent, Postgres ends its session after 25 s; left
-// to itself it would keep it, and with it the lock, for two hours.
+// own is a connection beside the pool. When the network between us goes silent, Postgres ends its session after 25 s. Left
+// to itself it would keep it, and with it the lock, for two hours, or for a quarter of one when it was sending us a signal:
+// then it is not the keepalives that notice, but tcp_user_timeout.
 func own(ctx context.Context, pool *pgxpool.Pool) (*pgx.Conn, error) {
 	c := pool.Config()
 	if err := c.BeforeConnect(ctx, c.ConnConfig); err != nil {
 		return nil, err
 	}
-	maps.Copy(c.ConnConfig.RuntimeParams, map[string]string{"tcp_keepalives_idle": "10", "tcp_keepalives_interval": "5", "tcp_keepalives_count": "3"})
+	maps.Copy(c.ConnConfig.RuntimeParams, map[string]string{"tcp_keepalives_idle": "10", "tcp_keepalives_interval": "5", "tcp_keepalives_count": "3",
+		"tcp_user_timeout": "25000"})
 	return pgx.ConnectConfig(ctx, c.ConnConfig)
 }
 

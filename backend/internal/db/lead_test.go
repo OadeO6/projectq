@@ -140,7 +140,7 @@ func TestPostgresLooksAfterTheLeadersConnection(t *testing.T) {
 	}
 	defer func() { _ = conn.Close(context.Background()) }()
 	var is string
-	if err := conn.QueryRow(t.Context(), `select concat_ws(' ', current_setting('tcp_keepalives_idle'), current_setting('tcp_keepalives_interval'), current_setting('tcp_keepalives_count'))`).Scan(&is); err != nil || is != "10 5 3" {
+	if err := conn.QueryRow(t.Context(), `select concat_ws(' ', current_setting('tcp_keepalives_idle'), current_setting('tcp_keepalives_interval'), current_setting('tcp_keepalives_count'), current_setting('tcp_user_timeout'))`).Scan(&is); err != nil || is != "10 5 3 25000" {
 		t.Errorf("%s, %v", is, err)
 	}
 }

@@ -50,8 +50,9 @@ select exists (
     and (d.id = @id or d.stopped is not null
       and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering))));
 
--- name: LastAttempt :one
-select * from processing.attempts where dispatch = $1 order by started desc, id desc limit 1;
+-- name: LastFailure :one
+-- One that was told to stop is none.
+select * from processing.attempts where dispatch = $1 and error <> 'cancelled' order by ended desc, id desc limit 1;
 
 -- name: SendAgain :exec
 insert into processing.dispatches (job, work, rendering, mode, priority, traceparent, before, due)

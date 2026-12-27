@@ -12,7 +12,7 @@ import (
 )
 
 const attempt = `-- name: Attempt :one
-select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error from processing.attempts where id = $1
+select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable from processing.attempts where id = $1
 `
 
 func (q *Queries) Attempt(ctx context.Context, id uuid.UUID) (Attempt, error) {
@@ -32,12 +32,13 @@ func (q *Queries) Attempt(ctx context.Context, id uuid.UUID) (Attempt, error) {
 		&i.Ended,
 		&i.Outcome,
 		&i.Error,
+		&i.Retryable,
 	)
 	return i, err
 }
 
 const attemptByKey = `-- name: AttemptByKey :one
-select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error from processing.attempts where dispatch = $1 and key = $2
+select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable from processing.attempts where dispatch = $1 and key = $2
 `
 
 type AttemptByKeyParams struct {
@@ -62,22 +63,30 @@ func (q *Queries) AttemptByKey(ctx context.Context, arg AttemptByKeyParams) (Att
 		&i.Ended,
 		&i.Outcome,
 		&i.Error,
+		&i.Retryable,
 	)
 	return i, err
 }
 
 const attemptEnded = `-- name: AttemptEnded :exec
-update processing.attempts set heard = statement_timestamp(), ended = statement_timestamp(), outcome = $2, error = $3 where id = $1
+update processing.attempts set heard = statement_timestamp(), ended = statement_timestamp(), outcome = $2, error = $3, retryable = $4
+where id = $1
 `
 
 type AttemptEndedParams struct {
-	ID      uuid.UUID
-	Outcome *string
-	Error   *string
+	ID        uuid.UUID
+	Outcome   *string
+	Error     *string
+	Retryable *bool
 }
 
 func (q *Queries) AttemptEnded(ctx context.Context, arg AttemptEndedParams) error {
-	_, err := q.db.Exec(ctx, attemptEnded, arg.ID, arg.Outcome, arg.Error)
+	_, err := q.db.Exec(ctx, attemptEnded,
+		arg.ID,
+		arg.Outcome,
+		arg.Error,
+		arg.Retryable,
+	)
 	return err
 }
 
@@ -106,10 +115,11 @@ const copiesUnderWay = `-- name: CopiesUnderWay :many
 select d.id, d.mode, d.priority, exists (
   select from processing.attempts a where a.dispatch = d.id and a.ended is null and a.heard > statement_timestamp() - interval '2 minutes') as at_work
 from processing.dispatches d
-where d.stopped is null and (d.work = $1 or d.rendering = $2)
+where d.stopped is null and (d.job = $1 or d.work = $2 or d.rendering = $3)
 `
 
 type CopiesUnderWayParams struct {
+	Job       *uuid.UUID
 	Work      *uuid.UUID
 	Rendering *uuid.UUID
 }
@@ -123,7 +133,7 @@ type CopiesUnderWayRow struct {
 
 // The Dispatches of one thing that are not stopped, and whether a node is at work on each. It reports at least every 30 s.
 func (q *Queries) CopiesUnderWay(ctx context.Context, arg CopiesUnderWayParams) ([]CopiesUnderWayRow, error) {
-	rows, err := q.db.Query(ctx, copiesUnderWay, arg.Work, arg.Rendering)
+	rows, err := q.db.Query(ctx, copiesUnderWay, arg.Job, arg.Work, arg.Rendering)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +186,7 @@ func (q *Queries) Dispatch(ctx context.Context, id uuid.UUID) (Dispatch, error) 
 }
 
 const insertAttempt = `-- name: InsertAttempt :one
-insert into processing.attempts (dispatch, key, node, build) values ($1, $2, $3, $4) returning id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error
+insert into processing.attempts (dispatch, key, node, build) values ($1, $2, $3, $4) returning id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable
 `
 
 type InsertAttemptParams struct {
@@ -208,6 +218,7 @@ func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) (A
 		&i.Ended,
 		&i.Outcome,
 		&i.Error,
+		&i.Retryable,
 	)
 	return i, err
 }
@@ -238,7 +249,7 @@ func (q *Queries) InsertDispatch(ctx context.Context, arg InsertDispatchParams) 
 }
 
 const lockAttempt = `-- name: LockAttempt :one
-select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error from processing.attempts where id = $1 for no key update
+select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable from processing.attempts where id = $1 for no key update
 `
 
 func (q *Queries) LockAttempt(ctx context.Context, id uuid.UUID) (Attempt, error) {
@@ -258,6 +269,7 @@ func (q *Queries) LockAttempt(ctx context.Context, id uuid.UUID) (Attempt, error
 		&i.Ended,
 		&i.Outcome,
 		&i.Error,
+		&i.Retryable,
 	)
 	return i, err
 }

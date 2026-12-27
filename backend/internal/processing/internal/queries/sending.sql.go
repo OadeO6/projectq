@@ -52,12 +52,13 @@ func (q *Queries) CancelAsked(ctx context.Context, ids []uuid.UUID) error {
 	return err
 }
 
-const lastAttempt = `-- name: LastAttempt :one
-select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error from processing.attempts where dispatch = $1 order by started desc, id desc limit 1
+const lastFailure = `-- name: LastFailure :one
+select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable from processing.attempts where dispatch = $1 and error <> 'cancelled' order by ended desc, id desc limit 1
 `
 
-func (q *Queries) LastAttempt(ctx context.Context, dispatch uuid.UUID) (Attempt, error) {
-	row := q.db.QueryRow(ctx, lastAttempt, dispatch)
+// One that was told to stop is none.
+func (q *Queries) LastFailure(ctx context.Context, dispatch uuid.UUID) (Attempt, error) {
+	row := q.db.QueryRow(ctx, lastFailure, dispatch)
 	var i Attempt
 	err := row.Scan(
 		&i.ID,
@@ -73,6 +74,7 @@ func (q *Queries) LastAttempt(ctx context.Context, dispatch uuid.UUID) (Attempt,
 		&i.Ended,
 		&i.Outcome,
 		&i.Error,
+		&i.Retryable,
 	)
 	return i, err
 }
