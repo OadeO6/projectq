@@ -152,7 +152,7 @@ func (j *Jobs) Cancel(ctx context.Context, id uuid.UUID) error {
 		if err := q.JobCancelled(ctx, id); err != nil {
 			return struct{}{}, err
 		}
-		if err := q.StopDispatches(ctx, queries.StopDispatchesParams{Job: &id}); err != nil {
+		if err := stop(ctx, q, thing{job: &id}, nil); err != nil {
 			return struct{}{}, err
 		}
 		if work == nil {
@@ -164,7 +164,7 @@ func (j *Jobs) Cancel(ctx context.Context, id uuid.UUID) error {
 		if _, err := q.EndWork(ctx, queries.EndWorkParams{ID: *work, State: "cancelled"}); err != nil {
 			return struct{}{}, err
 		}
-		return struct{}{}, q.StopDispatches(ctx, queries.StopDispatchesParams{Work: work})
+		return struct{}{}, stop(ctx, q, thing{work: work}, nil)
 	})
 	return err
 }

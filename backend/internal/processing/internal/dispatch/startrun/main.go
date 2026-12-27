@@ -47,7 +47,7 @@ func run(task, input string) error {
 	written := tracing.Carry(request)
 	span.End()
 
-	id, err := hatchet.Start(tracing.Continue(ctx, written), task, json.RawMessage(input))
+	id, err := hatchet.Start(tracing.Continue(ctx, written), task, json.RawMessage(input), 2)
 	if err != nil {
 		return err
 	}

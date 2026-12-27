@@ -73,8 +73,20 @@ type thing struct{ job, work, rendering *uuid.UUID }
 
 // send stores a Dispatch. It goes out after the commit, in the trace of ctx.
 func send(ctx context.Context, q *queries.Queries, t thing, mode string, p Priority) error {
-	return q.InsertDispatch(ctx, queries.InsertDispatchParams{Job: t.job, Work: t.work, Rendering: t.rendering,
-		Mode: optional(mode), Priority: int16(p), Traceparent: optional(tracing.Carry(ctx))})
+	if err := q.InsertDispatch(ctx, queries.InsertDispatchParams{Job: t.job, Work: t.work, Rendering: t.rendering,
+		Mode: optional(mode), Priority: int16(p), Traceparent: optional(tracing.Carry(ctx))}); err != nil {
+		return err
+	}
+	return q.Wake(ctx)
+}
+
+// stop ends every Dispatch of a thing that has ended. by is the one whose Attempt brought the end: its run ends by itself.
+// The runs of the others are cancelled in Hatchet after the commit.
+func stop(ctx context.Context, q *queries.Queries, t thing, by *uuid.UUID) error {
+	if err := q.StopDispatches(ctx, queries.StopDispatchesParams{Job: t.job, Work: t.work, Rendering: t.rendering, By: by}); err != nil {
+		return err
+	}
+	return q.Wake(ctx)
 }
 
 // better sends a thing again when that places it better for one more who waits. atWork: a node has begun on it.

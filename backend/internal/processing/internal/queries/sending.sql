@@ -1,0 +1,66 @@
+-- name: Wake :exec
+-- Said in the transaction that stores a Dispatch, or stops one that has a run. Postgres passes it on when that commits.
+select pg_notify('processing_dispatches', '');
+
+-- name: ToSend :many
+-- One whose start failed goes behind the others: it must not hold them up.
+select d.id, d.mode, d.priority, d.traceparent, d.job, j.upload, d.work, w.audio, d.rendering, r.recognition, r.source
+from processing.dispatches d
+left join processing.jobs j on j.id = d.job
+left join processing.works w on w.id = d.work
+left join processing.renderings r on r.id = d.rendering
+where d.run is null and d.stopped is null and d.due <= statement_timestamp()
+order by d.last_failed nulls first, d.priority desc, d.due, d.id
+limit $1;
+
+-- name: Sent :execrows
+-- One that was stopped while its start was under way has a run after all, and that run is not wanted.
+update processing.dispatches set run = $2, sent = statement_timestamp(), cancel = (stopped is not null) where id = $1 and run is null;
+
+-- name: OthersWentOut :one
+-- Since this one last failed to start.
+select exists (select from processing.dispatches o where o.sent > d.last_failed)::boolean from processing.dispatches d where d.id = $1;
+
+-- name: StartFailed :one
+update processing.dispatches set last_failed = statement_timestamp(),
+  failed_starts = failed_starts + case when @its_own_fault::boolean then 1 else 0 end,
+  due = case when @its_own_fault::boolean then statement_timestamp() + interval '1 minute' else due end
+where id = @id
+returning failed_starts;
+
+-- name: ToCancel :many
+select id, run::text from processing.dispatches where cancel order by id limit $1;
+
+-- name: CancelAsked :exec
+update processing.dispatches set cancel = false where id = any(@ids::uuid[]);
+
+-- name: UnderWay :many
+-- Those that Hatchet has had for 30 s: right after a start it does not report the run yet.
+select id, run::text, sent from processing.dispatches
+where run is not null and stopped is null and sent < statement_timestamp() - interval '30 seconds' and id > $1
+order by id
+limit $2;
+
+-- name: AtWork :one
+-- Is a node working on it? It reports at least every 30 s.
+select exists (select from processing.attempts where dispatch = $1 and ended is null and heard > statement_timestamp() - interval '2 minutes');
+
+-- name: LastAttempt :one
+select * from processing.attempts where dispatch = $1 order by started desc, id desc limit 1;
+
+-- name: StopLost :exec
+-- Its run is over, or Hatchet does not know it: there is nothing to cancel.
+update processing.dispatches set stopped = statement_timestamp() where id = $1 and stopped is null;
+
+-- name: SendAgain :exec
+insert into processing.dispatches (job, work, rendering, mode, priority, traceparent, before, due)
+select d.job, d.work, d.rendering, d.mode, d.priority, d.traceparent, d.before + 1, statement_timestamp() + make_interval(secs => @seconds::float8)
+from processing.dispatches d where d.id = @id;
+
+-- name: OldestToSend :one
+-- For how many seconds the oldest Dispatch that is to be sent has been due; 0 when there is none.
+select coalesce(extract(epoch from statement_timestamp() - min(due)), 0)::float8 from processing.dispatches
+where run is null and stopped is null and due <= statement_timestamp();
+
+-- name: OpenJobs :many
+select state, count(*) from processing.jobs where ended is null group by state;

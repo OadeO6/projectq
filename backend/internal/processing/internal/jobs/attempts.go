@@ -229,7 +229,7 @@ func (j *Jobs) Prepared(ctx context.Context, attempt uuid.UUID, m contract.Prepa
 		if out == kept {
 			return out, nil
 		}
-		if err := q.StopDispatches(ctx, queries.StopDispatchesParams{Job: s.thing.job, By: &d.ID}); err != nil {
+		if err := stop(ctx, q, s.thing, &d.ID); err != nil {
 			return "", err
 		}
 		return out, admit(ctx, q, s.job, audio)
@@ -288,7 +288,7 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 		if _, err := q.EndWork(ctx, queries.EndWorkParams{ID: s.work.ID, State: "done"}); err != nil {
 			return "", err
 		}
-		if err := q.StopDispatches(ctx, queries.StopDispatchesParams{Work: s.thing.work, By: &s.dispatch.ID}); err != nil {
+		if err := stop(ctx, q, s.thing, &s.dispatch.ID); err != nil {
 			return "", err
 		}
 		waiting, err := q.OutputsRecognized(ctx, queries.OutputsRecognizedParams{Work: s.thing.work, Recognition: &id})
@@ -374,7 +374,7 @@ func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.Rende
 			Sha256: &m.SHA256, RecitationPercent: &m.RecitationPercent, Surahs: surahs, Review: review}); err != nil {
 			return "", err
 		}
-		if err := q.StopDispatches(ctx, queries.StopDispatchesParams{Rendering: s.thing.rendering, By: &s.dispatch.ID}); err != nil {
+		if err := stop(ctx, q, s.thing, &s.dispatch.ID); err != nil {
 			return "", err
 		}
 		return out, complete(ctx, q, s.rendering.Recognition)
@@ -436,7 +436,7 @@ func (s subject) fail(ctx context.Context, q *queries.Queries, code string, agai
 	if err != nil {
 		return err
 	}
-	if err := q.StopDispatches(ctx, queries.StopDispatchesParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, By: by}); err != nil {
+	if err := stop(ctx, q, s.thing, by); err != nil {
 		return err
 	}
 	public, retryable := shown(code, again)
