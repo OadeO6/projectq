@@ -270,6 +270,8 @@ def test_the_verse_that_holds_the_istiadha_is_looked_for_only_where_it_is_recite
     voice = Voice(tables).verse(16, 97).pause(0.6).verse(16, 98).pause(0.6).verse(16, 99)
     # Its end is found as the formula too. A later pass takes that away.
     assert {*tables.quran.numbers((16, 98))} < {word.number for word in found(voice)}
+    formula = consonants(read(Voice(tables).formula("istiadha").numbers, tables.writing))
+    assert (16, 97) not in tables.candidates.of([], formula, formulas=[])
     text = read(Voice(tables).verse(16, 98).numbers, tables.writing)
     assert (16, 98) in tables.candidates.of(text, consonants(text), formulas=[])
     voice = Voice(tables).formula("istiadha").pause(1).verse(36, 1).pause(0.5).verse(36, 2).verse(36, 3).verse(36, 4)
@@ -327,8 +329,10 @@ def test_a_verse_with_twins_is_the_one_beside_its_neighbour(
 def test_the_places_are_found_in_a_recitation_of_several_surahs_too(tables: Tables) -> None:
     voice = Voice(tables).verse(36, 12).pause(1).verse(35, 5).pause(1)
     voice.verse(24, 4).pause(1).talk("مرحبا بكم").pause(1).verse(24, 5).pause(1).talk("مرحبا").pause(1)
-    voice.verse(2, 267, 1, 4).pause(1).talk("بكم").pause(1).verse(2, 267, 5)
+    voice.verse(2, 267, 1, 4).pause(0.5).talk("خشضظ ثغخش ضظثغ خشضظ ثغ").pause(0.5).verse(2, 267, 5)
+    voice.pause(1).verse(101, 2, 2).pause(0.5).talk("خشضظ ثغخش ضظثغ خشضظ ثغ").pause(0.5).verse(101, 3)
     assert {(24, 4), (24, 5), (2, 267)} < {*verses(tables, found(voice))}
+    assert "101:2:2-2 101:3:1-4" in places(voice, found(voice))
     assert not {(3, 89), (2, 254)} & {*verses(tables, found(voice))}
 
 

@@ -145,7 +145,11 @@ Seen, and kept as it is:
 4. **Was much of it not understood?** Then the main model hears a copy without echo and noise, unless the sound is plainly talk (`again.py`, `sound/enhanced.py`).
 5. **Times and places:** no word goes on into a pause or is held longer than anybody holds it (`times.py`); a verse that stands in several places of the Quran is the one that its neighbours show (`labels.py`).
 
-**Compared** from the numbers that the reference kept: RESULT_OF_THE_RUN
+**Compared** from the main model's numbers that the reference kept, over the whole fast set: on all 149 recordings that can be compared there are the same words, with the same times (`steps`). Not compared are the 21 recordings that engine1-fork may have decoded a second time (16 of these are the same all the same). 4 files are refused, with the same codes. The second model's numbers were the same to the bit on the 15 recordings where they were compared. It took 29 minutes for 288 minutes of sound, without the main model, at low priority on a busy server.
+
+**Less sure: the clearer copy.** The same 12 recordings need one in both engines, but ten of them are among the 21. So only two compared recordings went through that part. The copy itself is the same to the sample (four recordings and three made sounds), and what is taken from it was compared at random, below. The ten are compared when all passes are there.
+
+What the fast set seldom needs was compared with engine1-fork's functions on made-up input: 9,500 sequences of words in the order, the times and the places of words, many of them of verses with twins, and 1,600 pairs of readings of real numbers with words lost, moved and exchanged. There was no difference.
 
 Each threshold stands beside its reason where engine1-fork's code or documents give one, and where nobody knows it, that is said.
 
@@ -153,10 +157,10 @@ Otherwise than in engine1-fork, on purpose:
 
 - **What fails, fails.** There, an error in the second model or while the clearer copy is made was written to the log, and the recording went on without it. Here it ends the attempt: the same sound must give the same words, whether memory was short or not. For the clearer copy this is for now: it gets what row 2 of "What changes" says for a pass (the words stay, a note asks for a review), together with the passes, so that a sound on which it always fails still has its captions.
 - **The second model is a part of the engine,** not an option that is off when a file is missing.
-- **The tables are made from the text when the engine starts** (TABLE_SECONDS), not read from pickles. They were the same, entry by entry.
+- **The tables are made from the text when the engine starts** (3 s), not read from pickles. They were the same, entry by entry.
 - **The Arabic is Tanzil's** (decision 0012), in the folder of models as `quran.txt`, so that its checksum is part of the set's name. All 77,429 words have the letters that engine1-fork's text gave them, and all verses the same twins.
 
-**What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, NUMBA_SECONDS) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model.
+**What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, 23 s) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model.
 
 ### Before the first comparison
 
