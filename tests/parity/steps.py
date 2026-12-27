@@ -110,7 +110,7 @@ class Way:
 
     steps: dict[str, Any]
     finished: bool
-    """There is a Recognition, or the file was refused. Otherwise the engine goes only as far as this."""
+    """There is a Recognition. Otherwise the engine goes only as far as this, or the file was refused."""
     made_by: str
     is_reference: bool
 
@@ -120,7 +120,7 @@ def together(reference: Way, new: Way) -> Together:
         raise ValueError(f"made by {reference.made_by}: that is not the reference. Are the folders swapped?")
     one, other = reference.steps, dict(new.steps)
     not_compared = []
-    if one[PREPARE] == other[PREPARE] and reference.finished and _was_heard(reference):
+    if _was_heard(reference):
         if MAIN not in one:
             not_compared.append("the main model's numbers, which the reference did not keep")
             other.pop(MAIN, None)
@@ -155,7 +155,7 @@ def _way(folder: Path) -> Way:
         made_by = f"{MADE_BY['models']} {MADE_BY['build']}"
     else:
         sound, error = document["sound"], document["error"]
-        finished = bool(document["recognition"] or error)
+        finished = bool(document["recognition"])
         made_by = f"build {document['build']} with models {document['models']}"
     steps: dict[str, Any] = {PREPARE: f"refused as {error}" if error else sound}
     numbers, passes = folder / "logprobs-main.npy", folder / "passes.json"
