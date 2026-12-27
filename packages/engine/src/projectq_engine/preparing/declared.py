@@ -14,10 +14,10 @@ class Declared:
     seconds: float | None
     """How long its sound should be. Of many files this is a guess, and may be wrong several times over."""
     reliable: bool
-    """The file states this length, and of this very sound: it is no guess, nor the length of a film around it."""
+    """The file states this length, and of this very sound: it is no guess, nor the length of a video around it."""
     edit: Edit | None
     channels: int
-    film: bool
+    video: bool
     """There are pictures that move. A cover is none."""
     codec: str | None
     """Of its sound. None when it has several tracks: ffmpeg takes one of them, by rules of its own."""
@@ -48,7 +48,7 @@ def look(file: Path) -> Declared:
         reliable,
         edit,
         channels=int(first.get("channels", 0)),
-        film=any(s.get("codec_type") == "video" and not s["disposition"]["attached_pic"] for s in streams),
+        video=any(s.get("codec_type") == "video" and not s["disposition"]["attached_pic"] for s in streams),
         codec=first.get("codec_name") if len(sounds) == 1 else None,
     )
 

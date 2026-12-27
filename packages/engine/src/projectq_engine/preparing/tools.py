@@ -96,9 +96,9 @@ def store(samples: Buffer, sound: Path) -> None:
 
 
 def copy_track(file: Path, codec: str | None, track: Path) -> str:
-    """Copies the sound of a film into a file of its own, as it is (R29). Says the type of that file.
+    """Copies the sound of a video into a file of its own, as it is (R29). Says the type of that file.
 
-    codec: None when the film has several tracks, because only ffmpeg knows which of them it takes: the one it decodes.
+    codec: None when the video has several tracks, because only ffmpeg knows which of them it takes: the one it decodes.
     """
     form, kind = _TRACKS.get(codec or "", ("matroska", "audio/x-matroska"))
     most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats

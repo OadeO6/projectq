@@ -1,8 +1,8 @@
 """The table of an MP4 file, as far as it says what is played of its sound (ISO/IEC 14496-12, "edit list").
 
-A clip that was cut out of a film without encoding it again still holds the sound from before the cut, and its edit list
-says what to play: so much, from there on, perhaps after a silence. ffmpeg follows such a list, but not in every file,
-and then each word would be heard too early or too late. So we read it as well.
+A clip that was cut out of a longer one without encoding it again still holds the sound from before the cut, and its
+edit list says what to play: so much, from there on, perhaps after a silence. ffmpeg follows such a list, but not in
+every file, and then each word would be heard too early or too late. So we read it as well.
 """
 
 from collections.abc import Iterator
@@ -34,12 +34,12 @@ class Edit:
 @dataclass(frozen=True)
 class Track:
     clock: int
-    """How many of its units are a second. `film_clock`: the same for the units of the film."""
-    film_clock: int
+    """How many of its units are a second. `movie_clock`: the same for the units of the movie."""
+    movie_clock: int
     held: int
     """How much sound it holds, in its units. 0: it does not say."""
     edits: tuple[tuple[int, int, int], ...]
-    """For each: how long, in units of the film; from where in the track; how fast. At most three, for we follow two."""
+    """For each: how long, in units of the movie; from where in the track; how fast. At most three: we follow two."""
 
     @property
     def seconds(self) -> float | None:
@@ -50,14 +50,14 @@ class Track:
         at the speed it was recorded, or leaves nothing to play."""
         edits, silence = self.edits, 0.0
         if len(edits) == 2 and edits[0][1:] == (_SILENCE, _AS_RECORDED):
-            silence, edits = edits[0][0] / self.film_clock, edits[1:]
+            silence, edits = edits[0][0] / self.movie_clock, edits[1:]
         if len(edits) != 1:
             return None
         [(units, start, speed)] = edits
         if start < 0 or speed != _AS_RECORDED:
             return None
-        seconds = units / self.film_clock
-        if self.seconds is not None:  # it may end before the film does
+        seconds = units / self.movie_clock
+        if self.seconds is not None:  # it may end before the movie does
             seconds = min(seconds, self.seconds - start / self.clock)
         length = round(seconds * rate)
         return Edit(round(start * rate / self.clock), length, silence, silence + seconds) if length > 0 else None
@@ -74,22 +74,22 @@ def sound_track(file: Path) -> Track | None:
 
 
 def _sound_track(data: mmap) -> Track | None:
-    film = next(_find(data, 0, len(data), b"moov"), None)
-    if film is None:
+    movie = next(_find(data, 0, len(data), b"moov"), None)
+    if movie is None:
         return None
-    sounds = [track for track in _find(data, *film, b"trak") if _is_sound(data, track)]
+    sounds = [track for track in _find(data, *movie, b"trak") if _is_sound(data, track)]
     if len(sounds) != 1:
         return None
-    of_film = next(_find(data, *film, b"mvhd"), None)
+    of_movie = next(_find(data, *movie, b"mvhd"), None)
     of_track = next(_find(data, *sounds[0], b"mdia", b"mdhd"), None)
-    if of_film is None or of_track is None:
+    if of_movie is None or of_track is None:
         return None
-    (film_clock, _), (clock, held) = _clock(data, of_film[0]), _clock(data, of_track[0])
-    if not film_clock or not clock:
+    (movie_clock, _), (clock, held) = _clock(data, of_movie[0]), _clock(data, of_track[0])
+    if not movie_clock or not clock:
         return None
     listed = next(_find(data, *sounds[0], b"edts", b"elst"), None)
     edits = _edits(data, *listed) if listed else iter(())
-    return Track(clock, film_clock, held, tuple(islice(edits, 3)))
+    return Track(clock, movie_clock, held, tuple(islice(edits, 3)))
 
 
 def _find(data: mmap, start: int, end: int, *path: bytes) -> Iterator[tuple[int, int]]:

@@ -21,7 +21,7 @@ from projectq_engine.preparing import tools
 HOUR = 3_600_000
 VOICE = "0.3*sin(2500*t)*sin(4*t)"
 PICTURE = ("-f", "lavfi", "-i", "color=size=64x64:duration=2:rate=5")
-FILM = (*PICTURE, "-c:v", "mpeg4", "-c:a", "aac")
+VIDEO = (*PICTURE, "-c:v", "mpeg4", "-c:a", "aac")
 
 
 def make(file: Path, *options: str, voice: str = VOICE, seconds: float = 2) -> Path:
@@ -35,7 +35,7 @@ def prepared(file: Path, longest: int = HOUR) -> Prepared:
     return prepare(file, file.with_name("sound"), file.with_name("track"), longest)
 
 
-def late_film(file: Path, seconds: str, voice: str = VOICE) -> Path:
+def late_video(file: Path, seconds: str, voice: str = VOICE) -> Path:
     late = ("-itsoffset", seconds, "-f", "lavfi", "-i", f"aevalsrc={voice}:duration=2:sample_rate=44100")
     return make(file, *PICTURE, *late, "-map", "1:v", "-map", "2:a", "-c:v", "mpeg4", "-c:a", "aac")
 
@@ -65,13 +65,13 @@ def declared_length(file: Path) -> float:
 # What comes out
 
 
-def test_a_film_gives_the_sound_that_is_heard_and_its_own_untouched(tmp_path: Path) -> None:
-    film = make(tmp_path / "film.mp4", *FILM)
-    made = prepared(film)
+def test_a_video_gives_the_sound_that_is_heard_and_its_own_untouched(tmp_path: Path) -> None:
+    video = make(tmp_path / "video.mp4", *VIDEO)
+    made = prepared(video)
     heard = samples(tmp_path / "sound")
     assert hashlib.sha256(heard.tobytes()).hexdigest() == made.sound_hash, "of the samples, not of the FLAC file"
     assert made.duration == round(len(heard) / 16) and abs(made.duration - 2000) < 30, "milliseconds at 16 kHz"
-    assert packets(tmp_path / "track") == packets(film)
+    assert packets(tmp_path / "track") == packets(video)
     assert (made.track, made.warnings) == ("audio/mp4", ())
     assert made.decoder.startswith("ffmpeg 6.1.1"), "another version may give other samples (record 0008)"
 
@@ -79,28 +79,28 @@ def test_a_film_gives_the_sound_that_is_heard_and_its_own_untouched(tmp_path: Pa
 @pytest.mark.parametrize(
     ("name", "codec", "kind"),
     [
-        ("film.mkv", "libmp3lame", "audio/mpeg"),
-        ("film.webm", "libopus", "audio/ogg"),
-        ("film.mkv", "flac", "audio/flac"),
-        ("film.mov", "pcm_s16be", "audio/x-matroska"),
+        ("video.mkv", "libmp3lame", "audio/mpeg"),
+        ("video.webm", "libopus", "audio/ogg"),
+        ("video.mkv", "flac", "audio/flac"),
+        ("video.mov", "pcm_s16be", "audio/x-matroska"),
     ],
 )
-def test_the_sound_of_a_film_is_copied_whatever_its_codec(tmp_path: Path, name: str, codec: str, kind: str) -> None:
+def test_the_sound_of_a_video_is_copied_whatever_its_codec(tmp_path: Path, name: str, codec: str, kind: str) -> None:
     pictures = "libvpx" if name.endswith("webm") else "mpeg4"
-    film = make(tmp_path / name, *PICTURE, "-c:v", pictures, "-c:a", codec)
-    assert prepared(film).track == kind and packets(tmp_path / "track") == packets(film)
+    video = make(tmp_path / name, *PICTURE, "-c:v", pictures, "-c:a", codec)
+    assert prepared(video).track == kind and packets(tmp_path / "track") == packets(video)
 
 
 def test_of_several_tracks_the_one_that_is_heard_is_copied(tmp_path: Path) -> None:
     both = ("-f", "lavfi", "-i", "sine=duration=2", "-map", "1:v", "-map", "2:a", "-map", "0:a", "-c:v", "mpeg4")
     second = ("-disposition:a:0", "0", "-disposition:a:1", "default", "-c:a", "flac")
-    film = make(tmp_path / "film.mkv", *PICTURE, *both, *second)
-    made = prepared(film)
+    video = make(tmp_path / "video.mkv", *PICTURE, *both, *second)
+    made = prepared(video)
     alone = prepare(tmp_path / "track", tmp_path / "again", tmp_path / "none", HOUR)
     assert (made.track, alone.track) == ("audio/x-matroska", None) and alone.sound_hash == made.sound_hash
 
 
-def test_a_cover_makes_no_film(tmp_path: Path) -> None:
+def test_a_cover_makes_no_video(tmp_path: Path) -> None:
     cover = ("-f", "lavfi", "-i", "color=size=64x64:duration=1:rate=1", "-map", "0:a", "-map", "1:v")
     song = make(tmp_path / "song.mp3", *cover, "-c:v", "mjpeg", "-disposition:v", "attached_pic")
     assert prepared(song).track is None and not (tmp_path / "track").exists()
@@ -110,22 +110,22 @@ def test_sound_that_begins_late_is_heard_when_it_is_played(tmp_path: Path) -> No
     """ffmpeg leaves the silence out, and each word would come 1.5 s too early."""
     begins = []
     for late in ("0", "1.5"):
-        assert prepared(late_film(tmp_path / "film.mp4", late)).warnings == ()
+        assert prepared(late_video(tmp_path / "video.mp4", late)).warnings == ()
         begins.append(int(np.argmax(np.abs(samples(tmp_path / "sound")) > 1000)))
-    assert abs(begins[1] - begins[0] - 24_000) <= 16, "a film counts in milliseconds"
+    assert abs(begins[1] - begins[0] - 24_000) <= 16, "a video counts in milliseconds"
 
 
 def test_only_what_the_edit_list_plays_is_heard(tmp_path: Path) -> None:
-    prepared(late_film(tmp_path / "film.mp4", "0"))
+    prepared(late_video(tmp_path / "video.mp4", "0"))
     whole = samples(tmp_path / "sound")
-    film = late_film(tmp_path / "film.mp4", "1")
-    data = bytearray(film.read_bytes())
+    video = late_video(tmp_path / "video.mp4", "1")
+    data = bytearray(video.read_bytes())
     entries = data.index(b"elst", data.index(b"soun") - 300) + 12
     lead_in = 1024  # samples that the encoder puts before every sound
     second_of_silence, from_half_a_second_on = (1000, -1, 1 << 16), (1000, lead_in + 22_050, 1 << 16)
     struct.pack_into(">IiIIiI", data, entries, *second_of_silence, *from_half_a_second_on)
-    film.write_bytes(data)
-    assert prepared(film).duration == 2000
+    video.write_bytes(data)
+    assert prepared(video).duration == 2000
     heard = samples(tmp_path / "sound")
     edge = 100  # where the sound is cut, the resampler knows no neighbours
     assert not heard[:16_000].any() and np.array_equal(
@@ -167,9 +167,9 @@ def test_a_download_that_broke_off_is_told(tmp_path: Path) -> None:
         assert made.warnings == ("audio_shorter_than_declared",) and 3000 < made.duration < 7000, name
 
 
-def test_a_film_that_outlasts_its_sound_is_whole(tmp_path: Path) -> None:
+def test_a_video_that_outlasts_its_sound_is_whole(tmp_path: Path) -> None:
     picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=20:rate=1", "-c:v", "mpeg4")
-    assert prepared(make(tmp_path / "film.mkv", *picture)).warnings == ()
+    assert prepared(make(tmp_path / "video.mkv", *picture)).warnings == ()
 
 
 def test_less_than_a_second_is_told(tmp_path: Path) -> None:
@@ -243,8 +243,8 @@ def wrapped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Wrapped:
 
 @pytest.fixture(scope="module")
 def most_calls(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A film for which every call is made: in stereo, and with a sound that begins late."""
-    return late_film(tmp_path_factory.mktemp("film") / "film.mp4", "1", voice=f"{VOICE}|{VOICE}")
+    """A video for which every call is made: in stereo, and with a sound that begins late."""
+    return late_video(tmp_path_factory.mktemp("video") / "video.mp4", "1", voice=f"{VOICE}|{VOICE}")
 
 
 CALLS = ("probe", "both channels", "decode", "decode by the edit list", "store", "version", "copy the track")
@@ -336,21 +336,21 @@ def test_more_sound_than_accepted_is_neither_written_nor_kept(tmp_path: Path) ->
 
 
 def test_silence_that_is_only_declared_is_never_made(tmp_path: Path) -> None:
-    film = late_film(tmp_path / "film.mp4", "4000000")
-    assert film.stat().st_size < 100_000, "and it asks for 128 GB of silence"
-    assert refusal(film).code == "too_long"
+    video = late_video(tmp_path / "video.mp4", "4000000")
+    assert video.stat().st_size < 100_000, "and it asks for 128 GB of silence"
+    assert refusal(video).code == "too_long"
 
 
 def test_a_track_that_a_file_repeats_does_not_fill_the_disk(tmp_path: Path) -> None:
     """The table of an MP4 can name one piece of sound again and again."""
     picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=60:rate=2", "-c:v", "mpeg4")
-    film = make(tmp_path / "film.mov", *picture, "-c:a", "pcm_s16le", "-movflags", "faststart", seconds=60)
-    data = bytearray(film.read_bytes())
+    video = make(tmp_path / "video.mov", *picture, "-c:a", "pcm_s16le", "-movflags", "faststart", seconds=60)
+    data = bytearray(video.read_bytes())
     sound = data.index(b"soun")
     chunks = data.index(b"stco", sound) + 4
     count = int.from_bytes(data[chunks + 4 : chunks + 8], "big")
     first = data[chunks + 8 : chunks + 12]
     data[chunks + 8 : chunks + 8 + 4 * count] = first * count
-    film.write_bytes(data[: int.from_bytes(first, "big") + 100_000])  # its first second, and the table
-    assert refusal(film).code == "decode_failed"
+    video.write_bytes(data[: int.from_bytes(first, "big") + 100_000])  # its first second, and the table
+    assert refusal(video).code == "decode_failed"
     assert (tmp_path / "track").stat().st_size < 2_000_000

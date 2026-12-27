@@ -30,7 +30,7 @@ Engine(models, device).listen(sound, on_progress) -> Recognition    # the models
 render(recognition, source, style)  -> Captions       # texts and tables only; about 10 ms
 ```
 
-- **`prepare` writes two files:** `sound`, the normalised sound as FLAC, and `track`, a film's own sound, copied as it is (R29). It makes both because both open what a stranger sent, and the rules for that stand in one place (below, "`prepare`, as it is now"). `longest` is the longest accepted recording in milliseconds (R26).
+- **`prepare` writes two files:** `sound`, the normalised sound as FLAC, and `track`, a video's own sound, copied as it is (R29). It makes both because both open what a stranger sent, and the rules for that stand in one place (below, "`prepare`, as it is now"). `longest` is the longest accepted recording in milliseconds (R26).
 - **`prepare` belongs to the engine** although it needs no model: how a file is decoded changes what is heard (edit lists, inverted stereo), and the hash is taken from its output (record 0008).
 - **`listen` takes no options** (record 0011). One Audio and one build give one Recognition. Following the stop signs of the mushaf, which engine1-fork offers as a switch, would be a `style` of `render`.
 - **`on_progress(stage, part)`** is called while it works. The engine knows the size of its work: the sound is heard in windows of 40 s, and about 35 checking passes follow. Today it reports only at the end.
@@ -81,7 +81,7 @@ All 174 files of the fast set give the hash, the warnings or the error code of e
 
 - **Every call that opens an upload has the list of formats and protocols.** Only one module starts ffmpeg and ffprobe, and it has no way to open an upload without the list.
 - **A file is blamed only for what is certain.** A tool that is killed, missing, asked to stop, or without memory is our trouble. Found with ffmpeg 6.1.1: asked to stop, it ends with 255, like after an error; without memory for a thread it can end like after a broken file, or wait for ever. So what it says is read while it works, and it is ended at the first word of such trouble. Given less and less memory (26 steps), it gave the right sound or `internal`, nothing else.
-- **What a file holds decides, not what it declares.** The samples come through a pipe and are counted: one more than the longest accepted recording has, and ffmpeg is ended. Nothing is written before that. A film's own sound may not come out larger than twice the film: a table can name one piece again and again.
+- **What a file holds decides, not what it declares.** The samples come through a pipe and are counted: one more than the longest accepted recording has, and ffmpeg is ended. Nothing is written before that. A video's own sound may not come out larger than twice the video: a table can name one piece again and again.
 - **Declared silence is counted before it is made.**
 
 It has no limit on its own time: whoever calls it runs it in a process of its own, and kills that. ffmpeg ends with it.
@@ -97,7 +97,7 @@ Where it answers otherwise than engine1-fork, on purpose; no file of the fast se
 | An MP4 whose edit list leaves nothing to play, or whose clock stands still | an empty sound, or a crash | what ffmpeg plays |
 | An MP4 that begins with a rare box (`uuid`, `junk`) | its edit list is not read | it is read |
 
-Seen, and kept as it is until the clean-up (row 5 below): of a film with several sound tracks the probe describes the first, and ffmpeg decodes the one it likes best; a track that says "length unknown" by the largest number is taken at its word, and warned of as broken off.
+Seen, and kept as it is until the clean-up (row 5 below): of a video with several sound tracks the probe describes the first, and ffmpeg decodes the one it likes best; a track that says "length unknown" by the largest number is taken at its word, and warned of as broken off.
 
 ### Before the first comparison [proposed]
 

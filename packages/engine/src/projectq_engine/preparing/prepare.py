@@ -27,7 +27,7 @@ class Prepared:
     """Milliseconds."""
     decoder: str
     track: str | None
-    """The type of the file with a film's own sound. None: it is no film, and no such file was written."""
+    """The type of the file with a video's own sound. None: it is no video, and no such file was written."""
     warnings: tuple[str, ...]
     """What the caller should know about the file, by its code (docs/api.md)."""
 
@@ -36,7 +36,7 @@ def prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     """Makes the sound the engine hears of a file that a stranger sent.
 
     sound: where to write it, as FLAC: 16,000 samples a second, of 16 bits, one channel.
-    track: where to write a film's own sound, copied as it is (R29).
+    track: where to write a video's own sound, copied as it is (R29).
     longest: milliseconds. More sound than that is refused, and never written (R26).
 
     Raises EngineError. The files may have been begun then.
@@ -59,7 +59,7 @@ def _prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
         sound_hash=hashlib.sha256(samples).hexdigest(),
         duration=round(len(samples) * 1000 / RATE),
         decoder=tools.version(),
-        track=tools.copy_track(file, declared.codec, track) if declared.film else None,
+        track=tools.copy_track(file, declared.codec, track) if declared.video else None,
         warnings=tuple(_warnings(len(samples) / RATE, declared, turned)),
     )
 

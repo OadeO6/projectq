@@ -8,7 +8,7 @@ import pytest
 from projectq_engine.preparing.mp4 import Edit, Track, sound_track
 
 RATE = 48_000
-CLOCK, FILM_CLOCK = 48_000, 1_000
+CLOCK, MOVIE_CLOCK = 48_000, 1_000
 AS_RECORDED = 1 << 16
 ONE_STRETCH = [(2_000, 1_024, AS_RECORDED)]
 
@@ -39,10 +39,10 @@ def track(
     return box("trak", box("tkhd", bytes(80)), listed, media)
 
 
-def read(folder: Path, *tracks: bytes, before: bytes = b"", film_clock: int = FILM_CLOCK) -> Track | None:
-    film = box("moov", head("mvhd", film_clock, 0), *tracks)
-    (folder / "film.mp4").write_bytes(box("ftyp", b"isom") + before + film)
-    return sound_track(folder / "film.mp4")
+def read(folder: Path, *tracks: bytes, before: bytes = b"", movie_clock: int = MOVIE_CLOCK) -> Track | None:
+    video = box("moov", head("mvhd", movie_clock, 0), *tracks)
+    (folder / "video.mp4").write_bytes(box("ftyp", b"isom") + before + video)
+    return sound_track(folder / "video.mp4")
 
 
 def edit(folder: Path, *edits: tuple[int, int, int], held: int = 5 * CLOCK) -> Edit | None:
@@ -58,7 +58,7 @@ def test_the_stretch_that_is_played(tmp_path: Path) -> None:
     assert edit(tmp_path, (0, 7, AS_RECORDED), *ONE_STRETCH) == edit(tmp_path, *ONE_STRETCH), "one that takes no time"
 
 
-def test_a_sound_may_end_before_its_film(tmp_path: Path) -> None:
+def test_a_sound_may_end_before_its_video(tmp_path: Path) -> None:
     assert edit(tmp_path, (9_000, CLOCK, AS_RECORDED)) == Edit(start=48_000, length=192_000, silence=0.0, seconds=4.0)
     whole = Edit(start=0, length=432_000, silence=0.0, seconds=9.0)
     assert edit(tmp_path, (9_000, 0, AS_RECORDED), held=0) == whole, "it does not say how much it holds"
@@ -90,7 +90,7 @@ def test_a_list_is_as_long_as_it_says_but_ends_with_its_box(tmp_path: Path) -> N
         assert found and list(found.edits) == ONE_STRETCH
 
 
-def test_only_a_film_with_one_sound_track_is_read(tmp_path: Path) -> None:
+def test_only_a_video_with_one_sound_track_is_read(tmp_path: Path) -> None:
     sound, picture = track(ONE_STRETCH), track([(9, 0, AS_RECORDED)], kind=b"vide")
     assert read(tmp_path, picture, sound) == read(tmp_path, sound)
     assert read(tmp_path, picture) is None
@@ -100,9 +100,9 @@ def test_only_a_film_with_one_sound_track_is_read(tmp_path: Path) -> None:
 def test_a_table_that_makes_no_sense_is_left_to_ffmpeg(tmp_path: Path) -> None:
     sound = track(ONE_STRETCH)
     assert read(tmp_path, track(ONE_STRETCH, clock=0)) is None
-    assert read(tmp_path, sound, film_clock=0) is None
+    assert read(tmp_path, sound, movie_clock=0) is None
     assert read(tmp_path, box("trak", box("mdia", box("hdlr", bytes(8), b"soun", bytes(12))))) is None
-    whole = tmp_path / "film.mp4"
+    whole = tmp_path / "video.mp4"
     read(tmp_path, sound)
     data = whole.read_bytes()
     for length in range(1, len(data)):
