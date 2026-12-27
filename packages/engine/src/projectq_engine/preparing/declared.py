@@ -28,7 +28,7 @@ def look(file: Path) -> Declared:
         raise refused("not_audio", said[-300:])
     if streams and not any(s.get("codec_type") == "audio" for s in streams):
         raise refused("no_audio_stream")
-    sound = tools.heard(file)
+    sound = tools.heard(file, streams)
     seconds, reliable = _length(sound, streams, (found or {}).get("format", {}), said)
 
     track = sound_track(file, sound.number, sound.of)

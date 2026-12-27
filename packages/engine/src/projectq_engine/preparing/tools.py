@@ -91,7 +91,12 @@ def version() -> str:
 def probe(file: Path) -> tuple[dict[str, Any] | None, str]:
     """What ffprobe finds in a file, and what it says beside that. Nothing is found in what is no audio or video. None:
     it gave up, as it does at the first stream that it cannot open, be it the pictures."""
-    show = ["-show_entries", "stream=index,codec_type,duration:format=duration", "-of", "json"]
+    show = [
+        "-show_entries",
+        "stream=index,codec_type,duration:stream_disposition=attached_pic:format=duration",
+        "-of",
+        "json",
+    ]
     ended = _run(["ffprobe", "-v", "warning", *_LISTED, *show, _name(file)])
     try:
         return json.loads(ended.out), ended.said
@@ -101,30 +106,45 @@ def probe(file: Path) -> tuple[dict[str, Any] | None, str]:
         raise trouble(f"ffprobe broke off its answer: {ended.why}") from error
 
 
-def heard(file: Path) -> Sound:
+def heard(file: Path, streams: list[dict[str, Any]]) -> Sound:
     """Which sound ffmpeg takes when nobody tells it. It has rules of its own for that (one that holds nothing yet comes
     last, for example), and any of ours would differ from them for some file. Nothing is decoded for this, so damaged
-    pictures do not matter."""
+    pictures do not matter.
+
+    streams: what `probe` found; empty when it gave up."""
     listing = ["-vn", "-c", "copy", "-t", "0", "-f", "framecrc", "pipe:1"]
     ended = _run(["ffmpeg", "-v", "info", "-hide_banner", *_LISTED, "-i", _name(file), *listing])
     about = dict(re.findall(r"^#(\w+) 0: (.*)$", ended.out.decode(errors="replace"), re.MULTILINE))
-    # What ffmpeg quotes of the file, a title for example, is set in deeper than these lines of its own.
-    streams, _, mapping = ended.said.rpartition("\nOutput #0, ")
-    taken = re.search(r"^  Stream #0:(\d+) -> #0:0 ", mapping, re.MULTILINE)
+    # What ffmpeg quotes of the file, a title for example, is set in deeper than these lines of its own. But a language
+    # or the name of a tag may hold line breaks, and imitate them. The line that says what it takes comes after all of
+    # that, so the last one is ffmpeg's.
+    taken = re.findall(r"^  Stream #0:(\d+) -> #0:0 ", ended.said, re.MULTILINE)
+    kinds = _kinds(streams) or _kinds_in_words(ended.said)
+    sounds = [number for number, kind in kinds.items() if kind == "audio"]
     if not about or not taken:
-        raise refused("decode_failed", ended.why)
-    sounds = re.findall(r"^  Stream #0:(\d+).*?: Audio: ", streams, re.MULTILINE)
+        raise refused("decode_failed" if sounds or not kinds else "no_audio_stream", ended.why)
     return Sound(
-        stream=int(taken[1]),
-        number=sounds.index(taken[1]),
+        stream=int(taken[-1]),
+        number=sounds.index(int(taken[-1])),
         of=len(sounds),
         codec=about["codec_id"],
         rate=int(about["sample_rate"]),
         paired=about["channel_layout_name"] in ("stereo", "downmix"),
-        video=any(
-            "(attached pic)" not in line for line in re.findall(r"^  Stream #0:\d+.*?: Video: .*$", streams, re.M)
-        ),
+        video="video" in kinds.values(),
     )
+
+
+def _kinds(streams: list[dict[str, Any]]) -> dict[int, str]:
+    """audio, video, cover or something else, by the number of the stream."""
+    covers = {s["index"] for s in streams if s.get("disposition", {}).get("attached_pic")}
+    return {s["index"]: "cover" if s["index"] in covers else s.get("codec_type", "") for s in streams}
+
+
+def _kinds_in_words(said: str) -> dict[int, str]:
+    """The same from what ffmpeg says of the file. Only for when `probe` gave up: a file can disturb these lines."""
+    of_the_file = said.rpartition("\nOutput #0, ")[0] or said
+    lines = re.findall(r"^  Stream #0:(\d+).*?: (Audio|Video): (.*)$", of_the_file, re.MULTILINE)
+    return {int(number): "cover" if "(attached pic)" in more else kind.lower() for number, kind, more in lines}
 
 
 def decode(file: Path, stream: int, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytearray:
@@ -245,7 +265,7 @@ def _give(given: Buffer, to: IO[bytes]) -> None:
 
 class _Listener(Thread):
     """Reads what a tool says while it works, or the tool would wait for that. A broken file can make it complain for
-    hours, so only the end is kept."""
+    hours, so only the end is kept; and nothing of what it quotes, because a song may bring all its words."""
 
     def __init__(self, tool: "subprocess.Popen[bytes]", words: IO[bytes]) -> None:
         super().__init__(daemon=True)
@@ -255,7 +275,8 @@ class _Listener(Thread):
 
     def run(self) -> None:
         for line in self._words:
-            self._last.append(line)
+            if not line.startswith(b"    "):
+                self._last.append(line)
             if not line.startswith(b" ") and any(words in line for words in _OUR_TROUBLE):  # no title of a song
                 self.our_trouble = True
                 self._tool.kill()
