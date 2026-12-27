@@ -75,6 +75,8 @@ Runs are chosen, not repeated (R41), and both sides come from this server (R32).
 
 `prepare` can be compared alone, because it needs no model: `python -m tests.parity prepare REFERENCE` runs it over the files now, 7 minutes at low priority beside the census, and holds the sound, the warnings and the error codes against the reference's.
 
+While `listen` is being moved, `python -m tests.parity steps REFERENCE NEW` follows both engines on each recording, step by step: what `prepare` made, the main model's numbers, and the words after each of the 45 steps after it. It names the first step that differs, and how; whatever comes after it only follows from it. An engine that is not finished is followed as far as it goes.
+
 ### `prepare`, as it is now [tested 2026-12-27]
 
 All 174 files of the fast set give the hash, the warnings or the error code of engine1-fork. It is written anew, with the four rules for strangers' files (`security.md`) in its structure instead of around it:
@@ -117,12 +119,14 @@ Seen, and kept as it is:
 - A file whose language or tag names hold the words of a trouble of ours ("Cannot allocate memory") on a line of their own ends as `internal`. Nobody writes that by accident, and it costs three short looks.
 - Of some damaged AAC files ffmpeg gives slightly other samples every time. Such a file is another Audio each time it is prepared: its Recognition is not reused, and nothing worse.
 
-### Before the first comparison [proposed]
+### Before the first comparison
 
-- **The runner,** `tests/parity/run_package.py`: the package over a list of recordings, resuming like the reference's. For each it keeps what `results.py` reads: the engine's commit (a tree with uncommitted changes is refused), the Recognition or the error, the hash of the sound, the warnings, the captions, the main model's numbers.
-- **What each pass did.** It also writes `passes.json` in the reference's form: what each pass changed, and the words after each. The first pass after which the words differ is where the move went wrong; without it, a wrong word at the end is searched through 35 passes. The one file that says in which order the passes run keeps this when it is asked to; the public `listen` does not ask.
-- **The way in for saved output.** `listen` is two halves in `listening/`: from the sound to the main model's numbers, and from the sound and those numbers to the Recognition. The public call joins them; the runner may call the second alone, with the numbers the reference kept. Then a comparison of the passes takes a third of the time, and the first half is proven by itself, number by number.
-- **Two facts about each word of the Quran instead of the translations inside `listen`:** which punctuation of the inner English reference follows it, and whether it has English of its own. Made once from engine1-fork's tables by a script, into a file that stands with the models (versioned, with a checksum, not in git): it comes from a translation whose rights are not cleared, and is made anew when that one is replaced (`licences.md`).
+- **The runner** [built], `tests/parity/run_package.py`: the package over a list of recordings, one process, resuming like the reference's. For each it keeps what `results.py` reads. The engine's commit is the last one that changed the engine or its libraries; a tree in which they are changed and not committed is refused, and so is a folder with results of another commit or other models. A failure of the engine is no result: the others go on, and it is tried again at the next start.
+- **The first half of `listen`** [built], `listening/models/main.py`: from the sound to the main model's numbers. Ten recordings of 0.6 to 240 s give the reference's numbers to the bit.
+- **The models are a folder** [built] with names of our own, `models.json` with the checksum of each file, and that file's own checksum as the name of the set (`made_by.models`). `tests/parity/make_models.py` makes it from the frozen engine1-fork; here it is `/home/ubuntu/projectq-engine-models`, with links to engine1-fork's files. It grows with each part that is moved.
+- **Two facts about each word of the Quran instead of the translations inside `listen`** [made]: which punctuation of the inner English reference follows it, and whether it has English of its own. They are `words.json` in that folder, 285 KB, made by the same script. Not in git: it comes from Saheeh International, which is in copyright (`licences.md`), and is made anew when that one is replaced. Tried on the frozen engine1-fork: thirteen recordings, 272 captions, with nothing but this table in the place of the inner reference and with another translation on show, gave the same words, cuts, times, doubts and notes as the reference (tested 12-27). So `listen` takes nothing else from a translation.
+- **The way in for saved output** [proposed]. The second half of `listen` takes the sound and the main model's numbers and gives the Recognition. The public call joins both; the runner may call the second alone, with the numbers the reference kept. Then a comparison of the steps takes a third of the time.
+- **What each pass did** [proposed]. The runner writes `passes.json` in the reference's form as well: what each pass changed, and the words after each, for `steps`. The one file that says in which order the passes run keeps this when it is asked to; the public `listen` does not ask.
 
 ### What moves, and where [proposed]
 
@@ -144,7 +148,7 @@ Of engine1-fork's 238 modules, 61 can be reached from its pipeline; 9 of those a
 
 Not moved: `sentences` and the stop-sign mode, two options nobody has asked of this system; `memguard`, `backend`, `stage_input`, Modal and the preview, because where an engine runs and how much memory it gets is the node's business; `analyze_video`'s and `analysis2`'s older entry points; every builder of tables, which run once and stay in engine1-fork until a licence replacement needs one.
 
-**What each half needs.** `prepare` and `render` need numpy and ffmpeg, no model library. `listen` needs torch, transformers, onnxruntime, faster-whisper, numba and scipy; scikit-learn only to read one pickled model of 300 trees, which become plain arrays. `listen` needs no translation: the two facts above are all it takes from one.
+**What each half needs.** `prepare` and `render` need numpy and ffmpeg, no model library. `listen` needs torch, transformers, onnxruntime, faster-whisper, numba, scipy and soundfile: the package's extra `listen`, at the reference's exact versions, 1.4 GB on the disk (measured), and once for all worktrees of a machine. scikit-learn would be needed only to read one pickled model of 300 trees, which become plain arrays; it is not installed. `listen` needs no translation: the two facts above are all it takes from one.
 
 ### What changes, and in which order [proposed]
 
@@ -153,12 +157,13 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 1 | The third model is left out when less than 2.9 GB of memory is free at that moment, and always on a machine or in a container with less than 10 GB | it is loaded with the others and stays. Whether there is room is decided when a node starts: without it the engine does not start | the same sound, build and mode must give the same Recognition; without that model one of four short recordings had other words (12-27). It costs 2.4 GB that engine1-fork gives back after each recording: two engines on 16 GB are measured with it |
 | 2 | A pass that fails is skipped, and only the diagnostics say so; the same when a model fails at certain places | the words stay as they were, the log has the error, and a note asks for a review. In a comparison it is an error | a broken pass would show as slightly worse captions, on some recordings, unexplained |
 | 3 | Sound that begins late in an MKV, a WebM or a fragmented MP4 is heard as if it began at once: only the edit list of a plain MP4 is read. Every caption comes too early by as much, without a warning (1.5 s in the files made for it, in both engines) | the silence is put before it, whatever the file | captions at the wrong time (R4). None of our real files shows it: the 101 videos are plain MP4s, and of the 688 recordings of the fast set and the census none but the one made for it begins late. But a WebM is what a browser records: do this before one can upload |
-| 4 | 38 module globals that change while it runs, some of them a recording's state, and caches named by the hash of the sound | one object per recording; read-only tables stay shared | two recordings in one process cannot disturb each other |
-| 5 | 118 environment switches read in the runtime | constants with the values in use; the code behind other values goes. Two are left as arguments: the device and the number of threads | they were trials; a deployment cannot change a result by accident |
-| 6 | An MP4 is decoded, and decoded again when ffmpeg has not followed its edit list | one decode, always by our reading of the edit list | 22 s for an hour of sound; one rule instead of two |
-| 7 | Tables and the tree model as Python pickles | plain arrays and JSON | loading a pickle runs whatever is in it, and ties it to a library's version |
-| 8 | Progress at the end only | a call after each window of 40 s and after each pass | R13 |
-| 9 | One file of 3 200 lines, lines of several hundred characters, passes named by a letter | a file per pass, typed, with the reason of each threshold beside it | R18 |
+| 4 | At each joint of two windows of the main model, every 36 s, one row of 20 ms is given by neither, and the last row by none. Such a row is all zeros, which reads as "every letter is certain" | the window before gives one row more | whatever is fitted there gets that moment for nothing, and a letter in it is not read. 143 of the 173 recordings whose numbers the reference kept have such rows inside, 426 in all, and 193 stand within 60 ms of a letter (`badri-mid4`: rows 1899, 3699, ..., at 38.0 s, 74.0 s, ...). What it does to words is not known |
+| 5 | 38 module globals that change while it runs, some of them a recording's state, and caches named by the hash of the sound | one object per recording; read-only tables stay shared | two recordings in one process cannot disturb each other |
+| 6 | 118 environment switches read in the runtime | constants with the values in use; the code behind other values goes. Two are left as arguments: the device and the number of threads | they were trials; a deployment cannot change a result by accident |
+| 7 | An MP4 is decoded, and decoded again when ffmpeg has not followed its edit list | one decode, always by our reading of the edit list | 22 s for an hour of sound; one rule instead of two |
+| 8 | Tables and the tree model as Python pickles | plain arrays and JSON | loading a pickle runs whatever is in it, and ties it to a library's version |
+| 9 | Progress at the end only | a call after each window of 40 s and after each pass | R13 |
+| 10 | One file of 3 200 lines, lines of several hundred characters, passes named by a letter | a file per pass, typed, with the reason of each threshold beside it | R18 |
 
 Rows 1 and 2 come with the move, before the first comparison. The reference has neither trouble: a result of it counts only when the third model was there and nothing failed.
 
