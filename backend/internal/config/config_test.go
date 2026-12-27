@@ -24,7 +24,7 @@ func TestLoad(t *testing.T) {
 	want := Settings{
 		Build:    "unknown",
 		Listen:   Listen{Public: "127.0.0.1:1", Internal: "127.0.0.1:2"},
-		Database: Database{Address: "127.0.0.1:3", Name: "n", User: "u ser", Password: "/run/pw"},
+		Database: Database{Address: "127.0.0.1:3", Name: "n", User: "u ser", Password: "/run/pw", Connections: 20},
 		Hatchet:  Hatchet{Token: "/run/token", TLS: true}, // on unless somebody says otherwise
 		Storage:  Storage{CredentialsFile: "/run/r2", Bucket: "b"},
 	}
