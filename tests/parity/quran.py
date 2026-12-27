@@ -8,7 +8,7 @@ from pathlib import Path
 TEXT = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
 COUNT_AS_ONE = {(2, 181): 3, (8, 6): 4, (13, 37): 8, (37, 130): 3}
 """In these verses this word and the next one, which Tanzil writes apart, have one number."""
-SIGNS = set("ۖۗۘۙۚۛۜ۞۩")
+SIGNS = set("ۖۗۘۙۚۛۜ۩")
 FORMULAS = {
     "basmala": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ".split(),
     "istiadha": "أَعُوذُ بِٱللَّهِ مِنَ ٱلشَّيْطَـٰنِ ٱلرَّجِيمِ".split(),
@@ -33,11 +33,15 @@ def _verses() -> dict[str, list[str]]:
             continue  # the licence, at the end
         surah, ayah, text = line.split("|")
         words: list[str] = []
+        before = ""
         for part in text.split():
-            if words and set(part) <= SIGNS - {"۞"}:
-                words[-1] += part  # a sign that stands alone belongs to the word before it
-            elif part != "۞":
-                words.append(part)
+            if part == "۞":
+                before = "۞ "  # the mark of a section belongs to the word after it
+            elif words and set(part) <= SIGNS:
+                words[-1] += part  # a pause sign that stands alone belongs to the word before it
+            else:
+                words.append(before + part)
+                before = ""
         if ayah == "1" and surah not in ("1", "9"):
             words = words[4:]  # the basmala, which has a name of its own
         if joined := COUNT_AS_ONE.get((int(surah), int(ayah))):

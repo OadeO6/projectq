@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -15,36 +15,61 @@ ABOUT_THE_FILE = {"audio_shorter_than_declared", "audio_very_short", "stereo_out
 """engine1-fork warns of these in its result. Here they are what `prepare` says of the file, not what was heard."""
 
 
+Texts = dict[str, tuple[tuple[str, str], ...]]
+
+
 @dataclass(frozen=True)
 class Result:
     recognition: Recognition | None
     """None when the engine refused the file: then `error` says why."""
     error: str | None
     sound: str | None
-    """The sha256 of the samples that were listened to."""
+    """The sha256 of the samples that were listened to. A file that could not be decoded has none."""
     warnings: frozenset[str]
+    texts: Texts = field(default_factory=dict)
+    """By Source, for each caption: its Arabic and its translation."""
+    logprobs: Path | None = None
+    """What the main model gave, when it ran."""
+
+    def __post_init__(self) -> None:
+        if (self.recognition is None) == (self.error is None):
+            raise ValueError("a result is a recognition or an error, one of the two")
+        if self.recognition and not self.sound:
+            raise ValueError("a recognition without the hash of its sound")
+        captions = len(self.recognition.captions) if self.recognition else 0
+        if wrong := [source for source, texts in self.texts.items() if len(texts) != captions]:
+            raise ValueError(f"{wrong}: not one text for each of the {captions} captions")
 
 
 def read(path: Path) -> Result:
-    """`result.json` of a recording, as run_engine1.py writes it or as the package's runs do."""
+    """`result.json` of a recording, as run_engine1.py writes it (`json`, `about`) or as a run of the package does:
+
+    {"recognition": a Recognition | null, "error": a code | null, "sound": sha256 | null, "warnings": [codes],
+     "texts": {source: [[arabic, translation], ...]}}
+    """
     document = json.loads(path.read_text(encoding="utf-8"))
+    logprobs = path.with_name("logprobs-main.npy")
+    ran = logprobs if logprobs.exists() else None
     if "json" in document:
-        return from_engine1(document["json"], document["about"].get("sound"))
-    heard = document.get("recognition")
+        return from_engine1(document["json"], document["about"].get("sound"), ran)
+    heard = document["recognition"]
     return Result(
-        Recognition.model_validate_json(json.dumps(heard)) if heard else None,
-        document.get("error"),
-        document.get("sound"),
+        None if heard is None else Recognition.model_validate_json(json.dumps(heard)),
+        document["error"],
+        document["sound"],
         frozenset(document["warnings"]),
+        {source: tuple((ar, text) for ar, text in texts) for source, texts in document["texts"].items()},
+        ran,
     )
 
 
-def from_engine1(result: dict[str, Any], sound: str | None) -> Result:
+def from_engine1(result: dict[str, Any], sound: str | None, logprobs: Path | None = None) -> Result:
     if "error" in result:
         return Result(None, result["error"]["code"], sound, frozenset())
     codes = {w["code"] for w in result["summary"]["warnings"]}
     recognition = Recognition.model_validate_json(json.dumps(recognition_of(result)))
-    return Result(recognition, None, sound, frozenset(codes & ABOUT_THE_FILE))
+    texts = {result["translation"]["id"]: tuple((s["ar"], s["en"]) for s in result["segments"])}
+    return Result(recognition, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs)
 
 
 # The conversion of spikes/recognition-format/recognition.py, tested there on 707 results by turning them back.

@@ -1,11 +1,13 @@
 """What a comparison of many recordings comes to: may the new engine take the place of the reference?
 
 Each structural difference needs a verdict, given after reading it against the sound and listening: `better`, `as good`
-or `worse`. One that is worse, or not judged yet, or a recording without a result, and the answer is no.
+or `worse`. One that is worse, or not judged yet, or a recording without a result, and the answer is no. So it is when
+the new results hold no texts, or not what the main model gave: a run without them says so by name (`without`), and
+the report repeats it beside the answer.
 """
 
 import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +18,9 @@ from tests.parity.results import read
 
 VERDICTS = Path(__file__).with_name("verdicts.toml")
 ALLOWED = ("better", "as good", "worse")
+PARTS = ("texts", "main-model")
+"""What a run may leave out, and must then say: the rendered texts, and the numbers of the main model, which has not
+run when they were taken from the reference."""
 
 
 @dataclass(frozen=True)
@@ -28,6 +33,7 @@ class Verdict:
 class Report:
     compared: dict[Recording, list[Difference]] = field(default_factory=dict)
     absent: list[tuple[Recording, str]] = field(default_factory=list)
+    without: Collection[str] = ()
     verdicts: Mapping[str, Mapping[str, Verdict]] = field(default_factory=dict)
 
     def verdict(self, recording: Recording, difference: Difference) -> str:
@@ -48,10 +54,11 @@ class Report:
         timing = sum(k == {"timing"} for k in kinds)
         lines = [
             f"{len(kinds)} recordings compared: {sum(not k for k in kinds)} the same, {timing} timing only, "
-            f"{structural} structural; {len(self.absent)} without a result",
-            "PASSES" if self.passes else "DOES NOT PASS",
+            f"{structural} structural; {len(self.absent)} with something missing",
+            ("PASSES" if self.passes else "DOES NOT PASS")
+            + "".join(f", NOT COMPARED: {part}" for part in self.without),
         ]
-        lines += [f"  no result: {r.name} ({where})" for r, where in self.absent]
+        lines += [f"  missing: {r.name}: {what}" for r, what in self.absent]
         for verdict in ("worse", "not judged", "as good", "better"):
             if some := self.structural(verdict):
                 lines += ["", f"{verdict.upper()}: {len(some)}"]
@@ -68,20 +75,32 @@ class Report:
         given = self.verdicts.get(recording.name, {}).get(d.id)
         return [
             f"  {d.id}  {clock(d.start)} to {clock(d.end)}  {d.what}",
-            f"      reference: {_readable(d.reference)}",
-            f"      new:       {_readable(d.new)}",
+            *_readable("reference:", d.reference),
+            *_readable("new:", d.new),
             *([f"      because:   {given.why}"] if given else []),
         ]
 
 
-def report(recordings: Iterable[Recording], reference: Path, new: Path, verdicts: Path = VERDICTS) -> Report:
-    made = Report(verdicts=read_verdicts(verdicts))
+def report(
+    recordings: Iterable[Recording],
+    reference: Path,
+    new: Path,
+    verdicts: Path = VERDICTS,
+    without: Collection[str] = (),
+) -> Report:
+    made = Report(verdicts=read_verdicts(verdicts), without=sorted(without))
     for recording in recordings:
         files = [folder / recording.name / "result.json" for folder in (reference, new)]
         if missing := [str(f) for f in files if not f.exists()]:
             made.absent.append((recording, " and ".join(missing)))
-        else:
-            made.compared[recording] = compare(*map(read, files))
+            continue
+        one, other = map(read, files)
+        made.compared[recording] = compare(one, other)
+        if other.recognition:  # a refusal has neither
+            if "texts" not in without and (sources := one.texts.keys() - other.texts.keys()):
+                made.absent.append((recording, f"the texts of {', '.join(sorted(sources))}"))
+            if "main-model" not in without and one.logprobs and not other.logprobs:
+                made.absent.append((recording, "what the main model gave"))
     return made
 
 
@@ -109,8 +128,11 @@ def _by_recording(some: list[tuple[Recording, Difference]]) -> list[tuple[Record
     return list(gathered.items())
 
 
-def _readable(shown: str) -> str:
-    return "   ".join(filter(None, (shown, arabic(shown)))) or "nothing"
+def _readable(side: str, shown: str) -> list[str]:
+    """A caption a line, with its Arabic."""
+    captions = shown.split(" | ") if shown else ["nothing"]
+    lines = ["   ".join(filter(None, (caption, arabic(caption)))) for caption in captions]
+    return [f"      {side if n == 0 else '':10} {line}" for n, line in enumerate(lines)]
 
 
 def _short(d: Difference) -> str:

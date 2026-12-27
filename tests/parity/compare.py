@@ -1,39 +1,42 @@
 """Every difference between two results of one recording, each in one of two classes. No difference: the same.
 
 - **timing only:** an end that moved a little. Harmless, whichever of the two is right.
-- **structural:** anything else. A person reads it against the sound, listens, and decides (verdicts.py).
+- **structural:** anything else. A person reads it against the sound, listens, and decides (report.py).
 
-A beginning that moved at all is structural: a caption has to appear when its first word is said. So is an end that
-makes the text vanish before its word is finished.
+A beginning that moved at all is structural: a caption has to appear when its first word is said. So is a text that
+vanishes before its word is finished, and a caption that runs into the next one, where the reference's did not.
+
+Every field is compared, always: no difference makes another one go unseen. Where captions hold other words or are cut
+elsewhere, they cannot be compared one by one; such a group is one difference, and shows its captions whole.
 """
 
 import hashlib
+import re
+import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from itertools import zip_longest
+from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
 from projectq_contracts.recognition import Cut, Note, Recognition, Word
+from pydantic import BaseModel
 
 from tests.parity.results import Result
 
 END = 100
 """How far, in ms, an end may move and be timing only: three pictures of a video, five steps of the main model.
 engine1-fork's own ends moved by up to 60 ms between two versions of ffmpeg (its docs/TIMING.md, I)."""
+FRAME = 10
+"""The engine measures sound in steps of this many ms."""
 SAME_WORD = 1000
 """Two words of one name that begin further apart than this, in ms, are not the same word said."""
 
-COMPARED_ABOVE: Any = {
-    **dict.fromkeys(("made_by", "duration", "sound", "unexplained"), True),
-    "words": {"__all__": {"start", "end", "break_"}},
-    "captions": {"__all__": {"start", "end"}},
-    "notes": {"__all__": {"start", "end", "voiced"}},
-}
-"""What need not be equal once nothing structural was found: the times, which are compared one by one, who made the
-result, and `break`, which engine1-fork computes but does not write. Any other field must be: one that is added to the
-contract later is then never overlooked."""
-
 Kind = Literal["timing", "structural"]
+Pairs = dict[int, int]
+"""Which word of the new result is which word of the reference."""
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,8 @@ class Difference:
     """Where to listen, in ms."""
     reference: str
     new: str
+    whole: str = ""
+    """Everything of the two results that the difference is about, where `reference` and `new` show only a part."""
 
     @property
     def id(self) -> str:
@@ -53,142 +58,250 @@ class Difference:
 
 
 def compare(reference: Result, new: Result) -> list[Difference]:
-    found: list[Difference] = []
-    length = max((r.recognition.duration for r in (reference, new) if r.recognition), default=0)
-
-    def structural(what: str, a: object, b: object) -> None:
-        if a != b:
-            found.append(Difference("structural", what, 0, length, _said(a), _said(b)))
-
-    structural("refused", reference.error, new.error)
-    structural("the sound itself", reference.sound, new.sound)
-    structural("warnings about the file", sorted(reference.warnings), sorted(new.warnings))
-    if reference.recognition and new.recognition:
-        found += _recognitions(reference.recognition, new.recognition)
+    a, b = reference.recognition, new.recognition
+    length = max((r.duration for r in (a, b) if r), default=0)
+    found = [
+        Difference("structural", what, 0, length, _said(x), _said(y))
+        for what, x, y in (
+            ("refused", reference.error, new.error),
+            ("the sound itself", reference.sound, new.sound),
+            ("warnings about the file", sorted(reference.warnings), sorted(new.warnings)),
+        )
+        if x != y
+    ]
+    if a and b:
+        if a.text != b.text:
+            raise ValueError("the two results number their words by different editions of the text")
+        pairs = _same_words(a.words, b.words)
+        found += _captions(reference, new, pairs)
+        found += _words(a, b, pairs)
+        found += _notes(a.notes, b.notes)
+        found += _figures(a, b, pairs)
+        # `break` and who made it are not compared, here and below: engine1-fork computes `break` but does not write it.
+        compared = {"made_by", "text", "words", "captions", "notes", "duration", "sound", "unexplained"}
+        found += _other_fields("the result", a, b, compared, 0, length)
+    if reference.logprobs and new.logprobs:
+        found += _main_model(reference.logprobs, new.logprobs, length)
     return sorted(found, key=lambda d: (d.start, d.end, d.what))
 
 
-def _recognitions(a: Recognition, b: Recognition) -> Iterable[Difference]:
-    if a.text != b.text:
-        raise ValueError("the two results number their words by different editions of the text")
-    pairs = _same_words(a.words, b.words)
-    found = [*_words(a, b, pairs), *_captions(a, b, pairs), *_notes(a.notes, b.notes)]
-    if any(d.kind == "structural" for d in found):
-        return found
-    if a.model_dump(exclude=COMPARED_ABOVE) != b.model_dump(exclude=COMPARED_ABOVE):
-        found.append(Difference("structural", "something this comparison does not know", 0, a.duration, "", ""))
-    return [*found, *_figures(a, b)]
-
-
-def _same_words(a: Sequence[Word], b: Sequence[Word]) -> dict[int, int]:
-    """Which word of `b` is which of `a`: the same place in the Quran, said at about the same moment."""
-    said = defaultdict(list)
-    for j, word in enumerate(b):
-        said[word.ref].append(j)
-    pairs: dict[int, int] = {}
-    for i, word in enumerate(a):
-        near = [j for j in said[word.ref] if abs(b[j].start - word.start) <= SAME_WORD]
-        if near:
-            pairs[i] = min(near, key=lambda j: abs(b[j].start - word.start))
-            said[word.ref].remove(pairs[i])
+def _nearest(near: Iterable[tuple[int, int, int]]) -> Pairs:
+    """From (how far apart, which of a, which of b): each at most once, the nearest first."""
+    pairs: Pairs = {}
+    taken: set[int] = set()
+    for _, i, j in sorted(near):
+        if i not in pairs and j not in taken:
+            pairs[i] = j
+            taken.add(j)
     return pairs
 
 
-def _words(a: Recognition, b: Recognition, pairs: dict[int, int]) -> Iterable[Difference]:
-    gone = [w for i, w in enumerate(a.words) if i not in pairs]
-    taken = set(pairs.values())
-    come = [w for j, w in enumerate(b.words) if j not in taken]
-    for lost, added in _places(gone, come):
-        both = lost + added
-        start, end = min(w.start for w in both), max(w.end for w in both)
-        yield Difference("structural", "other words", start, end, spoken(lost), spoken(added))
+def _same_words(a: Sequence[Word], b: Sequence[Word]) -> Pairs:
+    """The same place in the Quran, said at about the same moment."""
+    said = defaultdict(list)
+    for j, word in enumerate(b):
+        said[word.ref].append(j)
+    apart = ((abs(b[j].start - word.start), i, j) for i, word in enumerate(a) for j in said[word.ref])
+    return _nearest(x for x in apart if x[0] <= SAME_WORD)
+
+
+def _words(a: Recognition, b: Recognition, pairs: Pairs) -> Iterator[Difference]:
+    """The words both have. What only one has shows in its caption."""
     for i, j in pairs.items():
-        yield from _moved("a word", a.words[i], b.words[j], a.words[i].ref)
+        x, y = a.words[i], b.words[j]
+        start, end = min(x.start, y.start), max(x.end, y.end)
+        if x.start != y.start:
+            shown = f"{x.ref} at {clock(x.start)}", f"{x.ref} at {clock(y.start)}"
+            yield Difference("structural", "a word begins elsewhere", start, end, *shown)
+        if x.end != y.end:
+            shown = f"{x.ref} until {clock(x.end)}", f"{x.ref} until {clock(y.end)}"
+            yield Difference(_little(x.end, y.end), "a word ends elsewhere", start, end, *shown)
+        yield from _other_fields(x.ref, x, y, {"ref", "start", "end", "break_"}, start, end)
 
 
-def _places(gone: list[Word], come: list[Word]) -> list[tuple[list[Word], list[Word]]]:
-    """What is only in one of the two, gathered where it lies together, so that each place is judged once."""
-    places: list[tuple[list[Word], list[Word]]] = []
-    until = 0
-    for word, side in sorted([(w, 0) for w in gone] + [(w, 1) for w in come], key=lambda x: (x[0].start, x[1])):
-        if not places or word.start > until + SAME_WORD:
-            places.append(([], []))
-            until = word.end
-        places[-1][side].append(word)
-        until = max(until, word.end)
-    return places
+@dataclass(frozen=True)
+class _Shown:
+    """One caption as a viewer meets it."""
+
+    cut: Cut
+    words: Sequence[Word]
+    after: int | None
+    """When the next caption begins."""
+    texts: dict[str, tuple[str, str]]
+
+    @property
+    def unfinished(self) -> int:
+        """For how long, in ms, its last word is still being said when it is gone."""
+        return max(0, self.words[-1].end - self.cut.end)
+
+    @property
+    def overlap(self) -> int:
+        """For how long, in ms, it is on the screen together with the next one."""
+        return 0 if self.after is None else max(0, self.cut.end - self.after)
+
+    def __str__(self) -> str:
+        others = {
+            n: getattr(self.cut, n) for n in type(self.cut).model_fields.keys() - {"first", "last", "start", "end"}
+        }
+        told = [f"{name}: {_said(value)}" for name, value in sorted(others.items()) if value is not None]
+        told += [f"vanishes {self.unfinished} ms before its last word is finished"] if self.unfinished else []
+        told += [f"runs {self.overlap} ms into the next one"] if self.overlap else []
+        about = f" ({'; '.join(told)})" if told else ""
+        text = "".join(f" {source}: “{translation}”" for source, (_, translation) in self.texts.items())
+        return f"{spoken(self.words)} from {clock(self.cut.start)} to {clock(self.cut.end)}{about}{text}"
+
+    def whole(self) -> object:
+        return str(self), [(w.ref, w.start, w.end) for w in self.words], self.texts
 
 
-def _captions(a: Recognition, b: Recognition, pairs: dict[int, int]) -> Iterable[Difference]:
-    last_a, last_b = {c.last for c in a.captions}, {c.last for c in b.captions}
-    for i, j in pairs.items():
-        together = pairs.get(i + 1) == j + 1  # else a word is missing here, and that is reported already
-        if together and (i in last_a) != (j in last_b):
-            here, following = a.words[i], a.words[i + 1]
-            cut, uncut = f"{here.ref} | {following.ref}", f"{here.ref} {following.ref}"
-            shown = (cut, uncut) if i in last_a else (uncut, cut)
-            yield Difference("structural", "another cut", here.start, following.end, *shown)
-
-    beginning = {c.first: c for c in b.captions}
-    for one in a.captions:
-        other = beginning.get(pairs.get(one.first, -1))
-        if other is None or pairs.get(one.last) != other.last:
-            continue  # another cut or other words: reported above
-        words = spoken(a.words[one.first : one.last + 1])
-        finished = max(a.words[one.last].end, b.words[other.last].end)
-        yield from _moved("a caption", one, other, words, finished)
-        for flag, x, y in (("doubt", one.doubt, other.doubt), ("quoted", one.quoted, other.quoted)):
-            if x != y:
-                shown = f"{words}: {_said(x)}", f"{words}: {_said(y)}"
-                yield Difference("structural", f"another {flag}", one.start, one.end, *shown)
+def _shown(result: Result) -> list[_Shown]:
+    assert result.recognition is not None
+    r = result.recognition
+    return [
+        _Shown(
+            c,
+            r.words[c.first : c.last + 1],
+            following.start if following else None,
+            {source: texts[n] for source, texts in result.texts.items()},
+        )
+        for n, (c, following) in enumerate(zip_longest(r.captions, r.captions[1:]))
+    ]
 
 
-def _moved(what: str, a: Word | Cut, b: Word | Cut, words: str, finished: int = 0) -> Iterable[Difference]:
-    if a.start != b.start:
-        shown = f"{words} at {clock(a.start)}", f"{words} at {clock(b.start)}"
-        yield Difference("structural", f"{what} begins elsewhere", min(a.start, b.start), max(a.end, b.end), *shown)
-    if a.end != b.end:
-        kind: Kind = "timing"
-        how = f"{what} ends elsewhere"
-        if b.end < a.end and b.end < finished:
-            kind, how = "structural", f"{what} vanishes before its last word is finished"
-        elif abs(a.end - b.end) > END:
-            kind = "structural"
-        shown = f"{words} until {clock(a.end)}", f"{words} until {clock(b.end)}"
-        yield Difference(kind, how, min(a.start, b.start), max(a.end, b.end), *shown)
+def _captions(reference: Result, new: Result, pairs: Pairs) -> Iterator[Difference]:
+    a, b = _shown(reference), _shown(new)
+    for left, right in _groups(a, b, pairs):
+        if len(left) == len(right) == 1:
+            one, other = a[left[0]], b[right[0]]
+            here = [pairs.get(i) for i in range(one.cut.first, one.cut.last + 1)]
+            if here == list(range(other.cut.first, other.cut.last + 1)):
+                yield from _caption(one, other)
+                continue
+        cuts = [a[m].cut for m in left] + [b[k].cut for k in right]
+        words = {i for m in left for i in range(a[m].cut.first, a[m].cut.last + 1)}
+        come = {j for k in right for j in range(b[k].cut.first, b[k].cut.last + 1)}
+        what = "another cut" if {pairs.get(i) for i in words} == come else "other words"
+        sides = [a[m] for m in left], [b[k] for k in right]
+        start, end = min(c.start for c in cuts), max(c.end for c in cuts)
+        old, new_ = (" | ".join(map(str, side)) for side in sides)
+        whole = repr([[c.whole() for c in side] for side in sides])
+        yield Difference("structural", what, start, end, old, new_, whole)
 
 
-def _notes(a: Sequence[Note], b: Sequence[Note]) -> Iterable[Difference]:
-    def about(n: Note) -> tuple[object, ...]:
-        return n.code, n.words, n.probably_recited, n.start is None, n.voiced is None
+def _groups(a: Sequence[_Shown], b: Sequence[_Shown], pairs: Pairs) -> list[tuple[list[int], list[int]]]:
+    """The captions that belong together: they share a word, or stand at the same time with words only one side has."""
+    in_a = {i: m for m, c in enumerate(a) for i in range(c.cut.first, c.cut.last + 1)}
+    in_b = {j: k for k, c in enumerate(b) for j in range(c.cut.first, c.cut.last + 1)}
+    links = {(in_a[i], in_b[j]) for i, j in pairs.items()}
+    gone = {in_a[i] for i in in_a.keys() - pairs.keys()}
+    come = {in_b[j] for j in in_b.keys() - set(pairs.values())}
+    links |= {(m, k) for m in gone for k in come if a[m].cut.start < b[k].cut.end and b[k].cut.start < a[m].cut.end}
 
-    left = list(b)
-    for one in a:
-        alike = [n for n in left if about(n) == about(one)]
-        if not alike:
+    group = {("a", m): {("a", m)} for m in range(len(a))} | {("b", k): {("b", k)} for k in range(len(b))}
+    for m, k in links:
+        together = group["a", m] | group["b", k]
+        for member in together:
+            group[member] = together
+    apart = {id(g): g for g in group.values()}.values()
+    return [(sorted(n for side, n in g if side == "a"), sorted(n for side, n in g if side == "b")) for g in apart]
+
+
+def _caption(one: _Shown, other: _Shown) -> Iterator[Difference]:
+    """Two captions of the same words."""
+    x, y, words = one.cut, other.cut, spoken(one.words)
+    place = min(x.start, y.start), max(x.end, y.end)
+    if x.start != y.start:
+        shown = f"{words} at {clock(x.start)}", f"{words} at {clock(y.start)}"
+        yield Difference("structural", "a caption begins elsewhere", *place, *shown)
+    # Also gone too early: it ends before the reference's, and before the reference says that the word was finished.
+    earlier = y.end < x.end and y.end < one.words[-1].end
+    if other.unfinished > one.unfinished or earlier:
+        until = [f"{words} until {clock(c.cut.end)}, its last word {clock(c.words[-1].end)}" for c in (one, other)]
+        yield Difference("structural", "a caption vanishes before its last word is finished", *place, *until)
+    elif x.end != y.end:
+        shown = f"{words} until {clock(x.end)}", f"{words} until {clock(y.end)}"
+        yield Difference(_little(x.end, y.end), "a caption ends elsewhere", *place, *shown)
+    if other.overlap > one.overlap:
+        shown = f"{words}: by {one.overlap} ms", f"{words}: by {other.overlap} ms"
+        yield Difference("structural", "a caption runs into the next one", *place, *shown)
+    yield from _other_fields(words, x, y, {"first", "last", "start", "end"}, *place)
+    for source in one.texts.keys() & other.texts.keys():
+        for what, p, q in zip(("Arabic", source), one.texts[source], other.texts[source], strict=True):
+            if p != q and (what != "Arabic" or _letters(p) != _letters(q)):
+                yield Difference("structural", f"another text ({what})", *place, f"{words}: {p}", f"{words}: {q}")
+
+
+def _letters(arabic: str) -> str:
+    """Without the spaces before pause signs and the order of invisible marks: all that Tanzil's text and
+    engine1-fork's copy differ in, but for three words (decision 0012)."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", re.sub(r"[\s\u200f]", "", arabic)))
+
+
+def _notes(a: Sequence[Note], b: Sequence[Note]) -> Iterator[Difference]:
+    times = ("start", "end", "voiced")
+
+    def about(n: Note) -> dict[str, object]:
+        return n.model_dump(exclude=set(times)) | {t: getattr(n, t) is None for t in times}
+
+    def apart(m: Note, n: Note) -> int:
+        return max(abs((getattr(m, t) or 0) - (getattr(n, t) or 0)) for t in times)
+
+    alike = [(apart(m, n), i, k) for i, m in enumerate(a) for k, n in enumerate(b) if about(m) == about(n)]
+    pairs = _nearest(alike)
+    for i, one in enumerate(a):
+        if i not in pairs:
             yield Difference("structural", "a note is gone", one.start or 0, one.end or 0, _said(one), "")
-            continue
-        other = min(alike, key=lambda n: abs((n.start or 0) - (one.start or 0)))
-        left.remove(other)
-        if one != other:
-            figures = zip((one.start, one.end, one.voiced), (other.start, other.end, other.voiced), strict=True)
-            near = all(abs((x or 0) - (y or 0)) <= END for x, y in figures)
-            kind: Kind = "timing" if near else "structural"
-            yield Difference(kind, "a note moved", one.start or 0, one.end or 0, _said(one), _said(other))
-    for n in left:
-        yield Difference("structural", "a new note", n.start or 0, n.end or 0, "", _said(n))
+        elif one != (other := b[pairs[i]]):
+            place = min(one.start or 0, other.start or 0), max(one.end or 0, other.end or 0)
+            yield Difference(_little(0, apart(one, other)), "a note moved", *place, _said(one), _said(other))
+    for k in sorted(set(range(len(b))) - set(pairs.values())):
+        yield Difference("structural", "a new note", b[k].start or 0, b[k].end or 0, "", _said(b[k]))
+    order = [pairs[i] for i in sorted(pairs)]
+    if order != sorted(order):
+        yield Difference("structural", "notes in another order", 0, 0, _said(list(a)), _said(list(b)))
 
 
-def _figures(a: Recognition, b: Recognition) -> Iterable[Difference]:
-    """How much sound there is comes from the sound alone. How much is unexplained follows the ends of the captions."""
+def _figures(a: Recognition, b: Recognition, pairs: Pairs) -> Iterator[Difference]:
+    """How much sound there is comes from the sound alone. How much of it no caption explains follows the words' ends,
+    and may change by as much as those moved."""
+    moved = [abs(a.words[i].end - b.words[j].end) for i, j in pairs.items()]
     for what, x, y, may in (
         ("the length", a.duration, b.duration, 0),
         ("how much sound", a.sound, b.sound, 0),
-        ("how much is unexplained", a.unexplained, b.unexplained, END * len(a.captions)),
+        ("how much is unexplained", a.unexplained, b.unexplained, sum(m + FRAME for m in moved if m)),
     ):
         if x != y:
             kind: Kind = "timing" if abs(x - y) <= may else "structural"
             yield Difference(kind, what, 0, a.duration, f"{x} ms", f"{y} ms")
+
+
+def _other_fields(
+    where: str, a: BaseModel, b: BaseModel, compared: set[str], start: int, end: int
+) -> Iterator[Difference]:
+    """The fields no rule above speaks of, among them any that is added to the contract later: they must be equal."""
+    for name in sorted((type(a).model_fields.keys() | type(b).model_fields.keys()) - compared):
+        x, y = getattr(a, name, None), getattr(b, name, None)
+        if x != y:
+            shown = f"{where}: {_said(x)}", f"{where}: {_said(y)}"
+            yield Difference("structural", f"another {name}", start, end, *shown)
+
+
+def _main_model(a: Path, b: Path, length: int) -> Iterator[Difference]:
+    """What the main model gave for the same sound must be the same numbers: a difference below a thousandth has
+    changed captions before (engine1-fork docs/ISSUES.md, Round 24)."""
+    x, y = np.load(a), np.load(b)
+    if x.shape != y.shape:
+        yield Difference("structural", "the main model's numbers", 0, length, f"{x.shape}", f"{y.shape}")
+    elif not np.array_equal(x, y):
+        letters = int((x.argmax(1) != y.argmax(1)).sum())
+        most = float(np.abs(np.exp(x) - np.exp(y)).max())
+        said = f"{letters} of {len(x)} steps with another letter, a probability off by up to {most:.2g}"
+        whole = hashlib.sha256(y.tobytes()).hexdigest()
+        yield Difference("structural", "the main model's numbers", 0, length, "", said, whole)
+
+
+def _little(a: int, b: int) -> Kind:
+    return "timing" if abs(a - b) <= END else "structural"
 
 
 def spoken(words: Iterable[Word]) -> str:
@@ -207,9 +320,9 @@ def clock(ms: int) -> str:
     return f"{ms // 60000}:{ms % 60000 / 1000:06.3f}"
 
 
-def _said(value: object) -> str:
+def _said(value: Any) -> str:
     if value is None or value == []:
         return "none"
-    if isinstance(value, Note):
-        return value.to_json()
-    return ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+    if isinstance(value, BaseModel):
+        return value.model_dump_json(by_alias=True, exclude_none=True)
+    return ", ".join(map(_said, value)) if isinstance(value, list) else str(value)

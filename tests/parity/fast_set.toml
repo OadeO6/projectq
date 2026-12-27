@@ -2,30 +2,49 @@
 #
 # How it was chosen. engine1-fork's own diagnostics say which of its passes changed something in a recording, and which
 # doubts and warnings a result carries. Over its saved results of 606 recordings, this list is the shortest found in
-# which every pass, doubt and warning that occurs at all occurs in two different recordings, or in the only one there
-# is; to that were added the cases its docs/ISSUES.md names as hard and the diagnostics cannot show. So a pass that was
-# broken on the way here has a recording that needs it. `why` names the class; the letters are engine1-fork's names of
-# its passes.
+# which every pass, doubt and warning that occurs there at all occurs in two different recordings, or in the only one
+# there is; to that were added the cases its docs/ISSUES.md names as hard and the diagnostics cannot show. So a pass
+# that was broken on the way here has a recording that needs it. `why` names the class; the letters are engine1-fork's
+# names of its passes. What those 606 never made happen, nothing here proves: a pass that never fires in them, a file
+# that is refused (but for the small files below).
 #
-# 163 recordings, 4.4 hours of sound. The other recordings of the census are for the checkpoints.
+# 170 recordings, 4.7 hours of sound.
 
 [folders]
 videos = "/home/ubuntu/samples"
 qab = "/home/ubuntu/quran_exp/reserch/sandbox/qab"
 census = "/home/ubuntu/quran_exp_r25/census/flac"
 generated = "/home/ubuntu/quran_exp/generated_samples"
+made = "/home/ubuntu/projectq-engine-reference/files" # by make_files.py
+
+# For the checkpoints: what engine1-fork replayed for its own acceptance, with the main model's output saved, so that
+# this model need not run. `list` names 716 of the 729 recordings there are; the other 13 are longer than 400 s, and
+# their passes would take many hours for one more of a kind (three as long are in the fast set). Of the 716, those are
+# left out whose sound is in the fast set already: the 101 videos, the QAB recordings, copies of both, and the ones
+# listed below. recordings.py does that by the hash of the sound, in `sounds`.
+[census]
+folder = "census"
+list = "/home/ubuntu/projectq-engine-reference/tree/scripts/census_716.txt"
+sounds = "/home/ubuntu/quran_exp_r25/census/keys.json"
 
 [[group]]
 class = "real videos"
-why = "What users send. All 101, each once: some are there under two file names. The only ones that pass through the edit lists of phones and through the whole of `prepare`."
+why = "What users send: 101 files, each once (some are there under two names). All of them decode the plain way: none has an edit list that ffmpeg reads wrongly, inverted stereo or a warning, hence the small files below."
 folder = "videos"
 every = "*.mp4"
 
 [[group]]
+class = "files that need care"
+why = "Each takes a way through `prepare` that no video takes: a sound that begins after the pictures, where ffmpeg's plain decode would put every caption 0.7 s too early, a clip cut out without encoding, inverted stereo, a download that broke off, and what must be refused, each with its own code."
+folder = "made"
+every = "*"
+
+[[group]]
 class = "real halls"
-why = "Whole-surah recitations by known reciters, in mosques and halls, cut around the hard places. Two are 12 minutes long with speech, prayer and several surahs; luhaidan and fatir are where the enhanced second hearing and the third model are needed."
+why = "Whole-surah recitations by known reciters, in mosques and halls, cut around the hard places. Two are 12 minutes long with speech, prayer and several surahs. luhaidan-fatir is there as a piece and whole, 18 minutes: the one noisy, long recording, whose surah was once not recognised because it is long (round 26)."
 folder = "qab"
 files = [
+    "cases/luhaidan-fatir.mp3",
     "cases/luhaidan-haqqah.mp3",
     "cases/prayer-baqarah-yasin.mp3",
     "cases/witr-muawwidhat.mp3",
@@ -140,14 +159,11 @@ files = [
 
 [[group]]
 class = "words lost at an edge or in noise"
-why = "Missing first, last and inner words, in reverberation, loudspeakers and noise (E, L, K, W, O, FR, inside-word, the enhanced second hearing)."
+why = "Missing first, last and inner words, in reverberation, loudspeakers and noise (E, L, K, W, O, inside-word, the enhanced second hearing). Three real videos belong here too: 938fc939 and d2c83126 (FR), e388d45d (W)."
 folder = "census"
 files = [
     "dev__own_c6d8d9b4__pa_mosque.flac",
     "dev__own_3d8d1a24__hard_combo.flac",
-    "dev__own_938fc939__clean.flac",
-    "dev__own_d2c83126__clean.flac",
-    "dev__own_e388d45d__clean.flac",
     "dev__tight_dev_01__hard_combo.flac",
     "dev__longverse_dev_01__hard_combo.flac",
     "dev__s_abdurrahmaan_as-sudais_059__reverb_mid.flac",

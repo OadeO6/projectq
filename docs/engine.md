@@ -56,26 +56,28 @@ Accuracy work follows the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS
 
 ### How the two are compared
 
-`tests/parity/`: `python -m tests.parity compare REFERENCE NEW` turns both results into Recognitions, lists every difference with its class, its place in the sound and its Arabic, and says whether the new engine passes. A structural difference needs a verdict with a reason in `verdicts.toml`; it is given to that one difference, so another in its place is judged anew.
+`tests/parity/`: `python -m tests.parity compare REFERENCE NEW` turns both results into Recognitions and lists every difference with its class, its place in the sound and its Arabic. Everything is compared, always: words, cuts, times, flags, notes and figures, the hash of the sound `prepare` made, what it says of the file or why it refused it, the text of each caption, and, when the main model ran, its numbers, which must be equal. The answer is PASSES only when nothing is missing and no difference is worse or unjudged; a run without texts or without the main model has to be asked for by name, and the report says so beside the answer.
+
+A structural difference needs a verdict with a reason in `verdicts.toml`. It is given to that one difference, as it is: when anything about it changes, it is judged anew. Captions with other words or another cut are judged together, with all a viewer would see of them.
 
 Runs are chosen, not repeated (R41), and both sides come from this server (R32). Heavy ones go at low priority, preferably overnight; nobody takes timings meanwhile.
 
 | Recordings | When | From |
 |---|---|---|
-| **The fast set** (`fast_set.toml`: 163 recordings, 4.4 hours of sound: the 101 real videos, the 17 QAB recordings, 45 made or gathered for the hard classes). Every one of engine1-fork's passes, doubts and warnings has a recording in it that needs it | after each step | the saved output of the main model, which is two thirds of the time, when the step touches neither sound nor models; else from the file |
-| **The whole census** (606 recordings, 22 hours) | when the move is complete, and after each licence replacement (`licences.md`) | the saved output of the main model |
+| **The fast set** (`fast_set.toml` says which and why: 170 recordings, 4.7 hours of sound: the 101 real videos, 18 from real halls, 42 for the hard classes, 9 small files for `prepare`) | after each step | the saved output of the main model, which is two thirds of the time, when the step touches neither sound nor models; else from the file |
+| **The census** (518 more recordings, 19 hours; `--census`) | when the move is complete, and after each licence replacement (`licences.md`) | the saved output of the main model |
 
-What the saved output leaves out is proven apart: `prepare` must give the same samples as the reference for every file (their hash is compared), and the main model the same numbers for the same samples. Both are done in each run from the files.
+`render` is compared in Yusuf Ali, the source engine1-fork's results are written in, in every run. The other Sources are compared once, when it moves, against engine1-fork's own rendering of the same results.
 
 ### What moves, and where [proposed]
 
-Of engine1-fork's 238 modules, 61 can be reached from its pipeline; 9 of those are other engines, Modal, the server link and the preview. The other 52 (11 000 lines) are the runtime. Real runs agree: 116 recordings of the fast set loaded 51 of them, all but `sentences`:
+Of engine1-fork's 238 modules, 61 can be reached from its pipeline; 9 of those are other engines, Modal, the server link and the preview. The other 52 (11 000 lines) are the runtime. Real runs agree: the fast set loads 51 of them, all but `sentences`:
 
 | Here | From engine1-fork |
 |---|---|
 | `preparing/` | `audio_extract` |
 | the call `listen` itself | `pipeline2` |
-| `quran.py`: the words, their numbers and letters, verses that sound alike. Listening and rendering both need it | `qtext`, `twins`, part of `qdecode` |
+| `quran.py`: the words, their numbers and letters, verses that sound alike | `qtext`, `twins`, part of `qdecode` |
 | `listening/sound`: loudness, pitch, pauses, the enhanced copy | `periodicity`, `voiceflow`, `enhance`, `hf_features`, `dip_features`, part of `analyze_video` |
 | `listening/models`: what each model says of a stretch of sound | `quran_timeline.ctc_logprobs` (main), `ear2` (second), `ear3` (third), the reading model from `analyze_video`, `repair` and `wscore` |
 | `listening/likelihood`: how well words fit a stretch | `ctcdec`, `ctcll`, `probe`, `align_spans`, `dtwmatch` |

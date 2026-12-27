@@ -6,11 +6,15 @@ REFERENCE is the folder whose `tree/` holds the frozen copy (its README says how
 `results/<name>/` in it. LIST has one recording a line: its name, a tab, its file. The way is the one a caller's file
 takes: the engine's own extraction, its models loaded once in this process, the settings of its CPU worker.
 
-With --logprobs the main model is not run: its saved output is read from DIR/<file name>.npy, for the census.
+With --logprobs the main model is not run on the recording: its saved output is read from DIR/<file name>.npy, for the
+census. No `logprobs-main.npy` is written then.
 
 It can be stopped and started at any time: a recording that has a `result.json` is not run again, and what a stopped
 one had cached is thrown away. It runs with the server's own Python, not with this workspace's: engine1-fork's
 libraries are installed there (requirements-engine.txt), and `libraries.txt` in REFERENCE says which.
+
+engine1-fork goes on when a model or a pass fails, with a poorer result and a line in its log. Such a result does not
+count here: it is not kept, and the recording is tried again.
 """
 
 import argparse
@@ -26,9 +30,8 @@ from typing import Any
 
 HEAD = "6948987e7d098282bcf5caf4dc0dae4086fe10ec"
 ROOM_GB = 3.6
-"""The third model is loaded only when 2.9 GB are free at that moment, and left out otherwise: the result would then
-depend on what else the machine does. So a recording starts only when there is room, and one that was heard without the
-third model does not count."""
+"""The third model is loaded only when 2.9 GB are free at that moment, and left out otherwise. So a recording starts
+only when there is room."""
 SETTINGS = {
     # as quran_worker.py sets them, for one engine in CPU mode
     "MKL_ENABLE_INSTRUCTIONS": "AVX512",
@@ -47,10 +50,17 @@ def load(module: str) -> Any:
     return importlib.import_module(module)
 
 
+INHERITED = ("QURAN_", "V2_", "VF_", "MKL_", "OMP_", "TORCH", "HF_", "TRANSFORMERS_")
+"""What engine1-fork and its libraries read from the environment. A switch left on in somebody's shell must not reach
+them."""
+
+
 class Engine1:
     """The frozen engine, and what it computed for the recording under way besides the result it returns."""
 
     def __init__(self, tree: Path, logprobs: Path | None) -> None:
+        for name in [n for n in os.environ if n.startswith(INHERITED)]:
+            del os.environ[name]
         os.environ.update(SETTINGS)
         sys.path[:0] = [str(tree), str(tree / "tools")]
         self.tree, self.saved = tree, logprobs
@@ -60,29 +70,55 @@ class Engine1:
         self.extraction: Any = load("audio_extract")
         self.timeline: Any = load("quran_timeline")
         self.repair: Any = load("repair")
-        for model in ("ear2", "ear3"):
-            if not load(model).available():
-                raise SystemExit(f"{model} is missing: this would not be the reference")
+        second, third, analysis = load("ear2"), load("ear3"), load("analysis2")
+        if not (second.available() and third.available()):
+            raise SystemExit("the second or the third model is missing: this would not be the reference")
         self._acoustic, self.timeline.ctc_logprobs = self.timeline.ctc_logprobs, self._keep_acoustic
         self._run_wav, self.pipeline.run_wav = self.pipeline.run_wav, self._keep_analysis
+        for module, name in ((second, "logprobs"), (second, "read_text"), (third, "logprobs")):
+            self._tell_failures(module, name)
+        self._tell_failures(analysis, "_enhance_fill")
         self.timeline.get_ctc_model()
         self.kept: dict[str, Any] = {}
-        self.logprobs: list[Any] = []
+        self.logprobs: dict[str, Any] = {}
+        self.failed: list[str] = []
+
+    def _tell_failures(self, module: Any, name: str) -> None:
+        """engine1-fork catches what these raise and goes on without them. It still does, but we know."""
+        plain = getattr(module, name)
+
+        def told(*args: Any, **more: Any) -> Any:
+            try:
+                return plain(*args, **more)
+            except Exception as e:
+                self.failed.append(f"{module.__name__}.{name}: {type(e).__name__}: {e}")
+                raise
+
+        setattr(module, name, told)
 
     def run(self, file: str) -> dict[str, Any]:
-        self.file, self.kept, self.logprobs = file, {}, []
+        self.file, self.kept, self.logprobs, self.failed = file, {}, {}, []
         stages: dict[str, float] = {}
         try:
             result: dict[str, Any] = self.pipeline.run(file, None, None, stages=stages, verbose=False)
         except self.extraction.AudioInputError as e:
             result = self.extraction.error_json(Path(file).name, e.code, e.message)
         self.check_tree()
+        if self.kept.get("ear3_skipped"):
+            self.failed.append("the third model was left out, for want of memory")
+        if self.timeline._CTC[0] is self.timeline._EAGER[0]:
+            self.failed.append("the compiled main model failed, and the plain one took its place")
+        self.failed += [f"pass {d['p']}: {d.get('error')}" for d in self.kept.get("diag") or [] if "-error" in d["p"]]
+        if self.failed:
+            raise RuntimeError("; ".join(self.failed))
         self.kept |= {"file": file, "stages": stages, "extracted": self.timeline.LAST_EXTRACT[0]}
         return result
 
     def _keep_acoustic(self, wav: str, *rest: Any, **more: Any) -> Any:
-        self.logprobs.append(self._acoustic(wav, *rest, **more))
-        return self.logprobs[-1]  # a second one, if any, is of the enhanced copy (analysis2._enhance_fill)
+        # Asked a second time, it hears the enhanced copy (analysis2._enhance_fill); with a saved output, only then.
+        which = "enhanced" if self.saved or "main" in self.logprobs else "main"
+        self.logprobs[which] = self._acoustic(wav, *rest, **more)
+        return self.logprobs[which]
 
     def _keep_analysis(self, wav: str, *rest: Any, **more: Any) -> Any:
         samples, _ = self.soundfile.read(wav, dtype="int16")
@@ -114,6 +150,15 @@ def available_gb() -> float:
     raise RuntimeError("no MemAvailable in /proc/meminfo")
 
 
+def check_data(reference: Path) -> None:
+    """The models and tables are not copied but linked. They must still be what the first run read."""
+    for line in (reference / "data.sha256").read_text().splitlines():
+        expected, name = line.split(maxsplit=1)
+        with (reference / "tree/data" / name).open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != expected:
+                raise SystemExit(f"{name} is not the file the reference was made with")
+
+
 def write(path: Path, document: object) -> None:
     part = path.with_suffix(".part")
     part.write_text(json.dumps(document, ensure_ascii=False, default=lambda o: o.item()), encoding="utf-8")
@@ -128,10 +173,8 @@ def one(engine: Engine1, name: str, file: str, out: Path) -> str:
     began = time.time()
     result = engine.run(file)
     seconds = time.time() - began
-    if engine.kept.get("ear3_skipped"):
-        raise RuntimeError("heard without the third model, for want of memory")
     out.mkdir(parents=True, exist_ok=True)
-    for lp, which in zip(engine.logprobs, ("main", "enhanced"), strict=False):
+    for which, lp in engine.logprobs.items():
         engine.numpy.save(out / f"logprobs-{which}.npy", lp)
     write(out / "passes.json", {k: engine.kept.pop(k, None) for k in ("diag", "trace")})
     about = {"seconds": round(seconds, 1), "load": os.getloadavg()[1], **engine.kept}
@@ -151,6 +194,7 @@ def main() -> None:
     results: Path = a.results or reference / "results"
     if (reference / "commit.txt").read_text().strip() != HEAD:
         raise SystemExit("the frozen copy is not the commit this script is for")
+    check_data(reference)
     recordings = [line.split("\t")[:2] for line in a.list.read_text().splitlines() if line.strip()]
     left = [(name, file) for name, file in recordings if not (results / name / "result.json").exists()]
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
