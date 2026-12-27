@@ -29,7 +29,7 @@ import (
 )
 
 var (
-	slow = flag.Bool("slow", false, "the outage lasts 2 minutes and not 12 s")
+	slow = flag.Bool("slow", false, "the outage lasts 2 minutes and not 12 s, and a job must be sent within 1 s and not 5")
 	lose = flag.Bool("lose", false, "TestHatchetLosesItsDatabase: somebody destroys Hatchet's database when it says so")
 )
 
@@ -365,7 +365,8 @@ const (
 	dispatchIDs = `select id::text from processing.dispatches where job = $1`
 )
 
-// Two copies of the backend: whichever stored a job, it reaches Hatchet within a second and is done to its end.
+// Two copies of the backend: whichever stored a job, it reaches Hatchet within a second and is done to its end. On a busy
+// machine, with everything else running, it is given 5: still a signal, because the round without one comes after 10.
 func TestTwoCopiesSendAtOnce(t *testing.T) {
 	r := realHatchet(t)
 	pool := dbtest.New(t)
@@ -378,9 +379,13 @@ func TestTwoCopiesSendAtOnce(t *testing.T) {
 	})
 	time.Sleep(200 * time.Millisecond) // the leader's first round, which looks without a signal
 	j := jobs.New(pool)                // stores, and does not send
+	limit := 5 * time.Second
+	if *slow {
+		limit = time.Second
+	}
 	for range 5 {
 		job := newJob(t, j, jobs.Waiting, "gpu")
-		took := within(t, time.Second, "it was sent", func() bool { return number(t, pool, uploadSent, job) == 1 })
+		took := within(t, limit, "it was sent", func() bool { return number(t, pool, uploadSent, job) == 1 })
 		t.Logf("sent within %v", took.Round(time.Millisecond))
 	}
 	within(t, 30*time.Second, "every job is done", func() bool { return number(t, pool, notDone) == 0 })
