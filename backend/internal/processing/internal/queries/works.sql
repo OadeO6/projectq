@@ -4,15 +4,15 @@ select * from processing.audios where id = $1 for no key update;
 
 -- name: PreparedAudio :one
 -- The Audio with this sound, new or known, locked like LockAudio. Its normalised copy is now the one just made.
-insert into processing.audios (sound_hash, duration, sound_key, sound_made) values ($1, $2, $3, statement_timestamp())
-on conflict (sound_hash) do update set sound_key = excluded.sound_key, sound_made = excluded.sound_made
+insert into processing.audios (sound_hash, duration, decoder, upload, sound_key, sound_made) values ($1, $2, $3, $4, $5, statement_timestamp())
+on conflict (sound_hash) do update set upload = excluded.upload, sound_key = excluded.sound_key, sound_made = excluded.sound_made
 returning *;
 
 -- name: Upload :one
 select * from processing.uploads where id = $1;
 
 -- name: UploadPrepared :exec
-update processing.uploads set audio = $2, decoder = $3, warnings = $4, track_key = $5, track_type = $6, track_bytes = $7 where id = $1;
+update processing.uploads set audio = $2, warnings = $3, track_key = $4, track_type = $5, track_bytes = $6 where id = $1;
 
 -- name: ReusableRecognition :one
 -- A person's correction, else the newest of an accepted build.
@@ -38,7 +38,7 @@ insert into processing.works (audio, kind) values ($1, 'recognition') returning 
 -- name: Work :one
 select * from processing.works where id = $1;
 
--- name: EndWork :execrows
+-- name: EndWork :exec
 update processing.works set state = $2, error = sqlc.narg(error), build = sqlc.narg(build), ended = statement_timestamp() where id = $1 and state = 'open';
 
 -- name: BuildSeen :exec
@@ -68,10 +68,10 @@ limit 1;
 -- name: InsertRendering :one
 insert into processing.renderings (recognition, source) values ($1, $2) returning id;
 
--- name: RenderingDone :execrows
+-- name: RenderingDone :exec
 update processing.renderings set state = 'done', ended = statement_timestamp(),
   renderer = $2, key = $3, bytes = $4, sha256 = $5, recitation_percent = $6, surahs = $7, review = $8
 where id = $1 and state = 'open';
 
--- name: RenderingFailed :execrows
+-- name: RenderingFailed :exec
 update processing.renderings set state = 'failed', ended = statement_timestamp(), error = $2 where id = $1 and state = 'open';

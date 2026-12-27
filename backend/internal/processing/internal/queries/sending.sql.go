@@ -166,16 +166,6 @@ func (q *Queries) StartFailed(ctx context.Context, arg StartFailedParams) (int32
 	return failed_starts, err
 }
 
-const stopLost = `-- name: StopLost :exec
-update processing.dispatches set stopped = statement_timestamp() where id = $1 and stopped is null
-`
-
-// Its run is over, or Hatchet does not know it: there is nothing to cancel.
-func (q *Queries) StopLost(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, stopLost, id)
-	return err
-}
-
 const toCancel = `-- name: ToCancel :many
 select id, run::text from processing.dispatches where cancel order by id limit $1
 `

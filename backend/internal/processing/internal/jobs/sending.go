@@ -41,7 +41,7 @@ func (j *Jobs) StartFailed(ctx context.Context, dispatch uuid.UUID) (own bool, e
 		if err != nil || n < mostStarts {
 			return own, err
 		}
-		return own, s.giveUp(ctx, q, "internal", nil)
+		return own, s.giveUp(ctx, q, "internal", true, nil)
 	})
 }
 
@@ -65,9 +65,9 @@ func (j *Jobs) SendAgain(ctx context.Context, dispatch uuid.UUID) (again bool, e
 			return false, err
 		}
 		if s.dispatch.Before >= mostTimes {
-			return false, s.giveUp(ctx, q, "internal", nil)
+			return false, s.giveUp(ctx, q, "internal", true, nil)
 		}
-		if err := q.StopLost(ctx, dispatch); err != nil {
+		if err := q.StopQuietly(ctx, dispatch); err != nil {
 			return false, err
 		}
 		if err := q.SendAgain(ctx, queries.SendAgainParams{ID: dispatch, Seconds: pauseBefore(s.dispatch.Before + 1).Seconds()}); err != nil {
@@ -92,7 +92,7 @@ func (j *Jobs) RunFailed(ctx context.Context, dispatch uuid.UUID) (failed bool, 
 		if last != nil && last.Error != nil && *last.Error != stopped {
 			code, build = *last.Error, &last.Build
 		}
-		return true, s.giveUp(ctx, q, code, build)
+		return true, s.giveUp(ctx, q, code, true, build)
 	})
 }
 
@@ -103,18 +103,4 @@ func lost(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subjec
 	}
 	atWork, err := q.AtWork(ctx, dispatch)
 	return s, !atWork, err
-}
-
-// giveUp ends a Dispatch that will bring nothing, and with it what it is for, unless another copy of it is under way.
-func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, build *string) error {
-	if err := q.StopLost(ctx, s.dispatch.ID); err != nil {
-		return err
-	}
-	if s.thing.job == nil {
-		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Work: s.thing.work, Rendering: s.thing.rendering})
-		if err != nil || len(others) > 0 {
-			return err
-		}
-	}
-	return s.fail(ctx, q, code, true, build, nil)
 }

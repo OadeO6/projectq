@@ -30,6 +30,8 @@ type Audio struct {
 	ID        uuid.UUID
 	SoundHash string
 	Duration  int64
+	Decoder   string
+	Upload    uuid.UUID
 	SoundKey  string
 	SoundMade time.Time
 	Created   time.Time
@@ -141,7 +143,6 @@ type Upload struct {
 	Type       string
 	Name       *string
 	Audio      *uuid.UUID
-	Decoder    *string
 	Warnings   []string
 	TrackKey   *string
 	TrackType  *string

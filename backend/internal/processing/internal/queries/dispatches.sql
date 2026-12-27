@@ -20,6 +20,10 @@ where stopped is null and (job = sqlc.narg(job) or work = sqlc.narg(work) or ren
 update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null)
 where stopped is null and id = any(@ids::uuid[]);
 
+-- name: StopQuietly :exec
+-- Its run is over, or was never there: nothing is to be cancelled.
+update processing.dispatches set stopped = statement_timestamp() where id = $1 and stopped is null;
+
 -- name: InsertAttempt :one
 insert into processing.attempts (dispatch, key, node, build) values ($1, $2, $3, $4) returning *;
 

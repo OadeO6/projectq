@@ -48,10 +48,6 @@ select exists (select from processing.attempts where dispatch = $1 and ended is 
 -- name: LastAttempt :one
 select * from processing.attempts where dispatch = $1 order by started desc, id desc limit 1;
 
--- name: StopLost :exec
--- Its run is over, or Hatchet does not know it: there is nothing to cancel.
-update processing.dispatches set stopped = statement_timestamp() where id = $1 and stopped is null;
-
 -- name: SendAgain :exec
 insert into processing.dispatches (job, work, rendering, mode, priority, traceparent, before, due)
 select d.job, d.work, d.rendering, d.mode, d.priority, d.traceparent, d.before + 1, statement_timestamp() + make_interval(secs => @seconds::float8)

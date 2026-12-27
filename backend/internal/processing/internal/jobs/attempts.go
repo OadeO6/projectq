@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -193,7 +194,12 @@ func (j *Jobs) Prepared(ctx context.Context, attempt uuid.UUID, m contract.Prepa
 		if a.Ended != nil {
 			return answered(a)
 		}
-		audio, err := q.PreparedAudio(ctx, queries.PreparedAudioParams{SoundHash: m.SoundHash, Duration: m.Duration, SoundKey: soundKey(attempt)})
+		from, err := q.JobUpload(ctx, *d.Job)
+		if err != nil {
+			return "", err
+		}
+		audio, err := q.PreparedAudio(ctx, queries.PreparedAudioParams{SoundHash: m.SoundHash, Duration: m.Duration, Decoder: m.Decoder,
+			Upload: *from, SoundKey: soundKey(attempt)})
 		if err != nil {
 			return "", err
 		}
@@ -207,7 +213,7 @@ func (j *Jobs) Prepared(ctx context.Context, attempt uuid.UUID, m contract.Prepa
 		if a.Ended != nil { // the same message twice at once
 			return answered(a)
 		}
-		up, err := q.Upload(ctx, *s.job.Upload)
+		up, err := q.Upload(ctx, *from)
 		if err != nil {
 			return "", err
 		}
@@ -218,13 +224,15 @@ func (j *Jobs) Prepared(ctx context.Context, attempt uuid.UUID, m contract.Prepa
 		if out == late {
 			return out, nil
 		}
-		known := queries.UploadPreparedParams{ID: up.ID, Audio: &audio.ID, Decoder: &m.Decoder, Warnings: m.Warnings}
-		if m.Track != nil {
-			key := trackKey(up.ID)
-			known.TrackKey, known.TrackType, known.TrackBytes = &key, &m.Track.Type, &m.Track.Bytes
-		}
-		if err := q.UploadPrepared(ctx, known); err != nil {
-			return "", err
+		if up.Audio == nil { // one that is prepared again keeps what the first time found
+			known := queries.UploadPreparedParams{ID: up.ID, Audio: &audio.ID, Warnings: m.Warnings}
+			if m.Track != nil {
+				key := trackKey(up.ID)
+				known.TrackKey, known.TrackType, known.TrackBytes = &key, &m.Track.Type, &m.Track.Bytes
+			}
+			if err := q.UploadPrepared(ctx, known); err != nil {
+				return "", err
+			}
 		}
 		if out == kept {
 			return out, nil
@@ -240,7 +248,8 @@ func (j *Jobs) Prepared(ctx context.Context, attempt uuid.UUID, m contract.Prepa
 const slack = 100
 
 // Recognized takes the result of a recognize. Its file is in storage already, under the id that NewID gave. The first
-// result closes the Work and moves every job on that waits for it.
+// result closes the Work and moves every job on that waits for it. When its own Work was cancelled or has failed
+// meanwhile, and new Work was begun for the same sound, that is the one it closes.
 func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said string, r contract.Recognition) (string, error) {
 	at, err := moment(said)
 	if err != nil {
@@ -265,33 +274,36 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 		case off < -slack || off > slack:
 			return "", fmt.Errorf("%w: %d ms long, and the sound has %d", ErrMismatch, r.Duration, s.audio.Duration)
 		}
-		have := s.done
-		if !s.open && !have {
+		closes, have := s.thing.work, s.done // the Work it closes
+		if !s.open && !s.done {
+			if closes, err = maybe(q.OpenWork(ctx, s.audio.ID)); err != nil {
+				return "", err
+			}
 			if have, err = q.HasRecognition(ctx, queries.HasRecognitionParams{Audio: s.audio.ID, Build: &a.Build}); err != nil {
 				return "", err
 			}
 		}
-		out := receive(s.open, have)
+		out := receive(!s.done && closes != nil, have)
 		if err := end(ctx, q, a, out, at); err != nil || out == late {
 			return out, err
 		}
 		if err := q.BuildKnown(ctx, queries.BuildKnownParams{Build: a.Build, Engine: &r.MadeBy.Engine, Models: &r.MadeBy.Models}); err != nil {
 			return "", err
 		}
-		if err := q.InsertRecognition(ctx, queries.InsertRecognitionParams{ID: id, Audio: s.audio.ID, Work: s.thing.work,
+		if err := q.InsertRecognition(ctx, queries.InsertRecognitionParams{ID: id, Audio: s.audio.ID, Work: cmp.Or(closes, s.thing.work),
 			Build: &a.Build, Mode: s.dispatch.Mode, Node: &a.Node, Key: recognitionKey(id)}); err != nil {
 			return "", err
 		}
 		if out == kept {
 			return out, nil
 		}
-		if _, err := q.EndWork(ctx, queries.EndWorkParams{ID: s.work.ID, State: "done"}); err != nil {
+		if err := q.EndWork(ctx, queries.EndWorkParams{ID: *closes, State: "done"}); err != nil {
 			return "", err
 		}
-		if err := stop(ctx, q, s.thing, &s.dispatch.ID); err != nil {
+		if err := stop(ctx, q, thing{work: closes}, &s.dispatch.ID); err != nil {
 			return "", err
 		}
-		waiting, err := q.OutputsRecognized(ctx, queries.OutputsRecognizedParams{Work: s.thing.work, Recognition: &id})
+		waiting, err := q.OutputsRecognized(ctx, queries.OutputsRecognizedParams{Work: closes, Recognition: &id})
 		if err != nil {
 			return "", err
 		}
@@ -370,7 +382,7 @@ func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.Rende
 			return out, err
 		}
 		key := captionsKey(s.rendering.Recognition, s.rendering.Source, a.Build)
-		if _, err := q.RenderingDone(ctx, queries.RenderingDoneParams{ID: s.rendering.ID, Renderer: &a.Build, Key: &key, Bytes: &m.Bytes,
+		if err := q.RenderingDone(ctx, queries.RenderingDoneParams{ID: s.rendering.ID, Renderer: &a.Build, Key: &key, Bytes: &m.Bytes,
 			Sha256: &m.SHA256, RecitationPercent: &m.RecitationPercent, Surahs: surahs, Review: review}); err != nil {
 			return "", err
 		}
@@ -381,8 +393,8 @@ func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.Rende
 	})
 }
 
-// Failed ends an Attempt without a result. One that no other try can mend also ends what it was for. After any other,
-// Hatchet tries again, and package dispatch looks when it has given up.
+// Failed ends an Attempt without a result. One that no other try can mend also ends its Dispatch, and what that was for.
+// After any other, Hatchet tries again, and package dispatch looks when it has given up.
 func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure) (string, error) {
 	at, err := moment(m.At)
 	if err != nil {
@@ -409,13 +421,23 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 		if !s.open || m.Retryable || m.Code == stopped {
 			return out, nil
 		}
-		return out, s.fail(ctx, q, m.Code, false, &a.Build, &s.dispatch.ID)
+		return out, s.giveUp(ctx, q, m.Code, false, &a.Build)
 	})
 }
 
-// fail ends a thing without a result, and every job that waits for it. again: would sending the same once more make sense?
-// by: the Dispatch whose Attempt says so, which ends by itself.
-func (s subject) fail(ctx context.Context, q *queries.Queries, code string, again bool, build *string, by *uuid.UUID) error {
+// giveUp ends a Dispatch that will bring nothing. What it is for goes on as long as another copy of it is under way: the
+// provider's budget is used up, and a node of ours is at work on the same. Without one, that ends too, and with it every
+// job that waits for it. again: would sending the same once more make sense?
+func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, again bool, build *string) error {
+	if err := q.StopQuietly(ctx, s.dispatch.ID); err != nil {
+		return err
+	}
+	if s.thing.job == nil {
+		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Work: s.thing.work, Rendering: s.thing.rendering})
+		if err != nil || len(others) > 0 {
+			return err
+		}
+	}
 	var jobs []uuid.UUID
 	var err error
 	switch {
@@ -423,12 +445,12 @@ func (s subject) fail(ctx context.Context, q *queries.Queries, code string, agai
 		jobs = []uuid.UUID{*s.thing.job}
 		_, err = q.OutputEnds(ctx, queries.OutputEndsParams{Job: *s.thing.job, State: "failed"})
 	case s.thing.work != nil:
-		if _, err = q.EndWork(ctx, queries.EndWorkParams{ID: *s.thing.work, State: "failed", Error: &code, Build: build}); err != nil {
+		if err = q.EndWork(ctx, queries.EndWorkParams{ID: *s.thing.work, State: "failed", Error: &code, Build: build}); err != nil {
 			return err
 		}
 		jobs, err = q.OutputsWithoutWork(ctx, s.thing.work)
 	default:
-		if _, err = q.RenderingFailed(ctx, queries.RenderingFailedParams{ID: *s.thing.rendering, Error: &code}); err != nil {
+		if err = q.RenderingFailed(ctx, queries.RenderingFailedParams{ID: *s.thing.rendering, Error: &code}); err != nil {
 			return err
 		}
 		jobs, err = q.OutputsWithoutRendering(ctx, queries.OutputsWithoutRenderingParams{Recognition: &s.rendering.Recognition, Source: s.rendering.Source})
@@ -436,7 +458,7 @@ func (s subject) fail(ctx context.Context, q *queries.Queries, code string, agai
 	if err != nil {
 		return err
 	}
-	if err := stop(ctx, q, s.thing, by); err != nil {
+	if err := stop(ctx, q, s.thing, nil); err != nil {
 		return err
 	}
 	public, retryable := shown(code, again)

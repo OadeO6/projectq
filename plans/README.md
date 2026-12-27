@@ -115,7 +115,7 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    - of two results for the same prepare, and for the same render, the first counts;
    - a transaction left open is ended at its limit, and the backend goes on working;
    - `/metrics` shows for how long the oldest Dispatch to be sent has been due, and the check in `docs/operations.md` notices it.
-3. Storage: signed addresses, keys, results in R2 (`projectq-dev`).
+3. Storage: signed addresses, keys, results in R2 (`projectq-dev`). Also: a normalised copy is removed after a day, and Work that waits longer than that for a node is handed a sound that is gone (its job fails, and may be sent again). Keeping the copies for a week costs cents; decide it here.
 4. The light worker and a CPU node. Until the engine package passes M3, engine1-fork stands in behind the contract, through the converter in `spikes/recognition-format/`.
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.
 
@@ -123,7 +123,7 @@ Done when, on this server: a recording goes in and its caption file comes out; t
 
 ## M2: the same on GPU
 
-The GPU adapter, calling the Modal app engine1-fork already has deployed (no new deployment), under the daily cap. Done when the captions are the same as on CPU.
+The GPU adapter, calling the Modal app engine1-fork already has deployed (no new deployment), under the daily cap. To decide with it: when the job that wanted the GPU is cancelled and one for the CPU still waits, the GPU copy goes on today, and costs money. Done when the captions are the same as on CPU.
 
 ## M3: the engine package (alongside M1 and M2)
 
