@@ -9,8 +9,8 @@
 # that is refused (but for the small files below). A caption that goes on into the next verse is not here because it
 # cannot occur: engine1-fork always cuts at the end of a verse, and none of 28 785 saved results has one.
 #
-# In the reference's own results five passes work in one recording only: J, V, Z-said, foreign and surah-open. For all
-# but `foreign` no saved result of any version knows a second one.
+# In the reference's own results four passes work in one recording only: J, V, Z-said and surah-open. No saved result
+# of any version of engine1-fork knows a second one.
 #
 # 4.8 hours of sound in all.
 recordings = 174
