@@ -113,16 +113,21 @@ func TestASignalBringsTheNextRoundForward(t *testing.T) {
 	if n := rounds.Load(); n != 1 {
 		t.Errorf("a transaction that was rolled back made %d rounds", n-1)
 	}
-	deaf.Store(true) // from the next round on
 	notify("commit")
 	soon(t, 5*time.Second, "a round after the signal", func() bool { return rounds.Load() > 1 })
-	time.Sleep(200 * time.Millisecond)
-	if n := rounds.Load(); n != 2 {
+	time.Sleep(300 * time.Millisecond)
+	if n := rounds.Load(); n > 4 { // one, or a few when the machine is busy: never one for each
 		t.Errorf("20 signals of one transaction made %d rounds", n-1)
 	}
+	deaf.Store(true) // from the next round on
+	before := rounds.Load()
+	notify("commit")
+	soon(t, 5*time.Second, "the next round", func() bool { return rounds.Load() > before })
+	time.Sleep(200 * time.Millisecond)
+	before = rounds.Load()
 	notify("commit")
 	time.Sleep(200 * time.Millisecond)
-	if n := rounds.Load(); n != 2 {
+	if n := rounds.Load(); n != before {
 		t.Error("a signal brought a round forward that was not to be hurried")
 	}
 }

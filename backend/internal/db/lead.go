@@ -28,9 +28,8 @@ type Next struct {
 }
 
 const (
-	takeover = 5 * time.Second      // how often a copy that does not lead asks for the lock
-	answer   = 5 * time.Second      // how long the loop's own connection may take to answer
-	burst    = 5 * time.Millisecond // signals this close together are one
+	takeover = 5 * time.Second // how often a copy that does not lead asks for the lock
+	answer   = 5 * time.Second // how long the loop's own connection may take to answer
 )
 
 // Run leads whenever it can, until ctx ends.
@@ -114,17 +113,17 @@ func ask(ctx context.Context, conn *pgx.Conn, sql string, to any, args ...any) e
 	return conn.QueryRow(ctx, sql, args...).Scan(to)
 }
 
-// pause waits for the next round's time, or for a signal. What is signalled within a moment is one signal: the round looks
-// at everything.
+// pause waits for the next round's time, or for a signal. It takes every signal that has arrived: one round looks at
+// everything.
 func pause(ctx context.Context, conn *pgx.Conn, next Next) error {
-	end, heard := time.Now().Add(next.In), next.Deaf
+	end := time.Now().Add(next.In)
 	for {
 		signal, err := signalled(ctx, conn, end)
 		if err != nil || !signal {
 			return err
 		}
-		if !heard {
-			heard, end = true, time.Now().Add(burst)
+		if !next.Deaf {
+			end = time.Now() // no more waiting, only what is here already
 		}
 	}
 }

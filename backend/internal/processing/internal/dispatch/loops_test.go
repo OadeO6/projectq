@@ -280,6 +280,22 @@ func TestOneBadDispatchDoesNotHoldUpTheOthers(t *testing.T) {
 	}
 }
 
+func TestAGroupOfBadOnesInFrontGoesBehindTheOthers(t *testing.T) {
+	b := newBench(t)
+	for range together { // as many as are sent at once
+		b.h.refuse[b.last(b.job(jobs.Waiting))] = true
+	}
+	for range 3 {
+		b.job(jobs.Background)
+	}
+	if b.sender.round(t.Context()); len(b.h.started) != 0 {
+		t.Fatalf("%d sent: the bad ones were not in front", len(b.h.started))
+	}
+	if b.sender.round(t.Context()); len(b.h.started) != 3 {
+		t.Errorf("%d of 3 others went out", len(b.h.started))
+	}
+}
+
 func TestABadDispatchAloneKeepsTheAlarmRinging(t *testing.T) {
 	b := newBench(t)
 	job := b.job(jobs.Normal)
