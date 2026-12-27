@@ -43,20 +43,64 @@ That rendering apart from listening is sound was checked twice: a result re-rend
 
 ## Moving it
 
-1. Freeze engine1-fork at a tag. It is the reference.
-2. Move only the runtime (about 60 of its 230 modules) behind these three calls.
-3. **Acceptance: no recording worse.** A result can differ and still be correct (R41): another processor, the int8 path or a cleanup can move an end by a few milliseconds, or choose a cut that is just as right. So every difference is classified, as engine1-fork's replays do (`engine1-fork/docs/WORKING_AGREEMENTS.md`, rules 8 and 10), compared through the conversion in `../spikes/recognition-format/`:
+1. **The reference is frozen:** engine1-fork at commit `6948987`, copied out of git's reach to `/home/ubuntu/projectq-engine-reference/`, with its results. The README there says how it was made and how to run it again.
+2. **Move the runtime behind the three calls, as it is.** "What moves, and where" below says what that is. Nothing is improved on the way: whatever comes out differently is a mistake of the move, and is found while the two are still alike.
+3. **Then clean up, one step at a time** (R18), in the order of "What changes, and in which order". Each step is checked with the fast set.
+4. **Acceptance: no recording worse** (R41). A result can differ and still be correct: another processor, the int8 path or a cleanup can move an end by a few milliseconds, or choose a cut that is just as right. So every difference is classified, as engine1-fork's replays do (`engine1-fork/docs/WORKING_AGREEMENTS.md`, rules 8 and 10):
    - **same**;
-   - **timing only:** beginnings stay exact; small differences at an end are fine, as long as the text does not vanish before its word is finished;
-   - **structural:** another verse, word, cut or flag. Each one is read against the audio, and listened to, and judged better, as good, or worse. One worse is a failure.
-4. **Selective, not exhaustive** (R41). The experiment already did the heavy lifting, so runs are chosen, not repeated:
-   - **while working, a fast set:** the 101 real videos, the QAB excerpts, and the census recordings that cover the classes engine1-fork found hard (`engine1-fork/docs/ISSUES.md`), a few hours;
-   - **the full census only at checkpoints:** once when the move is complete, and after each licence replacement;
-   - **on this server** (R32): the reference engine is run here once and its results kept, because both sides of a comparison must come from the same machine. Heavy runs go at low priority, preferably overnight, and nobody takes timings meanwhile.
-   Then clean up one step at a time, each step checked with the fast set.
-5. Models become versioned, checksummed files in object storage.
+   - **timing only:** beginnings stay exact; an end may move by up to 0.1 s, as long as the text does not vanish before its word is finished;
+   - **structural:** another verse, word, cut or flag, or a beginning that moved. Each one is read against the audio, and listened to, and judged better, as good, or worse. One worse is a failure.
+5. **Models become versioned, checksummed files** in object storage.
 
 Accuracy work follows the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`, wherever the code lives.
+
+### How the two are compared
+
+`tests/parity/`: `python -m tests.parity compare REFERENCE NEW` turns both results into Recognitions, lists every difference with its class, its place in the sound and its Arabic, and says whether the new engine passes. A structural difference needs a verdict with a reason in `verdicts.toml`; it is given to that one difference, so another in its place is judged anew.
+
+Runs are chosen, not repeated (R41), and both sides come from this server (R32). Heavy ones go at low priority, preferably overnight; nobody takes timings meanwhile.
+
+| Recordings | When | From |
+|---|---|---|
+| **The fast set** (`fast_set.toml`: 163 recordings, 4.4 hours of sound: the 101 real videos, the 17 QAB recordings, 45 made or gathered for the hard classes). Every one of engine1-fork's passes, doubts and warnings has a recording in it that needs it | after each step | the saved output of the main model, which is two thirds of the time, when the step touches neither sound nor models; else from the file |
+| **The whole census** (606 recordings, 22 hours) | when the move is complete, and after each licence replacement (`licences.md`) | the saved output of the main model |
+
+What the saved output leaves out is proven apart: `prepare` must give the same samples as the reference for every file (their hash is compared), and the main model the same numbers for the same samples. Both are done in each run from the files.
+
+### What moves, and where [proposed]
+
+Of engine1-fork's 238 modules, 61 can be reached from its pipeline; 9 of those are other engines, Modal, the server link and the preview. The other 52 (11 000 lines) are the runtime. Real runs agree: 116 recordings of the fast set loaded 51 of them, all but `sentences`:
+
+| Here | From engine1-fork |
+|---|---|
+| `preparing/` | `audio_extract` |
+| the call `listen` itself | `pipeline2` |
+| `quran.py`: the words, their numbers and letters, verses that sound alike. Listening and rendering both need it | `qtext`, `twins`, part of `qdecode` |
+| `listening/sound`: loudness, pitch, pauses, the enhanced copy | `periodicity`, `voiceflow`, `enhance`, `hf_features`, `dip_features`, part of `analyze_video` |
+| `listening/models`: what each model says of a stretch of sound | `quran_timeline.ctc_logprobs` (main), `ear2` (second), `ear3` (third), the reading model from `analyze_video`, `repair` and `wscore` |
+| `listening/likelihood`: how well words fit a stretch | `ctcdec`, `ctcll`, `probe`, `align_spans`, `dtwmatch` |
+| `listening/decoding`: from sound to the first words | `retrieve`, `fuzzy`, `qpass`, `qdecode2` to `4`, `analysis2` |
+| `listening/passes`: what corrects them, a file per pass, and one that says in which order they run | `repair` (a third of all the code), `complete`, `realign`, `narrative`, `edgecomp`, `quotes`, `slots` |
+| `listening/captions`: cuts, times, doubts, notes | `seg2`, `bfeat`, `boundary_data`, `phrases`, `morph`, `tail`, and the half of `qjson2` that is not text |
+| `rendering/` | `translation`, `sahih_split`, `sahih_split2`, `chunks`, `langprofile`, `pivot`, the reading half of `neural_align`, the other half of `qjson2` |
+| `runtime/` | `device`, `threads`, the loading of the models |
+
+Not moved: `sentences` and the stop-sign mode, two options nobody has asked of this system; `memguard`, `backend`, `stage_input`, Modal and the preview, because where an engine runs and how much memory it gets is the node's business; `analyze_video`'s and `analysis2`'s older entry points; every builder of tables, which run once and stay in engine1-fork until a licence replacement needs one.
+
+**What each half needs.** `prepare` and `render` need numpy and ffmpeg, no model library. `listen` needs torch, transformers, onnxruntime, faster-whisper, numba and scipy; scikit-learn only to read one pickled model of 300 trees, which become plain arrays. Of the translations, `listen` uses two facts about each word of the Quran: which punctuation of the inner English reference follows it, and whether it has English of its own. They become a table, and `listen` then needs no translation at all.
+
+### What changes, and in which order [proposed]
+
+| | Now | Then | Why |
+|---|---|---|---|
+| 1 | 38 module globals that change while it runs, some of them a recording's state, and caches named by the hash of the sound | one object per recording; read-only tables stay shared | two recordings in one process cannot disturb each other |
+| 2 | 118 environment switches read in the runtime | constants with the values in use; the code behind other values goes. Two are left as arguments: the device and the number of threads | they were trials; a deployment cannot change a result by accident |
+| 3 | The third model is left out when less than 2.9 GB of memory is free at that moment, with a warning | it is always there; without room the job fails and can be tried again | the same sound, build and mode must give the same Recognition |
+| 4 | A pass that raises is skipped, and only the diagnostics say so | the words stay as they were, the log has the error, and a note asks for a review. In a comparison it is an error | a broken pass would show as slightly worse captions, on some recordings, unexplained |
+| 5 | The file is decoded, then probed, and decoded again when its length is not what it declares | probe first, decode once | 22 s for an hour of sound |
+| 6 | Tables and the tree model as Python pickles | plain arrays and JSON | loading a pickle runs whatever is in it, and ties it to a library's version |
+| 7 | Progress at the end only | a call after each window of 40 s and after each pass | R13 |
+| 8 | One file of 3 200 lines, lines of several hundred characters, passes named by a letter | a file per pass, typed, with the reason of each threshold beside it | R18 |
 
 ## What stays behind
 
