@@ -9,6 +9,7 @@ Measured in engine1-fork (`docs/CONCURRENCY.md`, `docs/TIMING.md`, `docs/PLATFOR
 | Fact | Number | Consequence |
 |---|---|---|
 | Size of one loaded engine | about 4.5 GB on disk; 3–4 GB RAM on CPU, 6 GB at the peak of a 58-minute file; about 5 GB of GPU memory | Engines stay loaded. Loading per job is never acceptable |
+| Memory for all of its models | engine1-fork leaves its third model out, for hard places only, when less than 2.9 GB is free at that moment, and always when its machine or container has less than 10 GB (read). Then the result can have other words: one of four short recordings did under a limit of 4.5 GB, and none without it (12-27) | The same sound must not give other captions because of what else ran on the machine. Until M3 a CPU node gets no limit under 10 GB for each engine; a result made without the model says so in its notes (`third_ear_skipped_low_memory`), and the node in its log. **For M3:** whether the model is there is decided when a node starts, not in the middle of a recording, and two engines on 16 GB are measured with it |
 | Start | about 70 s on CPU; on Modal 8–13 s for a whole short job when a snapshot is restored, 37–56 s when it is not (projectq spike, 12-21; engine1-fork quotes 7–9 s) | A new CPU node takes minutes to be useful. On Modal the start is the user's wait: see "How fast it is" in `system-design.md` |
 | CPU speed, 4 vCPU | 3 min of audio in 50–67 s; 20 min in about 9.5 min | |
 | GPU speed, A10G | 3 min in about 6 s; 20 min in about 47 s | |

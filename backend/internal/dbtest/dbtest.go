@@ -18,6 +18,13 @@ import (
 // Empty is a new database without any migration.
 func Empty(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	pool, _ := empty(t)
+	return pool
+}
+
+// empty also opens the new database once more, with limits of the caller's choice.
+func empty(t *testing.T) (pool *pgxpool.Pool, open func(db.Limits) *pgxpool.Pool) {
+	t.Helper()
 	base := os.Getenv("TEST_DATABASE_URL")
 	if base == "" {
 		t.Fatal("this test needs the local Postgres: run `make up`, then `make check` or `make go`")
@@ -41,10 +48,15 @@ func Empty(t *testing.T) *pgxpool.Pool {
 	}
 	u.Path = name
 	secret, _ := u.User.Password()
-	pool, err := db.Open(ctx, u.String(), func() (string, error) { return secret, nil }, db.Limits{Connections: 20, Transaction: db.Serving})
-	if err != nil {
-		t.Fatal(err)
+	open = func(l db.Limits) *pgxpool.Pool {
+		t.Helper()
+		pool, err := db.Open(ctx, u.String(), func() (string, error) { return secret, nil }, l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pool
 	}
+	pool = open(db.Limits{Connections: 20, Transaction: db.Serving})
 	t.Cleanup(func() {
 		pool.Close()
 		if _, err := admin.Exec(ctx, "drop database "+pgx.Identifier{name}.Sanitize()+" with (force)"); err != nil {
@@ -52,7 +64,7 @@ func Empty(t *testing.T) *pgxpool.Pool {
 		}
 		_ = admin.Close(ctx)
 	})
-	return pool
+	return pool, open
 }
 
 // Password is the one of the local Postgres, for a test that starts the program itself.
@@ -69,8 +81,10 @@ func Password(t *testing.T) string {
 // New is a new database with every migration applied.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := Empty(t)
-	if _, err := db.Migrate(context.Background(), pool); err != nil {
+	pool, open := empty(t)
+	migrating := open(db.Limits{}) // as `server migrate` does: on a busy machine a migration may take longer than serving may
+	defer migrating.Close()
+	if _, err := db.Migrate(context.Background(), migrating); err != nil {
 		t.Fatal(err)
 	}
 	return pool

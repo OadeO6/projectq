@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	hatchet "github.com/hatchet-dev/hatchet/sdks/go"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc/credentials/insecure"
@@ -616,8 +617,10 @@ func TestHatchetLosesItsDatabase(t *testing.T) {
 	stop() // the backend is started again with the new token; the node goes on
 	c := r.client("")
 	within(t, time.Minute, "the new Hatchet answers", func() bool { return c.CheckEngine(t.Context()) == nil })
+	t.Log("the backend is back at ", time.Now().UTC().Format("15:04:05.000"))
 	r.copy(pool, c)
 	r.worker(node(j, nothing), "input.dispatch", tasks...)
+	t.Log("the new worker is started at ", time.Now().UTC().Format("15:04:05.000"))
 	is := func(job uuid.UUID, want string) func() bool {
 		return func() bool {
 			return number(t, pool, `select count(*) from processing.jobs where id = $1 and state = $2`, job, want) == 1
@@ -631,5 +634,19 @@ func TestHatchetLosesItsDatabase(t *testing.T) {
 	if n := number(t, pool, triedTwice); n != 0 {
 		t.Errorf("%d things were done twice", n)
 	}
-	t.Logf("sent again: %d", number(t, pool, sentAgain))
+	// Each time, and how long the run before it had been in Hatchet. Right after the new one is set up a run can go to a
+	// task that no worker has registered yet: Hatchet takes it and forgets it.
+	rows, err := pool.Query(t.Context(), `select concat_ws(' ', coalesce('recognize-' || n.mode, case when n.job is null then 'render' else 'prepare' end), 'number', n.before,
+		'at', to_char(n.created, 'HH24:MI:SS.MS'), 'the run before it was sent at', to_char(o.sent, 'HH24:MI:SS.MS'), 'and Attempts at that:', (select count(*) from processing.attempts a where a.dispatch = o.id))
+		from processing.dispatches n join processing.dispatches o on o.before = n.before - 1 and (o.job = n.job or o.work = n.work or o.rendering = n.rendering) where n.before > 0 order by n.created`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range again {
+		t.Log("sent again: ", one)
+	}
 }
