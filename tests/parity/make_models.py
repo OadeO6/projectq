@@ -10,14 +10,14 @@ MODELS then holds, by the names the package gives them:
 
 It runs with the server's own Python, where engine1-fork's libraries are, and can be run again at any time.
 
-The facts of words.json are about the English text that engine1-fork was tuned with (Yusuf Ali), laid along the Arabic
-word by word. For each verse there are two strings, with a digit for each word:
+The facts of words.json are about an English text laid along the Arabic word by word: Saheeh International, which
+engine1-fork cuts captions by, whatever translation it shows. For each verse there are two strings, a digit a word:
 
     what stands after the English of that word: 3 the end of a sentence, 2 one of ; : -, 1 a comma, 0 nothing
     1 when the word has no English of its own, because that of a neighbour says both
 
-They come from a text whose rights are not cleared (docs/licences.md). So the file is not in git, and is made anew when
-that text is replaced.
+That text is in copyright, and nobody has given permission (docs/licences.md). So the file is not in git, and is made
+anew when the text is replaced.
 """
 
 import hashlib

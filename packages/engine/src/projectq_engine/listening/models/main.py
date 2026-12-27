@@ -20,7 +20,7 @@ Numbers = NDArray[np.float32]
 """A row for each 20 ms, and in it for each symbol the logarithm of how likely it is. The first symbol is no letter."""
 
 _WINDOW, _STEP, _EDGE = 40 * RATE, 36 * RATE, 2 * RATE
-"""A long sound is heard in windows that overlap by 4 s. Of these, each window gives the half that is further from its
+"""A long sound is heard in windows that share 4 s with the next. Of these, each gives the 2 s that are further from its
 own edge, where it knows what comes before and after."""
 
 
@@ -30,13 +30,13 @@ class MainModel:
         compiler and takes a minute or two, once on a machine: torch keeps the result in a cache of its own."""
         torch.set_num_threads(threads)
         model: torch.nn.Module = Wav2Vec2ForCTC.from_pretrained(folder)
-        model.train(False)
         self._model = torch.compile(model, dynamic=True)  # for windows of any length: compiled once, not for each
 
     def hear(self, sound: Samples) -> Numbers:
         """One window at a time. Several at once would be faster and give slightly other numbers, enough to turn a close
         decision between two verses."""
-        starts = range(0, max(1, len(sound) - 4 * RATE), _STEP) if len(sound) > _WINDOW else range(1)
+        shared = _WINDOW - _STEP  # a window that would hold no more than this has nothing new to hear
+        starts = range(0, max(1, len(sound) - shared), _STEP)
         windows = [self._window(sound[start : start + _WINDOW]) for start in starts]
 
         # Divided in this order: for some lengths it comes to one row more than there are 20 ms.
@@ -45,7 +45,6 @@ class MainModel:
             first = start // FRAME
             begin = first if start == starts[0] else first + _EDGE // FRAME
             end = first + len(heard) - (0 if start == starts[-1] else _EDGE // FRAME)
-            end = min(end, len(numbers))
             numbers[begin:end] = heard[begin - first : end - first]
         return numbers
 

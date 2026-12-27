@@ -25,7 +25,8 @@ def model(tmp_path_factory: pytest.TempPathFactory) -> MainModel:
         "intermediate_size": 16,
     }
     torch.manual_seed(1)
-    Wav2Vec2ForCTC(Wav2Vec2Config(vocab_size=5, conv_dim=(16,) * 7, **layers)).save_pretrained(folder)
+    kind: dict[str, Any] = {"feat_extract_norm": "layer", "do_stable_layer_norm": True}  # as the real one's
+    Wav2Vec2ForCTC(Wav2Vec2Config(vocab_size=5, conv_dim=(16,) * 7, **kind, **layers)).save_pretrained(folder)
     with pytest.MonkeyPatch.context() as patch:  # compiling it would take longer than all the rest
         patch.setattr(torch, "compile", lambda model, dynamic: model)
         return MainModel(folder, threads=1)
@@ -76,7 +77,12 @@ def test_there_are_as_many_rows_as_engine1_fork_counts(model: MainModel) -> None
 
 def test_how_loud_a_sound_is_does_not_matter(model: MainModel) -> None:
     sound = noise(5)
-    assert np.allclose(model.hear(sound), model.hear(sound * 0.1 + 0.2), atol=1e-3)
+    for other in (sound * 0.1, sound + 0.2):
+        assert np.allclose(model.hear(sound), model.hear(other), atol=1e-3)
+
+
+def test_a_row_says_how_likely_each_symbol_is(model: MainModel) -> None:
+    assert np.allclose(np.exp(model.hear(noise(5))[:-1]).sum(1), 1, atol=1e-5)
 
 
 def test_a_sound_is_read_as_it_was_written(tmp_path: Path) -> None:
