@@ -125,6 +125,23 @@ def test_it_is_heard_of_while_nothing_new_happens(plane: Plane, monkeypatch: pyt
     assert [p["n"] for p in said] == list(range(1, len(said) + 1))
 
 
+def test_work_that_hangs_is_not_reported_for_ever(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(attempt, "HEARTBEAT", 0.1)
+    said = []
+
+    def work(a: Attempt) -> RenderResult:
+        a.stage("render")
+        a.stop.wait(10)  # its time is over, and it goes on all the same
+        time.sleep(0.3)
+        said.append(len(plane.said("progress")))
+        time.sleep(1)
+        said.append(len(plane.said("progress")))
+        return result()
+
+    run(plane, work, limit=0.5)
+    assert said[0] >= 2 and said[1] == said[0], "it is silent, and the control plane finds somebody else"
+
+
 def test_nobody_wants_it_any_more(plane: Plane) -> None:
     plane.wanted = False
     assert run(plane, until_stopped) == Output(attempt=ATTEMPT, outcome="unwanted")

@@ -110,8 +110,11 @@ class Attempt:
                 self._end_with("cancelled")
             elif time.monotonic() > self._end:
                 self._end_with("timed_out")
+            # Work that was told to stop and hangs is not reported any more. The silence tells the control plane that
+            # nothing will come of it: reports for as long as the thread lives would keep its job waiting for ever.
+            silent = last or self.stop.is_set()
             with self._lock:
-                if not self._to_say and not last and self._n and time.monotonic() > said + HEARTBEAT:
+                if not self._to_say and not silent and self._n and time.monotonic() > said + HEARTBEAT:
                     self._n += 1
                     self._to_say.append(Progress(n=self._n, at=now(), stage=self.now or "read"))
                 next_one = self._to_say[0] if self._to_say else None
