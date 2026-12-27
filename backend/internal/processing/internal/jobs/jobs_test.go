@@ -696,13 +696,14 @@ func TestAnAudioThatWeHave(t *testing.T) {
 	w.is(w.create(named), "queued")
 	w.exec(`update processing.works set state = 'cancelled', ended = now() where state = 'open'`)
 
+	newest := w.job("a", nil) // the same sound from another file: that is the one to go back to, today's decoder gives this sound of it
 	w.exec(`update processing.audios set sound_made = now() - interval '2 days'`)
 	ask := w.ask(named)
 	made, err := w.j.Create(t.Context(), ask)
 	w.ok(err)
 	w.is(made.Job, "checking") // the normalised copy is gone: an upload it came from is prepared again
 	o := w.start(w.only("job", made.Job), "light")
-	if want := w.text(`select u.key from processing.uploads u join processing.jobs j on j.upload = u.id where j.id = $1`, first); o.Read != want {
+	if want := w.text(`select u.key from processing.uploads u join processing.jobs j on j.upload = u.id where j.id = $1`, newest); o.Read != want {
 		t.Errorf("reads %s, want %s", o.Read, want)
 	}
 	w.says(accepted)(w.j.Prepared(t.Context(), o.Attempt, sound("a", 30020)))

@@ -120,7 +120,7 @@ Measured on four recordings:
 cd backend && go test ./internal/processing/internal/jobs -run TestManyAtOnce -trial -count 3 -timeout 60m     # with TEST_DATABASE_URL, as `make go` sets it
 ```
 
-On 2026-12-27, three runs of that size on this busy server (147 to 170 s each): every rule held. Without the Audio's lock the small one already breaks. What it cannot see, the interleavings that need a hand on the lock, is in `TestWaitingForALock`.
+On 2026-12-27, three runs of that size on this busy server (105 to 145 s each): every rule held. Without the Audio's lock the small one already breaks. What it cannot see, the interleavings that need a hand on the lock, is in `TestWaitingForALock`.
 
 **The trial**, before any of this was built: `../spikes/data-model/`: 24 callers and 8 nodes at once, 2 400 jobs on 60 Audios, with repeated requests, cancellations, forced jobs, late and double results, and 5 sounds that always crash. Afterwards seven rules are checked: every job ended, exactly once, with a Recognition of its own Audio; nothing processed twice without `force` or a cancel; nobody waiting on stopped work; no Work cancelled under someone waiting; a crashing sound tried once. Three runs: all held. The rules are in `model.py`, the tables in `schema.sql`. Not covered: Hatchet itself, and several kinds of output in one job.
 
