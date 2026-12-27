@@ -113,9 +113,7 @@ class Heard:
             slices.append((number, len(symbols), len(symbols) + len(written)))
             symbols += written
         rows = aligned(self.numbers[first:end], symbols)
-        words = []
-        for number, begins, ends in slices:
-            begin, last = rows[begins], rows[ends - 1]
-            if begin and last:
-                words.append(Word(number, (first + begin[0]) * ROW, (first + last[1] + 1) * ROW, name))
-        return words
+        return [
+            Word(number, (first + rows[begins][0]) * ROW, (first + rows[ends - 1][1] + 1) * ROW, name)
+            for number, begins, ends in (slices if rows else [])
+        ]

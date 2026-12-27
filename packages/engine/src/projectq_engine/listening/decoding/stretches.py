@@ -120,10 +120,8 @@ def _heard(numbers: Numbers, writing: Writing, number: int, since: float, until:
     if end - begin < 10 or end - begin < len(symbols) // 2:
         return None
     rows = aligned(numbers[begin:end], symbols)
-    likely = [float(np.exp(numbers[begin + at[0], symbol])) for symbol, at in zip(symbols, rows, strict=True) if at]
-    first = rows[0][0] if rows[0] else -1  # without room for all symbols, the first ones have no row
-    last = rows[-1][1] if rows[-1] else -1
-    word = Word(number, (begin + first) * ROW, (begin + last + 1) * ROW)
-    if not likely or float(np.mean(likely)) < _HEARD or word.length > _ADDED_WITHIN:
+    if not rows:
         return None
-    return word
+    likely = [float(np.exp(numbers[begin + first, symbol])) for symbol, (first, _) in zip(symbols, rows, strict=True)]
+    word = Word(number, (begin + rows[0][0]) * ROW, (begin + rows[-1][1] + 1) * ROW)
+    return word if float(np.mean(likely)) >= _HEARD and word.length <= _ADDED_WITHIN else None

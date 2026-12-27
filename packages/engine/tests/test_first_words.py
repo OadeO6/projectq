@@ -26,7 +26,8 @@ SOME += [(surah, 1, 11) for surah in range(101, 115)]
 
 
 @pytest.fixture(scope="module")
-def tables(tmp_path_factory: pytest.TempPathFactory) -> Tables:
+def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """With the text, the main model's symbols and the spelling, as the folder of models has them."""
     folder = tmp_path_factory.mktemp("tables")
     kept = []
     for line in TEXT.read_text(encoding="utf-8").splitlines():
@@ -40,6 +41,12 @@ def tables(tmp_path_factory: pytest.TempPathFactory) -> Tables:
     symbols = {sign: number for number, sign in enumerate(["<pad>", "<s>", "</s>", "<unk>", "|", *signs])}
     (folder / "symbols.json").write_text(json.dumps(symbols), encoding="utf-8")
     (folder / "spelling.json").write_text(json.dumps(spelling), encoding="utf-8")
+    return folder
+
+
+@pytest.fixture(scope="module")
+def tables(folder: Path) -> Tables:
+    quran = Quran(folder / "quran.txt")
     return Tables(quran, Writing(quran, folder / "symbols.json", folder / "spelling.json"))
 
 
@@ -139,6 +146,15 @@ def places(voice: Voice, words: Iterable[Word]) -> str:
 
 def _verse(voice: Voice, number: int) -> tuple[int, int]:
     return voice.tables.quran.verse(number)
+
+
+def test_a_spelling_that_lacks_a_word_is_refused(tables: Tables, folder: Path) -> None:
+    """Every word after it would have the letters of another one."""
+    spelling = json.loads((folder / "spelling.json").read_text(encoding="utf-8"))
+    spelling["36:1"] = []
+    (folder / "short.json").write_text(json.dumps(spelling), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"short.json has \d+ words, and the text \d+"):
+        Writing(tables.quran, folder / "symbols.json", folder / "short.json")
 
 
 def test_what_is_recited_is_found_with_its_times(tables: Tables) -> None:

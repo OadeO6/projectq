@@ -44,10 +44,16 @@ def click(seconds: float, at: float) -> Samples:
     return sound
 
 
-@pytest.mark.parametrize("at", [2.0, 27.9, 28.5, 29.5, 33.0, 57.5, 61.0])
-def test_a_sound_is_found_where_it_is_whatever_window_heard_it(model: SecondModel, at: float) -> None:
-    rows = round(62 / 0.02)
-    heard = model.hear(click(62, at), rows)
+@pytest.mark.parametrize(
+    ("seconds", "at"),
+    [
+        *((62, at) for at in (2.0, 27.9, 28.5, 29.5, 33.0, 57.5, 61.0)),
+        (59, 58.5),
+    ],  # the last window ends with the sound
+)
+def test_a_sound_is_found_where_it_is_whatever_window_heard_it(model: SecondModel, seconds: int, at: float) -> None:
+    rows = round(seconds / 0.02)
+    heard = model.hear(click(seconds, at), rows)
     assert heard.shape == (rows, len(SYMBOLS)) and heard.dtype == np.float32
     # Three rows earlier than the middle of the sound: this model writes a letter later than the main one.
     assert int(heard[:, SYMBOLS["ب"]].argmax()) * 0.02 == pytest.approx(at + 0.05 - 0.06, abs=0.08)

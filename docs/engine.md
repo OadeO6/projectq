@@ -151,7 +151,7 @@ Each threshold stands beside its reason where engine1-fork's code or documents g
 
 Otherwise than in engine1-fork, on purpose:
 
-- **What fails, fails.** There, an error while the clearer copy is made, or in the second model, was logged and the recording went on without it. Here it ends the attempt, as rows 1 and 2 of "What changes" want it: the same sound must give the same words, whether memory was short or not.
+- **What fails, fails.** There, an error in the second model or while the clearer copy is made was written to the log, and the recording went on without it. Here it ends the attempt: the same sound must give the same words, whether memory was short or not. For the clearer copy this is for now: it gets what row 2 of "What changes" says for a pass (the words stay, a note asks for a review), together with the passes, so that a sound on which it always fails still has its captions.
 - **The second model is a part of the engine,** not an option that is off when a file is missing.
 - **The tables are made from the text when the engine starts** (TABLE_SECONDS), not read from pickles. They were the same, entry by entry.
 - **The Arabic is Tanzil's** (decision 0012), in the folder of models as `quran.txt`, so that its checksum is part of the set's name. All 77,429 words have the letters that engine1-fork's text gave them, and all verses the same twins.
@@ -203,6 +203,9 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 8 | Tables and the tree model as Python pickles | plain arrays and JSON | loading a pickle runs whatever is in it, and ties it to a library's version |
 | 9 | Progress at the end only | a call after each window of 40 s and after each pass | R13 |
 | 10 | One file of 3 200 lines, lines of several hundred characters, passes named by a letter | a file per pass, typed, with the reason of each threshold beside it | R18 |
+| 11 | A last ya is not looked up when the sign of a pause follows it: a space and the sign count as letters behind it, in 175 words (2:68:8 `هِىَ ۚ` gives `ه`, the same word without a sign `هي`) | signs are taken away first | the search for verses by consonants misses a letter there. Seen when the letters were compared with those of Tanzil's text, which has no such space. Which recordings it changes is not known |
+| 12 | The search may leave out the gap after a verse and be in the next verse of its list, for 0.7, also when that is not the next one in the Quran. Any other jump costs 5.5 | only where the text goes on | read in the code. 24:5 with 36:20 right behind it, among these two verses only, came out as one passage (made up). In the 170 recordings of the fast set no way went through there |
+| 13 | The clearer copy is rounded as in a file of 16 bits, and the second model's numbers to half precision | not rounded | engine1-fork passed them on in files. Kept only to be the same |
 
 Rows 1 and 2 come with the move, before the first comparison. The reference has neither trouble: a result of it counts only when the third model was there and nothing failed.
 

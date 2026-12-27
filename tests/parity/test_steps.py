@@ -164,7 +164,7 @@ def test_numbers_that_were_taken_from_the_reference_do_not_count_as_compared(tmp
     package(tmp_path, TRACE[:1], numbers=None, numbers_of=KEPT)
     found = on_one(tmp_path)
     assert (found.steps, found.until, found.parts_at) == (2, "decode", "")
-    assert "the main model, whose numbers were taken from the reference" in found.not_compared
+    assert found.not_compared[1:] == ("the main model, whose numbers were taken from the reference",)
     assert "(1 up to decode)" in followed(tmp_path).answer
 
 
@@ -181,7 +181,8 @@ def test_a_second_round_is_compared_only_with_an_engine_that_has_it(tmp_path: Pa
     if finished:
         assert found[NAME].parts_at.startswith("decode: 1 words gone")
     else:
-        assert found[NAME].until == "main model" and "of a second round" in found[NAME].not_compared[0]
+        assert found[NAME].until == "main model" and len(found[NAME].not_compared) == 1
+        assert "of a second round" in found[NAME].not_compared[0]
         assert "(1 up to main model)" in followed(tmp_path, NAME, "b").answer
 
 

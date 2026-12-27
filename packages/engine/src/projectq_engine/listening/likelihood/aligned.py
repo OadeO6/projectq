@@ -12,9 +12,9 @@ SURE = -1.9
 _NEVER = -1e30
 
 
-def aligned(numbers: Numbers, symbols: Sequence[int]) -> list[tuple[int, int] | None]:
-    """The first and the last row of each symbol, on the most likely way through all of them in their order. None: that
-    way has no row for it, because the stretch is too short.
+def aligned(numbers: Numbers, symbols: Sequence[int]) -> list[tuple[int, int]]:
+    """The first and the last row of each symbol, on the most likely way through all of them in their order. Empty when
+    the stretch is too short for all.
 
     It is the Viterbi algorithm for CTC. The states are the symbols with "nothing" before, between and after them; from
     one row to the next, the way stays, goes one state on, or leaves out a "nothing" between two different symbols.
@@ -35,14 +35,16 @@ def aligned(numbers: Numbers, symbols: Sequence[int]) -> list[tuple[int, int] | 
         steps[row] = ways.argmax(0)
         best = ways.max(0) + numbers[row, states]
 
+    if max(best[-2:]) <= _NEVER / 2:
+        return []
     state = count - 1 if best[count - 1] >= best[count - 2] else count - 2
     rows: list[list[int]] = [[] for _ in symbols]
     for row in range(len(numbers) - 1, -1, -1):
         if state % 2:
             rows[state // 2].append(row)
         state -= int(steps[row, state])
-    found: list[tuple[int, int] | None] = []
+    found = []
     for symbol, its in zip(symbols, rows, strict=True):
         sure = [row for row in its if numbers[row, symbol] > SURE] or its
-        found.append((sure[-1], sure[0]) if sure else None)
+        found.append((sure[-1], sure[0]))
     return found
