@@ -156,7 +156,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
 `docs/engine.md`, "Moving it". The longest chain before launch: no recording worse first (identical, or different and as correct: `docs/engine.md`, R41), then the replacements in `docs/licences.md` one at a time, each checked the same way, then a new Modal deployment (the owner's call). It starts early so launch does not wait on it. Its heavy checks run on this server, selectively (`docs/engine.md`, "Moving it"). Done when the package replaces engine1-fork behind the contract.
 
 1. **The reference and the comparison** (`tests/parity/`): engine1-fork frozen and run once over the fast set and the census; every difference classified, and a run that hides nothing.
-   **Done on 2026-12-27, but for the census, which is running and is needed only at the checkpoint (6).**
+   **Done on 2026-12-27.** The census, needed at the checkpoint (6), finished the same day.
    - The reference counts for all 174 recordings of the fast set: none was made with a model left out or a pass that failed.
    - engine1-fork repeats itself: eleven recordings heard a second time, in another process, gave the same captions, the same numbers of the main model and the same words after every pass. So a difference on the new side is one.
    - The comparison was reviewed four times by a subagent that changed real results in ways that would hurt a viewer. At first it called an empty result "the same"; at the end about 5,400 changes of 41 kinds were all reported but one kind, which its answer names as not compared, and none of 312 changed results passed under an older verdict.
@@ -167,7 +167,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
    - All 174 files of the fast set give engine1-fork's hash, warnings or error code (`python -m tests.parity prepare`). Where it answers otherwise on purpose stands in `docs/engine.md`, "`prepare`, as it is now".
    - The rules for strangers' files are part of it. About 120 changes were made to the code, each undoing a rule, a condition or a fix; none is left that no test notices.
    - The review by a subagent found that a good video failed for good when Matroska could not hold its sound or ffmpeg could not read its subtitles, that the copied sound told where the video was taken, that an MP4 without its last bytes lost its late start, and that a disk failing halfway gave half the sound without a word. Its second look found that our own choice among several sounds refused a good video whose default sound is empty, and could take another sound than the one that is heard: now ffmpeg chooses, and is asked which.
-   - Left: the light worker still calls engine1-fork.
+   - The light worker calls it, in a process of its own for each file (`workers/src/projectq_workers/preparing.py`).
 4. **`listen`,** as it is. Done when the fast set passes from the files.
 5. **`render`,** and with it the comparison of whole caption files. Done when the fast set passes in Yusuf Ali, and the other Sources once.
 6. **The checkpoint:** the census passes, and the package takes the place of the stand-in behind the CPU node.
