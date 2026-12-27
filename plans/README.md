@@ -163,7 +163,11 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
    - Three functions of engine1-fork never ran in the fast set (`held_ends`, `rescue_keeps`, `skel_ambiguous`), and four of its passes changed something in one recording only: whoever moves them has less to go by.
 2. **What a comparison needs on the new side:** the package's own runner, the way in for saved output, the table instead of the translations inside `listen`.
 3. **`prepare`.** Done when the samples have the same hash for every file of the fast set, and the refused files the same codes.
-   **Built on 2026-12-27, waits for its review.** All 174 files of the fast set give engine1-fork's hash, warnings or error code (`python -m tests.parity prepare`). The rules for strangers' files are part of it, and each has a test that fails when it is taken out (63 such changes to the code were tried). Where it answers otherwise on purpose stands in `docs/engine.md`, "`prepare`, as it is now". Left: the light worker still calls engine1-fork.
+   **Built on 2026-12-27; what its review found is fixed and waits for a second look.**
+   - All 174 files of the fast set give engine1-fork's hash, warnings or error code (`python -m tests.parity prepare`). Where it answers otherwise on purpose stands in `docs/engine.md`, "`prepare`, as it is now".
+   - The rules for strangers' files are part of it. 100 changes were made to the code, each undoing a rule, a condition or a fix; none is left that no test notices.
+   - The review by a subagent found that a good video failed for good when Matroska could not hold its sound or ffmpeg could not read its subtitles, that the copied sound told where the video was taken, that an MP4 without its last bytes lost its late start, and that a disk failing halfway gave half the sound without a word.
+   - Left: the light worker still calls engine1-fork.
 4. **`listen`,** as it is. Done when the fast set passes from the files.
 5. **`render`,** and with it the comparison of whole caption files. Done when the fast set passes in Yusuf Ali, and the other Sources once.
 6. **The checkpoint:** the census passes, and the package takes the place of the stand-in behind the CPU node.
