@@ -1,15 +1,23 @@
 """Failures that take minutes, or destroy this worktree's Hatchet. Run by hand, one at a time:
 
 uv run pytest tests/test_drills.py --drill away -s     Hatchet is away for 2 minutes
+uv run pytest tests/test_drills.py --drill ill -s      its database is away for 2 minutes, and it answers all the same
 uv run pytest tests/test_drills.py --drill lost -s     its database is lost; make up makes a new one, with new tokens
+uv run pytest tests/test_drills.py --drill real -s     four real recordings through the real engine1-fork: it needs 5 GB
+                                                       of free memory, and the reference's results (REFERENCE, a folder)
 """
 
+import json
+import os
 import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
+from threading import Event
 
 import pytest
+from projectq_workers.engine1.link import Engine1, Listener
+from projectq_workers.engine1.recognition import recognition
 
 from tests.local import ROOT, eventually
 from tests.plane import Plane
@@ -68,6 +76,54 @@ def test_hatchet_is_away(drill: Callable[[str], None], tmp_path: Path) -> None:
         compose("start", "hatchet-engine")
         node.end()
         plane.close()
+
+
+def test_hatchet_is_ill(drill: Callable[[str], None], tmp_path: Path) -> None:
+    drill("ill")
+    plane = Plane(tmp_path)
+    node = at_work(plane, tmp_path)
+    try:
+        compose("stop", "--timeout", "3", "hatchet-pg")
+        time.sleep(100)
+        assert node.process.poll() is None, "it does not end while Hatchet itself is ill"
+        delivers(plane, node)
+        time.sleep(20)
+        compose("start", "hatchet-pg")
+        back = time.monotonic()
+        eventually("it is connected", lambda: node.ask("/readyz")[0] == 200, 90)
+        print(f"connected {time.monotonic() - back:.0f} s after the database was back")
+        eventually("it takes work again", lambda: takes_work(plane), 60)
+        assert node.process.poll() is None
+    finally:
+        compose("start", "hatchet-pg")
+        node.end()
+        plane.close()
+
+
+def takes_work(plane: Plane) -> bool:
+    before = len(plane.said("result"))
+    try:
+        recognize(sender(), new_id())
+    except Exception:  # Hatchet is still finding itself
+        return False
+    time.sleep(3)
+    return len(plane.said("result")) > before
+
+
+def test_real_recordings(drill: Callable[[str], None], tmp_path: Path) -> None:
+    drill("real")
+    results = Path(os.environ["REFERENCE"]) / "results"
+    engine = Engine1(ROOT / "dev/run/engine1", "/usr/bin/python3", ROOT / "data/quran/tanzil-uthmani-1.1.txt")
+    listener = Listener(engine)
+    for name in ("video-8c2acdc3", "video-94cc8ec5", "video-2b51c511", "video-2981cb0b"):
+        reference = json.loads((results / name / "result.json").read_text())
+        sound = tmp_path / "sound.flac"
+        made = engine.prepare(Path(reference["about"]["file"]), sound, tmp_path / "track", 3_600_000, Event())
+        assert made["sound_hash"] == reference["about"]["sound"], name
+        heard = listener.listen(sound, Event())
+        made_by = heard.made_by.model_dump()
+        assert heard == recognition(reference["json"], made_by), name
+        print(f"{name}: the same {len(heard.words)} words, with the same times, in {len(heard.captions)} captions")
 
 
 def test_hatchet_loses_its_database(drill: Callable[[str], None], tmp_path: Path) -> None:

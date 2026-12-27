@@ -85,7 +85,7 @@ control plane                 Hatchet                    worker
 | a failure, not `retryable` | the same; the Work has failed for good | raises Hatchet's "do not retry" error |
 | the failure `cancelled` | the same; it ends the Attempt and never fails a Work, whoever cancelled | after `wanted: false`, returns `unwanted`. When Hatchet stopped the task, raises; the reconciler then sees whether the Work still needs doing. A task that ran out of time sends `timed_out` instead |
 | anything not taken | a 4xx status and `refusal`: an unknown Dispatch or Attempt, a wrong token, a document that breaks its schema | logs it and raises. The same message again would be refused again |
-| anything | no answer, or a 5xx | keeps the message and sends it again until it is answered; that is how work survives a lost connection |
+| anything | no answer, a 5xx, or something that is no answer of ours | keeps the message and sends it again until it is answered; that is how work survives a lost connection. While a `start` waits, the worker asks Hatchet for more time, so that an outage of ours is not counted as a try that failed |
 
 - **Hatchet carries ids and nothing else.** Every node's token can read the input of every run (`security.md`), so an address in an input would be readable by all of them; and a run may wait longer than an address lives.
 - **`start` fetches the order**: signed addresses made at that moment, the length, the longest accepted recording. This is also where the control plane learns that an Attempt began, so there is no separate "started" report.

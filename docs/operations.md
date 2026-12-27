@@ -76,7 +76,10 @@ Rules:
 - **`/readyz` answers from a result at most 5 s old**, so frequent probes do not hit the database, Hatchet and R2 each time. Reading `/metrics` asks the same way and shares that answer.
 - **`/readyz` answers only on the internal side** (localhost, later the private network), never through the public address: its detail describes our insides. Neither endpoint shows a secret.
 - **The workers answer the same pair**, on their internal side. Their `/readyz` names each engine, or the renderer, and says whether it is loaded; and `hatchet`: whether Hatchet takes this worker's heartbeats. That comes from the helper process of Hatchet's SDK, over localhost, because the SDK's own status stays `HEALTHY` for a worker that Hatchet refuses (tested).
-- **A worker that Hatchet does not know any more ends itself**, with status 1, once it has finished and delivered what it had: Hatchet's database was lost or restored, or the token changed, and the SDK would try for ever with what it was given at its start. It has been so for a minute while Hatchet can be reached (`node.py`). Whoever runs the worker must start it again, always (`deployment.md`): it then registers anew, with the token that is in the file by then. While Hatchet is away the worker stays, and finds back by itself.
+- **A worker connects to Hatchet once its engines, or its renderer, are loaded.** Before, it would be handed work that it cannot do. Until then `/readyz` says what is missing, and the log why.
+- **A worker ends itself for a trouble it does not get out of**, with status 1, once it has finished and delivered what it had (`node.py`). Whoever runs it must start it again, always (`deployment.md`). There are two:
+  - Hatchet does not know it any more, for a minute: its database was lost or restored, or the token changed, and the SDK would try for ever with what it was given at its start. A new start registers anew, with the token that is in the file by then. The worker asks Hatchet itself: "no such run" and "not with this token" are the answers of one that is well. While Hatchet is away, or answers `INTERNAL` because its own database is away, the worker stays and finds back by itself.
+  - An engine has not been loaded for 5 minutes. It takes 70 to 90 s, also after every cancel.
 
 ## What counts as trouble
 
