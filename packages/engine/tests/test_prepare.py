@@ -5,6 +5,7 @@ import hashlib
 import os
 import struct
 import subprocess
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import get_args
@@ -278,8 +279,10 @@ def test_a_tool_that_does_not_end_by_itself_is_our_trouble(
     most_calls: Path, wrapped: Wrapped, call: str, ends: str
 ) -> None:
     wrapped(CALLS.index(call) + 1, ENDS[ends])
+    began = time.monotonic()
     failed = refusal(most_calls)
     assert (failed.code, failed.retryable) == ("internal", True), failed
+    assert time.monotonic() - began < 30, "nobody waits for what does not come"
 
 
 def test_so_is_a_place_that_cannot_be_read_or_written(tmp_path: Path) -> None:

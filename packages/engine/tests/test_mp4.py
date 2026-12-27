@@ -29,11 +29,11 @@ def track(
     kind: bytes = b"soun",
     held: int = 5 * CLOCK,
     clock: int = CLOCK,
-    **form: bool,
+    long: bool = False,
+    claims: int | None = None,
 ) -> bytes:
-    long = form.get("long", False)
     entries = b"".join(pack(">qqI" if long else ">IiI", *edit) for edit in edits)
-    count = form.get("claims_more") and 0xFFFFFFFF or len(edits)
+    count = len(edits) if claims is None else claims
     listed = box("edts", box("elst", pack(">B3xI", long, count), entries)) if edits else b""
     media = box("mdia", head("mdhd", clock, held, long), box("hdlr", bytes(8), kind, bytes(12)))
     return box("trak", box("tkhd", bytes(80)), listed, media)
@@ -84,9 +84,10 @@ def test_long_and_wide_forms_say_the_same(tmp_path: Path) -> None:
     assert short and short == read(tmp_path, track(late, long=True), before=box("mdat", bytes(99), wide=True))
 
 
-def test_a_list_is_not_believed_when_it_says_how_long_it_is(tmp_path: Path) -> None:
-    found = read(tmp_path, track(ONE_STRETCH, claims_more=True))
-    assert found and list(found.edits) == ONE_STRETCH
+def test_a_list_is_as_long_as_it_says_but_ends_with_its_box(tmp_path: Path) -> None:
+    for claims, entries in ((0xFFFFFFFF, ONE_STRETCH), (1, 2 * ONE_STRETCH)):
+        found = read(tmp_path, track(entries, claims=claims))
+        assert found and list(found.edits) == ONE_STRETCH
 
 
 def test_only_a_film_with_one_sound_track_is_read(tmp_path: Path) -> None:
@@ -107,5 +108,11 @@ def test_a_table_that_makes_no_sense_is_left_to_ffmpeg(tmp_path: Path) -> None:
     for length in range(1, len(data)):
         whole.write_bytes(data[:length])
         assert sound_track(whole) is None, length
-    whole.write_bytes(box("ftyp", b"isom") + pack(">I4s", 0, b"moov") + box("mvhd")[:8])
-    assert sound_track(whole) is None, "it ends in the middle of a number"
+    for length in range(20):  # too short for its numbers, at the end of the file
+        whole.write_bytes(box("moov", sound, box("mvhd", bytes(length))))
+        assert sound_track(whole) is None, length
+
+
+def test_a_box_that_takes_no_room_is_the_last(tmp_path: Path) -> None:
+    nothing = pack(">I4sQ", 1, b"free", 0)
+    assert read(tmp_path, track(ONE_STRETCH), before=nothing) is None, "or it would be read again for ever"

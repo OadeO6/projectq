@@ -25,16 +25,16 @@ Measured in engine1-fork (`docs/CONCURRENCY.md`, `docs/TIMING.md`, `docs/PLATFOR
 Three calls, and nothing else crosses the border. The engine knows no job, user, queue, database or cloud.
 
 ```python
-prepare(file, out)                  -> Prepared       # ffmpeg only: the normalised sound, its hash, length, warnings
+prepare(file, sound, track, longest) -> Prepared      # ffmpeg only: the normalised sound, its hash, length, warnings
 Engine(models, device).listen(sound, on_progress) -> Recognition    # the models; loaded once, many calls, one at a time
 render(recognition, source, style)  -> Captions       # texts and tables only; about 10 ms
 ```
 
-- **`prepare` decodes once.** engine1-fork decodes a file in full twice, by two methods (one honours the file's edit list): 22 s each for an hour of audio. Decide from the probe which one applies, then decode.
+- **`prepare` writes two files:** `sound`, the normalised sound as FLAC, and `track`, a film's own sound, copied as it is (R29). It makes both because both open what a stranger sent, and the rules for that stand in one place (below, "`prepare`, as it is now"). `longest` is the longest accepted recording in milliseconds (R26).
 - **`prepare` belongs to the engine** although it needs no model: how a file is decoded changes what is heard (edit lists, inverted stereo), and the hash is taken from its output (record 0008).
 - **`listen` takes no options** (record 0011). One Audio and one build give one Recognition. Following the stop signs of the mushaf, which engine1-fork offers as a switch, would be a `style` of `render`.
 - **`on_progress(stage, part)`** is called while it works. The engine knows the size of its work: the sound is heard in windows of 40 s, and about 35 checking passes follow. Today it reports only at the end.
-- **Failures** are one error type with a code and `retryable`. Codes a caller may see are in `api.md`.
+- **Failures** are one error type, `EngineError`, with a code and `retryable`. Codes a caller may see are in `api.md`. What went wrong on this machine is `internal` and retryable, and never a verdict on the file: a verdict ends the job for good.
 - **Stopping** is killing its process. It keeps nothing that a kill could damage.
 - **Repeatable:** the same sound, build and mode give the same Recognition. Reuse and the parity test both rest on it.
 
@@ -73,6 +73,32 @@ Runs are chosen, not repeated (R41), and both sides come from this server (R32).
 
 `render` is compared in Yusuf Ali, the source engine1-fork's results are written in, in every run. The other Sources are compared once, when it moves, against engine1-fork's own rendering of the same results.
 
+`prepare` can be compared alone, because it needs no model: `python -m tests.parity prepare REFERENCE` runs it over the files now, 7 minutes at low priority beside the census, and holds the sound, the warnings and the error codes against the reference's.
+
+### `prepare`, as it is now [tested 2026-12-27]
+
+All 174 files of the fast set give the hash, the warnings or the error code of engine1-fork. It is written anew, with the four rules for strangers' files (`security.md`) in its structure instead of around it:
+
+- **Every call that opens an upload has the list of formats and protocols.** Only one module starts ffmpeg and ffprobe, and it has no way to open an upload without the list.
+- **A file is blamed only for what is certain.** A tool that is killed, missing, asked to stop, or without memory is our trouble. Found with ffmpeg 6.1.1: asked to stop, it ends with 255, like after an error; without memory for a thread it can end like after a broken file, or wait for ever. So what it says is read while it works, and it is ended at the first word of such trouble. Given less and less memory (26 steps), it gave the right sound or `internal`, nothing else.
+- **What a file holds decides, not what it declares.** The samples come through a pipe and are counted: one more than the longest accepted recording has, and ffmpeg is ended. Nothing is written before that. A film's own sound may not come out larger than twice the film: a table can name one piece again and again.
+- **Declared silence is counted before it is made.**
+
+It has no limit on its own time: whoever calls it runs it in a process of its own, and kills that. ffmpeg ends with it.
+
+Where it answers otherwise than engine1-fork, on purpose; no file of the fast set is among them:
+
+| File or moment | engine1-fork | Here |
+|---|---|---|
+| A format that is not on the list (AVI, WMA, AMR, AIFF, MPEG-TS, a playlist) | its sound | `not_audio` |
+| Longer than the longest accepted recording | its sound | `too_long` |
+| No such file, a folder, no ffmpeg, a probe of over 2 minutes | `file_not_found`, `not_audio`, `tool_missing`, `probe_timeout` | `internal`, retryable; for the time, the caller's limit |
+| ffmpeg is killed or without memory while it compares the two channels, or looks into the file | goes on: as if the channels were in order, or the file no audio | `internal`, retryable |
+| An MP4 whose edit list leaves nothing to play, or whose clock stands still | an empty sound, or a crash | what ffmpeg plays |
+| An MP4 that begins with a rare box (`uuid`, `junk`) | its edit list is not read | it is read |
+
+Seen, and kept as it is until the clean-up (row 5 below): of a film with several sound tracks the probe describes the first, and ffmpeg decodes the one it likes best; a track that says "length unknown" by the largest number is taken at its word, and warned of as broken off.
+
 ### Before the first comparison [proposed]
 
 - **The runner,** `tests/parity/run_package.py`: the package over a list of recordings, resuming like the reference's. For each it keeps what `results.py` reads: the engine's commit (a tree with uncommitted changes is refused), the Recognition or the error, the hash of the sound, the warnings, the captions, the main model's numbers.
@@ -110,7 +136,7 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 2 | A pass that fails is skipped, and only the diagnostics say so; the same when a model fails at certain places | the words stay as they were, the log has the error, and a note asks for a review. In a comparison it is an error | a broken pass would show as slightly worse captions, on some recordings, unexplained |
 | 3 | 38 module globals that change while it runs, some of them a recording's state, and caches named by the hash of the sound | one object per recording; read-only tables stay shared | two recordings in one process cannot disturb each other |
 | 4 | 118 environment switches read in the runtime | constants with the values in use; the code behind other values goes. Two are left as arguments: the device and the number of threads | they were trials; a deployment cannot change a result by accident |
-| 5 | The file is decoded, then probed, and decoded again when its length is not what it declares | probe first, decode once | 22 s for an hour of sound |
+| 5 | An MP4 is decoded, and decoded again when ffmpeg has not followed its edit list; the probe describes the first sound track, whichever is decoded | one decode, always by our reading of the edit list, of the track that the probe described | 22 s for an hour of sound; one rule instead of two |
 | 6 | Tables and the tree model as Python pickles | plain arrays and JSON | loading a pickle runs whatever is in it, and ties it to a library's version |
 | 7 | Progress at the end only | a call after each window of 40 s and after each pass | R13 |
 | 8 | One file of 3 200 lines, lines of several hundred characters, passes named by a letter | a file per pass, typed, with the reason of each threshold beside it | R18 |

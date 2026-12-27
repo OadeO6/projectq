@@ -69,7 +69,7 @@ def sound_track(file: Path) -> Track | None:
     with file.open("rb") as opened, mmap(opened.fileno(), 0, access=ACCESS_READ) as data:
         try:
             return _sound_track(data)
-        except error:  # it ends in the middle of a number
+        except (error, IndexError):  # it ends in the middle of a number, or before it
             return None
 
 

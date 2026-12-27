@@ -34,8 +34,8 @@ _MEMORY = 4 << 30
 """Bytes of addresses for each tool."""
 
 _OUR_TROUBLE = (b"Cannot allocate memory", b"Resource temporarily unavailable", b"Too many open files")
-"""What a tool says when this machine has no room for it. It may then end like after a broken file, go on without a part
-of the sound, or wait for ever (all seen with ffmpeg 6.1.1)."""
+"""What a tool says when this machine has no room for it. ffmpeg 6.1.1 then ends as after a broken file, or waits for a
+thread that never comes (both seen); and nobody says that it cannot go on without a part of the sound."""
 
 _NOT_ITS_OWN_END = (126, 127, 255)
 """How a tool ends that could not be started (126, 127), and ffmpeg when it is asked to stop (255)."""
