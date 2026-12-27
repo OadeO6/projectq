@@ -10,16 +10,17 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
-- **The go for M1 step 3 (storage) and step 5 (the API).** The workers are built up to the point where they need them: a real recording can go from upload to captions only when both exist. Recommended: yes to both, step 3 first. It uses the bucket `projectq-dev`, which is there and empty; the cost is cents.
+- **Room on the disk.** 88 % is used (12-27). The Go build cache, `/home/ubuntu/.cache/go-build`, holds 9 GB and can be deleted; other Go projects on this server use it too, and their next build would be slower.
+- **The go for M1 step 3 (storage) and step 5 (the API).** A real recording can go from upload to captions only when both exist. Recommended: yes to both, step 3 first. It uses the bucket `projectq-dev`, which is there and empty; the cost is cents.
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
 
-**M1 steps 1 and 2 are done and merged into `main`** (2026-12-27; evidence in `plans/README.md`): what is stored, the rules a job follows, and the sender, the reconciler and the checker, which run inside the backend. Nothing calls them yet: a job can be made only by a test, until steps 3 to 5.
+**M1 steps 1 and 2 are done** (2026-12-27; evidence in `plans/README.md`): what is stored, the rules a job follows, and the sender, the reconciler and the checker, which run inside the backend. Nothing calls them yet: a job can be made only by a test, until steps 3 to 5.
 
-**Under way, with the owner's go of 2026-12-27**, by one agent in the `projectq` Herdr tab:
-- **The workers (M1 step 4)**, branch `m1-workers` in `/home/ubuntu/projectq-workers`: the light worker and the CPU node run as real programs against the real Hatchet, with a stand-in for the control plane; engine1-fork does the listening. What is left needs storage and the node's calls (steps 3 and 5), which wait for the owner's go.
-- **The engine package (S3, M3)**, branch `engine-package` in `/home/ubuntu/projectq-engine`: the harness that compares results is written and under review; the reference run of engine1-fork is going on this server, at the lowest priority (`/home/ubuntu/projectq-engine-reference/README.md` says how far it is and how to stop it). `regular` still did not answer on 2026-12-27.
+**M1 step 4, the workers, is in `main` as far as it goes without steps 3 and 5, and is not done.** The light worker and the CPU node run as real programs against the real Hatchet, with a stand-in for the control plane; engine1-fork does the listening. What is left is in the plan.
+
+**Under way, with the owner's go of 2026-12-27:** the engine package (S3, M3), branch `engine-package` in `/home/ubuntu/projectq-engine`. The reference is complete over the fast set (174 recordings), and engine1-fork repeats itself exactly; the comparison was reviewed until its "PASSES" could be trusted. The census of 514 more recordings is running on this server at the lowest priority, for the checkpoints (`/home/ubuntu/projectq-engine-reference/README.md` says how far it is and how to stop it; it stops itself when the disk is more than 89 % full). Next is the move itself, `prepare` first.
 
 Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `research/orchestrator.md`). A new worktree takes its own local setup: `make up SLOT=1`.
 
@@ -37,7 +38,7 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 ## Running now, and what exists outside git
 
 - The spike's containers (`projectq-spike-*`) are stopped; their data is kept. `spikes/hatchet/README.md` says how to start and how to remove them.
-- **The local setup** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18106 (containers `projectq-dev-0-*`); traces are shown at 18106. Since 2026-12-26 the owner reaches 18100, 18101, 18104 and 18106 over their own Tailscale network at `https://ade1.tail6bffd8.ts.net:<port>` (`tailscale serve`, not public; off again with `tailscale serve --https=<port> off`). `make down` there stops it. Two more setups belong to the work under way: slot 3 (`/home/ubuntu/projectq-m1`) and slot 4 (`/home/ubuntu/projectq-workers`).
+- **The local setup** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18106 (containers `projectq-dev-0-*`); traces are shown at 18106. Since 2026-12-26 the owner reaches 18100, 18101, 18104 and 18106 over their own Tailscale network at `https://ade1.tail6bffd8.ts.net:<port>` (`tailscale serve`, not public; off again with `tailscale serve --https=<port> off`). `make down` there stops it. One more setup belongs to the work under way: slot 4 (`/home/ubuntu/projectq-workers`).
 - Stopped test containers `projectq-keepalive-*` (five) and the Docker network `projectq-keepalive`, from the test of a silent network on 2026-12-27: nothing in them is needed.
 - **An untested draft** of the platform and workers (`platform/`, `workers/`, `deploy/`, moved out of the repo to `/home/ubuntu/projectq-draft` on 2026-12-24 when M0 was merged; nothing deleted) was written on 2026-12-22 by mistake. It has never run. Do not commit it or trust it: it is a starting point for M1, and each piece is tested as it is taken over; M0's pieces have been. `deploy/.env` holds generated secrets: never commit it.
 - Docker images from that draft: `projectq-engine:6948987` (and `:current`) and `projectq-adapter:current`.
