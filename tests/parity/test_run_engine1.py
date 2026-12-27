@@ -1,16 +1,21 @@
-"""The runner of the reference, with a made-up engine1-fork: what it keeps, and what must not count."""
+"""The runner of the reference and the queue around it, with a made-up engine1-fork: what is kept, what must not count,
+and what goes on after a failure."""
 
 import hashlib
 import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from tests.parity.run_engine1 import HEAD
+from tests.parity.run_engine1 import HEAD, NOT_DONE, check_disk
 
 FAKE = {
     "audio_extract": """
@@ -34,11 +39,26 @@ def _enhance_fill(what):
 import numpy as np
 LAST_EXTRACT, _CTC, _EAGER = [{"method": "legacy"}], [None], [None]
 def get_ctc_model(): _EAGER[0] = "plain"; _CTC[0] = "compiled"
-def ctc_logprobs(wav): return np.full((3, 2), 2.0 if wav == "enhanced copy" else 1.0)
+def ctc_logprobs(wav, compiled_fails=False):
+    if compiled_fails and _CTC[0] == "compiled": _CTC[0] = _EAGER[0]  # and it never goes back, as in engine1-fork
+    return np.full((3, 2), 2.0 if wav == "enhanced copy" else 1.0)
 """,
-    "repair": "_UCACHE, _WCACHE, _SCACHE = {}, {}, {}",
+    "analyze_video": """
+def read_window(what):
+    if what == "sound cannot be read": raise OSError("no such window")
+""",
+    "repair": """
+import analyze_video
+_UCACHE, _WCACHE, _SCACHE = {}, {}, {}
+def whisper_text(what):
+    if what == "reading model fails": raise OSError("no space left")
+def reader_view(what):
+    for reader in (analyze_video.read_window, whisper_text):
+        try: reader(what)
+        except Exception: pass
+""",
     "pipeline2": """
-import os, analysis2, audio_extract, ear2, quran_timeline as QT
+import os, analysis2, audio_extract, ear2, repair, quran_timeline as QT
 def run(src, out_json, preview, stages, verbose):
     what = open(src).read()
     if what == "refused": raise audio_extract.AudioInputError("not_audio")
@@ -47,16 +67,15 @@ def run(src, out_json, preview, stages, verbose):
     return J
 def run_wav(wav, what, lp=None):
     given = lp is not None
-    lp = lp if given else QT.ctc_logprobs(wav)
+    if not given: lp = QT.ctc_logprobs(wav, compiled_fails=what == "not compiled")
     diag, skipped = [], None
+    repair.reader_view(what)
     for step in (ear2.logprobs, analysis2._enhance_fill):
         try: step(what)
         except Exception: pass  # as engine1-fork does
     if what == "enhanced": QT.ctc_logprobs("enhanced copy")
     if what == "a pass fails": diag = [{"p": "skip-error", "error": "KeyError: 3"}]
     if what == "no third model": skipped = True
-    QT._CTC[0] = "plain" if what == "not compiled" else "compiled"
-    if what == "not compiled": QT._CTC[0] = QT._EAGER[0]
     seen = sorted(k for k in os.environ if k.startswith("QURAN_"))
     result = {"segments": [], "heard": float(lp[0, 0]), "switches": seen}
     return result, {"diag": diag, "trace": [], "ear3_skipped": skipped}
@@ -103,9 +122,33 @@ def test_what_is_kept(reference: Path) -> None:
     assert np.load(results / "enhanced/logprobs-main.npy")[0, 0] == 1.0
     assert json.loads((results / "refused/result.json").read_text())["json"]["error"] == {"code": "not_audio"}
 
-    (results / "plain/result.json").write_text("kept")
+    before = (results / "plain/result.json").stat().st_mtime_ns
     assert "3 recordings, 0 to run" in run(reference, "plain", "enhanced", "refused").stdout
-    assert (results / "plain/result.json").read_text() == "kept"
+    assert (results / "plain/result.json").stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize(
+    ("file", "field", "wrong", "why"),
+    [
+        (
+            "passes.json",
+            "diag",
+            [{"p": "B"}, {"p": "skip-error", "error": "KeyError: 3"}],
+            "pass skip-error: KeyError: 3",
+        ),
+        ("result.json", "about", {"ear3_skipped": True}, "the third model was left out"),
+    ],
+)
+def test_a_result_kept_earlier_is_held_to_the_same(
+    reference: Path, file: str, field: str, wrong: object, why: str
+) -> None:
+    run(reference, "plain", "enhanced")
+    kept = reference / "results/plain" / file
+    kept.write_text(json.dumps(json.loads(kept.read_text()) | {field: wrong}))
+    ended = run(reference, "plain", "enhanced")
+    assert "2 recordings, 1 to run" in ended.stdout
+    assert f"plain: the result that is there does not count, and is made again: {why}" in ended.stdout
+    assert "2 recordings, 0 to run" in run(reference, "plain", "enhanced").stdout
 
 
 def test_with_the_main_models_output_saved(reference: Path) -> None:
@@ -124,6 +167,8 @@ def test_with_the_main_models_output_saved(reference: Path) -> None:
     [
         ("second model fails", "ear2.logprobs: MemoryError: no room"),
         ("enhancement fails", "analysis2._enhance_fill: ValueError: no spectrum"),
+        ("reading model fails", "repair.whisper_text: OSError: no space left"),
+        ("sound cannot be read", "analyze_video.read_window: OSError: no such window"),
         ("a pass fails", "pass skip-error: KeyError: 3"),
         ("no third model", "the third model was left out"),
         ("not compiled", "the compiled main model failed"),
@@ -131,15 +176,98 @@ def test_with_the_main_models_output_saved(reference: Path) -> None:
     ],
 )
 def test_what_does_not_count(reference: Path, what: str, why: str) -> None:
-    ended = run(reference, what, "plain")
-    assert ended.returncode != 0
+    ended = run(reference, what, "plain", "enhanced")
+    assert ended.returncode == NOT_DONE, ended.stdout + ended.stderr
+    assert ended.stdout.endswith(f"NOT DONE: {what.replace(' ', '-')}\n")
     assert ended.stdout.count(why) >= 3  # tried three times
-    assert [f.parent.name for f in (reference / "results").glob("*/result.json")] == ["plain"]
+    # The others are not touched by it: a failure of the compiled model stays in engine1-fork for good.
+    assert {f.parent.name for f in (reference / "results").glob("*/result.json")} == {"plain", "enhanced"}
 
 
 @pytest.mark.parametrize(("file", "text"), [("tree/data/table.json", "{1}"), ("commit.txt", "another")])
 def test_another_engine_or_other_tables_are_refused(reference: Path, file: str, text: str) -> None:
     (reference / file).write_text(text)
     ended = run(reference, "plain")
-    assert ended.returncode != 0
+    assert ended.returncode not in (0, NOT_DONE)
     assert not (reference / "results").exists()
+
+
+def test_it_stops_before_the_disk_is_full(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    disk = SimpleNamespace(used=890, free=110)
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: disk)
+    check_disk(tmp_path)
+    disk.used, disk.free = 891, 109
+    with pytest.raises(SystemExit, match="more than 89 % full"):
+        check_disk(tmp_path)
+
+
+ENGINE = """
+import os, signal, sys, time
+name = sys.argv[2].removesuffix(".tsv")
+print(name, *sys.argv[3:], file=open("ran", "a"))
+what = open(sys.argv[2]).read().strip()
+if what == "some fail": print("NOT DONE: one two"); sys.exit(3)
+if what == "is killed": os.kill(os.getpid(), signal.SIGTERM)
+if what == "cannot start": sys.exit("the frozen copy is not the commit this script is for")
+if what == "goes on": open("began", "w").close(); time.sleep(60)
+"""
+
+
+@pytest.fixture
+def queue(tmp_path: Path) -> Path:
+    shutil.copy(Path(__file__).with_name("queue.sh"), tmp_path)
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "run_watched.py").write_text(ENGINE)
+    for part in ("fast_set", "again", "census-1", "census-2"):
+        (tmp_path / f"{part}.tsv").write_text("fine")
+    return tmp_path
+
+
+def run_queue(folder: Path) -> tuple[int, str, list[str]]:
+    """How it ended, the last line of its log, and which parts it ran."""
+    ended = subprocess.run([str(folder / "queue.sh")], capture_output=True, text=True, timeout=30)
+    log, ran = folder / "logs/queue.log", folder / "ran"
+    said = log.read_text().splitlines()[-1].split(" ", 1)[1] if log.exists() else ended.stderr.strip()
+    return ended.returncode, said, [line.split()[0] for line in ran.read_text().splitlines()] if ran.exists() else []
+
+
+def test_the_queue_goes_on_after_a_part_with_failures(queue: Path) -> None:
+    (queue / "fast_set.tsv").write_text("some fail")
+    (queue / "census-1.tsv").write_text("some fail")
+    every = ["fast_set", "again", "census-1", "census-2"]
+    assert run_queue(queue) == (1, "ENDED, all but these are done: fast: one two; census-1: one two", every)
+    ran = (queue / "ran").read_text().splitlines()
+    assert ran[1:3] == ["again --results results-again", "census-1 --logprobs /home/ubuntu/quran_exp_r25/census/lp"]
+    for part in ("fast_set", "census-1"):
+        (queue / f"{part}.tsv").write_text("fine")
+    assert run_queue(queue) == (0, "ALL DONE", every * 2)
+
+
+@pytest.mark.parametrize(("what", "code"), [("is killed", 143), ("cannot start", 1)])
+def test_the_queue_ends_when_its_engine_was_stopped_or_cannot_start(queue: Path, what: str, code: int) -> None:
+    (queue / "again.tsv").write_text(what)
+    said = f"ENDED: again, with {code}: logs/again.log"
+    assert run_queue(queue) == (1, said, ["fast_set", "again"])
+
+
+def test_the_queue_stops_when_asked(queue: Path) -> None:
+    (queue / "stop").touch()
+    assert run_queue(queue) == (1, "ENDED: the file 'stop' is there", [])
+
+
+def test_there_is_one_queue_and_one_engine(queue: Path) -> None:
+    (queue / "fast_set.tsv").write_text("goes on")
+    first = subprocess.Popen([str(queue / "queue.sh")])
+    until = time.monotonic() + 20
+    while not (queue / "began").exists():
+        assert time.monotonic() < until
+        time.sleep(0.05)
+    try:
+        for _ in range(2):  # also when only the engine of the first one is left
+            second = subprocess.run([str(queue / "queue.sh")], capture_output=True, text=True, timeout=10)
+            assert (second.returncode, second.stderr) == (1, "a queue, or an engine it started, is at work here\n")
+            first.kill()
+            first.wait()
+    finally:
+        os.kill(int((queue / "logs/current.pid").read_text()), signal.SIGKILL)
+    assert (queue / "ran").read_text() == "fast_set\n"

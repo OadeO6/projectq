@@ -64,8 +64,8 @@ Runs are chosen, not repeated (R41), and both sides come from this server (R32).
 
 | Recordings | When | From |
 |---|---|---|
-| **The fast set** (`fast_set.toml` says which and why: 170 recordings, 4.7 hours of sound: the 101 real videos, 18 from real halls, 42 for the hard classes, 9 small files for `prepare`) | after each step | the saved output of the main model, which is two thirds of the time, when the step touches neither sound nor models; else from the file |
-| **The census** (518 more recordings, 19 hours; `--census`) | when the move is complete, and after each licence replacement (`licences.md`) | the saved output of the main model |
+| **The fast set** (`fast_set.toml` says which and why: 174 recordings, 4.8 hours of sound: the 101 real videos, 18 from real halls, 46 for the hard classes, 9 small files for `prepare`) | after each step | the saved output of the main model, which is two thirds of the time, when the step touches neither sound nor models; else from the file |
+| **The census** (514 more recordings, 19 hours; `--census`) | when the move is complete, and after each licence replacement (`licences.md`) | the saved output of the main model |
 
 `render` is compared in Yusuf Ali, the source engine1-fork's results are written in, in every run. The other Sources are compared once, when it moves, against engine1-fork's own rendering of the same results.
 

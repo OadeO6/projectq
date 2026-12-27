@@ -8,7 +8,7 @@
 # names of its passes. What those 606 never made happen, nothing here proves: a pass that never fires in them, a file
 # that is refused (but for the small files below).
 #
-# 170 recordings, 4.7 hours of sound.
+# 174 recordings, 4.8 hours of sound.
 
 [folders]
 videos = "/home/ubuntu/samples"
@@ -172,6 +172,20 @@ files = [
 
 [[group]]
 class = "very slow and very fast"
-why = "Sung vowels held for seconds (J, F), and a recitation at one and a half times its speed, where the reading model stops in the middle (round 24)."
+why = "Sung vowels held for seconds (J, F), a recitation slowed to four fifths of its speed, and one at one and a half times its speed, where the reading model stops in the middle (round 24)."
 folder = "census"
-files = ["fresh__mujawwad_dev_01.flac", "t__s_alafasy_059__tempo150.flac"]
+files = [
+    "fresh__mujawwad_dev_01.flac",
+    "dev__s_abdurrahmaan_as-sudais_047__tempo80.flac",
+    "t__s_alafasy_059__tempo150.flac",
+]
+
+[[group]]
+class = "a poor line"
+why = "A telephone's narrow band, half seconds that dropped out, and a second reciter 12 dB below the first. None is hard for engine1-fork; it must stay so."
+folder = "census"
+files = [
+    "dev__s_hani_rifai_035__phone.flac",
+    "ho2__s_alafasy_076__dropout.flac",
+    "dev__s_abdul_basit_murattal_023__dual_voice.flac",
+]

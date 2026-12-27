@@ -9,12 +9,15 @@ takes: the engine's own extraction, its models loaded once in this process, the 
 With --logprobs the main model is not run on the recording: its saved output is read from DIR/<file name>.npy, for the
 census. No `logprobs-main.npy` is written then.
 
-It can be stopped and started at any time: a recording that has a `result.json` is not run again, and what a stopped
-one had cached is thrown away. It runs with the server's own Python, not with this workspace's: engine1-fork's
-libraries are installed there (requirements-engine.txt), and `libraries.txt` in REFERENCE says which.
+It can be stopped and started at any time: a recording that has a result that counts is not run again, and what a
+stopped one had cached is thrown away. It ends with 0 when all are done, with 3 when some failed three times (the last
+line names them), and with anything else when it could not go on.
+
+It runs with the server's own Python, not with this workspace's: engine1-fork's libraries are installed there
+(requirements-engine.txt), and `libraries.txt` in REFERENCE says which.
 
 engine1-fork goes on when a model or a pass fails, with a poorer result and a line in its log. Such a result does not
-count here: it is not kept, and the recording is tried again.
+count here: it is not kept, and the recording is tried again. A result kept earlier is held to the same.
 """
 
 import argparse
@@ -22,6 +25,7 @@ import hashlib
 import importlib
 import json
 import os
+import shutil
 import sys
 import time
 import traceback
@@ -32,6 +36,9 @@ HEAD = "6948987e7d098282bcf5caf4dc0dae4086fe10ec"
 ROOM_GB = 3.6
 """The third model is loaded only when 2.9 GB are free at that moment, and left out otherwise. So a recording starts
 only when there is room."""
+FULLEST = 0.89
+"""How full the disk may be when a recording begins. The owner is told before it is 90 % full, and others write too."""
+NOT_DONE = 3
 SETTINGS = {
     # as quran_worker.py sets them, for one engine in CPU mode
     "MKL_ENABLE_INSTRUCTIONS": "AVX512",
@@ -75,10 +82,17 @@ class Engine1:
             raise SystemExit("the second or the third model is missing: this would not be the reference")
         self._acoustic, self.timeline.ctc_logprobs = self.timeline.ctc_logprobs, self._keep_acoustic
         self._run_wav, self.pipeline.run_wav = self.pipeline.run_wav, self._keep_analysis
-        for module, name in ((second, "logprobs"), (second, "read_text"), (third, "logprobs")):
+        for module, name in (
+            (second, "logprobs"),
+            (second, "read_text"),
+            (third, "logprobs"),
+            (analysis, "_enhance_fill"),
+            (self.repair, "whisper_text"),
+            (load("analyze_video"), "read_window"),
+        ):
             self._tell_failures(module, name)
-        self._tell_failures(analysis, "_enhance_fill")
         self.timeline.get_ctc_model()
+        self.compiled = self.timeline._CTC[0]
         self.kept: dict[str, Any] = {}
         self.logprobs: dict[str, Any] = {}
         self.failed: list[str] = []
@@ -98,19 +112,18 @@ class Engine1:
 
     def run(self, file: str) -> dict[str, Any]:
         self.file, self.kept, self.logprobs, self.failed = file, {}, {}, []
+        self.timeline._CTC[0] = self.compiled  # after one failure engine1-fork would stay with the plain model
         stages: dict[str, float] = {}
         try:
             result: dict[str, Any] = self.pipeline.run(file, None, None, stages=stages, verbose=False)
         except self.extraction.AudioInputError as e:
             result = self.extraction.error_json(Path(file).name, e.code, e.message)
         self.check_tree()
-        if self.kept.get("ear3_skipped"):
-            self.failed.append("the third model was left out, for want of memory")
+        self.failed += told_by_the_engine(self.kept.get("diag"), self.kept.get("ear3_skipped"))
         if self.timeline._CTC[0] is self.timeline._EAGER[0]:
             self.failed.append("the compiled main model failed, and the plain one took its place")
-        self.failed += [f"pass {d['p']}: {d.get('error')}" for d in self.kept.get("diag") or [] if "-error" in d["p"]]
         if self.failed:
-            raise RuntimeError("; ".join(self.failed))
+            raise RuntimeError("; ".join(dict.fromkeys(self.failed)))
         self.kept |= {"file": file, "stages": stages, "extracted": self.timeline.LAST_EXTRACT[0]}
         return result
 
@@ -143,6 +156,30 @@ class Engine1:
                 raise SystemExit(f"{name} was loaded from {file}, not from {self.tree}")
 
 
+def told_by_the_engine(diag: list[dict[str, Any]] | None, third_left_out: bool | None) -> list[str]:
+    """What went wrong by engine1-fork's own account, which it writes into its diagnostics and nowhere else."""
+    wrong = [f"pass {d['p']}: {d.get('error')}" for d in diag or [] if "-error" in d["p"]]
+    return wrong + (["the third model was left out, for want of memory"] if third_left_out else [])
+
+
+def counts(out: Path) -> bool:
+    """Is there a result in this folder, and one that counts?"""
+    if not (out / "result.json").exists():
+        return False
+    about = json.loads((out / "result.json").read_text(encoding="utf-8"))["about"]
+    diag = json.loads((out / "passes.json").read_text(encoding="utf-8"))["diag"]
+    wrong = told_by_the_engine(diag, about.get("ear3_skipped"))
+    if wrong:
+        print(f"{out.name}: the result that is there does not count, and is made again: {'; '.join(wrong)}", flush=True)
+    return not wrong
+
+
+def check_disk(folder: Path) -> None:
+    disk = shutil.disk_usage(folder)
+    if disk.used / (disk.used + disk.free) > FULLEST:
+        raise SystemExit(f"the disk is more than {100 * FULLEST:.0f} % full")
+
+
 def available_gb() -> float:
     for line in Path("/proc/meminfo").read_text().splitlines():
         if line.startswith("MemAvailable"):
@@ -165,8 +202,9 @@ def write(path: Path, document: object) -> None:
     part.replace(path)
 
 
-def one(engine: Engine1, name: str, file: str, out: Path) -> str:
+def one(engine: Engine1, file: str, out: Path) -> str:
     """Runs one recording and writes what it gave; the answer is for the log. Raises when it does not count."""
+    check_disk(engine.tree)
     while (free := available_gb()) < ROOM_GB:
         print(f"waiting for memory: {free:.1f} GB available", flush=True)
         time.sleep(60)
@@ -196,7 +234,7 @@ def main() -> None:
         raise SystemExit("the frozen copy is not the commit this script is for")
     check_data(reference)
     recordings = [line.split("\t")[:2] for line in a.list.read_text().splitlines() if line.strip()]
-    left = [(name, file) for name, file in recordings if not (results / name / "result.json").exists()]
+    left = [(name, file) for name, file in recordings if not counts(results / name)]
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
     engine = Engine1(reference / "tree", a.logprobs)
     engine.check_tree()
@@ -204,7 +242,7 @@ def main() -> None:
         again = []
         for i, (name, file) in enumerate(left, 1):
             try:
-                print(f"{i}/{len(left)} {name}: {one(engine, name, file, results / name)}", flush=True)
+                print(f"{i}/{len(left)} {name}: {one(engine, file, results / name)}", flush=True)
             except Exception:
                 print(f"{i}/{len(left)} {name}: FAILED\n{traceback.format_exc()}", flush=True)
                 again.append((name, file))
@@ -213,7 +251,8 @@ def main() -> None:
             print("REFERENCE_DONE", flush=True)
             return
         print(f"{len(left)} to try again", flush=True)
-    raise SystemExit(f"not done: {[name for name, _ in left]}")
+    print(f"NOT DONE: {' '.join(name for name, _ in left)}", flush=True)
+    sys.exit(NOT_DONE)
 
 
 if __name__ == "__main__":
