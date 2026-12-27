@@ -5,9 +5,10 @@ from pathlib import Path
 from tests.parity.prepared import differences
 from tests.parity.recordings import Recording, census, fast_set
 from tests.parity.report import PARTS, report
+from tests.parity.steps import follow
 
 IN_PART = 3
-"""The exit code when nothing is wrong with what was compared, and something was left out on request."""
+"""The exit code when nothing is wrong with what was compared, and something was not compared."""
 
 
 def main() -> int:
@@ -23,6 +24,9 @@ def main() -> int:
         "--without", action="append", default=[], choices=PARTS, help="do not compare this; may be repeated"
     )
     calls.add_parser("prepare").add_argument("reference", type=Path)
+    stepping = calls.add_parser("steps")
+    stepping.add_argument("reference", type=Path)
+    stepping.add_argument("new", type=Path)
     a = args.parse_args()
 
     listed = census() if a.census else fast_set()
@@ -34,6 +38,10 @@ def main() -> int:
         return 0
     if a.call == "prepare":
         return prepare(recordings, a.reference, left_out=len(listed) - len(recordings))
+    if a.call == "steps":
+        followed = follow(recordings, a.reference, a.new, left_out=len(listed) - len(recordings))
+        print(followed.text(), end="")
+        return 1 if followed.parted else IN_PART if followed.not_compared else 0
     made = report(recordings, a.reference, a.new, without=a.without, left_out=len(listed) - len(recordings))
     print(made.text(), end="")
     return (IN_PART if made.left_out else 0) if made.passes else 1

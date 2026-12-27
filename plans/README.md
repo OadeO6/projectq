@@ -162,6 +162,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
    - The comparison was reviewed four times by a subagent that changed real results in ways that would hurt a viewer. At first it called an empty result "the same"; at the end about 5,400 changes of 41 kinds were all reported but one kind, which its answer names as not compared, and none of 312 changed results passed under an older verdict.
    - Three functions of engine1-fork never ran in the fast set (`held_ends`, `rescue_keeps`, `skel_ambiguous`), and four of its passes changed something in one recording only: whoever moves them has less to go by.
 2. **What a comparison needs on the new side:** the package's own runner, the way in for saved output, the table instead of the translations inside `listen`.
+   **Built on 2026-12-27 as far as it goes without the second half of `listen`** (`docs/engine.md`, "Before the first comparison"): the runner, the folder of models, the table, and `python -m tests.parity steps`, which names the first step in which two engines differ. The way in for saved output and `passes.json` come with the second half.
 3. **`prepare`.** Done when the samples have the same hash for every file of the fast set, and the refused files the same codes.
    **Done on 2026-12-27,** after four rounds of review.
    - All 174 files of the fast set give engine1-fork's hash, warnings or error code (`python -m tests.parity prepare`). Where it answers otherwise on purpose stands in `docs/engine.md`, "`prepare`, as it is now".
@@ -169,6 +170,10 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
    - The review by a subagent found that a good video failed for good when Matroska could not hold its sound or ffmpeg could not read its subtitles, that the copied sound told where the video was taken, that an MP4 without its last bytes lost its late start, and that a disk failing halfway gave half the sound without a word. Its second look found that our own choice among several sounds refused a good video whose default sound is empty, and could take another sound than the one that is heard: now ffmpeg chooses, and is asked which.
    - The light worker calls it, in a process of its own for each file (`workers/src/projectq_workers/preparing.py`).
 4. **`listen`,** as it is. Done when the fast set passes from the files.
+   **Under way.** The first half, from the sound to the main model's numbers, gives the reference's numbers to the bit on 21 recordings (2026-12-27).
+   - Then the second half, in the order in which the words are made, each part held against the reference with `steps`: the text and what is measured of the sound, up to the first words (`decode`); the passes in their order; the last passes and the captions.
+   - 21 of the 174 recordings ask the reading model for more verses after a first round of passes, and may then be decoded a second time. The reference keeps the words of the last round only, so these can be compared from `decode` on only when all passes are there.
+   - How many recordings a pass changes says how much it can be trusted once it is moved: `B`, `U`, `M`, `T` and `W` change 44 to 75 of them, `Z`, `V`, `J` and `surah-open` one each.
 5. **`render`,** and with it the comparison of whole caption files. Done when the fast set passes in Yusuf Ali, and the other Sources once.
 6. **The checkpoint:** the census passes, and the package takes the place of the stand-in behind the CPU node.
 7. **The clean-up,** step by step (`docs/engine.md`, "What changes, and in which order"), each checked with the fast set.

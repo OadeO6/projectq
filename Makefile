@@ -63,4 +63,4 @@ generated: .tools/oapi-codegen .tools/sqlc
 .tools/golangci-lint: dev/golangci-lint.sh
 	@dev/golangci-lint.sh $@
 .venv: pyproject.toml uv.lock packages/contracts/pyproject.toml packages/engine/pyproject.toml workers/pyproject.toml
-	@mkdir -p .tools && uv sync --all-packages --locked --quiet && touch .venv
+	@mkdir -p .tools && uv sync --all-packages --all-extras --locked --quiet && touch .venv
