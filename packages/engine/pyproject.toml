@@ -7,6 +7,27 @@ dependencies = [
     "numpy==2.5.4",  # to the digit what engine1-fork runs with, until no recording is worse (docs/engine.md)
 ]
 
+[project.optional-dependencies]
+# What the models need: 1.5 GB that a worker without `listen` does not install. Versions as above, to the digit.
+listen = [
+    "ctranslate2==4.8.3",
+    "faster-whisper==1.2.1",
+    "numba==0.68.0",
+    "onnxruntime==1.31.0",
+    "scipy==1.18.1",
+    "soundfile==0.14.0",
+    "torch==2.14.1",
+    "transformers==5.20.2",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }  # the build for processors only: with the one for GPUs come gigabytes of NVIDIA's
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [build-system]
 requires = ["uv_build>=0.13,<0.15"]
 build-backend = "uv_build"
