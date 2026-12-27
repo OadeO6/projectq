@@ -53,12 +53,12 @@ def _prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     if not _read_through(file):
         raise refused("empty_file")
     declared = look(file)
-    turned = declared.channels == 2 and _cancel_each_other(file, declared.heard)
+    turned = declared.sound.paired and _cancel_each_other(file, declared.sound.stream)
     samples = _decode(file, declared, turned, most=longest * RATE // 1000)
     tools.store(samples, sound)
-    copied = tools.copy_track(file, declared.heard, declared.codec, track) if declared.video else None
+    copied = tools.copy_track(file, declared.sound, track) if declared.sound.video else None
     warnings = _warnings(len(samples) / RATE, declared, turned)
-    if declared.video and not copied:  # the video itself is kept, and its sound can still be taken from it (R29)
+    if declared.sound.video and not copied:  # the video itself is kept, and its sound can still be taken from it (R29)
         warnings.append("track_not_copied")
     return Prepared(
         sound_hash=hashlib.sha256(samples).hexdigest(),
@@ -81,21 +81,21 @@ def _read_through(file: Path) -> int:
 
 def _decode(file: Path, declared: Declared, turned: bool, most: int) -> Samples:
     mix = [_SECOND_CHANNEL_TURNED] if turned else []
-    samples = _samples(file, declared.heard, most, mix)
+    samples = _samples(file, declared.sound.stream, most, mix)
     silence, edit = 0, declared.edit
     if edit and abs(len(samples) / RATE - edit.seconds) > _SLACK:  # ffmpeg has not followed the edit list
         cut = f"atrim=start_sample={edit.start}:end_sample={edit.start + edit.length},asetpts=PTS-STARTPTS"
-        samples = _samples(file, declared.heard, most, [cut, *mix], "-ignore_editlist", "1")
+        samples = _samples(file, declared.sound.stream, most, [cut, *mix], "-ignore_editlist", "1")
         silence = round(edit.silence * RATE)
     if silence + len(samples) > most:  # asked before the silence is made: a small file may declare days of it
         raise refused("too_long")
     return np.concatenate([np.zeros(silence, samples.dtype), samples]) if silence else samples
 
 
-def _samples(file: Path, number: int, most: int, filters: list[str], *before: str) -> Samples:
+def _samples(file: Path, stream: int, most: int, filters: list[str], *before: str) -> Samples:
     """One more than `most` when there are more."""
     how = ["-af", ",".join(filters)] if filters else []
-    samples = np.frombuffer(tools.decode(file, number, most + 1, *how, before=before), "<i2")
+    samples = np.frombuffer(tools.decode(file, stream, most + 1, *how, before=before), "<i2")
     if not len(samples):
         raise refused("no_audio_samples")
     if len(samples) < RATE // 10:
@@ -103,7 +103,7 @@ def _samples(file: Path, number: int, most: int, filters: list[str], *before: st
     return samples
 
 
-def _cancel_each_other(file: Path, number: int) -> bool:
+def _cancel_each_other(file: Path, stream: int) -> bool:
     """Has one of two channels been turned upside down? Mixed into one, as everything here is heard, they would be
     silence. It comes from a wrong cable, or from a program that wrote one voice into both channels.
 
@@ -111,7 +111,7 @@ def _cancel_each_other(file: Path, number: int) -> bool:
     mix, so half of it is far from any of them.
     """
     try:
-        both = tools.decode(file, number, 120 * RATE, "-t", "120", channels=2)
+        both = tools.decode(file, stream, 120 * RATE, "-t", "120", channels=2)
     except EngineError as failed:
         if failed.retryable:
             raise
