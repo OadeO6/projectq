@@ -106,7 +106,7 @@ Both sides check every document against its schema and its rules. A result is ke
 - An engine dies with its node (`PR_SET_PDEATHSIG`).
 - Cancel means killing the engine process. The next job then pays the reload (about 70 s on CPU), so it is loaded again at once, not when the next job comes [built]. A spare would hide the wait and cost 4 GB [not now].
 - Without network, a node finishes its work and delivers it when the connection returns.
-- On the main server the node runs under CPU and memory limits, so that it cannot starve the API: an engine can reach 6 GB [proposed].
+- On the main server the node runs under CPU and memory limits, so that it cannot starve the API [proposed]. Not under 10 GB for each engine, or its captions get worse (`engine.md`): whether the main server has room for one beside everything else is open.
 - Adding a node: install, give it a token, start it. Removing one: stop it with enough grace; it takes no new work, finishes what it has, and leaves [tested].
 
 **One image per engine build**, made from one lockfile, in a CPU and a GPU variant. Servers and Modal run that image, so "which code made this" has one answer everywhere, and a node says which build it runs. [proposed]

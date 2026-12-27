@@ -212,4 +212,7 @@ class Listener:
             crashed = bool(said.get("fatal"))
             raise Fault("recognize", "engine_crashed" if crashed else "engine_failed", True, str(said.get("error")))
         made_by = {"engine": "0", "build": self._engine.build, "models": "engine1-fork", "mode": "cpu"}
-        return recognition(json.loads(out.read_text()), made_by)
+        heard = recognition(json.loads(out.read_text()), made_by)
+        if any(note.code == "third_ear_skipped_low_memory" for note in heard.notes):
+            log.error("this node has too little memory: a model was left out, and words may be wrong (docs/engine.md)")
+        return heard

@@ -115,6 +115,14 @@ def test_it_is_loaded_once_for_many_recordings(engine: Engine1, tmp_path: Path) 
     assert starts(engine) == 1
 
 
+def test_too_little_memory_is_said_loudly(engine: Engine1, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    warned = FOUND["summary"] | {"warnings": [{"code": "third_ear_skipped_low_memory", "message": "for people"}]}
+    (tmp_path / "result").write_text(json.dumps(FOUND | {"summary": warned}))
+    heard = Listener(engine).listen(tmp_path / "one.flac", Event())
+    assert [note.code for note in heard.notes] == ["third_ear_skipped_low_memory"]
+    assert "too little memory" in caplog.text
+
+
 def test_a_stop_kills_it_and_the_next_recording_finds_a_new_one(engine: Engine1, tmp_path: Path) -> None:
     listener, stop = Listener(engine), Event()
     soon(listener.loaded)
