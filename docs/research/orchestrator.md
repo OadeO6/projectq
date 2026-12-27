@@ -52,7 +52,7 @@ Version 0.124.6, Python SDK 2.1.1. "Tested" refers to `spikes/hatchet/README.md`
 
 - The Python SDK's OpenTelemetry add-on (`HatchetInstrumentor`) sends every span to Hatchet unless told otherwise; not used (decision 0016). The Go SDK writes the trace into a run's metadata by itself (tested).
 
-- An idempotency key belongs to the task's declaration, as an expression over the input, and so to the worker that registers it. A second start gives an error that holds the id of the first run, also after that run ended or failed, until the key's time is up (tested). The key is taken before the run is stored, so a run can still be lost: the reconciler stays.
+- An idempotency key belongs to the task's declaration, as an expression over the input, and so to the worker that registers it. A second start gives an error that holds the id of the first run, also after that run ended or failed, until the key's time is up (tested). The key and the run are stored in one transaction (read), so a start that failed gives the key back. The reconciler stays all the same: for a task name nobody registered, and for a lost database.
 
 **Good to know**
 - Two servers, two answers: runs are started through the engine (gRPC), read and cancelled through the dashboard's container (REST). Either can be away alone, so `/readyz` shows them as two.

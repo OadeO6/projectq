@@ -83,7 +83,7 @@ Rules:
 | **A stage runs long** | over 3× the usual time for that mode and length | history per stage; slow, not yet stuck |
 | **A job is stuck** | no heartbeat for 30 s | Hatchet then moves it (tested: 28 s) |
 | **Jobs fail** | over 5 % in an hour, or 3 in a row on one node | one bad file is normal; a pattern is not |
-| **Sending is stuck** | the oldest Dispatch to be sent (`data-model.md`) waits over 1 minute | it goes out within a second when all is well; this shows before a job is late |
+| **Sending is stuck** | the oldest Dispatch to be sent has been due for over 1 minute (`data-model.md`) | it goes out within a second when all is well; this shows before a job is late |
 | **Hatchet drops jobs** | the reconciler sent any job again | it should never be needed in normal running |
 | **Nodes** | fewer online than configured; an engine restarted twice in an hour | |
 | **GPU spending** | 80 % of the day's limit; 100 % | R30 |
