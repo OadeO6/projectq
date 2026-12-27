@@ -6,7 +6,11 @@
 # there is; to that were added the cases its docs/ISSUES.md names as hard and the diagnostics cannot show. So a pass
 # that was broken on the way here has a recording that needs it. `why` names the class; the letters are engine1-fork's
 # names of its passes. What those 606 never made happen, nothing here proves: a pass that never fires in them, a file
-# that is refused (but for the small files below).
+# that is refused (but for the small files below). A caption that goes on into the next verse is not here because it
+# cannot occur: engine1-fork always cuts at the end of a verse, and none of 28 785 saved results has one.
+#
+# In the reference's own results five passes work in one recording only: J, V, Z-said, foreign and surah-open. For all
+# but `foreign` no saved result of any version knows a second one.
 #
 # 4.8 hours of sound in all.
 recordings = 174
