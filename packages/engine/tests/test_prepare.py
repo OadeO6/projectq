@@ -1,6 +1,7 @@
 """`prepare`, on files made here with ffmpeg. That it gives what engine1-fork gave, on real recordings, is shown by
 `python -m tests.parity prepare` (docs/engine.md)."""
 
+import errno
 import hashlib
 import os
 import struct
@@ -8,8 +9,8 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from pathlib import Path
-from typing import get_args
+from pathlib import Path, PosixPath
+from typing import IO, Any, get_args
 
 import numpy as np
 import pytest
@@ -46,8 +47,9 @@ def refusal(file: Path, longest: int = HOUR) -> EngineError:
     return failed.value
 
 
-def samples(file: Path) -> NDArray[np.int16]:
-    read = ["ffmpeg", "-v", "error", "-i", str(file), "-f", "s16le", "-"]
+def samples(file: Path, *which: str) -> NDArray[np.int16]:
+    """What ffmpeg by itself makes of a file, as the engine hears it."""
+    read = ["ffmpeg", "-v", "error", "-i", str(file), *which, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
     return np.frombuffer(subprocess.run(read, check=True, capture_output=True).stdout, "<i2")
 
 
@@ -71,6 +73,7 @@ def test_a_video_gives_the_sound_that_is_heard_and_its_own_untouched(tmp_path: P
     heard = samples(tmp_path / "sound")
     assert hashlib.sha256(heard.tobytes()).hexdigest() == made.sound_hash, "of the samples, not of the FLAC file"
     assert made.duration == round(len(heard) / 16) and abs(made.duration - 2000) < 30, "milliseconds at 16 kHz"
+    assert np.array_equal(heard, samples(video)), "ffmpeg's own decoding, where it has followed the edit list"
     assert packets(tmp_path / "track") == packets(video)
     assert (made.track, made.warnings) == ("audio/mp4", ())
     assert made.decoder.startswith("ffmpeg 6.1.1"), "another version may give other samples (record 0008)"
@@ -79,25 +82,98 @@ def test_a_video_gives_the_sound_that_is_heard_and_its_own_untouched(tmp_path: P
 @pytest.mark.parametrize(
     ("name", "codec", "kind"),
     [
-        ("video.mkv", "libmp3lame", "audio/mpeg"),
-        ("video.webm", "libopus", "audio/ogg"),
-        ("video.mkv", "flac", "audio/flac"),
-        ("video.mov", "pcm_s16be", "audio/x-matroska"),
+        ("video.mp4", "aac", "audio/mp4"),
+        ("video.mp4", "libmp3lame", "audio/mp4"),
+        ("video.mkv", "flac", "audio/mp4"),
+        ("video.webm", "libopus", "audio/webm"),
+        ("video.mkv", "libvorbis", "audio/ogg"),
+        ("video.mov", "pcm_s16le", "audio/quicktime"),
+        ("video.mov", "pcm_s8", "audio/quicktime"),  # Matroska cannot hold it
+        ("video.mkv", "wavpack", "audio/x-matroska"),  # nothing else can
     ],
 )
-def test_the_sound_of_a_video_is_copied_whatever_its_codec(tmp_path: Path, name: str, codec: str, kind: str) -> None:
-    pictures = "libvpx" if name.endswith("webm") else "mpeg4"
-    video = make(tmp_path / name, *PICTURE, "-c:v", pictures, "-c:a", codec)
+def test_the_sound_of_a_video_is_copied_and_nothing_else(tmp_path: Path, name: str, codec: str, kind: str) -> None:
+    """Whatever its codec, with its late start, and with no word of what else the video tells: where it was taken,
+    for example."""
+    (tmp_path / "told").write_text(
+        ";FFMETADATA1\ntitle=SECRET\ncomment=SECRET\nlocation=+21.4225+039.8262/SECRET\n"
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=SECRET\n"
+    )
+    (tmp_path / "words.srt").write_text("1\n00:00:00,000 --> 00:00:02,000\nSECRET\n")
+    pictures, words = {"webm": ("libvpx", "webvtt"), "mkv": ("mpeg4", "srt")}.get(
+        name[-4:].strip("."), ("mpeg4", "mov_text")
+    )
+    late = ("-itsoffset", "1.5", "-f", "lavfi", "-i", f"aevalsrc={VOICE}:duration=2:sample_rate=48000")
+    more = (
+        "-i",
+        str(tmp_path / "words.srt"),
+        "-i",
+        str(tmp_path / "told"),
+        "-map",
+        "1:v",
+        "-map",
+        "2:a",
+        "-map",
+        "3:s",
+    )
+    told = ("-map_metadata", "4", "-map_chapters", "4", "-metadata:s:a", "title=SECRET", "-c:s", words)
+    video = make(tmp_path / name, *PICTURE, *late, *more, *told, "-c:v", pictures, "-c:a", codec, "-strict", "-2")
+    assert video.read_bytes().count(b"SECRET") >= 5
     assert prepared(video).track == kind and packets(tmp_path / "track") == packets(video)
+    assert b"SECRET" not in (tmp_path / "track").read_bytes()
+    ask = ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,start_time", "-of", "csv=p=0"]
+    streams = subprocess.run([*ask, str(tmp_path / "track")], check=True, capture_output=True, text=True).stdout
+    [(what, begins)] = [line.split(",")[:2] for line in streams.split()]
+    assert what == "audio" and abs(float(begins) - 1.5) < 0.03
 
 
-def test_of_several_tracks_the_one_that_is_heard_is_copied(tmp_path: Path) -> None:
-    both = ("-f", "lavfi", "-i", "sine=duration=2", "-map", "1:v", "-map", "2:a", "-map", "0:a", "-c:v", "mpeg4")
-    second = ("-disposition:a:0", "0", "-disposition:a:1", "default", "-c:a", "flac")
-    video = make(tmp_path / "video.mkv", *PICTURE, *both, *second)
+def test_the_comments_inside_a_vorbis_header_are_not_copied(tmp_path: Path) -> None:
+    video = make(tmp_path / "video.mkv", *PICTURE, "-c:v", "mpeg4", "-c:a", "libvorbis")
+    data = bytearray(video.read_bytes())
+    maker = data.index(b"\x03vorbis") + 7 + 4  # the first of the comments: which program wrote them
+    data[maker : maker + 6] = b"SECRET"
+    video.write_bytes(data)
+    assert prepared(video).track == "audio/ogg" and b"SECRET" not in (tmp_path / "track").read_bytes()
+
+
+@pytest.mark.parametrize(("name", "words"), [("video.mkv", "srt"), ("video.mp4", "ttml")])
+def test_of_several_sounds_one_is_heard_measured_and_copied(tmp_path: Path, name: str, words: str) -> None:
+    """The one that is marked as the default, here the second. Subtitles that ffmpeg cannot read do not disturb it."""
+    (tmp_path / "words.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nword\n")
+    late = ("-itsoffset", "1.5", "-f", "lavfi", "-i", f"aevalsrc={VOICE}:duration=2:sample_rate=44100")
+    more = ("-i", str(tmp_path / "words.srt"), "-map", "1:v", "-map", "0:a", "-map", "2:a", "-map", "3:s")
+    second = ("-disposition:a:0", "0", "-disposition:a:1", "default", "-c:v", "mpeg4", "-c:a", "aac", "-c:s", words)
+    video = make(tmp_path / name, *PICTURE, *late, *more, *second, "-strict", "-2", voice="0.1*sin(900*t)")
     made = prepared(video)
-    alone = prepare(tmp_path / "track", tmp_path / "again", tmp_path / "none", HOUR)
-    assert (made.track, alone.track) == ("audio/x-matroska", None) and alone.sound_hash == made.sound_hash
+    tracks = samples(video, "-map", "0:a:1"), samples(tmp_path / "track")
+    assert made.track == "audio/mp4" and np.array_equal(*tracks) and np.abs(tracks[0]).max() > 5000
+    if name == "video.mp4":  # with its edit list; of Matroska see docs/engine.md
+        assert abs(made.duration - 3500) < 30
+
+
+def test_without_a_default_it_is_the_one_with_the_most_channels(tmp_path: Path) -> None:
+    both = ("-f", "lavfi", "-i", "sine=duration=2", "-map", "1:v", "-map", "0:a", "-map", "2:a", "-map", "0:a")
+    second = ("-ac:a:1", "2", "-disposition:a", "0", "-c:v", "mpeg4", "-c:a", "aac")
+    video = make(tmp_path / "video.mkv", *PICTURE, *both, *second)
+    prepared(video)
+    heard = samples(tmp_path / "sound")
+    assert np.array_equal(heard, samples(video, "-map", "0:a:1")), "the second"
+    assert np.array_equal(heard, samples(video)), "and so does ffmpeg when nobody chooses"
+
+
+def test_a_track_that_cannot_be_copied_does_not_fail_the_video(tmp_path: Path) -> None:
+    """The table of an MP4 can name one piece of sound again and again: a small file would fill the disk."""
+    picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=60:rate=2", "-c:v", "mpeg4")
+    video = make(tmp_path / "video.mov", *picture, "-c:a", "pcm_s16le", "-movflags", "faststart", seconds=60)
+    data = bytearray(video.read_bytes())
+    chunks = data.index(b"stco", data.index(b"soun")) + 4
+    count = int.from_bytes(data[chunks + 4 : chunks + 8], "big")
+    first = data[chunks + 8 : chunks + 12]
+    data[chunks + 8 : chunks + 8 + 4 * count] = first * count
+    video.write_bytes(data[: int.from_bytes(first, "big") + 100_000])  # its first second, and the table
+    made = prepared(video)
+    assert (made.track, made.warnings) == (None, ("track_not_copied",)) and made.duration > 50_000
+    assert not (tmp_path / "track").exists()
 
 
 def test_a_cover_makes_no_video(tmp_path: Path) -> None:
@@ -107,12 +183,22 @@ def test_a_cover_makes_no_video(tmp_path: Path) -> None:
 
 
 def test_sound_that_begins_late_is_heard_when_it_is_played(tmp_path: Path) -> None:
-    """ffmpeg leaves the silence out, and each word would come 1.5 s too early."""
+    """ffmpeg leaves the silence out, and each word would come too early."""
     begins = []
-    for late in ("0", "1.5"):
+    for late in ("0", "0.2", "1.5"):
         assert prepared(late_video(tmp_path / "video.mp4", late)).warnings == ()
         begins.append(int(np.argmax(np.abs(samples(tmp_path / "sound")) > 1000)))
-    assert abs(begins[1] - begins[0] - 24_000) <= 16, "a video counts in milliseconds"
+    at_once, soon, later = begins
+    assert abs(soon - at_once - 3_200) <= 16 and abs(later - at_once - 24_000) <= 16, "a video counts in milliseconds"
+
+
+def test_so_it_is_in_a_file_that_broke_off_at_its_very_end(tmp_path: Path) -> None:
+    video = late_video(tmp_path / "video.mp4", "1.5")
+    whole = prepared(video)
+    data = video.read_bytes()
+    for lost in (1, 60):
+        video.write_bytes(data[:-lost])
+        assert prepared(video) == whole, lost
 
 
 def test_only_what_the_edit_list_plays_is_heard(tmp_path: Path) -> None:
@@ -141,6 +227,17 @@ def test_a_voice_that_two_channels_cancel_is_heard(tmp_path: Path) -> None:
     assert np.abs(heard.astype(int) - samples(tmp_path / "sound")).max() <= 1
 
 
+def test_less_than_a_second_is_too_little_to_judge_two_channels(tmp_path: Path) -> None:
+    short = make(tmp_path / "short.wav", voice=f"{VOICE}|-{VOICE}", seconds=0.9)
+    assert prepared(short).warnings == ("audio_very_short",)
+
+
+def test_only_two_channels_are_compared(tmp_path: Path) -> None:
+    """In front they cancel each other, and there is a voice in the middle: other rules mix six channels into one."""
+    around = make(tmp_path / "around.wav", voice=f"0.1*sin(900*t)|-0.1*sin(900*t)|0.02*{VOICE}|0|0|0")
+    assert prepared(around).warnings == () and np.array_equal(samples(tmp_path / "sound"), samples(around))
+
+
 @pytest.mark.parametrize(
     "voice",
     [
@@ -165,6 +262,14 @@ def test_a_download_that_broke_off_is_told(tmp_path: Path) -> None:
         whole.write_bytes(whole.read_bytes()[: whole.stat().st_size // 2])
         made = prepared(whole)
         assert made.warnings == ("audio_shorter_than_declared",) and 3000 < made.duration < 7000, name
+
+
+def test_a_missing_tenth_is_told_and_a_missing_moment_is_not(tmp_path: Path) -> None:
+    song = make(tmp_path / "song.m4a", "-movflags", "faststart", seconds=40)
+    data = song.read_bytes()
+    for part, warnings in ((0.9, ("audio_shorter_than_declared",)), (0.985, ())):
+        song.write_bytes(data[: int(len(data) * part)])
+        assert prepared(song).warnings == warnings, part
 
 
 def test_so_is_one_whose_length_can_only_be_guessed(tmp_path: Path) -> None:
@@ -218,6 +323,31 @@ def test_what_is_wrong_with_a_file_is_said_for_good(tmp_path: Path) -> None:
         assert code in get_args(FileCode), "the callers know it"
 
 
+def damaged(file: Path, box: bytes, at: int) -> Path:
+    """The same file with one other byte, so many after a name in it."""
+    data = bytearray(file.read_bytes())
+    data[data.index(box) + len(box) + at] ^= 0xFF
+    file.write_bytes(data)
+    return file
+
+
+def test_damaged_pictures_do_not_harm_the_sound(tmp_path: Path) -> None:
+    """ffprobe gives no answer then, because it opens the pictures too."""
+    pictures = ("-c:v", "libx265", "-x265-params", "log-level=none", "-c:a", "aac")
+    late = ("-itsoffset", "1.5", "-f", "lavfi", "-i", f"aevalsrc={VOICE}|-{VOICE}:duration=2:sample_rate=44100")
+    video = make(tmp_path / "video.mp4", *PICTURE, *late, "-map", "1:v", "-map", "2:a", *pictures)
+    whole = prepared(video)
+    assert whole.warnings == ("stereo_out_of_phase",)
+    assert prepared(damaged(video, b"hvcC", at=26)) == whole
+
+
+def test_a_damaged_sound_is_the_files_fault(tmp_path: Path) -> None:
+    """ffprobe breaks off here as well, and the decoding says why."""
+    song = damaged(make(tmp_path / "song.mka", "-c:a", "libvorbis"), b"\x05vorbis", at=2)
+    failed = refusal(song)
+    assert (failed.code, failed.retryable) == ("decode_failed", False), failed
+
+
 # Rule 1 of docs/security.md: a list of formats, at every call
 
 
@@ -269,7 +399,7 @@ def most_calls(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return late_video(tmp_path_factory.mktemp("video") / "video.mp4", "1", voice=f"{VOICE}|{VOICE}")
 
 
-CALLS = ("probe", "both channels", "decode", "decode by the edit list", "store", "version", "copy the track")
+CALLS = ("probe", "both channels", "decode", "decode by the edit list", "store", "copy the track", "version")
 
 
 def test_every_look_into_an_upload_has_the_list(most_calls: Path, wrapped: Wrapped) -> None:
@@ -289,6 +419,7 @@ ENDS = {
     "is killed": "kill -9 $$",
     "is asked to stop": "exit 255",
     "is not there": "exit 127",
+    "may not be started": "exit 126",
     "has no memory": "echo 'Error: Cannot allocate memory' >&2; exit 1",
     "has no memory and goes on": "echo 'Error: Cannot allocate memory' >&2",
     "breaks off its answer": "echo '{'; exit 1",  # ffprobe with too little memory, and not a word of that
@@ -313,12 +444,87 @@ def test_a_tool_that_does_not_end_by_itself_is_our_trouble(
 
 
 def test_so_is_a_place_that_cannot_be_read_or_written(tmp_path: Path) -> None:
-    song, there = make(tmp_path / "song.mp3"), tmp_path / "sound"
-    full, nowhere, missing = Path("/dev/full"), tmp_path / "no folder" / "sound", tmp_path / "missing"
-    for file, sound in ((song, full), (song, nowhere), (missing, there), (tmp_path, there)):
+    video, there = make(tmp_path / "video.mp4", *VIDEO), tmp_path / "there"
+    full, nowhere = Path("/dev/full"), tmp_path / "no folder" / "file"
+    for file in (tmp_path / "missing", tmp_path):
+        assert refusal(file).code == "internal", file
+    for sound, track in ((full, there), (nowhere, there), (there, full), (there, nowhere)):
         with pytest.raises(EngineError) as failed:
-            prepare(file, sound, tmp_path / "track", HOUR)
-        assert (failed.value.code, failed.value.retryable) == ("internal", True), (file, sound, failed.value)
+            prepare(video, sound, track, HOUR)
+        assert (failed.value.code, failed.value.retryable) == ("internal", True), (sound, track, failed.value)
+
+
+class HalfAFile:
+    def __init__(self, whole: IO[bytes], half: int) -> None:
+        self._whole, self._half = whole, half
+
+    def __enter__(self) -> "HalfAFile":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._whole.close()
+
+    def read(self, size: int) -> bytes:
+        if self._whole.tell() >= self._half:
+            raise OSError(errno.EIO, os.strerror(errno.EIO))
+        return self._whole.read(min(size, self._half))
+
+
+class FailsHalfway(PosixPath):
+    """A file on a disk that has lost the second half of it."""
+
+    def open(self, *args: Any, **how: Any) -> Any:
+        return HalfAFile(super().open(*args, **how), self.stat().st_size // 2)
+
+
+def test_a_disk_that_fails_halfway_does_not_give_half_the_sound(tmp_path: Path) -> None:
+    """ffmpeg takes it for the end of an Ogg file, and says nothing."""
+    song = make(tmp_path / "song.ogg")
+    failed = refusal(FailsHalfway(song))
+    assert (failed.code, failed.retryable) == ("internal", True) and "Input/output" in failed.message
+
+
+@pytest.mark.parametrize(
+    ("call", "says"),
+    [
+        ("probe", "echo '[]'"),
+        ("probe", """echo '{"streams": [{"codec_type": "audio"}]}'"""),
+        ("decode", "head -c 9999 /dev/zero"),
+        ("version", ":"),
+    ],
+)
+def test_so_is_nonsense_from_a_tool(most_calls: Path, wrapped: Wrapped, call: str, says: str) -> None:
+    wrapped(CALLS.index(call) + 1, f"{says}; exit 0")
+    failed = refusal(most_calls)
+    assert (failed.code, failed.retryable) == ("internal", True), failed
+
+
+def test_the_tools_end_with_the_process_that_called(most_calls: Path, wrapped: Wrapped, tmp_path: Path) -> None:
+    """Killing it is the only way to stop it."""
+    wrapped(CALLS.index("decode") + 1, f"echo $$ > {tmp_path}/tool; exec sleep 60")
+    begin = "import sys; from pathlib import Path; from projectq_engine import prepare; "
+    call = begin + "prepare(*map(Path, sys.argv[1:]), longest=9)"
+    outputs = (str(tmp_path / "sound"), str(tmp_path / "track"))
+    with subprocess.Popen([sys.executable, "-c", call, str(most_calls), *outputs]) as process:
+        until(lambda: (tmp_path / "tool").exists() and (tmp_path / "tool").read_text().strip() != "")
+        tool = int((tmp_path / "tool").read_text())
+        os.kill(tool, 0)  # it is there
+        process.kill()
+    until(lambda: not running(tool))
+
+
+def until(comes: Callable[[], bool]) -> None:
+    end = time.monotonic() + 20
+    while not comes():
+        assert time.monotonic() < end, "it does not come"
+        time.sleep(0.02)
+
+
+def running(process: int) -> bool:
+    try:
+        return "sleep" in Path(f"/proc/{process}/cmdline").read_text()
+    except OSError:
+        return False
 
 
 def test_a_tool_gets_no_more_memory_than_it_may_have(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -357,25 +563,14 @@ def test_more_sound_than_accepted_is_neither_written_nor_kept(tmp_path: Path) ->
     long = make(tmp_path / "long.aac", "-b:a", "192k", voice="if(lt(t\\,2)\\,random(0)-0.5\\,0)", seconds=100)
     assert declared_length(long) < 30, "it says that it is short"
     assert refusal(long, longest=30_000).code == "too_long" and not (tmp_path / "sound").exists()
-    assert len(tools.decode(long, 1000)) == 2 * 1000, "no more is taken than was asked for"
+    assert len(tools.decode(long, 0, 1000)) == 2 * 1000, "no more is taken than was asked for"
+
+
+def test_a_short_file_asks_for_no_more_memory_than_its_sound(tmp_path: Path) -> None:
+    assert prepared(make(tmp_path / "song.wav"), longest=10**12).duration == 2000
 
 
 def test_silence_that_is_only_declared_is_never_made(tmp_path: Path) -> None:
     video = late_video(tmp_path / "video.mp4", "4000000")
     assert video.stat().st_size < 100_000, "and it asks for 128 GB of silence"
     assert refusal(video).code == "too_long"
-
-
-def test_a_track_that_a_file_repeats_does_not_fill_the_disk(tmp_path: Path) -> None:
-    """The table of an MP4 can name one piece of sound again and again."""
-    picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=60:rate=2", "-c:v", "mpeg4")
-    video = make(tmp_path / "video.mov", *picture, "-c:a", "pcm_s16le", "-movflags", "faststart", seconds=60)
-    data = bytearray(video.read_bytes())
-    sound = data.index(b"soun")
-    chunks = data.index(b"stco", sound) + 4
-    count = int.from_bytes(data[chunks + 4 : chunks + 8], "big")
-    first = data[chunks + 8 : chunks + 12]
-    data[chunks + 8 : chunks + 8 + 4 * count] = first * count
-    video.write_bytes(data[: int.from_bytes(first, "big") + 100_000])  # its first second, and the table
-    assert refusal(video).code == "decode_failed"
-    assert (tmp_path / "track").stat().st_size < 2_000_000

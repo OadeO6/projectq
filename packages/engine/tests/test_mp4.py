@@ -39,10 +39,12 @@ def track(
     return box("trak", box("tkhd", bytes(80)), listed, media)
 
 
-def read(folder: Path, *tracks: bytes, before: bytes = b"", movie_clock: int = MOVIE_CLOCK) -> Track | None:
+def read(
+    folder: Path, *tracks: bytes, before: bytes = b"", movie_clock: int = MOVIE_CLOCK, number: int = 0, of: int = 1
+) -> Track | None:
     video = box("moov", head("mvhd", movie_clock, 0), *tracks)
     (folder / "video.mp4").write_bytes(box("ftyp", b"isom") + before + video)
-    return sound_track(folder / "video.mp4")
+    return sound_track(folder / "video.mp4", number, of)
 
 
 def edit(folder: Path, *edits: tuple[int, int, int], held: int = 5 * CLOCK) -> Edit | None:
@@ -90,11 +92,13 @@ def test_a_list_is_as_long_as_it_says_but_ends_with_its_box(tmp_path: Path) -> N
         assert found and list(found.edits) == ONE_STRETCH
 
 
-def test_only_a_video_with_one_sound_track_is_read(tmp_path: Path) -> None:
-    sound, picture = track(ONE_STRETCH), track([(9, 0, AS_RECORDED)], kind=b"vide")
+def test_the_sound_that_is_asked_for_is_read(tmp_path: Path) -> None:
+    sound, other, picture = track(ONE_STRETCH), track([]), track([(9, 0, AS_RECORDED)], kind=b"vide")
     assert read(tmp_path, picture, sound) == read(tmp_path, sound)
+    second = read(tmp_path, picture, other, sound, number=1, of=2)
+    assert second == read(tmp_path, sound) != read(tmp_path, picture, other, sound, number=0, of=2)
     assert read(tmp_path, picture) is None
-    assert read(tmp_path, sound, sound) is None
+    assert read(tmp_path, sound, sound) is None, "ffprobe counts one: who knows which"
 
 
 def test_a_table_that_makes_no_sense_is_left_to_ffmpeg(tmp_path: Path) -> None:
@@ -102,15 +106,24 @@ def test_a_table_that_makes_no_sense_is_left_to_ffmpeg(tmp_path: Path) -> None:
     assert read(tmp_path, track(ONE_STRETCH, clock=0)) is None
     assert read(tmp_path, sound, movie_clock=0) is None
     assert read(tmp_path, box("trak", box("mdia", box("hdlr", bytes(8), b"soun", bytes(12))))) is None
-    whole = tmp_path / "video.mp4"
-    read(tmp_path, sound)
-    data = whole.read_bytes()
-    for length in range(1, len(data)):
-        whole.write_bytes(data[:length])
-        assert sound_track(whole) is None, length
+    video = tmp_path / "video.mp4"
     for length in range(20):  # too short for its numbers, at the end of the file
-        whole.write_bytes(box("moov", sound, box("mvhd", bytes(length))))
-        assert sound_track(whole) is None, length
+        video.write_bytes(box("moov", sound, box("mvhd", bytes(length))))
+        assert sound_track(video, 0, 1) is None, length
+
+
+def test_of_a_file_that_broke_off_the_table_is_read_as_far_as_it_goes(tmp_path: Path) -> None:
+    told_last = 98  # bytes, of what a phone or ffmpeg writes after the tracks
+    late = track([(1_500, -1, AS_RECORDED), *ONE_STRETCH])
+    whole = read(tmp_path, late, box("udta", bytes(told_last - 8)))
+    video = tmp_path / "video.mp4"
+    data = video.read_bytes()
+    found = []
+    for length in range(1, len(data)):
+        video.write_bytes(data[:length])
+        found.append(sound_track(video, 0, 1))
+    assert whole and set(found) == {None, whole}, "all or nothing of it, and never something else"
+    assert set(found[-told_last:]) == {whole}
 
 
 def test_a_box_that_takes_no_room_is_the_last(tmp_path: Path) -> None:

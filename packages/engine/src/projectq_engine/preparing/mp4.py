@@ -63,37 +63,42 @@ class Track:
         return Edit(round(start * rate / self.clock), length, silence, silence + seconds) if length > 0 else None
 
 
-def sound_track(file: Path) -> Track | None:
-    """None: it has none or several, or its table cannot be read. What ffmpeg says of it counts then."""
+def sound_track(file: Path, number: int, of: int) -> Track | None:
+    """The track of a sound, by its number among the `of` that ffprobe counts. None: this is no MP4, or its table cannot
+    be read, or counts otherwise. What ffmpeg says of it counts then."""
     # Mapped, not read: a table can be as large as the file, and we want a few numbers of it.
     with file.open("rb") as opened, mmap(opened.fileno(), 0, access=ACCESS_READ) as data:
         try:
-            return _sound_track(data)
+            return _sound_track(data, number, of)
         except (error, IndexError):  # it ends in the middle of a number, or before it
             return None
 
 
-def _sound_track(data: mmap) -> Track | None:
+def _sound_track(data: mmap, number: int, of: int) -> Track | None:
     movie = next(_find(data, 0, len(data), b"moov"), None)
     if movie is None:
         return None
     sounds = [track for track in _find(data, *movie, b"trak") if _is_sound(data, track)]
-    if len(sounds) != 1:
+    if len(sounds) != of:
         return None
+    sound = sounds[number]
     of_movie = next(_find(data, *movie, b"mvhd"), None)
-    of_track = next(_find(data, *sounds[0], b"mdia", b"mdhd"), None)
+    of_track = next(_find(data, *sound, b"mdia", b"mdhd"), None)
     if of_movie is None or of_track is None:
         return None
     (movie_clock, _), (clock, held) = _clock(data, of_movie[0]), _clock(data, of_track[0])
     if not movie_clock or not clock:
         return None
-    listed = next(_find(data, *sounds[0], b"edts", b"elst"), None)
+    listed = next(_find(data, *sound, b"edts", b"elst"), None)
     edits = _edits(data, *listed) if listed else iter(())
     return Track(clock, movie_clock, held, tuple(islice(edits, 3)))
 
 
 def _find(data: mmap, start: int, end: int, *path: bytes) -> Iterator[tuple[int, int]]:
-    """Where the contents of the boxes of a name begin and end. path: the boxes to go into, and then that name."""
+    """Where the contents of the boxes of a name begin and end. path: the boxes to go into, and then that name.
+
+    A file that broke off ends in the middle of its last box, and of those around it. What is there of them counts.
+    """
     while start + 8 <= end:
         size, name = unpack_from(">I4s", data, start)
         inside = start + 8
@@ -102,8 +107,8 @@ def _find(data: mmap, start: int, end: int, *path: bytes) -> Iterator[tuple[int,
             inside += 8
         elif size == 0:  # it is the last
             size = end - start
-        after = start + size
-        if not inside <= after <= end:  # this is no box
+        after = min(start + size, end)
+        if after < inside:  # this is no box
             return
         if name == path[0] and len(path) == 1:
             yield inside, after
