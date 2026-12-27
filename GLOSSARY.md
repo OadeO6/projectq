@@ -38,10 +38,10 @@ _Avoid_: task, run (those are the orchestrator's words)
 The one piece of processing for an Audio and a kind of output. Any number of Jobs wait on it.
 
 **Dispatch**:
-One sending of a step to the orchestrator, with a priority: the prepare of an Upload, a Work in a mode, or a Rendering. Each can be sent more than once.
+One sending of a step to the orchestrator, with a priority: the prepare of an Upload, a Work in a mode, or a Rendering. Each can be sent more than once, by a new Dispatch; one Dispatch is one run.
 
 **Attempt**:
-One try at a Dispatch, on one node. Only the first result for a Work is accepted.
+One try at a Dispatch, on one node. Only the first result for a Work, a prepare or a rendering is accepted.
 
 **Mode**:
 `cpu` or `gpu`, chosen by a Product module for each Job.

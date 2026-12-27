@@ -49,7 +49,7 @@ Three rules hold it together:
 | 6 Render | light worker | The main Source, plus any the job asked for [decided 0002] |
 | 7 Tell | control plane | Event to the product module or caller, which notifies the user |
 
-The background loops (the sender, the **reconciler**, the checker) run as one copy at a time, each behind a Postgres advisory lock, so that several copies of the backend can serve traffic [decided 0015]. The reconciler compares every open job with Hatchet: one Hatchet does not know is sent again, one whose run failed for good is marked failed. Without it both would hang forever [tested]. The spike asks about one job at a time; the real one must ask for many at once, and wait a while after sending before it asks again.
+The background loops (the sender, the **reconciler**, the checker) run as one copy at a time, each behind a Postgres advisory lock, so that several copies of the backend can serve traffic [decided 0015]. The reconciler compares every open job with Hatchet: one Hatchet does not know is sent again, one whose run failed for good is marked failed. Without it both would hang forever [tested]. The spike asks about one job at a time; the real one must ask for many at once, and wait a while after sending before it asks (`data-model.md`, "Sending").
 
 The control plane starts each step when the one before it is recorded; there is no parent workflow [decided 0004]. Classifiers (R3) will be further tasks started after step 2, side by side with recognition; the job completes when all its required steps have.
 
@@ -121,7 +121,8 @@ Every task sets its own limits, because Hatchet's defaults would hurt us (`resea
 | What goes wrong | What happens | |
 |---|---|---|
 | No node online | The job waits and runs when one arrives | tested |
-| Hatchet drops or never got the job | The reconciler sends it again | tested |
+| Hatchet loses a run | The reconciler stores a new Dispatch, and it is sent again | tested |
+| Hatchet is away, or we stop between storing and sending | The Dispatch waits and is sent afterwards; its key keeps it to one run | key tested, the sender is M1 (`data-model.md`) |
 | A node dies mid-job | Restarted elsewhere after about 28 s | tested |
 | A node loses its network for a short time | Nothing; it carries on | tested, 12 s |
 | ... for longer | Another node runs the job too; the late copy is refused; the node works again afterwards | tested, 120 s |

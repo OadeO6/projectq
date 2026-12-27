@@ -50,7 +50,7 @@ Counts and times, in the Prometheus format, which every monitoring stack reads: 
 | `build_info` by `build` | the commit that is running (`BUILD`, set by the image; `make up` sets it from git) |
 | `go_*`, `python_*`, `process_*` | the runtimes, memory, CPU |
 
-- **From M1, added as each part is built:** jobs by state, time waiting per mode, time per stage, the age of the oldest Dispatch not sent, the reconciler's resends, Hatchet's slots, the day's GPU spending. Hatchet's engine has metrics of its own. The live stream of a job stays out of the request times: it lasts for minutes.
+- **From M1, added as each part is built:** jobs by state, time waiting per mode, time per stage, the age of the oldest Dispatch to be sent, the reconciler's resends, Hatchet's slots, the day's GPU spending. Hatchet's engine has metrics of its own. The live stream of a job stays out of the request times: it lasts for minutes.
 - **Labels stay few and bounded:** a route pattern, a status, a mode, never an id or anything a caller chose. An id per label would grow without end.
 - **Each package registers its own** with the registry it is given: the router its requests, `db` its pool, `health` its checks.
 
@@ -83,7 +83,7 @@ Rules:
 | **A stage runs long** | over 3× the usual time for that mode and length | history per stage; slow, not yet stuck |
 | **A job is stuck** | no heartbeat for 30 s | Hatchet then moves it (tested: 28 s) |
 | **Jobs fail** | over 5 % in an hour, or 3 in a row on one node | one bad file is normal; a pattern is not |
-| **A Dispatch is not sent** | the oldest one waits over 1 minute | it goes out within a second when all is well; this tells that sending is stuck before a job is late |
+| **Sending is stuck** | the oldest Dispatch to be sent (`data-model.md`) waits over 1 minute | it goes out within a second when all is well; this shows before a job is late |
 | **Hatchet drops jobs** | the reconciler sent any job again | it should never be needed in normal running |
 | **Nodes** | fewer online than configured; an engine restarted twice in an hour | |
 | **GPU spending** | 80 % of the day's limit; 100 % | R30 |
@@ -96,7 +96,7 @@ Rules:
 
 | How urgent | What | Where |
 |---|---|---|
-| **Now** | users are affected: the API down, GPU jobs failing or waiting, jobs stuck, spending at 100 % | a chat message to the owner's phone (a Telegram or Slack bot); repeated every 30 minutes until resolved |
+| **Now** | users are affected: the API down, GPU jobs failing or waiting, jobs or sending stuck, spending at 100 % | a chat message to the owner's phone (a Telegram or Slack bot); repeated every 30 minutes until resolved |
 | **Today** | spending at 80 %, a slow stage, a failure pattern, quality moving, upkeep | the same chat, once |
 | **Weekly** | jobs, minutes of audio, costs, waiting times, slowest stages, quality per build | a short summary |
 

@@ -11,7 +11,7 @@ Two people can upload the same sound at the same moment, one can cancel, and a n
 Every move on an Audio's Work locks the Audio's row first. That is one lock, taken in one order, instead of careful reasoning in each place. Under test all rules held; without the lock the same code left 22 of 2 400 jobs hanging (`../data-model.md`).
 
 ## Considered options
-- **Hatchet's own idempotency.** It drops the second request; it cannot make the second job wait for the first one's result.
+- **Hatchet's own idempotency.** It drops the second request; it cannot make the second job wait for the first one's result. (For another purpose, one run per Dispatch, it is used: `../data-model.md`, "Sending".)
 - **Only the database's uniqueness rule, no lock.** This is the version that hung: a job can join Work in the instant it finishes.
 
 ## Consequences
