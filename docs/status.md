@@ -14,7 +14,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Next
 
-**M1 step 3 (storage) and step 5 (the API) are under way** (the owner's go, 2026-12-28), by a second agent in the `projectq` Herdr tab; the first goes on with the workers and the engine. What is needed but not now, with the moment each must be done by: `plans/later.md`.
+**M1 step 3 (storage) and step 5 (the API) are under way** (the owner's go, 2026-12-27), by a second agent in the `projectq` Herdr tab; the first goes on with the workers and the engine. What is needed but not now, with the moment each must be done by: `plans/later.md`.
 
 **M1 steps 1 and 2 are done** (2026-12-27; evidence in `plans/README.md`): what is stored, the rules a job follows, and the sender, the reconciler and the checker, which run inside the backend. Nothing calls them yet: a job can be made only by a test, until steps 3 to 5.
 
