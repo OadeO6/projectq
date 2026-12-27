@@ -2,8 +2,9 @@
 
     python -m tests.parity list                        the fast set, as run_engine1.py reads it
     python -m tests.parity compare REFERENCE NEW       what differs, and whether that passes
+    python -m tests.parity prepare REFERENCE           `prepare` alone, run now over the files: the same sound?
 
-Both take `--census` in front, for the recordings of a checkpoint, and `--only NAME` for some of them. `fast_set.toml`
+All take `--census` in front, for the recordings of a checkpoint, and `--only NAME` for some of them. `fast_set.toml`
 says which recordings and why, `make_files.py` makes the small files among them, `run_engine1.py` the reference, and
 `queue.sh` runs it over all of them. `verdicts.toml` will hold what was decided about each structural difference after
 reading and listening.
