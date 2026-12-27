@@ -36,6 +36,9 @@ LOST = 60.0
 
 
 class NodeSettings(Settings):
+    build: str
+    """The commit it was built from. It is written into every Attempt: an unknown one would hide which code made a
+    result (R12)."""
     control_plane: str = Field(pattern=r"^https?://")
     """The backend's internal side: http://127.0.0.1:18101."""
     node_token_file: Path

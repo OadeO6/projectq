@@ -23,7 +23,7 @@ from projectq_contracts.recognition import Recognition
 from projectq_contracts.tasks import Output, PrepareInput, RenderInput
 from pydantic import ValidationError
 
-from projectq_workers import files, logs, node
+from projectq_workers import files, logs, node, preparing
 from projectq_workers.about import about
 from projectq_workers.attempt import Attempt, Given, carry_out
 from projectq_workers.control import Control
@@ -39,7 +39,7 @@ class LightSettings(node.NodeSettings):
 
 
 class Prepares(Protocol):
-    """engine.md's `prepare`, until the engine package has it: writes the sound (FLAC) and a video's own track."""
+    """engine.md's `prepare`: writes the sound (FLAC) and a video's own track."""
 
     def __call__(self, file: Path, sound: Path, track: Path, longest: int, stop: Event) -> dict[str, Any]: ...
 
@@ -155,8 +155,8 @@ def main() -> None:
     settings = LightSettings()
     engine = Engine1(settings.engine1_root, settings.engine1_python, settings.quran)
     renderer = Renderer(engine)
-    light = Light(engine.prepare, renderer.render, settings.renderer)
-    preparer, rendering = settings.control(engine.build), settings.control(settings.renderer)
+    light = Light(preparing.prepare, renderer.render, settings.renderer)
+    preparer, rendering = settings.control(settings.build), settings.control(settings.renderer)
     ready = {"renderer": renderer.loaded}
     node.run("light", settings, lambda hatchet: tasks(hatchet, light, preparer, rendering), settings.slots, ready)
 

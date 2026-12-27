@@ -123,7 +123,8 @@ class Usage(Model):
 
 
 class Track(Model):
-    """A video's own sound, copied unchanged and stored beside it (R29)."""
+    """A video's own sound, copied unchanged and stored beside it (R29). When it could not be copied there is none, and
+    the warning `track_not_copied`."""
 
     type: Annotated[str, StringConstraints(pattern=r"^audio/[a-z0-9.+-]+$")]
     bytes: Bytes

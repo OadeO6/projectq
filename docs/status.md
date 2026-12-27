@@ -20,7 +20,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **M1 step 4, the workers, is in `main` as far as it goes without steps 3 and 5, and is not done.** The light worker and the CPU node run as real programs against the real Hatchet, with a stand-in for the control plane; engine1-fork does the listening. What is left is in the plan.
 
-**Under way, with the owner's go of 2026-12-27:** the engine package (S3, M3), branch `engine-package` in `/home/ubuntu/projectq-engine`. The reference is complete over the fast set (174 recordings), and engine1-fork repeats itself exactly; the comparison was reviewed until its "PASSES" could be trusted. The census of 514 more recordings is running on this server at the lowest priority, for the checkpoints (`/home/ubuntu/projectq-engine-reference/README.md` says how far it is and how to stop it; it stops itself when the disk is more than 89 % full). Next is the move itself, `prepare` first.
+**Under way, with the owner's go of 2026-12-27:** the engine package (S3, M3), branch `engine-package` in `/home/ubuntu/projectq-engine`. The reference is complete over the fast set (174 recordings), and engine1-fork repeats itself exactly; the comparison was reviewed until its "PASSES" could be trusted. The census of 514 more recordings is there too, for the checkpoints (`/home/ubuntu/projectq-engine-reference/README.md`). The first of the three calls, `prepare`, is moved, and the light worker uses it. Next: `listen`.
 
 Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `research/orchestrator.md`). A new worktree takes its own local setup: `make up SLOT=1`.
 
