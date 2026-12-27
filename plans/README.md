@@ -135,7 +135,7 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    - Hatchet's database lost while a node works: it delivers, says at `/readyz` that it is not connected, ends by itself and, started again, takes work. Hatchet away for 2 minutes: it delivers meanwhile, was connected again 7.5 s after Hatchet was back, and stays (`tests/test_drills.py`).
    - The caption files of the contract's six examples come out exactly as they are there; uploads that are no good, too long, disguised or lying about their length are refused (`workers/tests/test_light.py`, with the real engine1-fork).
    - Four short real recordings through our `prepare` and `listen`: the same sound and the same Recognition as the reference's.
-   - 38 places where the code was broken on purpose: 37 are noticed. The one left is only a short cut: a file that declares itself too long is refused before it is decoded instead of after.
+   - 32 places where the code was broken on purpose: 31 are noticed. The one left is only a short cut: a file that declares itself too long is refused before it is decoded instead of after.
 
    Left: the whole path with the real control plane (a recording in, its caption file out, the same sound reused, another Source only rendered), and the trial's failure tests with real nodes (2, 3, 10 to 13 in `spikes/hatchet/README.md`).
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.
