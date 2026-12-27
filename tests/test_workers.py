@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import pytest
 from hatchet_sdk import Hatchet
@@ -47,6 +47,7 @@ class Node:
     def __init__(
         self, program: str, plane: Plane, folder: Path, engine: str = ENGINE, connects: bool = True, first: str = ""
     ) -> None:
+        plane.ours = OURS
         self.root = folder / "engine1"
         self.root.mkdir()
         (self.root / "COMMIT").write_text("6948987\n")
@@ -95,7 +96,7 @@ class Node:
 
 
 @pytest.fixture
-def plane(tmp_path: Path) -> Iterator[Plane]:
+def plane(alone: TextIO, tmp_path: Path) -> Iterator[Plane]:
     made = Plane(tmp_path)
     yield made
     made.close()
@@ -128,8 +129,13 @@ def control() -> Hatchet:
     return sender()
 
 
+OURS = uuid.uuid4().hex[:8]
+"""How the ids of this test run end. Hatchet also hands out what other tests have sent: the backend's use the same
+tasks, and what nobody took waits there for a day."""
+
+
 def new_id() -> str:
-    text = uuid.uuid4().hex
+    text = uuid.uuid4().hex[:24] + OURS
     return f"{text[:8]}-{text[8:12]}-7{text[13:16]}-8{text[17:20]}-{text[20:]}"
 
 
@@ -193,6 +199,13 @@ def test_the_light_worker(plane: Plane, light: Node, control: Hatchet, tmp_path:
 def to_hear(plane: Plane) -> None:
     order: dict[str, Any] = {"step": "recognize", "attempt": ATTEMPT, "mode": "cpu", "duration": 60_000}
     plane.order = order | {"read": plane.file("sound", b"flac")}
+
+
+def test_what_somebody_else_sent_is_not_wanted(plane: Plane, cpu: Node, control: Hatchet) -> None:
+    to_hear(plane)
+    foreign = recognize(control, new_id()[:-8] + "00000000")
+    eventually("it ends without work", lambda: status(control, foreign) == "COMPLETED")
+    assert not plane.asked and not cpu.heard()
 
 
 def test_the_cpu_node(plane: Plane, cpu: Node, control: Hatchet) -> None:

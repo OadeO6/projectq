@@ -4,6 +4,7 @@ import fcntl
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TextIO
 
 import pytest
 
@@ -15,24 +16,29 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 @pytest.fixture(scope="session")
-def worker(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
-    """A worker that is connected, with the workers' token, by its log."""
-    env = worker_settings("hatchet_worker_token")
-    log = tmp_path_factory.mktemp("worker") / "log"
-    # One at a time on this setup: Hatchet would hand one session's runs to the other's worker. The worker holds the
-    # lock as well, so one that was left behind is noticed too.
+def alone() -> Iterator[TextIO]:
+    """One test run at a time on this setup: Hatchet would hand one's runs to the other's worker. A worker may hold the
+    lock as well, so that one that was left behind is noticed too."""
     with (ROOT / "dev/run/tests.lock").open("w") as lock:
 
-        def alone() -> bool:
+        def mine() -> bool:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return False
             return True
 
-        eventually("no other test run, nor a worker it left behind, uses this setup", alone, 120)
-        with log.open("w") as out:
-            process = subprocess.Popen(WORKER, env=env, stdout=out, stderr=out, pass_fds=[lock.fileno()])
+        eventually("no other test run, nor a worker it left behind, uses this setup", mine, 120)
+        yield lock
+
+
+@pytest.fixture(scope="session")
+def worker(alone: TextIO, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """A worker that is connected, with the workers' token, by its log."""
+    env = worker_settings("hatchet_worker_token")
+    log = tmp_path_factory.mktemp("worker") / "log"
+    with log.open("w") as out:
+        process = subprocess.Popen(WORKER, env=env, stdout=out, stderr=out, pass_fds=[alone.fileno()])
     try:
         # A run sent before the worker has registered its task is lost without a trace (docs/research/orchestrator.md).
         eventually("the worker is connected", lambda: "waiting for tasks" in log.read_text())

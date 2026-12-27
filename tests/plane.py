@@ -26,6 +26,7 @@ class Plane:
         self.types: dict[str, str | None] = {}
         self.order: dict[str, Any] = {"step": "none"}
         self.wanted = True
+        self.ours = ""  # how the Dispatches of this test end: others are not wanted, as with the real control plane
         self.fail: list[int] = []  # the next answers of the control plane, instead of 200
         self.fail_files: list[int] = []
         self.slow = 0.0  # seconds before each answer to a report, and before each byte of a file
@@ -120,7 +121,10 @@ class Plane:
             self.order["step"]
         )
         kinds[what].model_validate_json(body)
-        self.asked.append((what, json.loads(body)))
+        said = json.loads(body)
+        if what == "start" and not said["dispatch"].endswith(self.ours):
+            return {"step": "none"}
+        self.asked.append((what, said))
         self.heard.set()
         if what == "start":
             return self.order
