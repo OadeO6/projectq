@@ -51,7 +51,11 @@ func (j *Jobs) Create(ctx context.Context, r Request) (Created, error) {
 			if !reflect.DeepEqual(asked(*old), r) {
 				return Created{}, ErrConflict
 			}
-			return Created{Job: old.Job.ID, Upload: old.Job.Upload}, nil
+			again := Created{Job: old.Job.ID}
+			if r.File != nil { // otherwise the upload it may have by now is another job's
+				again.Upload = old.Job.Upload
+			}
+			return again, nil
 		}
 
 		var audio queries.Audio
@@ -161,7 +165,7 @@ func (j *Jobs) Cancel(ctx context.Context, id uuid.UUID) error {
 		if waits, err := q.SomebodyWaits(ctx, work); err != nil || waits {
 			return struct{}{}, err
 		}
-		if _, err := q.EndWork(ctx, queries.EndWorkParams{ID: *work, State: "cancelled"}); err != nil {
+		if err := q.EndWork(ctx, queries.EndWorkParams{ID: *work, State: "cancelled"}); err != nil {
 			return struct{}{}, err
 		}
 		return struct{}{}, q.StopDispatches(ctx, queries.StopDispatchesParams{Work: work})
@@ -187,7 +191,7 @@ func admit(ctx context.Context, q *queries.Queries, job queries.Job, audio queri
 	}
 	to := decide(job.Force, k)
 	if to == begin && time.Since(audio.SoundMade) > soundLife { // it named an Audio, and nothing was uploaded for it
-		if err := q.CheckAgain(ctx, job.ID); err != nil {
+		if err := q.CheckAgain(ctx, queries.CheckAgainParams{ID: job.ID, Upload: &audio.Upload}); err != nil {
 			return err
 		}
 		return send(ctx, q, thing{job: &job.ID}, "", Priority(job.Priority))

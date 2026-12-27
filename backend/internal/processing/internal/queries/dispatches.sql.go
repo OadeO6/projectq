@@ -285,6 +285,16 @@ func (q *Queries) StopDispatches(ctx context.Context, arg StopDispatchesParams) 
 	return err
 }
 
+const stopQuietly = `-- name: StopQuietly :exec
+update processing.dispatches set stopped = statement_timestamp() where id = $1 and stopped is null
+`
+
+// Its run is over, or was never there: nothing is to be cancelled.
+func (q *Queries) StopQuietly(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, stopQuietly, id)
+	return err
+}
+
 const stopThese = `-- name: StopThese :exec
 update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null)
 where stopped is null and id = any($1::uuid[])

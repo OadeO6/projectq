@@ -24,6 +24,9 @@ where j.product = $1 and j.idempotency_key = $2;
 -- name: JobAudio :one
 select audio from processing.jobs where id = $1;
 
+-- name: JobUpload :one
+select upload from processing.jobs where id = $1;
+
 -- name: LockJob :one
 select * from processing.jobs where id = $1 for no key update;
 
@@ -31,9 +34,8 @@ select * from processing.jobs where id = $1 for no key update;
 update processing.jobs set state = 'checking', since = statement_timestamp(), uploaded = statement_timestamp() where id = $1;
 
 -- name: CheckAgain :exec
--- It named an Audio whose sound is gone: an upload it came from is prepared once more.
-update processing.jobs j set upload = (select u.id from processing.uploads u where u.audio = j.asked_audio order by u.created desc limit 1)
-where j.id = $1;
+-- It named an Audio whose sound is gone: the upload that came from is prepared once more.
+update processing.jobs set upload = $2 where id = $1;
 
 -- name: JobKnows :exec
 update processing.jobs set audio = $2 where id = $1;

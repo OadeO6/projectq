@@ -209,7 +209,7 @@ func TestAJobFromItsUploadToItsCaptions(t *testing.T) {
 	video.Track, video.Warnings = &contract.Track{Type: "audio/mp4", Bytes: 250098}, []string{"audio_shorter_than_declared"}
 	w.says(accepted)(w.j.Prepared(ctx, o.Attempt, video))
 	w.is(job, "queued")
-	if got := w.text(`select concat_ws(' ', track_key, track_type, track_bytes, warnings, decoder) from processing.uploads where id = $1`, made.Upload); got != "sound/"+made.Upload.String()+" audio/mp4 250098 {audio_shorter_than_declared} ffmpeg 6.1.1" {
+	if got := w.text(`select concat_ws(' ', track_key, track_type, track_bytes, warnings) from processing.uploads where id = $1`, made.Upload); got != "sound/"+made.Upload.String()+" audio/mp4 250098 {audio_shorter_than_declared}" {
 		t.Errorf("the upload knows %s", got)
 	}
 
@@ -224,12 +224,18 @@ func TestAJobFromItsUploadToItsCaptions(t *testing.T) {
 		t.Error(d)
 	}
 	for n, stage := range []string{"read", "acoustic", "acoustic"} {
-		if wanted, err := w.j.Progress(ctx, o.Attempt, contract.Progress{N: int64(n + 1), At: now(), Stage: stage}); err != nil || !wanted {
+		if wanted, err := w.j.Progress(ctx, o.Attempt, contract.Progress{N: int64(n + 1), At: "2026-12-24T09:15:03.480Z", Stage: stage}); err != nil || !wanted {
 			t.Errorf("progress: %t %v", wanted, err)
 		}
 	}
+	if got := w.text(`select to_char(at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.MS') from processing.events where stage = 'read'`); got != "2026-12-24 09:15:03.480" {
+		t.Errorf("the stage began at %s, by the worker's clock", got)
+	}
 	w.says(accepted)(w.recognized(o, "b1"))
 	w.is(job, "finishing")
+	if got := w.text(`select concat_ws(' ', build, engine, models, status) from processing.engine_builds`); got != "b1 0 m1 accepted" {
+		t.Errorf("the build is known as %s", got)
+	}
 
 	for i, source := range []string{"yusuf_ali", "pickthall"} {
 		r := w.rendering(job, source)
@@ -354,6 +360,29 @@ func TestCancellingTheLastStopsTheWork(t *testing.T) {
 	b := w.job("a", nil)
 	w.is(b, "finishing") // and the next gets it
 
+	// Three nodes were on the next one: one result of each build is kept.
+	c := w.job("c", nil)
+	d := w.only("work", w.work(c))
+	x, y, z := w.start(d, "b1"), w.start(d, "b1"), w.start(d, "b2")
+	w.ok(w.j.Cancel(t.Context(), c))
+	w.says(kept)(w.recognized(x, "b1"))
+	w.says(late)(w.recognized(y, "b1"))
+	w.says(kept)(w.recognized(z, "b2"))
+
+	// Cancelled, and asked for again while the first node was still at it: its result is the one that is waited for.
+	first := w.job("e", nil)
+	o = w.start(w.only("work", w.work(first)), "b1")
+	w.ok(w.j.Cancel(t.Context(), first))
+	second := w.job("e", nil)
+	w.sentToHatchet()
+	at2 := w.start(w.only("work", w.work(second)), "b1")
+	w.says(accepted)(w.recognized(o, "b1"))
+	w.is(second, "finishing")
+	if d := w.sent("work", w.work(second)); d[0].Live || !d[0].Cancel {
+		t.Errorf("the second run is not needed any more: %+v", d)
+	}
+	w.says(late)(w.recognized(at2, "b1"))
+
 	never := w.create(nil) // before there is a file, and before it is prepared
 	w.ok(w.j.Cancel(t.Context(), never))
 	w.ok(w.j.Uploaded(t.Context(), never))
@@ -367,6 +396,9 @@ func TestCancellingTheLastStopsTheWork(t *testing.T) {
 	}
 	w.says(kept)(w.j.Prepared(t.Context(), at.Attempt, sound("b", 1000)))
 	w.is(soon, "cancelled")
+	if got := w.text(`select count(*)::text from processing.uploads u join processing.audios a on a.id = u.audio join processing.jobs j on j.upload = u.id where j.id = $1`, soon); got != "1" {
+		t.Error("the upload's sound was found, and is not noted")
+	}
 	if err := w.j.Cancel(t.Context(), uuid.New()); !errors.Is(err, ErrUnknown) {
 		t.Errorf("a job that does not exist: %v", err)
 	}
@@ -407,6 +439,139 @@ func TestSomebodyMoreUrgentJoins(t *testing.T) {
 	if got := w.text(`select count(*)::text from processing.recognitions`); got != "1" {
 		t.Errorf("%s Recognitions", got)
 	}
+}
+
+func TestANodeThatFellSilentIsNotAtWork(t *testing.T) {
+	w := newWorld(t)
+	work := w.work(w.job("a", nil))
+	o := w.start(w.only("work", work), "b1")
+	silent := func() { w.exec(`update processing.attempts set heard = now() - interval '3 minutes'`) }
+	silent()
+	if _, err := w.j.Progress(t.Context(), o.Attempt, contract.Progress{N: 1, At: now(), Stage: "read"}); err != nil {
+		t.Fatal(err)
+	}
+	w.job("a", func(r *Request) { r.Priority = Waiting })
+	if n := len(w.sent("work", work)); n != 1 {
+		t.Errorf("sent %d times, although a node was heard a moment ago", n)
+	}
+	silent()
+	w.job("a", func(r *Request) { r.Priority = Waiting })
+	if d := w.sent("work", work); len(d) != 2 || d[0].Live || d[1].Priority != Waiting {
+		t.Errorf("nobody is at work: %+v", d)
+	}
+}
+
+func TestARenderingIsAsUrgentAsTheMostUrgentWhoWaits(t *testing.T) {
+	w := newWorld(t)
+	for i, order := range [][]Priority{{Background, Waiting, Normal}, {Waiting, Background, Normal}, {Normal, Background, Waiting}} {
+		name := fmt.Sprint(i)
+		var job uuid.UUID
+		for _, p := range order {
+			job = w.job(name, func(r *Request) { r.Priority = p })
+		}
+		for _, d := range w.sent("work", w.work(job)) {
+			if d.Live {
+				w.says(accepted)(w.recognized(w.start(d.ID, "b1"), "b1"))
+			}
+		}
+		if d := w.sent("rendering", w.rendering(job, "yusuf_ali")); len(d) != 1 || d[0].Priority != Waiting {
+			t.Errorf("%v wait: %+v", order, d)
+		}
+	}
+	low := w.job("x", func(r *Request) { r.Priority = Background })
+	w.says(accepted)(w.recognized(w.start(w.only("work", w.work(low)), "b1"), "b1"))
+	w.job("x", func(r *Request) { r.Priority = Waiting })
+	if d := w.sent("rendering", w.rendering(low, "yusuf_ali")); len(d) != 2 || d[0].Live || d[1].Priority != Waiting {
+		t.Errorf("somebody more urgent joined: %+v", d)
+	}
+}
+
+// Moves that have to wait for a lock: what they do afterwards, and the time they write down.
+func TestWaitingForALock(t *testing.T) {
+	w := newWorld(t)
+	hold := func(sql string, args ...any) (release func() string) {
+		t.Helper()
+		tx, err := w.pool.Begin(t.Context())
+		w.ok(err)
+		_, err = tx.Exec(t.Context(), sql, args...)
+		w.ok(err)
+		return func() (at string) {
+			t.Helper()
+			w.ok(tx.QueryRow(t.Context(), `select clock_timestamp()::text`).Scan(&at))
+			w.ok(tx.Commit(t.Context()))
+			return at
+		}
+	}
+	waits := func(what string, n int, move func() error) (done func()) {
+		t.Helper()
+		ended := make(chan error, n)
+		for range n {
+			go func() { ended <- move() }()
+		}
+		time.Sleep(300 * time.Millisecond)
+		if len(ended) != 0 {
+			t.Fatalf("%s did not wait", what)
+		}
+		return func() {
+			t.Helper()
+			for range n {
+				w.ok(<-ended)
+			}
+		}
+	}
+
+	job := w.create(nil)
+	release := hold(`select from processing.jobs where id = $1 for update`, job)
+	done := waits("the upload", 1, func() error { return w.j.Uploaded(t.Context(), job) })
+	at := release()
+	done()
+	if w.text(`select (uploaded > $2 and since > $2)::text from processing.jobs where id = $1`, job, at) != "true" {
+		t.Error("the upload is noted as earlier than the lock it waited for")
+	}
+
+	// The same result twice at once: the second is told the same.
+	o := w.start(w.only("job", job), "light")
+	release = hold(`select from processing.jobs where id = $1 for update`, job)
+	done = waits("the results", 2, func() error {
+		out, err := w.j.Prepared(t.Context(), o.Attempt, sound("a", 30020))
+		if err == nil && out != accepted {
+			err = fmt.Errorf("told %q", out)
+		}
+		return err
+	})
+	release()
+	done()
+	if n := w.text(`select count(*)::text from processing.events where stage = 'result'`); n != "1" {
+		t.Errorf("%s results", n)
+	}
+
+	audio := w.id(`select audio from processing.jobs where id = $1`, job)
+	w.ok(w.j.Cancel(t.Context(), job))
+	release = hold(`select from processing.audios where id = $1 for no key update`, audio)
+	done = waits("the job", 1, func() error {
+		_, err := w.j.Create(t.Context(), w.ask(func(r *Request) { r.File, r.Audio = nil, &audio }))
+		return err
+	})
+	at = release()
+	done()
+	if w.text(`select (created > $1)::text from processing.works where state = 'open'`, at) != "true" {
+		t.Error("the Work is older than the lock it was made under")
+	}
+
+	// A cancel reads that no Audio is known, and waits for the job. When the job has one after all, the Audio's lock comes first.
+	soon := w.create(nil)
+	w.ok(w.j.Uploaded(t.Context(), soon))
+	know := hold(`update processing.jobs set audio = $2, state = 'queued' where id = $1`, soon, audio)
+	done = waits("the cancel", 1, func() error { return w.j.Cancel(t.Context(), soon) })
+	release = hold(`select from processing.audios where id = $1 for no key update`, audio)
+	know()
+	time.Sleep(300 * time.Millisecond)
+	if got := w.text(`select state from processing.jobs where id = $1`, soon); got != "queued" {
+		t.Errorf("the job is %s, and its Audio is locked by somebody else", got)
+	}
+	release()
+	done()
+	w.is(soon, "cancelled")
 }
 
 func TestTheFirstResultCounts(t *testing.T) {
@@ -452,8 +617,15 @@ func TestFailures(t *testing.T) {
 	}
 	bad := w.create(nil)
 	w.ok(w.j.Uploaded(t.Context(), bad))
-	fails(w.start(w.only("job", bad), "light"), "no_audio_stream", false)
+	bads := w.start(w.only("job", bad), "light")
+	w.exec(`insert into processing.dispatches (job, priority) values ($1, 2)`, bad) // sent again meanwhile
+	fails(bads, "no_audio_stream", false)
 	w.is(bad, "failed no_audio_stream false")
+	for _, d := range w.sent("job", bad) {
+		if d.Live {
+			t.Errorf("still to be sent, although the file is no good: %+v", d)
+		}
+	}
 
 	a, b := w.job("a", nil), w.job("a", nil)
 	d := w.only("work", w.work(a))
@@ -488,6 +660,18 @@ func TestFailures(t *testing.T) {
 	w.ok(w.j.Cancel(t.Context(), better))
 	w.says(kept)(w.recognized(kept1, "b1")) // a node that was cut off managed it after all
 	w.is(w.job("a", nil), "finishing")
+
+	// The copy on the GPU has nothing to spend, and a node of ours is at work: only when that fails too, the job does.
+	p := w.job("p", nil)
+	cpu := w.start(w.only("work", w.work(p)), "b2")
+	w.job("p", func(r *Request) { r.Mode = "gpu" })
+	fails(w.start(w.sent("work", w.work(p))[1].ID, "b2"), "provider_budget", false)
+	w.is(p, "recognising")
+	if d := w.sent("work", w.work(p)); !d[0].Live || d[1].Live {
+		t.Errorf("%+v", d)
+	}
+	fails(cpu, "engine_failed", false)
+	w.is(p, "failed processing_failed false")
 
 	c := w.job("c", func(r *Request) { r.Sources = []string{"yusuf_ali", "pickthall"} })
 	both := w.job("c", nil)
@@ -526,8 +710,24 @@ func TestAnAudioThatWeHave(t *testing.T) {
 	if o := w.start(w.only("work", w.work(made.Job)), "b1"); !strings.HasPrefix(o.Read, "work/") || o.Read == "" {
 		t.Errorf("%+v", o)
 	}
-	if again, err := w.j.Create(t.Context(), ask); err != nil || again.Job != made.Job {
-		t.Errorf("the same request again: %+v, %v", again, err)
+	if again, err := w.j.Create(t.Context(), ask); err != nil || again.Job != made.Job || again.Upload != nil {
+		t.Errorf("the same request again: %+v, %v; the upload is another job's", again, err)
+	}
+
+	// Another decoder gives another sound for the same file. Both can be asked for again, also when their copies are gone.
+	old := func() { w.exec(`update processing.audios set sound_made = now() - interval '2 days'`) }
+	w.exec(`update processing.works set state = 'cancelled', ended = now() where state = 'open'`)
+	old()
+	moved := w.create(named)
+	w.says(accepted)(w.j.Prepared(t.Context(), w.start(w.only("job", moved), "light").Attempt, sound("a, decoded otherwise", 30020)))
+	w.ok(w.j.Cancel(t.Context(), moved))
+	old()
+	other := w.id(`select id from processing.audios where id <> $1`, audio)
+	for _, a := range []uuid.UUID{audio, other} {
+		o := w.start(w.only("job", w.create(func(r *Request) { r.File, r.Audio, r.Force = nil, &a, true })), "light")
+		if o.Step != "prepare" || !strings.HasPrefix(o.Read, "uploads/") {
+			t.Errorf("%+v", o)
+		}
 	}
 	unknown := uuid.New()
 	if _, err := w.j.Create(t.Context(), w.ask(func(r *Request) { r.File, r.Audio = nil, &unknown })); !errors.Is(err, ErrUnknown) {

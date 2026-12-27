@@ -13,13 +13,17 @@ import (
 )
 
 const checkAgain = `-- name: CheckAgain :exec
-update processing.jobs j set upload = (select u.id from processing.uploads u where u.audio = j.asked_audio order by u.created desc limit 1)
-where j.id = $1
+update processing.jobs set upload = $2 where id = $1
 `
 
-// It named an Audio whose sound is gone: an upload it came from is prepared once more.
-func (q *Queries) CheckAgain(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, checkAgain, id)
+type CheckAgainParams struct {
+	ID     uuid.UUID
+	Upload *uuid.UUID
+}
+
+// It named an Audio whose sound is gone: the upload that came from is prepared once more.
+func (q *Queries) CheckAgain(ctx context.Context, arg CheckAgainParams) error {
+	_, err := q.db.Exec(ctx, checkAgain, arg.ID, arg.Upload)
 	return err
 }
 
@@ -253,6 +257,17 @@ type JobQueuedParams struct {
 func (q *Queries) JobQueued(ctx context.Context, arg JobQueuedParams) error {
 	_, err := q.db.Exec(ctx, jobQueued, arg.AtWork, arg.ID)
 	return err
+}
+
+const jobUpload = `-- name: JobUpload :one
+select upload from processing.jobs where id = $1
+`
+
+func (q *Queries) JobUpload(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, jobUpload, id)
+	var upload *uuid.UUID
+	err := row.Scan(&upload)
+	return upload, err
 }
 
 const jobUploaded = `-- name: JobUploaded :exec

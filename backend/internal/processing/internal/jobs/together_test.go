@@ -26,7 +26,7 @@ const callers, nodes = 24, 8
 // Many callers, nodes and cancellations at once on few sounds: the trial of spikes/data-model, whole jobs through all
 // three steps, against this code. Afterwards the rules of docs/data-model.md must hold. The size of the trial itself:
 //
-//	go test ./internal/processing/internal/jobs -run TestManyAtOnce -trial -count 3 -timeout 30m
+//	go test ./internal/processing/internal/jobs -run TestManyAtOnce -trial -count 3 -timeout 60m
 func TestManyAtOnce(t *testing.T) {
 	t.Parallel()
 	r := &rush{t: t, told: map[string]int{}, seed: rand.Uint64(), jobsEach: 5, force: .2, sounds: 6, crashing: 1}
@@ -43,24 +43,31 @@ func TestManyAtOnce(t *testing.T) {
 	r.j, r.pool = New(pool), pool
 
 	start := time.Now()
+	// When nothing has happened for 10 s something hangs. Then everybody is sent home, and the rules below say what it was.
 	working, stop := context.WithCancel(t.Context())
+	go func() {
+		defer stop()
+		for events, moved := -1, time.Now(); time.Since(moved) < 10*time.Second; time.Sleep(100 * time.Millisecond) {
+			var now int
+			if err := pool.QueryRow(working, `select count(*) from processing.events`).Scan(&now); err != nil {
+				return
+			}
+			if now != events {
+				events, moved = now, time.Now()
+			}
+		}
+		t.Error("nothing has happened for 10 s")
+	}()
 	var atWork, asking sync.WaitGroup
 	for i := range nodes {
 		atWork.Go(func() { r.node(working, fmt.Sprintf("node-%d", i), rand.New(rand.NewPCG(r.seed, uint64(1000+i)))) })
 	}
 	for i := range callers {
-		asking.Go(func() { r.caller(i, rand.New(rand.NewPCG(r.seed, uint64(i)))) })
+		asking.Go(func() { r.caller(working, i, rand.New(rand.NewPCG(r.seed, uint64(i)))) })
 	}
 	asking.Wait()
-	// Until all is over, or nothing has moved for 10 s: then something hangs, and the rules below say what.
-	for open, moved := -1, time.Now(); time.Since(moved) < 10*time.Second && !t.Failed(); time.Sleep(50 * time.Millisecond) {
-		now := r.count(`select (select count(*) from processing.jobs where ended is null) + (select count(*) from processing.dispatches where stopped is null)`)
-		if now == 0 {
-			break
-		}
-		if now != open {
-			open, moved = now, time.Now()
-		}
+	for working.Err() == nil && !t.Failed() && r.count(`select count(*) from processing.dispatches where stopped is null`) > 0 {
+		time.Sleep(50 * time.Millisecond) // Renderings that go on after the last job was cancelled
 	}
 	stop()
 	atWork.Wait()
@@ -108,9 +115,11 @@ func (r *rush) count(sql string) (n int) {
 
 func pick[T any](g *rand.Rand, from ...T) T { return from[g.IntN(len(from))] }
 
-func (r *rush) caller(i int, g *rand.Rand) {
-	ctx := r.t.Context()
+func (r *rush) caller(ctx context.Context, i int, g *rand.Rand) {
 	for n := range r.jobsEach {
+		if ctx.Err() != nil {
+			return
+		}
 		ask := Request{Product: "app", IdempotencyKey: fmt.Sprintf("%d-%d", i, n), Mode: pick(g, "cpu", "gpu"), Priority: pick(g, Background, Normal, Waiting),
 			Force: g.Float64() < r.force, Sources: pick(g, []string{"yusuf_ali"}, []string{"pickthall"}, []string{"yusuf_ali", "pickthall"}),
 			File: &File{Bytes: 1000, Type: "audio/mp4"}}
@@ -125,25 +134,25 @@ func (r *rush) caller(i int, g *rand.Rand) {
 		for k := range made {
 			both.Go(func() {
 				var err error
-				if made[k], err = r.j.Create(ctx, ask); err != nil {
+				if made[k], err = r.j.Create(ctx, ask); err != nil && ctx.Err() == nil {
 					r.t.Errorf("create: %v", err)
 				}
 			})
 		}
 		both.Wait()
 		job := made[0].Job
-		if len(made) == 2 && (made[1].Job != job || made[0].New == made[1].New) {
+		if ctx.Err() == nil && len(made) == 2 && (made[1].Job != job || made[0].New == made[1].New) {
 			r.t.Errorf("one key made two jobs: %+v", made)
 		}
 		if g.Float64() < .05 {
 			other := ask
 			other.Sources = []string{"another"}
-			if _, err := r.j.Create(ctx, other); !errors.Is(err, ErrConflict) {
+			if _, err := r.j.Create(ctx, other); !errors.Is(err, ErrConflict) && ctx.Err() == nil {
 				r.t.Errorf("another request with the same key: %v", err)
 			}
 			r.note("conflict")
 		}
-		if err := r.j.Uploaded(ctx, job); err != nil {
+		if err := r.j.Uploaded(ctx, job); err != nil && ctx.Err() == nil {
 			r.t.Errorf("uploaded: %v", err)
 		}
 		r.stay(ctx, job, g.Float64() < .25, g)
@@ -159,11 +168,13 @@ func (r *rush) stay(ctx context.Context, job uuid.UUID, cancel bool, g *rand.Ran
 		var attempts int
 		if err := r.pool.QueryRow(ctx, `select ended is not null, (select count(*) from processing.dispatches d join processing.attempts a on a.dispatch = d.id
 			where d.job = j.id or d.work = (select work from processing.job_outputs where job = j.id)) from processing.jobs j where id = $1`, job).Scan(&ended, &attempts); err != nil {
-			r.t.Errorf("reading the job: %v", err)
+			if ctx.Err() == nil {
+				r.t.Errorf("reading the job: %v", err)
+			}
 			return
 		}
 		if cancel && attempts >= begun {
-			if err := r.j.Cancel(ctx, job); err != nil {
+			if err := r.j.Cancel(ctx, job); err != nil && ctx.Err() == nil {
 				r.t.Errorf("cancel: %v", err)
 			}
 			return

@@ -50,7 +50,7 @@ func (q *Queries) CrashedBefore(ctx context.Context, audio uuid.UUID) (bool, err
 	return exists, err
 }
 
-const endWork = `-- name: EndWork :execrows
+const endWork = `-- name: EndWork :exec
 update processing.works set state = $2, error = $3, build = $4, ended = statement_timestamp() where id = $1 and state = 'open'
 `
 
@@ -61,17 +61,14 @@ type EndWorkParams struct {
 	Build *string
 }
 
-func (q *Queries) EndWork(ctx context.Context, arg EndWorkParams) (int64, error) {
-	result, err := q.db.Exec(ctx, endWork,
+func (q *Queries) EndWork(ctx context.Context, arg EndWorkParams) error {
+	_, err := q.db.Exec(ctx, endWork,
 		arg.ID,
 		arg.State,
 		arg.Error,
 		arg.Build,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }
 
 const hasRecognition = `-- name: HasRecognition :one
@@ -145,7 +142,7 @@ func (q *Queries) InsertWork(ctx context.Context, audio uuid.UUID) (uuid.UUID, e
 }
 
 const lockAudio = `-- name: LockAudio :one
-select id, sound_hash, duration, sound_key, sound_made, created from processing.audios where id = $1 for no key update
+select id, sound_hash, duration, decoder, upload, sound_key, sound_made, created from processing.audios where id = $1 for no key update
 `
 
 // Always first: every change to an Audio's Work, Recognitions and Renderings is made under this lock (record 0010).
@@ -156,6 +153,8 @@ func (q *Queries) LockAudio(ctx context.Context, id uuid.UUID) (Audio, error) {
 		&i.ID,
 		&i.SoundHash,
 		&i.Duration,
+		&i.Decoder,
+		&i.Upload,
 		&i.SoundKey,
 		&i.SoundMade,
 		&i.Created,
@@ -175,25 +174,35 @@ func (q *Queries) OpenWork(ctx context.Context, audio uuid.UUID) (uuid.UUID, err
 }
 
 const preparedAudio = `-- name: PreparedAudio :one
-insert into processing.audios (sound_hash, duration, sound_key, sound_made) values ($1, $2, $3, statement_timestamp())
-on conflict (sound_hash) do update set sound_key = excluded.sound_key, sound_made = excluded.sound_made
-returning id, sound_hash, duration, sound_key, sound_made, created
+insert into processing.audios (sound_hash, duration, decoder, upload, sound_key, sound_made) values ($1, $2, $3, $4, $5, statement_timestamp())
+on conflict (sound_hash) do update set upload = excluded.upload, sound_key = excluded.sound_key, sound_made = excluded.sound_made
+returning id, sound_hash, duration, decoder, upload, sound_key, sound_made, created
 `
 
 type PreparedAudioParams struct {
 	SoundHash string
 	Duration  int64
+	Decoder   string
+	Upload    uuid.UUID
 	SoundKey  string
 }
 
 // The Audio with this sound, new or known, locked like LockAudio. Its normalised copy is now the one just made.
 func (q *Queries) PreparedAudio(ctx context.Context, arg PreparedAudioParams) (Audio, error) {
-	row := q.db.QueryRow(ctx, preparedAudio, arg.SoundHash, arg.Duration, arg.SoundKey)
+	row := q.db.QueryRow(ctx, preparedAudio,
+		arg.SoundHash,
+		arg.Duration,
+		arg.Decoder,
+		arg.Upload,
+		arg.SoundKey,
+	)
 	var i Audio
 	err := row.Scan(
 		&i.ID,
 		&i.SoundHash,
 		&i.Duration,
+		&i.Decoder,
+		&i.Upload,
 		&i.SoundKey,
 		&i.SoundMade,
 		&i.Created,
@@ -248,7 +257,7 @@ func (q *Queries) Rendering(ctx context.Context, id uuid.UUID) (Rendering, error
 	return i, err
 }
 
-const renderingDone = `-- name: RenderingDone :execrows
+const renderingDone = `-- name: RenderingDone :exec
 update processing.renderings set state = 'done', ended = statement_timestamp(),
   renderer = $2, key = $3, bytes = $4, sha256 = $5, recitation_percent = $6, surahs = $7, review = $8
 where id = $1 and state = 'open'
@@ -265,8 +274,8 @@ type RenderingDoneParams struct {
 	Review            []byte
 }
 
-func (q *Queries) RenderingDone(ctx context.Context, arg RenderingDoneParams) (int64, error) {
-	result, err := q.db.Exec(ctx, renderingDone,
+func (q *Queries) RenderingDone(ctx context.Context, arg RenderingDoneParams) error {
+	_, err := q.db.Exec(ctx, renderingDone,
 		arg.ID,
 		arg.Renderer,
 		arg.Key,
@@ -276,13 +285,10 @@ func (q *Queries) RenderingDone(ctx context.Context, arg RenderingDoneParams) (i
 		arg.Surahs,
 		arg.Review,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	return err
 }
 
-const renderingFailed = `-- name: RenderingFailed :execrows
+const renderingFailed = `-- name: RenderingFailed :exec
 update processing.renderings set state = 'failed', ended = statement_timestamp(), error = $2 where id = $1 and state = 'open'
 `
 
@@ -291,12 +297,9 @@ type RenderingFailedParams struct {
 	Error *string
 }
 
-func (q *Queries) RenderingFailed(ctx context.Context, arg RenderingFailedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, renderingFailed, arg.ID, arg.Error)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) RenderingFailed(ctx context.Context, arg RenderingFailedParams) error {
+	_, err := q.db.Exec(ctx, renderingFailed, arg.ID, arg.Error)
+	return err
 }
 
 const reusableRecognition = `-- name: ReusableRecognition :one
@@ -316,7 +319,7 @@ func (q *Queries) ReusableRecognition(ctx context.Context, audio uuid.UUID) (uui
 }
 
 const upload = `-- name: Upload :one
-select id, key, bytes, type, name, audio, decoder, warnings, track_key, track_type, track_bytes, created from processing.uploads where id = $1
+select id, key, bytes, type, name, audio, warnings, track_key, track_type, track_bytes, created from processing.uploads where id = $1
 `
 
 func (q *Queries) Upload(ctx context.Context, id uuid.UUID) (Upload, error) {
@@ -329,7 +332,6 @@ func (q *Queries) Upload(ctx context.Context, id uuid.UUID) (Upload, error) {
 		&i.Type,
 		&i.Name,
 		&i.Audio,
-		&i.Decoder,
 		&i.Warnings,
 		&i.TrackKey,
 		&i.TrackType,
@@ -340,13 +342,12 @@ func (q *Queries) Upload(ctx context.Context, id uuid.UUID) (Upload, error) {
 }
 
 const uploadPrepared = `-- name: UploadPrepared :exec
-update processing.uploads set audio = $2, decoder = $3, warnings = $4, track_key = $5, track_type = $6, track_bytes = $7 where id = $1
+update processing.uploads set audio = $2, warnings = $3, track_key = $4, track_type = $5, track_bytes = $6 where id = $1
 `
 
 type UploadPreparedParams struct {
 	ID         uuid.UUID
 	Audio      *uuid.UUID
-	Decoder    *string
 	Warnings   []string
 	TrackKey   *string
 	TrackType  *string
@@ -357,7 +358,6 @@ func (q *Queries) UploadPrepared(ctx context.Context, arg UploadPreparedParams) 
 	_, err := q.db.Exec(ctx, uploadPrepared,
 		arg.ID,
 		arg.Audio,
-		arg.Decoder,
 		arg.Warnings,
 		arg.TrackKey,
 		arg.TrackType,

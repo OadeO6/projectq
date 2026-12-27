@@ -16,6 +16,8 @@ create table processing.audios (
   id         uuid primary key default uuidv7(),
   sound_hash text not null unique,
   duration   bigint not null check (duration >= 0),
+  decoder    text not null,           -- what decoded it: another one may give another sound of the same file
+  upload     uuid not null,           -- the last one it was prepared from, for when its copy is gone
   sound_key  text not null,           -- the normalised copy, a working file: gone a day after it was made
   sound_made timestamptz not null,
   created    timestamptz not null default clock_timestamp()
@@ -27,8 +29,7 @@ create table processing.uploads (
   bytes       bigint not null check (bytes > 0),
   type        text not null,
   name        text,                   -- as the user knows it
-  audio       uuid references processing.audios,
-  decoder     text,                   -- what decoded it: another one may give another sound
+  audio       uuid references processing.audios, -- the first it gave
   warnings    text[] not null default '{}',
   track_key   text unique,            -- a video's own sound (R29)
   track_type  text,
@@ -36,7 +37,7 @@ create table processing.uploads (
   created     timestamptz not null default clock_timestamp(),
   check (num_nonnulls(track_key, track_type, track_bytes) in (0, 3))
 );
-create index on processing.uploads (audio);
+alter table processing.audios add foreign key (upload) references processing.uploads;
 
 create table processing.jobs (
   id               uuid primary key default uuidv7(),
@@ -86,7 +87,7 @@ create table processing.recognitions (
   id      uuid primary key,           -- made before the row: the file is stored first, under this id
   audio   uuid not null references processing.audios,
   made_by text not null default 'engine' check (made_by in ('engine', 'person')),
-  work    uuid unique references processing.works,
+  work    uuid references processing.works,
   build   text references processing.engine_builds,
   mode    text check (mode in ('cpu', 'gpu')),
   node    text,
