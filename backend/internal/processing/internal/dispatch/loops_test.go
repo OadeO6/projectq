@@ -580,6 +580,19 @@ func TestWhatIsWrongWithAFileEndsItsJobAtOnce(t *testing.T) {
 	}
 }
 
+func TestTheVerdictOfANodeThatWasReplacedIsRemembered(t *testing.T) {
+	b := newBench(t)
+	job := b.job(jobs.Normal)
+	slow, second := b.two(job)
+	b.fails(slow, "storage_failed")
+	b.silent(second) // and the other dies without a word
+	b.h.says[b.run(job)] = failed
+	b.rec.round(t.Context())
+	if got := b.text(`select info->>'code' from processing.events where job = $1 and stage = 'failed'`, job); got != "storage_failed" {
+		t.Errorf("it failed with %s", got)
+	}
+}
+
 func TestANodeThatWasReplacedDoesNotEndTheJob(t *testing.T) {
 	b := newBench(t)
 	job := b.job(jobs.Normal)

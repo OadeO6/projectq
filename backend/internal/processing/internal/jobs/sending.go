@@ -88,7 +88,7 @@ func (j *Jobs) RunFailed(ctx context.Context, dispatch uuid.UUID, deaf bool) (fa
 			return false, err
 		}
 		code, build := "internal", (*string)(nil)
-		last, err := maybe(q.LastFailure(ctx, dispatch))
+		last, err := maybe(q.LastFailure(ctx, queries.LastFailureParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering}))
 		if err != nil {
 			return false, err
 		}

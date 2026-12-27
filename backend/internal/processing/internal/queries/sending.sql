@@ -51,8 +51,10 @@ select exists (
       and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering))));
 
 -- name: LastFailure :one
--- One that was told to stop is none.
-select * from processing.attempts where dispatch = $1 and error <> 'cancelled' order by ended desc, id desc limit 1;
+-- The last at the same thing, on whichever Dispatch. One that was told to stop is none.
+select a.* from processing.attempts a join processing.dispatches d on d.id = a.dispatch
+where a.error <> 'cancelled' and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering))
+order by a.ended desc, a.id desc limit 1;
 
 -- name: SendAgain :exec
 insert into processing.dispatches (job, work, rendering, mode, priority, traceparent, before, due)

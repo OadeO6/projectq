@@ -53,12 +53,20 @@ func (q *Queries) CancelAsked(ctx context.Context, ids []uuid.UUID) error {
 }
 
 const lastFailure = `-- name: LastFailure :one
-select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable from processing.attempts where dispatch = $1 and error <> 'cancelled' order by ended desc, id desc limit 1
+select a.id, a.dispatch, a.key, a.node, a.build, a.started, a.heard, a.n, a.stage, a.part, a.ended, a.outcome, a.error, a.retryable from processing.attempts a join processing.dispatches d on d.id = a.dispatch
+where a.error <> 'cancelled' and (d.job = $1 or d.work = $2 or d.rendering = $3)
+order by a.ended desc, a.id desc limit 1
 `
 
-// One that was told to stop is none.
-func (q *Queries) LastFailure(ctx context.Context, dispatch uuid.UUID) (Attempt, error) {
-	row := q.db.QueryRow(ctx, lastFailure, dispatch)
+type LastFailureParams struct {
+	Job       *uuid.UUID
+	Work      *uuid.UUID
+	Rendering *uuid.UUID
+}
+
+// The last at the same thing, on whichever Dispatch. One that was told to stop is none.
+func (q *Queries) LastFailure(ctx context.Context, arg LastFailureParams) (Attempt, error) {
+	row := q.db.QueryRow(ctx, lastFailure, arg.Job, arg.Work, arg.Rendering)
 	var i Attempt
 	err := row.Scan(
 		&i.ID,
