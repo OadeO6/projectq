@@ -84,7 +84,7 @@ All 174 files of the fast set give the hash, the warnings or the error code of e
 - **The upload is read through once before a tool opens it.** When a disk fails in the middle, ffmpeg takes that for the end of an Ogg or AAC file: 17 and 32 s of 60 came out, without a word (tested with a `read` that fails halfway). It costs the time of one reading, and what was read stays in memory for the tools.
 - **What a file holds decides, not what it declares.** The samples come through a pipe and are counted: one more than the longest accepted recording has, and ffmpeg is ended. Nothing is written before that. A video's own sound may not come out larger than twice the video and 1 MB: a table can name one piece again and again.
 - **Declared silence is counted before it is made.**
-- **Of several sounds ffmpeg takes one, and `prepare` asks it which.** That stream, by its number, is measured, compared, decoded and copied. We choose nothing: a rule of our own that imitated ffmpeg's (the default, then the most channels) was tried and refused good videos whose default sound is empty, because ffmpeg looks first at which of them holds anything. ffmpeg's answer does not depend on the pictures, so it also holds when these are damaged and ffprobe gives up.
+- **Of several sounds ffmpeg takes one, and `prepare` asks it which.** That stream, by its number, is measured, compared, decoded and copied. We choose nothing: a rule of our own that imitated ffmpeg's (the default, then the most channels) was tried and refused good videos whose default sound is empty, because ffmpeg looks first at which of them holds anything. ffmpeg's answer does not depend on the pictures, so it also holds when these are damaged and ffprobe gives up. Tried on 247 made files with two or three sounds, their channels, marks, late starts and emptiness mixed at random, 139 of them with one damaged byte: where plain ffmpeg gives a sound, `prepare` gives the same one (with the silence before it that an edit list declares), and where it refuses, ffmpeg gives none either.
 - **The copied track holds the sound and nothing else that the video tells:** no title, no comment, no place, no chapters, no subtitles. It keeps its late start, or the captions would not fit it; for that MP3 and FLAC are put into an MP4, because their own files cannot say it. It is kept only when it can be heard: ffmpeg puts some codecs into a MOV file, says that all is well, and cannot read them again.
 
 It warns with these codes: `audio_shorter_than_declared`, `audio_very_short`, `stereo_out_of_phase`, and `track_not_copied`, which engine1-fork has not.
@@ -112,7 +112,9 @@ Where it answers otherwise than engine1-fork, on purpose. No file of the fast se
 | An MP4 whose sound track has a clock of 0 units a second | a crash | what ffmpeg makes of it |
 | An MP4 whose sound begins late, and that begins with a rare box (`uuid`), or lost so much of its end that its last track is cut, or has several sounds, or has an edit list that claims more entries than it has | the words come too early: its edit list is not read | they come in time |
 
-Seen, and kept as it is: a track that says "length unknown" by the largest number is taken at its word, and warned of as broken off.
+Seen, and kept as it is:
+- A track that says "length unknown" by the largest number is taken at its word, and warned of as broken off.
+- Of some damaged AAC files ffmpeg gives slightly other samples every time. Such a file is another Audio each time it is prepared: its Recognition is not reused, and nothing worse.
 
 ### Before the first comparison [proposed]
 
