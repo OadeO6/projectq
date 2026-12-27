@@ -8,7 +8,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# What the models need: 1.5 GB that a worker without `listen` does not install. Versions as above, to the digit.
+# What the models need: 1.4 GB that a worker without `listen` does not install. Versions as above, to the digit.
 listen = [
     "ctranslate2==4.8.3",
     "faster-whisper==1.2.1",

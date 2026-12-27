@@ -69,9 +69,10 @@ def test_a_long_sound_is_heard_in_windows_and_each_gives_its_middle(model: MainM
 
 
 def test_the_rows_that_no_window_gives_are_empty(model: MainModel) -> None:
-    """A fault of engine1-fork's, kept while its code is moved: one row at each joint and the last (docs/engine.md)."""
-    empty = np.flatnonzero((model.hear(noise(100)) == 0).all(1))
-    assert empty.tolist() == [1899, 3699, 4999]
+    """A fault of engine1-fork's, kept while its code is moved: one row at each joint, and the last one or two
+    (docs/engine.md)."""
+    for seconds, empty in ((100, [1899, 3699, 4999]), (100.002, [1899, 3699, 4999, 5000])):
+        assert np.flatnonzero((model.hear(noise(seconds)) == 0).all(1)).tolist() == empty
 
 
 def test_what_fits_into_one_window_is_heard_at_once(model: MainModel) -> None:

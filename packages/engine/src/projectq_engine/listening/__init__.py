@@ -10,5 +10,6 @@ It needs the package's extra `listen`, the libraries of the models. Nothing of i
 import os
 
 # Intel's library, inside those of the models, takes other instructions on newer processors, and then a model with whole
-# numbers for weights gives other words. These every server of ours has. It is read when the first model is loaded.
+# numbers for weights gives other words. It reads this once, at its first product: before any model is loaded. What a
+# processor without these instructions gives is not known (docs/engine.md).
 os.environ["MKL_ENABLE_INSTRUCTIONS"] = "AVX512"
