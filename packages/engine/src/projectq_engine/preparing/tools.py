@@ -143,8 +143,8 @@ def _kinds(streams: list[dict[str, Any]]) -> dict[int, str]:
 def _kinds_in_words(said: str) -> dict[int, str]:
     """The same from what ffmpeg says of the file. Only for when `probe` gave up: a file can disturb these lines."""
     of_the_file = said.rpartition("\nOutput #0, ")[0] or said
-    lines = re.findall(r"^  Stream #0:(\d+).*?: (Audio|Video): (.*)$", of_the_file, re.MULTILINE)
-    return {int(number): "cover" if "(attached pic)" in more else kind.lower() for number, kind, more in lines}
+    lines = re.findall(r"^  Stream #0:(\d+).*?: (Audio|Video): ", of_the_file, re.MULTILINE)
+    return {int(number): kind.lower() for number, kind in lines}
 
 
 def decode(file: Path, stream: int, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytearray:

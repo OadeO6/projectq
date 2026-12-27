@@ -223,8 +223,10 @@ def test_so_it_is_in_an_mp4_that_is_written_in_pieces(tmp_path: Path, sounds: st
     "sounds", ["the voice, marked as the default", "a stereo comment beside a voice in six channels"]
 )
 def test_damaged_pictures_do_not_change_which_sound_is_heard(tmp_path: Path, sounds: str) -> None:
-    """ffprobe gives no answer then, because it opens the pictures too."""
-    video = several(tmp_path / "video.mkv", sounds, "-c:v", "libx265", "-x265-params", "log-level=none")
+    """ffprobe gives no answer then, because it opens the pictures too. Nor does it matter how much the video tells."""
+    hevc = ("-c:v", "libx265", "-x265-params", "log-level=none")
+    long = "comment=" + "\n".join(f"verse {n}" for n in range(1500))
+    video = several(tmp_path / "video.mkv", sounds, *hevc, "-metadata", long)
     whole = prepared(video)
     data = bytearray(video.read_bytes())
     header = data.index(b"\x63\xa2", data.index(b"V_MPEGH/ISO/HEVC")) + 4
