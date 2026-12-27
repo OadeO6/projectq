@@ -29,7 +29,7 @@ def model(tmp_path_factory: pytest.TempPathFactory) -> MainModel:
     Wav2Vec2ForCTC(Wav2Vec2Config(vocab_size=5, conv_dim=(16,) * 7, **kind, **layers)).save_pretrained(folder)
     with pytest.MonkeyPatch.context() as patch:  # compiling it would take longer than all the rest
         patch.setattr(torch, "compile", lambda model, dynamic: model)
-        return MainModel(folder, threads=1)
+        return MainModel(folder)
 
 
 def noise(seconds: float) -> Samples:
@@ -67,6 +67,10 @@ def test_a_last_window_of_less_than_four_seconds_is_not_opened(model: MainModel)
     for seconds, joints in ((76, [1899]), (76.02, [1899, 3699])):
         rows = np.flatnonzero((model.hear(noise(seconds)) == 0).all(1)).tolist()
         assert rows[:-1] == joints, seconds
+
+
+def test_every_machine_takes_as_many_threads(model: MainModel) -> None:
+    assert torch.get_num_threads() == 2, "with another number the real model gives other numbers"
 
 
 def test_there_are_as_many_rows_as_engine1_fork_counts(model: MainModel) -> None:

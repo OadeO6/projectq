@@ -23,8 +23,8 @@ class Model:
     fails: list[int] = []
     heard: list[int] = []
 
-    def __init__(self, folder: Path, threads: int) -> None:
-        assert (folder.name, threads) == ("main", 2)
+    def __init__(self, folder: Path) -> None:
+        assert folder.name == "main"
 
     def hear(self, sound: Any) -> Any:
         seconds = len(sound) // 16000

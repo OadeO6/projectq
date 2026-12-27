@@ -11,6 +11,7 @@ import torch
 from numpy.typing import NDArray
 from transformers import Wav2Vec2ForCTC
 
+from projectq_engine.listening.models import THREADS
 from projectq_engine.listening.sound import RATE, Samples
 
 FRAME = 320
@@ -25,10 +26,14 @@ own edge, where it knows what comes before and after."""
 
 
 class MainModel:
-    def __init__(self, folder: Path, threads: int) -> None:
-        """threads: how many cores it takes. The model is compiled when it first hears something, which needs a C++
-        compiler and takes a minute or two, once on a machine: torch keeps the result in a cache of its own."""
-        torch.set_num_threads(threads)
+    def __init__(self, folder: Path) -> None:
+        """The model is compiled when it first hears something, which needs a C++ compiler and takes a minute or two,
+        once on a machine: torch keeps the result in a cache of its own.
+
+        When that fails the engine fails, and does not go on with the plain model as engine1-fork did: that one gives
+        slightly other numbers.
+        """
+        torch.set_num_threads(THREADS)
         model: torch.nn.Module = Wav2Vec2ForCTC.from_pretrained(folder)
         self._model = torch.compile(model, dynamic=True)  # for windows of any length: compiled once, not for each
 

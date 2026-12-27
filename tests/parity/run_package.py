@@ -39,8 +39,6 @@ from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, census, fast_set
 from tests.parity.run_engine1 import NOT_DONE, check_disk, write
 
-THREADS = 2
-"""As the reference ran."""
 ENGINE = ("packages/engine/src", "packages/engine/pyproject.toml", "uv.lock")
 """What a result depends on."""
 
@@ -87,7 +85,7 @@ def run(recordings: list[Recording], models: Path, results: Path, made_by: dict[
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
     if not left:
         return []
-    engine, failed = MainModel(models / "main", THREADS), []
+    engine, failed = MainModel(models / "main"), []
     under_way = results / "under-way"
     for number, recording in enumerate(left, 1):
         check_disk(results)
