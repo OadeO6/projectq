@@ -34,7 +34,7 @@ plugins = ["pydantic.mypy"]
 files = ["packages/contracts", "packages/engine", "workers", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["grpc", "soundfile"] # they bring no types
+module = ["grpc", "numba", "scipy.*", "soundfile"] # they bring no types
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
