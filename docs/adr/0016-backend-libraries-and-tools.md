@@ -67,5 +67,5 @@ The first version of this record chose plain `net/http`, with no framework, and 
 | Tests | **pytest** | |
 | Boundaries | **import-linter** | `../code-structure.md` |
 | Object storage | none: workers get signed addresses and use plain HTTP | they hold no storage key (`../security.md`). boto3 only if that changes |
-| Hatchet | hatchet-sdk, at the server's version |
+| Hatchet | hatchet-sdk **2.1.2**, pinned; it has version numbers of its own | the first with the listener fix below, and its messages are still those of our server, v0.124.6 (`../research/orchestrator.md`, "Which Python SDK") |
 | Traces and metrics | **opentelemetry-sdk** with OTLP over HTTP, off unless set; **prometheus-client** for `/metrics` | the same choices as the backend |

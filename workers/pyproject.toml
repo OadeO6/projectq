@@ -4,7 +4,7 @@ version = "0"
 description = "The light worker, the CPU node and the GPU adapter."
 requires-python = "==3.12.*"
 dependencies = [
-    "hatchet-sdk==2.1.1",
+    "hatchet-sdk==2.1.2",
     "opentelemetry-exporter-otlp-proto-http>=1.46,<2",
     "opentelemetry-sdk>=1.46,<2",
     "prometheus-client>=0.27,<1",

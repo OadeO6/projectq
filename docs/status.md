@@ -14,7 +14,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Next
 
-**Under way since 2026-12-27, with the owner's go:** M1 steps 1 and 2 (the data model and job rules; sending and the reconciler), the workers (S2), and the engine package (S3, M3), handed to one agent in the `projectq` Herdr tab. First, Hatchet's Python SDK moves from 2.1.1 to a version with the tracing fix (2.1.2 or later). The engine's heavy checks run on this server, selectively (R41, `engine.md`); `regular` still did not answer on 2026-12-27. The streams are in the plan. A new worktree takes its own local setup: `make up SLOT=1`.
+**Under way since 2026-12-27, with the owner's go:** M1 steps 1 and 2 (the data model and job rules; sending and the reconciler), the workers (S2), and the engine package (S3, M3), handed to one agent in the `projectq` Herdr tab. Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `research/orchestrator.md`). The engine's heavy checks run on this server, selectively (R41, `engine.md`); `regular` still did not answer on 2026-12-27. The streams are in the plan. A new worktree takes its own local setup: `make up SLOT=1`.
 
 ## Not known yet
 
