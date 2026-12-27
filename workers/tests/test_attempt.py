@@ -268,11 +268,14 @@ def test_hatchet_cancels_it(plane: Plane) -> None:
     def work(a: Attempt) -> RenderResult:
         task.is_cancelled = True
         begin = time.monotonic()
-        assert a.stop.wait(5) and time.monotonic() - begin < 1
+        a.stop.wait(5)
+        took.append(time.monotonic() - begin)
         raise Fault("recognize", "engine_crashed", True)  # we have killed the engine
 
+    took: list[float] = []
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
+    assert took[0] < 1
     (failure,) = plane.said("failure")
     assert (failure["code"], failure["retryable"]) == ("cancelled", False), "an engine that we killed has not crashed"
 
@@ -397,12 +400,14 @@ def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
         Timer(0.5, setattr, (task, "is_cancelled", True)).start()
         begin = time.monotonic()
         files.fetch(a.address(lambda order: order.read), tmp_path / "got", a.stop)
-        assert time.monotonic() - begin < 2
+        took.append(time.monotonic() - begin)
         a.check()
         pytest.fail("not stopped")
 
+    took: list[float] = []  # looked at out here: what fails in work that was cancelled counts as cancelled
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
+    assert took[0] < 2
 
 
 def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

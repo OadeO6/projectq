@@ -31,6 +31,7 @@ for line in sys.stdin:
     if what == "chatty":  # what an engine prints beside its answers
         print("12.5", flush=True)
         print(json.dumps({"event": "done", "id": asked["id"] - 1}), flush=True)
+        time.sleep(0.5)
         os.write(1, b"\\xff\\xfe not even text\\n")
     if what == "child":
         child = subprocess.Popen(["sleep", "60"])
@@ -206,6 +207,10 @@ def test_what_the_engine_started_ends_with_it(engine: Engine1, tmp_path: Path) -
 
 
 def test_an_engine_does_not_outlive_its_node(engine: Engine1, tmp_path: Path) -> None:
+    # In the middle of a recording it does not notice that nobody is there any more.
+    (engine.root / "quran_worker.py").write_text(
+        FAKE.replace("for line in sys.stdin:", "time.sleep(60)\nfor line in []:")
+    )
     node = (
         "import sys, time; from pathlib import Path; from projectq_workers.engine1.link import Engine1, Listener; "
         "here = Path(sys.argv[1]); Listener(Engine1(here, sys.executable, here)); time.sleep(60)"
@@ -236,11 +241,13 @@ def test_it_is_started_again_whatever_went_wrong(
 
 
 def test_why_it_ended_is_in_the_log(engine: Engine1, caplog: pytest.LogCaptureFixture) -> None:
-    (engine.root / "quran_worker.py").write_text("raise SystemExit('no such model')")
+    # Its output closes a moment before it has ended, as when a program with large libraries stops.
+    ends = "import os, time; os.write(2, b'no such model'); os.close(1); time.sleep(0.3); os._exit(3)"
+    (engine.root / "quran_worker.py").write_text(ends)
     Listener(engine)
     soon(lambda: "an engine ended" in caplog.text)
     (line,) = [r for r in caplog.records if r.message == "an engine ended"]
-    assert (line.status, line.loaded, line.said) == (1, False, ["no such model"])  # type: ignore[attr-defined]
+    assert (line.status, line.loaded, line.said) == (3, False, ["no such model"])  # type: ignore[attr-defined]
 
 
 def test_a_path_from_where_the_worker_was_started(engine: Engine1, tmp_path: Path, monkeypatch: Any) -> None:
