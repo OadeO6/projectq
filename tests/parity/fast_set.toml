@@ -13,7 +13,7 @@
 [folders]
 videos = "/home/ubuntu/samples"
 qab = "/home/ubuntu/quran_exp/reserch/sandbox/qab"
-census = "/home/ubuntu/quran_exp_r25/census/flac"
+census = "/home/ubuntu/quran_exp_r25/census/flac16"
 generated = "/home/ubuntu/quran_exp/generated_samples"
 made = "/home/ubuntu/projectq-engine-reference/files" # by make_files.py
 
