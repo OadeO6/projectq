@@ -60,11 +60,9 @@ backend/
     processing/     module: Audio, Uploads, Jobs, Work, Recognitions, Renderings (the control plane)
       service.go    what other modules and the entry points may call
       internal/     invisible outside processing/
-        jobs/         jobs, Work, reuse, cancelling: the rules of data-model.md
-        uploads/      uploads and the identity of Audio
-        renderings/   caption files on request
+        jobs/         every change to uploads, jobs, Work, Recognitions, Renderings and Dispatches: the rules of data-model.md
+        queries/      the SQL of this module, and the Go code sqlc makes of it
         dispatch/     sending to Hatchet, the reconciler, the GPU spending cap
-        events/       events and progress
         checker/      the checks of operations.md
     httpapi/        the public HTTP API: chi routes generated from the contract, middleware; each module mounts its own group
     apidocs/        the page that shows what the backend answers now: /docs on the internal side (api.md)
@@ -79,7 +77,7 @@ backend/
   (later) internal/accounts/, internal/videos/, internal/feed/, ...: each shaped like processing/
 ```
 
-The exact folders follow the code; these are the expected ones.
+The exact folders follow the code; these are the expected ones. Uploads and Renderings were planned as packages of their own; they are not, because one move changes several of them in one transaction: a finished Rendering completes jobs, a prepared upload starts Work.
 
 **Modules.**
 - A module exports one service; its insides sit in its own `internal/`, which Go forbids other modules to import.
@@ -100,14 +98,12 @@ The exact folders follow the code; these are the expected ones.
 Inside a transaction the service takes the lock on the Audio's row first (`data-model.md`). This is what makes the job rules hold: without the Audio lock, 22 of 2,400 jobs waited forever in the trial. A sketch:
 
 ```go
-func (s *Service) CreateJob(ctx context.Context, in CreateJobInput) (Job, error) {
-    return db.InTx(ctx, s.pool, func(q *queries.Queries) (Job, error) {
-        audio, err := q.LockAudio(ctx, in.AudioID) // always first
-        if err != nil {
-            return Job{}, err
-        }
-        decision := rules.Admit(audio, in) // a plain function: no database
-        // ... open Work if none, insert the Job, insert the Dispatch (the outbox row)
+func (j *Jobs) Recognized(ctx context.Context, attempt uuid.UUID, ...) (string, error) {
+    return inTx(ctx, j, func(q *queries.Queries) (string, error) { // db.InTx, with this module's queries
+        s, a, err := lockFor(ctx, q, attempt) // the Audio first, always
+        // ...
+        out := receive(s.open, have) // a plain function: no database
+        // ... store the Recognition, close the Work, insert the Dispatches of the Renderings (the outbox rows)
     })
 }
 ```

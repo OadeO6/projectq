@@ -1,6 +1,6 @@
 # Data model
 
-What we store and the rules that keep it right. Read it before writing anything that touches the database. The core was **[tested]** under concurrency (below); parts marked **[proposed]** were not.
+What we store and the rules that keep it right. Read it before writing anything that touches the database. **[built]** since M1 step 1, and tested under concurrency (below): the tables in `../backend/internal/db/migrations/00002_jobs.sql`, the rules in `../backend/internal/processing/internal/jobs/`. Parts marked **[proposed]** are not.
 
 ## The shape
 
@@ -18,32 +18,42 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 |---|---|---|---|
 | Upload | file received | its key, bytes, type, its Audio, warnings about the file (it was cut short, ...); for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
 | Audio | distinct sound | hash of the decoded sound, length, key of the normalised copy | Unique on the hash. Shared by all products |
-| Work | piece of processing | Audio, kind (`recognition`, later classifiers), engine build, mode, priority, state | At most **one open** per Audio and kind, enforced by the database |
-| Dispatch | time we sent a step to Hatchet | the step and what it is for, exactly one of: a job's Upload (`prepare`), a Work with its mode (`recognize`), a Rendering (`render`); priority, Hatchet's run id, when it was sent, whether it was stopped, how often its start failed, how many Dispatches for the same thing came before it, when it is due, the trace it was caused in (`traceparent`, `operations.md`) | Several per Upload, Work or Rendering: sent again, or sent better placed. A prepare belongs to one job, because the Audio, and so any sharing, is only known after it |
+| Work | piece of processing | Audio, kind (`recognition`, later classifiers), state; if it failed, the code and the build it failed on | At most **one open** per Audio and kind, enforced by the database. Its mode and priority are those of its Dispatches under way: kept once, they cannot disagree |
+| Dispatch | time we sent a step to Hatchet | the step and what it is for, exactly one of: a job's Upload (`prepare`), a Work with its mode (`recognize`), a Rendering (`render`); priority, Hatchet's run id, when it was sent, whether it was stopped and whether its run is still to be cancelled, how often its start failed, how many Dispatches for the same thing came before it, when it is due, the trace it was caused in (`traceparent`, `operations.md`) | Several per Upload, Work or Rendering: sent again, or sent better placed. A prepare belongs to one job, because the Audio, and so any sharing, is only known after it |
 | Attempt | `start` of a Dispatch with a new key | the key, the node, the build, its reports | Several per Dispatch: Hatchet tried again, or handed it to two nodes |
-| Provider call | paid call to a provider | its id at the provider, the Dispatch and the Attempt that made it, the most it can cost, what it used | Unique on provider and id: this is what the day's spending is counted from (R30). The newest one of a Dispatch still under way is what the next Attempt collects. [proposed: not in the tested spike] |
+| Provider call (with M2) | paid call to a provider | its id at the provider, the Dispatch and the Attempt that made it, the most it can cost, what it used | Unique on provider and id: this is what the day's spending is counted from (R30). The newest one of a Dispatch still under way is what the next Attempt collects. [proposed: not in the tested spike, and its table comes with M2] |
 | Recognition | accepted result | Audio, Work, build, mode, node, key of the file | Never changed once written |
 | Rendering | caption file | Recognition, Source, options, renderer version, state, key of the file | The row exists from the moment the file is wanted. Can always be remade |
 | Job | caller's request | product, its reference, idempotency key, mode, priority, state, error | |
-| Job output | thing a job asked for | kind, options, the Work it waits on, the result it got | A job completes when all of them have |
-| Event | change | job or Work, stage, node, attempt, both times | Only appended |
-| Engine build | build | version, model checksum, `accepted` or `replaced` | R12 |
+| Job output | thing a job asked for | kind, its Sources, the Work it waits on, the Recognition it got, state | `pending` (its Audio is not known), `waiting` (on Work), `rendering`, then how it ended. A job completes when all of them have |
+| Event | change | the job or the Attempt, stage, both times | Only appended. An Attempt leads to its node, its Dispatch and so its Work |
+| Engine build | build | version, model checksum, `accepted` or `replaced` | R12. The row is made when a node first starts a recognize with it. Releasing a build may write it earlier, and should: until the new build is known, a sound that crashed the old one is refused |
 
 ## The rules
 
-**Every change to an Audio's Work first locks that Audio's row.** Starting, joining, finishing, failing and cancelling on one Audio therefore happen one after the other; different Audios do not wait for each other. In the test the same code without the lock left 22 of 2 400 jobs waiting forever on work that had already finished, and processed one Audio twice.
+**Every change to an Audio's Work, Recognitions or Renderings first locks that Audio's row.** Starting, joining, finishing, failing and cancelling on one Audio therefore happen one after the other; different Audios do not wait for each other. The order is always the same: the Audio, then the job, then the Attempt. While a job's Audio is not known, the job's own row is the lock; if it becomes known while a cancel waits for that row, the cancel starts over and takes the Audio first. In the test the same code without the lock left 22 of 2 400 jobs waiting forever on work that had already finished, and processed one Audio twice.
 
 **A job arrives and its Audio is known.** In this order:
 1. A person's corrected Recognition, else the newest one from an accepted build: done at once, whichever mode made it (R11).
 2. This build has crashed on this very sound before: the job fails at once with that code, instead of crashing three more engines. A new build tries again.
-3. Open Work for it: join. If the newcomer is more urgent, or wants `gpu` where the Work is on `cpu`, the Work is **sent again** better placed. Whichever copy finishes first counts, and the other is stopped.
+3. Open Work for it: join. If that places it better, the Work is **sent again**:
+   - the newcomer wants `gpu` and the Work is only on `cpu`: a copy for the GPU goes out beside the one there is. Whichever finishes first counts, and the other is stopped;
+   - the newcomer is more urgent, and no node has begun: a more urgent copy takes the place of the one there is. When a node is at work already, nothing is sent: a second copy would do the same work beside the first and end later.
 4. Otherwise: new Work.
 
-`force` skips 1 and 2.
+`force` skips 1 and 2. Renderings go by the same rules: one there is is used, one under way is waited for.
 
-**A result arrives.** The first closes the Work, completes every job waiting on it, and writes their notices, all in one transaction. Later copies are refused. A result for Work that was cancelled meanwhile is kept as a Recognition: it has been paid for, and the next job for that sound gets it.
+**A job names an Audio instead of a file.** The same, except that nothing was uploaded for it just now, and storage removes the normalised copy after a day. Is it older than 20 hours, and new Work is needed, then an upload the Audio came from is prepared once more first.
 
-**A job is cancelled.** It stops waiting. The Work stops only if nobody waits for it any more.
+**A result arrives.** The first closes the Work, completes every job waiting on it, and writes their notices, all in one transaction. Later copies are refused (`late`). A result for Work that was cancelled or has failed meanwhile is kept as a Recognition, unless we have one of the same build: it has been paid for, and the next job for that sound gets it (`kept`). For a prepare it is the same: the upload's Audio is noted although its job was cancelled. The answer is stored with the Attempt, so a result that is sent again is told the same.
+
+**What a result must be** is checked before it counts: the build that was started, the mode that was ordered, the length of the Audio to within 0.1 s (engines round). Anything else is refused, and the Attempt stays open.
+
+**A job is cancelled.** It stops waiting. The Work stops only if nobody waits for it any more. A Rendering goes on: it takes a moment, and the next who asks for that Source has its file.
+
+**A failure** that another try could mend changes nothing here: Hatchet tries again. One that no try can mend ends the Upload's job, the Work or the Rendering, and every job that waits for it. The caller sees what is wrong with a file as it is, and everything else as `processing_failed`; our own code stays on the Work, the Attempt and the event.
+
+**Rows made one after the other say so.** Times are `clock_timestamp()` and `statement_timestamp()`, never `now()`: that is when a transaction began, and it may have waited for a lock since. "The newest Recognition" would then not be the newest.
 
 **Notices to callers are rows, written in the same transaction as the change they announce.** A sender delivers them afterwards. A crash can delay a notice; it cannot lose one or announce something that did not happen.
 
@@ -99,11 +109,19 @@ Measured on four recordings:
 
 - The normalised copy is **bigger than the original track** and can be remade from it, so it is a working file, removed after a day. What users uploaded is kept (R25).
 - Video costs 10–20 times as much to keep as sound. Both are kept all the same (R29); `storage.md` has the bill.
-- Events are the fastest-growing table: about 12 rows a job. They are split by month from the start, so that old months can be summarised and moved without touching the rest. [proposed]
+- Events are the fastest-growing table: about 12 rows a job. They are one plain table for now. Splitting them by month from the start was the plan until 2026-12-27; it needs something that makes each month's table in time, or nothing can be stored, and it can be had later without a stop: rename this one, make a split one of its name, attach it as the first part. Do it when old months are to be summarised or moved.
 
 ## How it was tested
 
-`../spikes/data-model/`: 24 callers and 8 nodes at once, 2 400 jobs on 60 Audios, with repeated requests, cancellations, forced jobs, late and double results, and 5 sounds that always crash. Afterwards seven rules are checked: every job ended, exactly once, with a Recognition of its own Audio; nothing processed twice without `force` or a cancel; nobody waiting on stopped work; no Work cancelled under someone waiting; a crashing sound tried once. Three runs: all held. The rules are in `model.py`, the tables in `schema.sql`. Not covered: Hatchet itself, and several kinds of output in one job.
+**This code:** `TestManyAtOnce` in `../backend/internal/processing/internal/jobs/together_test.go`. The trial below, with whole jobs: 24 callers and 8 nodes, uploads prepared, recognized and rendered, the same request twice at once, cancels at every moment of a job's life, results sent twice. Afterwards the trial's seven rules and four more. `make check` runs a small one (120 jobs); the size of the trial:
+
+```
+cd backend && go test ./internal/processing/internal/jobs -run TestManyAtOnce -trial -count 3 -timeout 60m     # with TEST_DATABASE_URL, as `make go` sets it
+```
+
+@@RESULT@@
+
+**The trial**, before any of this was built: `../spikes/data-model/`: 24 callers and 8 nodes at once, 2 400 jobs on 60 Audios, with repeated requests, cancellations, forced jobs, late and double results, and 5 sounds that always crash. Afterwards seven rules are checked: every job ended, exactly once, with a Recognition of its own Audio; nothing processed twice without `force` or a cancel; nobody waiting on stopped work; no Work cancelled under someone waiting; a crashing sound tried once. Three runs: all held. The rules are in `model.py`, the tables in `schema.sql`. Not covered: Hatchet itself, and several kinds of output in one job.
 
 ```
 docker run -d --name projectq-model-pg -e POSTGRES_PASSWORD=x -p 127.0.0.1:15436:5432 postgres:18

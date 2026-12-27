@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,14 +26,30 @@ import (
 //go:embed migrations/*.sql
 var files embed.FS
 
+// Limits are what the serving program keeps to. Migrations run without: one of them may take longer.
+type Limits struct {
+	Connections int32         // the most the pool opens; pgx's own default depends on the machine, and is 4 on a small one
+	Transaction time.Duration // Postgres ends the connection of a transaction that lasts longer
+}
+
+// Serving is how long a transaction may last: long for one that only touches the database, and short enough that one left
+// open by a bug does not keep its Audio locked (docs/data-model.md, "Sending").
+const Serving = 10 * time.Second
+
 // Open prepares a pool. It does not connect yet: the backend also starts while its database is away.
 // The password is asked for at every new connection, so that a replaced secret counts without a restart.
-func Open(ctx context.Context, url string, password func() (string, error)) (*pgxpool.Pool, error) {
+func Open(ctx context.Context, url string, password func() (string, error), limits Limits) (*pgxpool.Pool, error) {
 	c, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	c.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	if limits.Transaction > 0 {
+		c.ConnConfig.RuntimeParams["transaction_timeout"] = strconv.FormatInt(limits.Transaction.Milliseconds(), 10)
+	}
+	if limits.Connections > 0 {
+		c.MaxConns = limits.Connections
+	}
 	// pgx would wait 2 minutes for a database that hangs, with every place in the pool, and so miss that it is back.
 	c.ConnConfig.ConnectTimeout = 5 * time.Second
 	c.BeforeConnect = func(_ context.Context, cc *pgx.ConnConfig) error {

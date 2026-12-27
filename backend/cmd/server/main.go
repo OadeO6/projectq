@@ -61,7 +61,7 @@ func run(ctx context.Context, args, environ []string, log *slog.Logger, out io.W
 }
 
 func migrate(ctx context.Context, s config.Settings, log *slog.Logger) error {
-	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read)
+	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read, db.Limits{})
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 		defer cancel()
 		_ = stopTracing(end)
 	}()
-	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read)
+	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read, db.Limits{Connections: s.Database.Connections, Transaction: db.Serving})
 	if err != nil {
 		return err
 	}

@@ -40,6 +40,8 @@ type Database struct {
 	Name     string     `env:"NAME,required,notEmpty"`
 	User     string     `env:"USER,required,notEmpty"`
 	Password SecretFile `env:"PASSWORD_FILE,required,notEmpty"` // read for every new connection
+
+	Connections int32 `env:"CONNECTIONS" envDefault:"20"` // the most the pool opens; the background loops have their own
 }
 
 // URL is the address without the password.
