@@ -3,6 +3,7 @@
 
 import errno
 import hashlib
+import json
 import os
 import struct
 import subprocess
@@ -121,10 +122,11 @@ def test_the_sound_of_a_video_is_copied_and_nothing_else(tmp_path: Path, name: s
     assert video.read_bytes().count(b"SECRET") >= 5
     assert prepared(video).track == kind and packets(tmp_path / "track") == packets(video)
     assert b"SECRET" not in (tmp_path / "track").read_bytes()
-    ask = ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,start_time", "-of", "csv=p=0"]
-    streams = subprocess.run([*ask, str(tmp_path / "track")], check=True, capture_output=True, text=True).stdout
-    [(what, begins)] = [line.split(",")[:2] for line in streams.split()]
-    assert what == "audio" and abs(float(begins) - 1.5) < 0.03
+    ask = ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,start_time:chapter=id", "-of", "json"]
+    held = json.loads(subprocess.run([*ask, str(tmp_path / "track")], check=True, capture_output=True).stdout)
+    [stream] = held["streams"]
+    assert stream["codec_type"] == "audio" and abs(float(stream["start_time"]) - 1.5) < 0.03
+    assert not held["chapters"]
 
 
 def test_the_comments_inside_a_vorbis_header_are_not_copied(tmp_path: Path) -> None:
@@ -146,7 +148,8 @@ def test_of_several_sounds_one_is_heard_measured_and_copied(tmp_path: Path, name
     video = make(tmp_path / name, *PICTURE, *late, *more, *second, "-strict", "-2", voice="0.1*sin(900*t)")
     made = prepared(video)
     tracks = samples(video, "-map", "0:a:1"), samples(tmp_path / "track")
-    assert made.track == "audio/mp4" and np.array_equal(*tracks) and np.abs(tracks[0]).max() > 5000
+    assert made.track == "audio/mp4" and np.array_equal(*tracks)
+    assert np.abs(tracks[0]).max() > 5000 and np.abs(samples(tmp_path / "sound")).max() > 5000, "the first is soft"
     if name == "video.mp4":  # with its edit list; of Matroska see docs/engine.md
         assert abs(made.duration - 3500) < 30
 
@@ -161,8 +164,15 @@ def test_without_a_default_it_is_the_one_with_the_most_channels(tmp_path: Path) 
     assert np.array_equal(heard, samples(video)), "and so does ffmpeg when nobody chooses"
 
 
-def test_a_track_that_cannot_be_copied_does_not_fail_the_video(tmp_path: Path) -> None:
-    """The table of an MP4 can name one piece of sound again and again: a small file would fill the disk."""
+def test_a_track_that_nothing_can_hold_does_not_fail_the_video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tools, "_FOR_ANY", ())
+    made = prepared(make(tmp_path / "video.mov", *PICTURE, "-c:v", "mpeg4", "-c:a", "pcm_s16le"))
+    assert (made.track, made.warnings, made.duration) == (None, ("track_not_copied",), 2000)
+    assert not (tmp_path / "track").exists()
+
+
+def test_neither_does_one_that_would_fill_the_disk(tmp_path: Path) -> None:
+    """The table of an MP4 can name one piece of sound again and again."""
     picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=60:rate=2", "-c:v", "mpeg4")
     video = make(tmp_path / "video.mov", *picture, "-c:a", "pcm_s16le", "-movflags", "faststart", seconds=60)
     data = bytearray(video.read_bytes())
@@ -421,6 +431,7 @@ ENDS = {
     "is not there": "exit 127",
     "may not be started": "exit 126",
     "has no memory": "echo 'Error: Cannot allocate memory' >&2; exit 1",
+    "has no room for its file": "echo 'Error writing trailer: No space left on device' >&2; exit 1",
     "has no memory and goes on": "echo 'Error: Cannot allocate memory' >&2",
     "breaks off its answer": "echo '{'; exit 1",  # ffprobe with too little memory, and not a word of that
     "has no thread and waits": "echo 'pthread_create failed: Resource temporarily unavailable' >&2; exec sleep 60",
@@ -430,7 +441,7 @@ ENDS = {
 @pytest.mark.parametrize(
     ("call", "ends"),
     [(call, "is killed") for call in CALLS]
-    + [("probe", "breaks off its answer")]
+    + [("probe", "breaks off its answer"), ("copy the track", "has no room for its file")]
     + [("decode", ends) for ends in ENDS if ends not in ("is killed", "breaks off its answer")],
 )
 def test_a_tool_that_does_not_end_by_itself_is_our_trouble(
