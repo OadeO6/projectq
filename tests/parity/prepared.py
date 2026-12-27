@@ -34,10 +34,9 @@ def differences(recordings: list[Recording], reference: Path) -> Iterator[tuple[
 
 
 def _by_reference(result: Path) -> Said:
-    try:
-        made = results.read(result)
-    except FileNotFoundError:
+    if not result.exists():
         return Said(None, frozenset(), "no result of the reference")
+    made = results.read(result)
     return Said(made.sound, made.warnings, made.error)
 
 

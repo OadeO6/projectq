@@ -16,11 +16,12 @@ class Declared:
     reliable: bool
     """The file states this length, and of this very sound: it is no guess, nor the length of a video around it."""
     edit: Edit | None
+    heard: int
+    """Which of its sounds the rest is about: its number among them."""
     channels: int
     video: bool
     """There are pictures that move. A cover is none."""
-    codec: str | None
-    """Of its sound. None when it has several tracks: ffmpeg takes one of them, by rules of its own."""
+    codec: str
 
 
 def look(file: Path) -> Declared:
@@ -32,11 +33,12 @@ def look(file: Path) -> Declared:
         raise refused("not_audio", said[-300:])
     if not sounds:
         raise refused("no_audio_stream")
-    first, whole = sounds[0], found.get("format", {})
-    seconds, reliable = _length(first, whole, said, only_sound=all(s.get("codec_type") == "audio" for s in streams))
+    heard = max(range(len(sounds)), key=lambda number: _preference(sounds[number]))
+    sound, only_sound = sounds[heard], all(s.get("codec_type") == "audio" for s in streams)
+    seconds, reliable = _length(sound, found.get("format", {}), said, only_sound)
 
-    edit, rate = None, int(first.get("sample_rate", 0))
-    track = sound_track(file) if rate and whole.get("format_name", "").startswith("mov,") else None
+    edit, rate = None, int(sound.get("sample_rate", 0))
+    track = sound_track(file, heard, len(sounds)) if rate else None
     if track and (edit := track.edit(rate)):
         seconds = edit.seconds
     elif track and not track.edits:
@@ -45,10 +47,17 @@ def look(file: Path) -> Declared:
         seconds,
         reliable,
         edit,
-        channels=int(first.get("channels", 0)),
+        heard,
+        channels=int(sound.get("channels", 0)),
         video=any(s.get("codec_type") == "video" and not s["disposition"]["attached_pic"] for s in streams),
-        codec=first.get("codec_name") if len(sounds) == 1 else None,
+        codec=sound.get("codec_name", ""),
     )
+
+
+def _preference(sound: dict[str, Any]) -> tuple[int, int]:
+    """Of several sounds a player takes the one that is marked as the default, and so does ffmpeg when nobody chooses;
+    then the one with the most channels, then the first."""
+    return sound["disposition"]["default"], int(sound.get("channels", 0))
 
 
 def _length(sound: dict[str, Any], whole: dict[str, Any], said: str, only_sound: bool) -> tuple[float | None, bool]:

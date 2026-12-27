@@ -27,7 +27,7 @@ class Prepared:
     """Milliseconds."""
     decoder: str
     track: str | None
-    """The type of the file with a video's own sound. None: it is no video, and no such file was written."""
+    """The type of the file with a video's own sound. None: there is no such file."""
     warnings: tuple[str, ...]
     """What the caller should know about the file, by its code (docs/api.md)."""
 
@@ -43,44 +43,59 @@ def prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     """
     try:
         return _prepare(file, sound, track, longest)
-    except (OSError, MemoryError) as error:
+    except EngineError:
+        raise
+    except Exception as error:  # a full disk, nonsense from a tool, a mistake of ours: none of it is the file's fault
         raise trouble(f"{type(error).__name__}: {error}") from error
 
 
 def _prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
-    with file.open("rb") as upload:  # what cannot be opened is our trouble, and ffprobe would call it no audio
-        if not upload.read(1):
-            raise refused("empty_file")
+    if not _read_through(file):
+        raise refused("empty_file")
     declared = look(file)
-    turned = declared.channels == 2 and _cancel_each_other(file)
+    turned = declared.channels == 2 and _cancel_each_other(file, declared.heard)
     samples = _decode(file, declared, turned, most=longest * RATE // 1000)
     tools.store(samples, sound)
+    copied = tools.copy_track(file, declared.heard, declared.codec, track) if declared.video else None
+    warnings = _warnings(len(samples) / RATE, declared, turned)
+    if declared.video and not copied:  # the video itself is kept, and its sound can still be taken from it (R29)
+        warnings.append("track_not_copied")
     return Prepared(
         sound_hash=hashlib.sha256(samples).hexdigest(),
         duration=round(len(samples) * 1000 / RATE),
         decoder=tools.version(),
-        track=tools.copy_track(file, declared.codec, track) if declared.video else None,
-        warnings=tuple(_warnings(len(samples) / RATE, declared, turned)),
+        track=copied,
+        warnings=tuple(warnings),
     )
+
+
+def _read_through(file: Path) -> int:
+    """How many bytes a file has, all of them read. A disk that fails in the middle is found here: ffmpeg takes that for
+    the end of an Ogg or AAC file, and would give the half as the whole. What was read stays in memory for the tools."""
+    size = 0
+    with file.open("rb", buffering=0) as upload:
+        while piece := upload.read(1 << 20):
+            size += len(piece)
+    return size
 
 
 def _decode(file: Path, declared: Declared, turned: bool, most: int) -> Samples:
     mix = [_SECOND_CHANNEL_TURNED] if turned else []
-    samples = _samples(file, most, mix)
+    samples = _samples(file, declared.heard, most, mix)
     silence, edit = 0, declared.edit
     if edit and abs(len(samples) / RATE - edit.seconds) > _SLACK:  # ffmpeg has not followed the edit list
         cut = f"atrim=start_sample={edit.start}:end_sample={edit.start + edit.length},asetpts=PTS-STARTPTS"
-        samples = _samples(file, most, [cut, *mix], "-ignore_editlist", "1")
+        samples = _samples(file, declared.heard, most, [cut, *mix], "-ignore_editlist", "1")
         silence = round(edit.silence * RATE)
     if silence + len(samples) > most:  # asked before the silence is made: a small file may declare days of it
         raise refused("too_long")
     return np.concatenate([np.zeros(silence, samples.dtype), samples]) if silence else samples
 
 
-def _samples(file: Path, most: int, filters: list[str], *before: str) -> Samples:
+def _samples(file: Path, number: int, most: int, filters: list[str], *before: str) -> Samples:
     """One more than `most` when there are more."""
     how = ["-af", ",".join(filters)] if filters else []
-    samples = np.frombuffer(tools.decode(file, most + 1, *how, before=before), "<i2")
+    samples = np.frombuffer(tools.decode(file, number, most + 1, *how, before=before), "<i2")
     if not len(samples):
         raise refused("no_audio_samples")
     if len(samples) < RATE // 10:
@@ -88,7 +103,7 @@ def _samples(file: Path, most: int, filters: list[str], *before: str) -> Samples
     return samples
 
 
-def _cancel_each_other(file: Path) -> bool:
+def _cancel_each_other(file: Path, number: int) -> bool:
     """Has one of two channels been turned upside down? Mixed into one, as everything here is heard, they would be
     silence. It comes from a wrong cable, or from a program that wrote one voice into both channels.
 
@@ -96,7 +111,7 @@ def _cancel_each_other(file: Path) -> bool:
     mix, so half of it is far from any of them.
     """
     try:
-        both = tools.decode(file, 120 * RATE, "-t", "120", channels=2)
+        both = tools.decode(file, number, 120 * RATE, "-t", "120", channels=2)
     except EngineError as failed:
         if failed.retryable:
             raise
