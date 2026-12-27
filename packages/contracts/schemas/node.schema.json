@@ -130,7 +130,7 @@
         "duration": { "$ref": "common.schema.json#/$defs/ms" },
         "decoder": { "description": "The ffmpeg that decoded it: another version may give other samples, hence another hash.", "type": "string", "minLength": 1 },
         "track": {
-          "description": "Present when the upload is a video: its sound track, now stored beside it.",
+          "description": "A video's sound track, now stored beside it. Absent when the upload is no video, and when the track could not be copied: then the warning `track_not_copied` says so, and the video still has it.",
           "type": "object",
           "required": ["type", "bytes"],
           "properties": {

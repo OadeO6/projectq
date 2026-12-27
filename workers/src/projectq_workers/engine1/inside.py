@@ -1,16 +1,12 @@
-"""Runs in engine1-fork's own Python, started by link.py: python inside.py ROOT prepare|render TEXT
+"""engine1-fork's `render`, in its own Python, started by link.py: python inside.py ROOT TEXT
 
-prepare: one request on stdin, one answer on stdout, then it ends. render: answers line after line, because the tables
-of a translation take seconds to load. Nothing of projectq is imported here.
+It answers line after line, because the tables of a translation take seconds to load. Nothing of projectq is imported
+here.
 """
 
 # mypy: ignore-errors
-import hashlib
 import json
 import os
-import resource
-import signal
-import subprocess
 import sys
 
 ANSWERS = os.fdopen(os.dup(1), "w", encoding="utf-8")
@@ -18,147 +14,10 @@ os.dup2(2, 1)  # what the engine prints must not end up between the answers
 ROOT = sys.argv[1]
 sys.path[:0] = [ROOT + "/tools", ROOT]
 
-FORMATS = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,mp3,ogg,wav,flac,aac"
-SAFE = [
-    "-protocol_whitelist",
-    "file",
-    "-format_whitelist",
-    FORMATS,
-]  # a disguised playlist is refused (docs/security.md)
-TRACKS = {
-    "aac": ("ipod", "audio/mp4"),
-    "alac": ("ipod", "audio/mp4"),
-    "mp3": ("mp3", "audio/mpeg"),
-    "opus": ("ogg", "audio/ogg"),
-    "vorbis": ("ogg", "audio/ogg"),
-    "flac": ("flac", "audio/flac"),
-}
-
-
-OURS = ("Cannot allocate memory", "Too many open files")
-MEMORY = 4 << 30  # of addresses, for this process and each tool: until prepare has a container of its own
-NOT_STARTED = (126, 127)  # setpriv found no such program
-VERDICTS = ("empty_file", "not_audio", "no_audio_stream", "no_audio_samples", "audio_too_short", "decode_failed")
-
-
-# These two are no Exceptions: engine1-fork catches every Exception in places, and goes on with a poorer sound.
-class No(BaseException):
-    """What is wrong with the file. Its job ends with it, whichever node looks: so only what is certain is said."""
-
-    def __init__(self, code, why=""):
-        super().__init__(code)
-        self.code, self.why = code, why
-
-
-class Ours(BaseException):
-    """What went wrong here, and says nothing about the file: it is tried again."""
-
 
 def answer(**what):
     ANSWERS.write(json.dumps(what, ensure_ascii=False) + "\n")
     ANSWERS.flush()
-
-
-def run(command, limit=1200, **how):
-    """A media tool, which ends when this process ends."""
-    how = {"stdin": subprocess.DEVNULL, "capture_output": True, "text": True, "timeout": limit} | how
-    made = subprocess.run(["setpriv", "--pdeathsig", "KILL", *command], check=False, **how)
-    if made.returncode == -signal.SIGXFSZ:
-        raise No("too_long", "it holds more sound than the longest accepted recording")
-    said = made.stderr if isinstance(made.stderr, str) else (made.stderr or b"").decode(errors="replace")
-    if (
-        made.returncode < 0
-        or made.returncode in NOT_STARTED
-        or (made.returncode and any(words in said for words in OURS))
-    ):
-        raise Ours(f"{command[0]} ended with {made.returncode}: {said[-300:]}")
-    return made
-
-
-class Guarded:
-    """Stands in the place of `subprocess` in engine1-fork's extraction: each ffmpeg and ffprobe gets our list of
-    formats (rule 1 of docs/security.md), and an end that is not the file's fault is told apart from one that is."""
-
-    def __getattr__(self, name):
-        return getattr(subprocess, name)
-
-    def run(self, command, **how):
-        if os.path.basename(command[0]) in ("ffmpeg", "ffprobe") and "-version" not in command:
-            at = command.index("-i") if "-i" in command else 1
-            command = [*command[:at], *SAFE, *command[at:]]
-        limit = how.pop("timeout", 1200)
-        return run(command, limit, **how)
-
-
-def prepare(file, sound, track, longest):
-    """file: the upload. sound, track: where to write the normalised sound, and a video's own. longest: milliseconds."""
-    if os.path.getsize(file) == 0:
-        raise No("empty_file")
-    # Whatever the file claims of itself: hardly more than the longest accepted sound is ever written (R26). The 8 MB
-    # are for the two minutes of stereo that engine1-fork looks at first.
-    most = max(longest * 32, 8_000_000, os.path.getsize(file)) + (1 << 20)  # 16,000 samples of 2 bytes a second
-    resource.setrlimit(resource.RLIMIT_FSIZE, (most, most))
-    resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
-    show = "stream=codec_type,codec_name:stream_disposition=attached_pic"
-    seen = run(["ffprobe", "-v", "error", *SAFE, "-show_entries", show, "-of", "json", "file:" + file], 60)
-    if seen.returncode:
-        raise No("not_audio", seen.stderr[-300:])
-    streams = json.loads(seen.stdout).get("streams", [])
-    sounds = [s for s in streams if s.get("codec_type") == "audio"]
-    pictures = [
-        s for s in streams if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")
-    ]
-    if not sounds:
-        raise No("no_audio_stream")
-    # The length it declares is not asked for: of many files it is only guessed, and may be several times too long.
-
-    import audio_extract
-    import soundfile
-
-    audio_extract.subprocess = Guarded()
-    pad = audio_extract._pad_front
-
-    def short_pad(path, samples):  # a file may declare hours of silence before its sound, made in memory
-        if (audio_extract._frames(path) + samples) * 1000 / audio_extract.SR > longest:
-            raise No("too_long", "with the silence that it declares before its sound")
-        pad(path, samples)
-
-    audio_extract._pad_front = short_pad
-    wav = sound + ".wav"
-    try:
-        found = audio_extract.extract(file, wav)
-    except audio_extract.AudioInputError as error:
-        if error.code not in VERDICTS:
-            raise Ours(f"{error.code}: {error}") from error
-        if error.code == "decode_failed" and decodes(file):
-            raise Ours(f"it can be decoded, but was not written: {error}") from error
-        raise No(error.code, str(error)) from error
-    samples, rate = soundfile.read(wav, dtype="int16")
-    duration = round(len(samples) * 1000 / rate)
-    if duration > longest:
-        raise No("too_long", f"{duration} ms")
-    made = run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-c:a", "flac", "-f", "flac", sound])
-    if made.returncode:
-        raise Ours("flac: " + made.stderr[-300:])
-    kind = None
-    if pictures:  # the video stays as it is, and its sound is kept beside it, copied unchanged (R29)
-        form, kind = TRACKS.get(sounds[0].get("codec_name"), ("matroska", "audio/x-matroska"))
-        copy = ["-map", "0:a:0", "-vn", "-c:a", "copy", "-f", form, track]
-        copied = run(["ffmpeg", "-v", "error", "-y", *SAFE, "-i", "file:" + file, *copy])
-        if copied.returncode:
-            raise Ours("track: " + copied.stderr[-300:])
-    return {
-        "sound_hash": hashlib.sha256(samples.tobytes()).hexdigest(),
-        "duration": duration,
-        "decoder": "ffmpeg " + audio_extract.ffmpeg_version(),
-        "track": kind,
-        "warnings": sorted({w["code"] for w in audio_extract.json_warnings(found, duration / 1000)}),
-    }
-
-
-def decodes(file):
-    """Can its sound be decoded when nothing is written? Then it is not the file that is broken."""
-    return run(["ffmpeg", "-v", "error", *SAFE, "-i", "file:" + file, "-vn", "-f", "null", "-"]).returncode == 0
 
 
 def ms(seconds):
@@ -279,16 +138,7 @@ def tanzil(path):
 
 
 def main():
-    what, text = sys.argv[2], sys.argv[3]
-    if what == "prepare":
-        try:
-            answer(ok=prepare(**json.loads(sys.stdin.readline())))
-        except subprocess.TimeoutExpired as late:
-            raise Ours("a media tool did not end") from late
-        except No as no:
-            answer(no=no.code, why=no.why[:500])
-        return
-    render = Renderer(text)
+    render = Renderer(sys.argv[2])
     answer(ready=True)
     for line in sys.stdin:
         asked = json.loads(line)

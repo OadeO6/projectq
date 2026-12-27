@@ -112,7 +112,7 @@ def test_a_failed_task_says_which_error_and_not_its_text(
         assert "Signature" not in span.to_json()
     assert count("render", "error") == before + 1
     # The log line has the text, and leads to the trace.
-    line = json.loads(caplog.text)
+    (line,) = [json.loads(text) for text in caplog.text.splitlines() if '"task failed"' in text]  # others also log
     assert whole.context and line["trace"] == trace.format_trace_id(whole.context.trace_id)
     assert (line["msg"], line["level"], line["task"]) == ("task failed", "ERROR", "render") and "stack" in line
     assert (line["job"], line["attempt"]) == ("j1", "a1")  # although nobody up there knows them any more

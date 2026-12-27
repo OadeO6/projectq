@@ -106,6 +106,16 @@ A finished job:
 
 Each carries `since` and, once history allows it, `remaining`. A known Audio goes from `checking` straight to `finishing`: a repeat takes a second or so in either mode.
 
+**Warnings** say what a caller should know about a file that was processed all the same:
+
+| Code | Says |
+|---|---|
+| `audio_shorter_than_declared` | the file holds less sound than it says: the upload may have broken off |
+| `audio_very_short` | under a second of sound |
+| `stereo_out_of_phase` | the two channels cancelled each other, and one was turned round so that the voice is heard |
+| `track_not_copied` | the video's sound could not be stored beside it; the video still has it |
+| `no_recitation_found` | nothing was recited |
+
 **No recitation in the file is a completed job** with no captions, `recitation_percent` 0 and the warning `no_recitation_found`. On a social platform that is an ordinary answer, not a fault.
 
 ## When it goes wrong

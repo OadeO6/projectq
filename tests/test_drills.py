@@ -18,6 +18,7 @@ from pathlib import Path
 from threading import Event
 
 import pytest
+from projectq_workers import preparing
 from projectq_workers.engine1.link import Engine1, Listener
 from projectq_workers.engine1.recognition import recognition
 from projectq_workers.fault import Fault
@@ -121,7 +122,7 @@ def test_real_recordings(drill: Callable[[str], None], tmp_path: Path) -> None:
     for name in ("video-8c2acdc3", "video-94cc8ec5", "video-2b51c511", "video-2981cb0b"):
         reference = json.loads((results / name / "result.json").read_text())
         sound = tmp_path / "sound.flac"
-        made = engine.prepare(Path(reference["about"]["file"]), sound, tmp_path / "track", 3_600_000, Event())
+        made = preparing.prepare(Path(reference["about"]["file"]), sound, tmp_path / "track", 3_600_000, Event())
         assert made["sound_hash"] == reference["about"]["sound"], name
         heard = listener.listen(sound, Event())
         made_by = heard.made_by.model_dump()
@@ -131,7 +132,6 @@ def test_real_recordings(drill: Callable[[str], None], tmp_path: Path) -> None:
 
 def test_our_sound_is_the_references(drill: Callable[[str], None], tmp_path: Path) -> None:
     drill("sounds")
-    engine = Engine1(ROOT / "dev/run/engine1", "/usr/bin/python3", ROOT / "data/quran/tanzil-uthmani-1.1.txt")
     known = [json.loads(f.read_text()) for f in (Path(os.environ["REFERENCE"]) / "results").glob("*/result.json")]
     known.sort(key=lambda one: Path(one["about"]["file"]).stat().st_size)
     end, tried, refused = time.monotonic() + float(os.environ.get("SECONDS", 60)), 0, 0
@@ -140,7 +140,7 @@ def test_our_sound_is_the_references(drill: Callable[[str], None], tmp_path: Pat
             break
         file, error = Path(one["about"]["file"]), one["json"].get("error")
         try:
-            made = engine.prepare(file, tmp_path / "sound", tmp_path / "track", 3_600_000, Event())
+            made = preparing.prepare(file, tmp_path / "sound", tmp_path / "track", 3_600_000, Event())
             assert not error and made["sound_hash"] == one["about"]["sound"], file
         except Fault as fault:
             assert error and (fault.code, fault.retryable) == (error["code"], False), f"{file}: {fault}"
