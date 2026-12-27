@@ -34,6 +34,7 @@ SOME = [
     (24, 3, 6),
     (26, 7, 10),
     (26, 102, 105),
+    (26, 120, 123),
     (35, 1, 20),
     (36, 1, 40),
 ]
@@ -235,6 +236,13 @@ def test_a_verse_does_not_begin_in_the_last_breath_of_the_one_before(tables: Tab
     assert [round(w.start, 1) for w in outside_pauses(later, flow, tables.quran)] == [0.5, 1.8, 3.5]
 
 
+def test_a_verse_that_begins_after_a_breath_begins_there(tables: Tables) -> None:
+    flow = Voice(tables).hold(1.4).pause(0.2).hold(0.4).pause(1).hold(2).flow
+    first = tables.quran.start[(36, 21)]
+    words = [Word(first - 1, 0.5, 1.35), Word(first, 1.65, 2.0), Word(first + 1, 3.5, 4.0)]
+    assert [w.start for w in outside_pauses(words, flow, tables.quran)] == [0.5, 1.65, 3.5]
+
+
 def test_a_word_is_held_only_so_long(tables: Tables) -> None:
     """What sounds after that may be other words, and later passes look for them."""
     quran, writing = tables.quran, tables.writing
@@ -302,6 +310,8 @@ def verses(tables: Tables, words: list[Word]) -> list[tuple[int, int]]:
         ([(24, 4), (3, 89)], [(24, 4), (24, 5)]),
         ([(3, 88), (3, 89), (24, 6)], [(3, 88), (3, 89), (24, 6)]),  # it has a neighbour where it is
         ([(36, 1), (3, 89), (36, 2)], [(36, 1), (3, 89), (36, 2)]),  # nobody knows
+        ([(26, 102), (26, 8), (26, 123)], [(26, 102), (26, 103), (26, 123)]),
+        ([(26, 104), (26, 8), (26, 120)], [(26, 9), (26, 8), (26, 120)]),  # 26:103 or 26:121? It stays
         ([(26, 102), (26, 8), (26, 9), (26, 105)], [(26, n) for n in range(102, 106)]),  # two verses in a row
         ([(26, 7), (26, 8), (26, 9), (26, 105)], [(26, 7), (26, 8), (26, 9), (26, 105)]),
     ],
@@ -316,7 +326,8 @@ def test_a_verse_with_twins_is_the_one_beside_its_neighbour(
 
 def test_the_places_are_found_in_a_recitation_of_several_surahs_too(tables: Tables) -> None:
     voice = Voice(tables).verse(36, 12).pause(1).verse(35, 5).pause(1)
-    voice.verse(24, 4).pause(1).talk("مرحبا بكم").pause(1).verse(24, 5).pause(1).talk("مرحبا").pause(1).verse(2, 267)
+    voice.verse(24, 4).pause(1).talk("مرحبا بكم").pause(1).verse(24, 5).pause(1).talk("مرحبا").pause(1)
+    voice.verse(2, 267, 1, 4).pause(1).talk("بكم").pause(1).verse(2, 267, 5)
     assert {(24, 4), (24, 5), (2, 267)} < {*verses(tables, found(voice))}
     assert not {(3, 89), (2, 254)} & {*verses(tables, found(voice))}
 

@@ -58,7 +58,8 @@ def _place_chains(runs: Sequence[_Run], quran: Quran) -> None:
 
 
 def _place_of(chain: Sequence[_Run], before: _Run | None, after: _Run | None, quran: Quran) -> list[Verse]:
-    """The one other place of the chain that goes on from the words before it, or leads to those after it."""
+    """The one other place of the chain that goes on from the words before it, or leads to those after it. (Where it is,
+    it does not: they would be a part of it.)"""
 
     def fits(verses: Sequence[Verse]) -> bool:
         (surah, ayah), (last_surah, last_ayah) = verses[0], verses[-1]
@@ -70,8 +71,6 @@ def _place_of(chain: Sequence[_Run], before: _Run | None, after: _Run | None, qu
         )
 
     own = [run.verse for run in chain if run.verse]
-    if fits(own):
-        return []
     places = []
     for surah, ayah in quran.twins.get(own[0], []):
         verses = [(surah, verse[1] + ayah - own[0][1]) for verse in own]
