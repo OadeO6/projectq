@@ -18,8 +18,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	v0 "github.com/hatchet-dev/hatchet/pkg/client"
+	v0 "github.com/hatchet-dev/hatchet/pkg/client" //nolint:staticcheck // deprecated, but a refused key comes as an error of this package only
 	"github.com/hatchet-dev/hatchet/pkg/client/rest"
+	"github.com/hatchet-dev/hatchet/pkg/enums"
 	hatchet "github.com/hatchet-dev/hatchet/sdks/go"
 	"github.com/hatchet-dev/hatchet/sdks/go/features"
 	"github.com/rs/zerolog"
@@ -211,7 +212,7 @@ func (c *Client) alive(ctx context.Context, dispatches []uuid.UUID, since time.T
 	limit, payloads := int64(len(keys)), false
 	list, err := c.now.Load().runs.List(ctx, rest.V1WorkflowRunListParams{IdempotencyKeys: &keys, Limit: &limit, OnlyTasks: true,
 		IncludePayloads: &payloads, Since: since.Add(-time.Hour), // their clock is not ours
-		Statuses: &[]rest.V1TaskStatus{rest.V1TaskStatusQUEUED, rest.V1TaskStatusRUNNING}})
+		Statuses: &[]enums.V1TaskStatus{enums.V1TaskStatusQUEUED, enums.V1TaskStatusRUNNING}})
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +242,7 @@ func (c *Client) state(ctx context.Context, run string) (state, error) {
 		return unknown, err
 	case !d.Done:
 		return underWay, nil
-	case d.Status == rest.V1TaskStatusFAILED:
+	case d.Status == enums.V1TaskStatusFAILED:
 		return failed, nil
 	}
 	return over, nil
