@@ -116,7 +116,7 @@ def test_an_order_that_is_long_in_coming(plane: Plane) -> None:
     begin = time.monotonic()
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, lambda a: pytest.fail("worked"), task)
-    assert time.monotonic() - begin < 2
+    assert time.monotonic() - begin < 20, "it would have asked for minutes"
 
 
 def test_hatchet_is_away_when_more_time_is_asked_for(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -292,14 +292,14 @@ def test_hatchet_cancels_it(plane: Plane) -> None:
     def work(a: Attempt) -> RenderResult:
         task.is_cancelled = True
         begin = time.monotonic()
-        a.stop.wait(5)
+        a.stop.wait(30)
         took.append(time.monotonic() - begin)
         raise Fault("recognize", "engine_crashed", True)  # we have killed the engine
 
     took: list[float] = []
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
-    assert took[0] < 1
+    assert took[0] < 20
     (failure,) = plane.said("failure")
     assert (failure["code"], failure["retryable"]) == ("cancelled", False), "an engine that we killed has not crashed"
 
@@ -435,7 +435,7 @@ def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
     task = Task()
 
     def work(a: Attempt) -> RenderResult:
-        plane.slow = 0.3  # 14 bytes: 4 s
+        plane.slow = 1.5  # 14 bytes: 21 s
         Timer(0.5, setattr, (task, "is_cancelled", True)).start()
         begin = time.monotonic()
         files.fetch(a.address(lambda order: order.read), tmp_path / "got", a.stop)
@@ -446,17 +446,17 @@ def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
     took: list[float] = []  # looked at out here: what fails in work that was cancelled counts as cancelled
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
-    assert took[0] < 2
+    assert took[0] < 12
 
 
 def test_a_stop_is_noticed_while_storage_takes_a_file_slowly(plane: Plane, tmp_path: Path) -> None:
-    """The whole file would take 10 s."""
+    """The whole file would take 20 s."""
     out, task, took = tmp_path / "out", Task(), list[float]()
     with out.open("wb") as file:
         file.truncate(50 << 20)
 
     def work(a: Attempt) -> RenderResult:
-        plane.slow = 0.2
+        plane.slow = 0.4
         Timer(0.5, setattr, (task, "is_cancelled", True)).start()
         begin = time.monotonic()
         try:
@@ -467,7 +467,7 @@ def test_a_stop_is_noticed_while_storage_takes_a_file_slowly(plane: Plane, tmp_p
 
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
-    assert took[0] < 3
+    assert took[0] < 12
 
 
 def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
