@@ -22,11 +22,13 @@ check: ## every test and lint, against the local setup
 # The tests use the dev Postgres, in databases of their own, and the dev Hatchet.
 DEV = test -s dev/.env || { echo "no local setup: run 'make up' first"; exit 1; }; set -a; . ./dev/.env; set +a; \
 	export TEST_DATABASE_URL="postgres://projectq:$$DATABASE_PASSWORD@127.0.0.1:$$PG_PORT/projectq" \
-	TEST_HATCHET_TOKEN_FILE="$(CURDIR)/dev/run/secrets/hatchet_control_token";
+	TEST_HATCHET_TOKEN_FILE="$(CURDIR)/dev/run/secrets/hatchet_control_token" \
+	TEST_HATCHET_WORKER_TOKEN_FILE="$(CURDIR)/dev/run/secrets/hatchet_worker_token";
 # -count=1: Go would reuse a result when only an example, the database or Hatchet changed, all outside its module.
 # -race: Hatchet's SDK makes parts of its client at first use, without a lock.
+# -timeout: about 15 s are enough on a quiet machine, but this one is shared.
 go:
-	@$(DEV) cd backend && go test -race -count=1 -timeout 90s ./...
+	@$(DEV) cd backend && go test -race -count=1 -timeout 5m ./...
 python: .venv
 	@$(DEV) uv run --quiet pytest
 
@@ -39,18 +41,24 @@ python-lint: .venv
 imports: .venv
 	@uv run --quiet lint-imports --no-cache > .tools/imports.log || { cat .tools/imports.log; exit 1; }
 
-# The API's Go code is generated from its contract. What is committed must be what the contract gives now.
+# Generated Go code: the API's from its contract, the database queries' from the SQL files and the migrations
+# (backend/sqlc.yaml). What is committed must be what they give now.
 OAPI = cd backend/internal/httpapi && $(CURDIR)/.tools/oapi-codegen -config oapi-codegen.yaml
 API = $(CURDIR)/packages/contracts/openapi/api.json
-generate: .tools/oapi-codegen ## write the generated code again, after changing a contract
+SQLC = cd backend && $(CURDIR)/.tools/sqlc
+generate: .tools/oapi-codegen .tools/sqlc ## write the generated code again, after changing a contract, a query or a migration
 	@$(OAPI) -o api.gen.go $(API)
-generated: .tools/oapi-codegen
+	@$(SQLC) generate
+generated: .tools/oapi-codegen .tools/sqlc
 	@$(OAPI) -o $(CURDIR)/.tools/api.gen.go $(API)
 	@cmp -s .tools/api.gen.go backend/internal/httpapi/api.gen.go || { echo "api.gen.go is not what the contract gives: make generate"; exit 1; }
+	@$(SQLC) diff || { echo "the queries' Go code is not what the SQL gives: make generate"; exit 1; }
 
 # Tools, pinned: the Go ones in backend/tools/go.mod, golangci-lint as its authors' own build (decision 0016).
 .tools/oapi-codegen: backend/tools/go.mod backend/tools/go.sum
 	@mkdir -p .tools && cd backend/tools && go build -o $(CURDIR)/$@ github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
+.tools/sqlc: backend/tools/go.mod backend/tools/go.sum
+	@mkdir -p .tools && cd backend/tools && go build -o $(CURDIR)/$@ github.com/sqlc-dev/sqlc/cmd/sqlc
 .tools/golangci-lint: dev/golangci-lint.sh
 	@dev/golangci-lint.sh $@
 .venv: pyproject.toml uv.lock packages/contracts/pyproject.toml packages/engine/pyproject.toml workers/pyproject.toml

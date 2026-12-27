@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -238,6 +239,124 @@ func TestStoppingSendsTheLastSpans(t *testing.T) {
 				t.Error("the last span was never sent")
 			}
 		})
+	}
+}
+
+// program is a whole backend, and what it logged.
+type program struct {
+	internal string // where it answers
+	stop     func()
+
+	mu  sync.Mutex
+	log []map[string]any
+}
+
+func (p *program) leads(loop string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.ContainsFunc(p.log, func(l map[string]any) bool { return l["msg"] == "leading" && l["loop"] == loop })
+}
+
+func start(t *testing.T, environ []string) *program {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	r, w := io.Pipe()
+	p, at, ended := &program{}, make(chan string, 1), make(chan error, 1)
+	go func() { ended <- run(ctx, nil, environ, logging.New(w, "backend"), w); _ = w.Close() }()
+	go func() {
+		for lines := bufio.NewScanner(r); lines.Scan(); {
+			var l map[string]any
+			if json.Unmarshal(lines.Bytes(), &l) != nil {
+				continue
+			}
+			p.mu.Lock()
+			p.log = append(p.log, l)
+			p.mu.Unlock()
+			if l["msg"] == "listening" && l["side"] == "internal" {
+				at <- l["address"].(string)
+			}
+		}
+	}()
+	p.stop = sync.OnceFunc(func() {
+		stop()
+		if err := <-ended; err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(p.stop)
+	p.internal = <-at
+	return p
+}
+
+// Two copies of the backend beside each other: one of them sends, whichever stored the job, and when it stops the other
+// goes on. Nothing calls the module yet, so the job is stored as it would store it.
+func TestTwoCopiesOfTheProgram(t *testing.T) {
+	token := os.Getenv("TEST_HATCHET_TOKEN_FILE")
+	if token == "" {
+		t.Fatal("this test needs the local setup: run `make up`, then `make check`")
+	}
+	pool := dbtest.New(t)
+	c := pool.Config().ConnConfig
+	environ := settings(t, fmt.Sprintf("%s:%d", c.Host, c.Port), c.Database, c.User, dbtest.Password(t))
+	for i, v := range environ {
+		if strings.HasPrefix(v, "HATCHET_TOKEN_FILE=") {
+			environ[i] = "HATCHET_TOKEN_FILE=" + token
+		}
+	}
+	copies := []*program{start(t, environ), start(t, environ)}
+	soon := func(within time.Duration, what string, is func() bool) {
+		t.Helper()
+		for end := time.Now().Add(within); !is(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("not within %v: %s", within, what)
+			}
+		}
+	}
+	const sender = "processing.sender"
+	soon(10*time.Second, "one copy leads each loop", func() bool {
+		for _, loop := range []string{sender, "processing.reconciler", "processing.checker"} {
+			if !copies[0].leads(loop) && !copies[1].leads(loop) {
+				return false
+			}
+		}
+		return true
+	})
+	sent := func() bool {
+		var waiting int
+		if err := pool.QueryRow(t.Context(), `select count(*) from processing.dispatches where run is null`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		return waiting == 0
+	}
+	store := func() {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `with u as (insert into processing.uploads (key, bytes, type) values (gen_random_uuid(), 1, 'audio/mp4') returning id),
+			j as (insert into processing.jobs (product, idempotency_key, mode, allow_other_mode, priority, force, upload, state)
+				select 'app', gen_random_uuid(), 'cpu', false, 2, false, id, 'checking' from u returning id),
+			d as (insert into processing.dispatches (job, priority) select id, 2 from j returning id)
+			select pg_notify('processing_dispatches', '') from d`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store()
+	soon(2*time.Second, "it was sent", sent)
+	for _, p := range copies { // both show the same, whichever leads
+		if _, body := get(t, p.internal+"/metrics"); !strings.Contains(body, `jobs_open{state="checking"} 1`) || !strings.Contains(body, "dispatch_oldest_due_seconds 0\n") {
+			t.Errorf("/metrics does not show the job")
+		}
+	}
+	first, second := copies[0], copies[1]
+	if second.leads(sender) {
+		first, second = second, first
+	}
+	if second.leads(sender) {
+		t.Fatal("both send")
+	}
+	first.stop()
+	store()
+	soon(10*time.Second, "the other copy has sent it", sent)
+	if !second.leads(sender) {
+		t.Error("sent by a copy that does not lead")
 	}
 }
 

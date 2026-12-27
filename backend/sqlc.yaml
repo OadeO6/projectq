@@ -1,0 +1,30 @@
+# The queries of each module, turned into typed Go functions: `make generate` (docs/code-structure.md, "Repository").
+version: "2"
+sql:
+  - engine: postgresql
+    schema: internal/db/migrations
+    queries: internal/processing/internal/queries
+    gen:
+      go:
+        package: queries
+        out: internal/processing/internal/queries
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        emit_result_struct_pointers: false
+        rename:
+          processing_attempt: Attempt
+          processing_audio: Audio
+          processing_dispatch: Dispatch
+          processing_engine_build: EngineBuild
+          processing_event: Event
+          processing_job: Job
+          processing_job_output: JobOutput
+          processing_recognition: Recognition
+          processing_rendering: Rendering
+          processing_upload: Upload
+          processing_work: Work
+        overrides:
+          - { db_type: uuid, go_type: { import: github.com/google/uuid, type: UUID } }
+          - { db_type: uuid, nullable: true, go_type: { import: github.com/google/uuid, type: UUID, pointer: true } }
+          - { db_type: timestamptz, go_type: { import: time, type: Time } }
+          - { db_type: timestamptz, nullable: true, go_type: { import: time, type: Time, pointer: true } }

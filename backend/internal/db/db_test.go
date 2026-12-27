@@ -79,11 +79,14 @@ func TestCheckLeavesNothingBehind(t *testing.T) {
 
 func TestOpenNeedsNoDatabaseAndAsksForThePasswordEachTime(t *testing.T) {
 	asked := 0
-	pool, err := db.Open(context.Background(), "postgres://u@127.0.0.1:1/x", func() (string, error) { asked++; return "", errors.New("no secret yet") })
+	pool, err := db.Open(context.Background(), "postgres://u@127.0.0.1:1/x", func() (string, error) { asked++; return "", errors.New("no secret yet") }, db.Limits{Connections: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
+	if n := pool.Config().MaxConns; n != 7 {
+		t.Errorf("opens up to %d connections", n)
+	}
 	if d := pool.Config().ConnConfig.ConnectTimeout; d != 5*time.Second {
 		t.Errorf("waits %v for a database that hangs: it would miss that it is back", d)
 	}
@@ -142,22 +145,23 @@ func TestInTx(t *testing.T) {
 
 func TestInTxTriesAgainOnlyAfterAConflict(t *testing.T) {
 	pool, ctx := dbtest.New(t), context.Background()
+	pg := func(code string) error { return &pgconn.PgError{Code: code} }
 	for _, c := range []struct {
-		code         string
+		err          error
 		fails, calls int
 		ok           bool
 	}{
-		{"40P01", 1, 2, true}, {"40001", 2, 3, true}, {"40001", 3, 3, false}, {"23505", 1, 1, false},
+		{pg("40P01"), 1, 2, true}, {pg("40001"), 2, 3, true}, {pg("40001"), 3, 3, false}, {pg("23505"), 1, 1, false}, {db.ErrAgain, 1, 2, true},
 	} {
 		calls := 0
 		_, err := db.InTx(ctx, pool, same, func(db.DBTX) (int, error) {
 			if calls++; calls <= c.fails {
-				return 0, &pgconn.PgError{Code: c.code}
+				return 0, c.err
 			}
 			return 0, nil
 		})
 		if calls != c.calls || (err == nil) != c.ok {
-			t.Errorf("%s failing %d times: ran %d times, %v", c.code, c.fails, calls, err)
+			t.Errorf("%v failing %d times: ran %d times, %v", c.err, c.fails, calls, err)
 		}
 	}
 }
@@ -287,4 +291,59 @@ func TestInTxSurvivesADeadlock(t *testing.T) {
 	if a != 2 || b != 2 || runs != 3 {
 		t.Errorf("counted %d and %d, want 2 and 2, in %d runs, want 3", a, b, runs)
 	}
+}
+
+// A transaction left open by a bug would keep its Audio locked for ever. Postgres ends it, and the program goes on.
+func TestATransactionLeftOpenIsEnded(t *testing.T) {
+	ctx := t.Context()
+	shared := dbtest.New(t)
+	if _, err := shared.Exec(ctx, `create table t(id int primary key, n int not null default 0); insert into t(id) values (1)`); err != nil {
+		t.Fatal(err)
+	}
+	short, err := db.Open(ctx, shared.Config().ConnString(), func() (string, error) { return dbtest.Password(t), nil }, db.Limits{Connections: 1, Transaction: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer short.Close()
+
+	hung, reached := make(chan error, 1), make(chan struct{})
+	go func() {
+		_, err := db.InTx(ctx, short, same, func(q db.DBTX) (int, error) {
+			if _, err := q.Exec(ctx, `update t set n = 1`); err != nil {
+				return 0, err
+			}
+			close(reached)
+			time.Sleep(700 * time.Millisecond) // waiting for something outside the database: what nobody may do
+			return 0, nil
+		})
+		hung <- err
+	}()
+	<-reached
+	start := time.Now()
+	if _, err := shared.Exec(ctx, `update t set n = n + 10`); err != nil { // waits for the lock
+		t.Error(err)
+	}
+	if d := time.Since(start); d > 600*time.Millisecond {
+		t.Errorf("the lock was held for %v more", d)
+	}
+	if err := <-hung; err == nil {
+		t.Error("a transaction that was ended says it was stored")
+	}
+	if n := one(t, short, `select n from t`); n != 10 { // on a new connection, in the same pool
+		t.Errorf("n is %d", n)
+	}
+	if _, err := short.Exec(ctx, `select pg_sleep(1)`); err == nil {
+		t.Error("a statement ran for longer than the limit")
+	}
+	if ms := one(t, dbtest.New(t), `select setting::int from pg_settings where name = 'transaction_timeout'`); ms != 10000 {
+		t.Errorf("tests run with a limit of %d ms, and the backend with 10 s", ms)
+	}
+}
+
+func one(t *testing.T, q db.DBTX, sql string) (n int) {
+	t.Helper()
+	if err := q.QueryRow(t.Context(), sql).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

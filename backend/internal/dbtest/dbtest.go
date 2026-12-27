@@ -31,13 +31,17 @@ func Empty(t *testing.T) *pgxpool.Pool {
 	if _, err := admin.Exec(ctx, "create database "+pgx.Identifier{name}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
+	// It is thrown away: no commit has to reach the disk. Locks and what a transaction sees are not touched by this.
+	if _, err := admin.Exec(ctx, "alter database "+pgx.Identifier{name}.Sanitize()+" set synchronous_commit = off"); err != nil {
+		t.Fatal(err)
+	}
 	u, err := url.Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	u.Path = name
 	secret, _ := u.User.Password()
-	pool, err := db.Open(ctx, u.String(), func() (string, error) { return secret, nil })
+	pool, err := db.Open(ctx, u.String(), func() (string, error) { return secret, nil }, db.Limits{Connections: 20, Transaction: db.Serving})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,8 +30,8 @@ const tries = 3
 // commits when f succeeds and rolls back when it fails, panics, or when ctx ends before the commit. bind turns the transaction into the module's queries;
 // for sqlc's that is `func(tx db.DBTX) *queries.Queries { return queries.New(tx) }`.
 //
-// On a deadlock or a serialization failure everything f did is undone and f runs again, so f must do nothing that a
-// rollback cannot undo: whatever leaves the database is a row, delivered after the commit.
+// On a deadlock or a serialization failure, or when f returns ErrAgain, everything f did is undone and f runs again, so f
+// must do nothing that a rollback cannot undo: whatever leaves the database is a row, delivered after the commit.
 func InTx[Q, T any](ctx context.Context, pool Beginner, bind func(DBTX) Q, f func(Q) (T, error)) (T, error) {
 	var (
 		out T
@@ -82,8 +82,21 @@ func once[Q, T any](ctx context.Context, pool Beginner, bind func(DBTX) Q, f fun
 
 const endLimit = 5 * time.Second
 
-// conflict: Postgres ended this transaction only because of another one, so the same again can succeed.
+// ErrAgain is what f returns when another transaction was faster in a way that f only understands by starting over.
+var ErrAgain = errors.New("another transaction was faster")
+
+// conflict: this transaction ended only because of another one, so the same again can succeed.
 func conflict(err error) bool {
+	return errors.Is(err, ErrAgain) || code(err) == "40P01" || code(err) == "40001" // deadlock_detected, serialization_failure
+}
+
+// Taken reports whether a row was refused because another one has the same unique value.
+func Taken(err error) bool { return code(err) == "23505" }
+
+func code(err error) string {
 	var pe *pgconn.PgError
-	return errors.As(err, &pe) && (pe.Code == "40P01" || pe.Code == "40001") // deadlock_detected, serialization_failure
+	if errors.As(err, &pe) {
+		return pe.Code
+	}
+	return ""
 }
