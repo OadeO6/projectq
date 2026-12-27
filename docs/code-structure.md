@@ -113,7 +113,7 @@ Not used, on purpose:
 - **A repository interface written for mocking.** The rules are plain functions, tested without a database. The services are tested against the real dev Postgres, because the locks are what needs testing.
 - **Repositories as the boundary between modules.** Another module calls `processing.Service`, never processing's queries (decision 0015).
 
-**Background loops run as one copy at a time.** The sender, the reconciler and the checker each hold a Postgres advisory lock while they run. A second copy of the backend serves requests but leaves the loops to the lock holder, and takes over when that copy stops. Social traffic will need several copies of the backend long before processing does.
+**Background loops run as one copy at a time** (`db.Loop`). The sender, the reconciler and the checker each hold a Postgres advisory lock while they run. A second copy of the backend serves requests but leaves the loops to the lock holder, and takes over when that copy stops. Social traffic will need several copies of the backend long before processing does.
 
 **Database code: SQL as written, not an ORM** (pgx, sqlc, goose; decision 0016). The rules depend on exactly which rows are locked and in what order, and an ORM hides both.
 

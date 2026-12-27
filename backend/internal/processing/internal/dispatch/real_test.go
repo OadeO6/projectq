@@ -28,7 +28,10 @@ import (
 	"projectq/backend/internal/processing/internal/jobs"
 )
 
-var slow = flag.Bool("slow", false, "the outage lasts 2 minutes and not 12 s, and a node works for longer than 2 minutes")
+var (
+	slow = flag.Bool("slow", false, "the outage lasts 2 minutes and not 12 s")
+	lose = flag.Bool("lose", false, "TestHatchetLosesItsDatabase: somebody destroys Hatchet's database when it says so")
+)
 
 // The tests here run against the Hatchet of `make up`. Each has a namespace of its own there, which Hatchet puts in front
 // of the tasks' names: so they do not meet each other, nor a worker of somebody else's.
@@ -78,7 +81,7 @@ type anyInput struct {
 }
 
 // worker runs these tasks. The real workers declare them with the key input.dispatch: one Dispatch is one run.
-func (r real) worker(do func(ctx hatchet.Context, task string, in anyInput) (map[string]string, error), key string, tasks ...string) {
+func (r real) worker(do func(ctx hatchet.Context, task string, in anyInput) (map[string]string, error), key string, tasks ...string) (stop func()) {
 	r.Helper()
 	token, err := config.SecretFile(os.Getenv("TEST_HATCHET_WORKER_TOKEN_FILE")).Read()
 	if err != nil {
@@ -98,11 +101,13 @@ func (r real) worker(do func(ctx hatchet.Context, task string, in anyInput) (map
 	if err != nil {
 		r.Fatal(err)
 	}
-	stop, err := w.Start()
+	end, err := w.Start()
 	if err != nil {
 		r.Fatal(err)
 	}
-	r.Cleanup(func() { _ = stop() })
+	stop = sync.OnceFunc(func() { _ = end() })
+	r.Cleanup(stop)
+	return stop
 }
 
 func TestWhatHatchetSaysOfARun(t *testing.T) {
@@ -297,29 +302,33 @@ func (r real) copy(pool *pgxpool.Pool, c *Client) (stop func()) {
 	return once
 }
 
-// node does the work of a Dispatch as a real worker does, with an engine that hears nothing.
 func node(j *jobs.Jobs, work func(jobs.Order)) func(hatchet.Context, string, anyInput) (map[string]string, error) {
 	return func(ctx hatchet.Context, _ string, in anyInput) (map[string]string, error) {
-		o, err := j.Start(ctx, contract.Start{Dispatch: in.Dispatch, Key: uuid.NewString(), Node: "n", Build: "b1"})
-		if err != nil || o.Step == "none" {
-			return nil, err
-		}
-		work(o)
-		out := ""
-		switch o.Step {
-		case "prepare":
-			sum := sha256.Sum256([]byte(o.Read))
-			out, err = j.Prepared(ctx, o.Attempt, contract.PrepareResult{At: at(), SoundHash: hex.EncodeToString(sum[:]), Duration: 1000, Decoder: "f", Warnings: []string{}})
-		case "recognize":
-			var id uuid.UUID
-			if id, err = j.NewID(ctx); err == nil {
-				out, err = j.Recognized(ctx, o.Attempt, id, at(), contract.Recognition{Duration: 1000, MadeBy: contract.MadeBy{Engine: "0", Build: "b1", Models: "m", Mode: o.Mode}})
-			}
-		case "render":
-			out, err = j.Rendered(ctx, o.Attempt, contract.RenderResult{At: at(), Bytes: 1, SHA256: strings.Repeat("0a", 32), Surahs: []contract.Surah{}, Review: contract.Review{Reasons: []string{}}})
-		}
-		return map[string]string{"outcome": out}, err
+		return do(ctx, j, work, in)
 	}
+}
+
+// do does the work of a Dispatch as a real worker does, with an engine that hears nothing.
+func do(ctx context.Context, j *jobs.Jobs, work func(jobs.Order), in anyInput) (map[string]string, error) {
+	o, err := j.Start(ctx, contract.Start{Dispatch: in.Dispatch, Key: uuid.NewString(), Node: "n", Build: "b1"})
+	if err != nil || o.Step == "none" {
+		return nil, err
+	}
+	work(o)
+	out := ""
+	switch o.Step {
+	case "prepare":
+		sum := sha256.Sum256([]byte(o.Read))
+		out, err = j.Prepared(ctx, o.Attempt, contract.PrepareResult{At: at(), SoundHash: hex.EncodeToString(sum[:]), Duration: 1000, Decoder: "f", Warnings: []string{}})
+	case "recognize":
+		var id uuid.UUID
+		if id, err = j.NewID(ctx); err == nil {
+			out, err = j.Recognized(ctx, o.Attempt, id, at(), contract.Recognition{Duration: 1000, MadeBy: contract.MadeBy{Engine: "0", Build: "b1", Models: "m", Mode: o.Mode}})
+		}
+	case "render":
+		out, err = j.Rendered(ctx, o.Attempt, contract.RenderResult{At: at(), Bytes: 1, SHA256: strings.Repeat("0a", 32), Surahs: []contract.Surah{}, Review: contract.Review{Reasons: []string{}}})
+	}
+	return map[string]string{"outcome": out}, err
 }
 
 func nothing(jobs.Order) {}
@@ -415,11 +424,19 @@ func TestHatchetIsAwayForAWhile(t *testing.T) {
 		t.Fatalf("%d of 40 are waiting: Hatchet is not away", n)
 	}
 	l.mend()
-	took := within(t, 20*time.Second, "all 40 have gone out", func() bool {
-		return number(t, pool, `select count(*) from processing.jobs where state in ('checking')`) == 0
+	back := time.Now()
+	within(t, time.Minute, "all 40 have gone out", func() bool {
+		return number(t, pool, `select count(*) from processing.dispatches where job is not null and run is null and stopped is null`) == 0
 	})
-	t.Logf("prepared %v after it was back", took.Round(time.Millisecond))
-	within(t, time.Minute, "every job is done", func() bool { return number(t, pool, notDone) == 0 })
+	var first, last time.Time
+	if err := pool.QueryRow(t.Context(), `select min(sent), max(sent) from processing.dispatches where job is not null and sent > $1`, back).Scan(&first, &last); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("sent from %v to %v after it was back", first.Sub(back).Round(time.Millisecond), last.Sub(back).Round(time.Millisecond))
+	if last.Sub(back) > 20*time.Second {
+		t.Error("that is later than 20 s")
+	}
+	within(t, 2*time.Minute, "every job is done", func() bool { return number(t, pool, notDone) == 0 })
 	if n := number(t, pool, triedTwice); n != 0 {
 		t.Errorf("%d things were done twice", n)
 	}
@@ -515,4 +532,75 @@ func TestARunThatHatchetForgets(t *testing.T) {
 		t.Fatal("Hatchet has forgotten the run, and it was not sent again")
 	}
 	within(t, 30*time.Second, "the job is done", func() bool { s.round(t.Context()); return number(t, pool, notDone) == 0 })
+}
+
+// A node works for longer than 2 minutes, reports as it must, and meanwhile Hatchet loses everything: a new one is set up
+// from nothing, with new tokens. The node's work must not be done a second time; what nobody had begun is sent again.
+//
+// Whoever runs this makes Hatchet lose its database when the test says so (docs/operations.md, "Drills"):
+//
+//	go test ./internal/processing/internal/dispatch -run TestHatchetLosesItsDatabase -lose -v -timeout 10m
+func TestHatchetLosesItsDatabase(t *testing.T) {
+	if !*lose {
+		t.Skip("only by hand: it needs a Hatchet that may be destroyed")
+	}
+	r := realHatchet(t)
+	pool := dbtest.New(t)
+	j := jobs.New(pool)
+	token := func() string {
+		b, _ := os.ReadFile(os.Getenv("TEST_HATCHET_TOKEN_FILE"))
+		return string(b)
+	}
+	old := token()
+	working := make(chan struct{}, 1)
+	long := func(o jobs.Order) {
+		working <- struct{}{}
+		for n := range int64(9) { // 180 s
+			if wanted, err := j.Progress(context.Background(), o.Attempt, contract.Progress{N: n + 1, At: at(), Stage: "acoustic"}); err != nil || !wanted {
+				t.Errorf("report %d: wanted %t, %v", n, wanted, err)
+			}
+			time.Sleep(20 * time.Second)
+		}
+	}
+	// The work goes on by itself, like an engine's process: Hatchet's Go worker ends the program when its token is refused.
+	stopWorker := r.worker(func(ctx hatchet.Context, task string, in anyInput) (map[string]string, error) {
+		if task == "prepare" {
+			return node(j, nothing)(ctx, task, in)
+		}
+		go func() {
+			if _, err := do(context.Background(), j, long, in); err != nil {
+				t.Errorf("the long work: %v", err)
+			}
+		}()
+		return nil, nil
+	}, "input.dispatch", "prepare", "recognize-cpu")
+	stop := r.copy(pool, r.client(""))
+	slow := newJob(t, j, jobs.Normal, "cpu")
+	<-working
+	waiting := newJob(t, j, jobs.Normal, "gpu") // no node takes it
+	within(t, time.Minute, "it waits in Hatchet", func() bool {
+		return number(t, pool, `select count(*) from processing.dispatches where mode = 'gpu' and run is not null`) == 1
+	})
+	stopWorker()
+	t.Log("LOSE NOW")
+	within(t, 4*time.Minute, "there is a new Hatchet", func() bool { return token() != old && token() != "" })
+	stop() // the backend is started again with the new token; the node goes on
+	c := r.client("")
+	within(t, time.Minute, "the new Hatchet answers", func() bool { return c.CheckEngine(t.Context()) == nil })
+	r.copy(pool, c)
+	r.worker(node(j, nothing), "input.dispatch", tasks...)
+	is := func(job uuid.UUID, want string) func() bool {
+		return func() bool {
+			return number(t, pool, `select count(*) from processing.jobs where id = $1 and state = $2`, job, want) == 1
+		}
+	}
+	within(t, 3*time.Minute, "the job that waited is done", is(waiting, "completed"))
+	within(t, 4*time.Minute, "the long one is done", is(slow, "completed"))
+	if n := number(t, pool, `select count(*) from processing.dispatches d join processing.job_outputs o on o.work = d.work where o.job = $1`, slow); n != 1 {
+		t.Errorf("the long one was sent %d times", n)
+	}
+	if n := number(t, pool, triedTwice); n != 0 {
+		t.Errorf("%d things were done twice", n)
+	}
+	t.Logf("sent again: %d", number(t, pool, sentAgain))
 }
