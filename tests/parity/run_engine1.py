@@ -1,0 +1,176 @@
+"""Runs the frozen engine1-fork over a list of recordings and keeps everything a comparison needs.
+
+    python3 run_engine1.py REFERENCE LIST [--results DIR] [--logprobs DIR]
+
+REFERENCE is the folder whose `tree/` holds the frozen copy (its README says how it was made); results go to
+`results/<name>/` in it. LIST has one recording a line: its name, a tab, its file. The way is the one a caller's file
+takes: the engine's own extraction, its models loaded once in this process, the settings of its CPU worker.
+
+With --logprobs the main model is not run: its saved output is read from DIR/<file name>.npy, for the census.
+
+It can be stopped and started at any time: a recording that has a `result.json` is not run again, and what a stopped
+one had cached is thrown away. It runs with the server's own Python, not with this workspace's: engine1-fork's
+libraries are installed there (requirements-engine.txt), and `libraries.txt` in REFERENCE says which.
+"""
+
+import argparse
+import hashlib
+import importlib
+import json
+import os
+import sys
+import time
+import traceback
+from pathlib import Path
+from typing import Any
+
+HEAD = "6948987e7d098282bcf5caf4dc0dae4086fe10ec"
+ROOM_GB = 3.6
+"""The third model is loaded only when 2.9 GB are free at that moment, and left out otherwise: the result would then
+depend on what else the machine does. So a recording starts only when there is room, and one that was heard without the
+third model does not count."""
+SETTINGS = {
+    # as quran_worker.py sets them, for one engine in CPU mode
+    "MKL_ENABLE_INSTRUCTIONS": "AVX512",
+    "QURAN_DEVICE": "cpu",
+    "QURAN_THREADS": "2",
+    "QURAN_CTC_ACCEL": "compile",
+    # the words after every pass, kept beside the result; it changes nothing else
+    "QURAN_TRACE": "1",
+    # nothing from the network: every model is on the disk
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+}
+
+
+def load(module: str) -> Any:
+    return importlib.import_module(module)
+
+
+class Engine1:
+    """The frozen engine, and what it computed for the recording under way besides the result it returns."""
+
+    def __init__(self, tree: Path, logprobs: Path | None) -> None:
+        os.environ.update(SETTINGS)
+        sys.path[:0] = [str(tree), str(tree / "tools")]
+        self.tree, self.saved = tree, logprobs
+        self.numpy: Any = load("numpy")
+        self.soundfile: Any = load("soundfile")
+        self.pipeline: Any = load("pipeline2")
+        self.extraction: Any = load("audio_extract")
+        self.timeline: Any = load("quran_timeline")
+        self.repair: Any = load("repair")
+        for model in ("ear2", "ear3"):
+            if not load(model).available():
+                raise SystemExit(f"{model} is missing: this would not be the reference")
+        self._acoustic, self.timeline.ctc_logprobs = self.timeline.ctc_logprobs, self._keep_acoustic
+        self._run_wav, self.pipeline.run_wav = self.pipeline.run_wav, self._keep_analysis
+        self.timeline.get_ctc_model()
+        self.kept: dict[str, Any] = {}
+        self.logprobs: list[Any] = []
+
+    def run(self, file: str) -> dict[str, Any]:
+        self.file, self.kept, self.logprobs = file, {}, []
+        stages: dict[str, float] = {}
+        try:
+            result: dict[str, Any] = self.pipeline.run(file, None, None, stages=stages, verbose=False)
+        except self.extraction.AudioInputError as e:
+            result = self.extraction.error_json(Path(file).name, e.code, e.message)
+        self.check_tree()
+        self.kept |= {"file": file, "stages": stages, "extracted": self.timeline.LAST_EXTRACT[0]}
+        return result
+
+    def _keep_acoustic(self, wav: str, *rest: Any, **more: Any) -> Any:
+        self.logprobs.append(self._acoustic(wav, *rest, **more))
+        return self.logprobs[-1]  # a second one, if any, is of the enhanced copy (analysis2._enhance_fill)
+
+    def _keep_analysis(self, wav: str, *rest: Any, **more: Any) -> Any:
+        samples, _ = self.soundfile.read(wav, dtype="int16")
+        self.kept |= {"sound": hashlib.sha256(samples.tobytes()).hexdigest(), "samples": len(samples)}
+        key = hashlib.sha1(self.soundfile.read(wav, dtype="float32")[0]).hexdigest()[:32]  # the name of its caches
+        for stale in self.tree.glob(f"work/*/{key}*"):
+            stale.unlink()
+        for cache in (self.repair._UCACHE, self.repair._WCACHE, self.repair._SCACHE):
+            cache.pop(key, None)
+        if self.saved:
+            more["lp"] = self.numpy.load(self.saved / f"{Path(self.file).name}.npy").astype("float32")
+        result, analysis = self._run_wav(wav, *rest, **more)
+        self.kept |= {"key": key} | {k: analysis.get(k) for k in ("diag", "trace", "ear3_skipped")}
+        return result, analysis
+
+    def check_tree(self) -> None:
+        """Every module comes from the copy: a copy that ran the original's code has cost engine1-fork days."""
+        own = {f.stem for f in [*self.tree.glob("*.py"), *self.tree.glob("tools/*.py")]}
+        for name, module in list(sys.modules.items()):
+            file = getattr(module, "__file__", None)
+            if name in own and file and not Path(file).is_relative_to(self.tree):
+                raise SystemExit(f"{name} was loaded from {file}, not from {self.tree}")
+
+
+def available_gb() -> float:
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable"):
+            return int(line.split()[1]) / 1e6
+    raise RuntimeError("no MemAvailable in /proc/meminfo")
+
+
+def write(path: Path, document: object) -> None:
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(document, ensure_ascii=False, default=lambda o: o.item()), encoding="utf-8")
+    part.replace(path)
+
+
+def one(engine: Engine1, name: str, file: str, out: Path) -> str:
+    """Runs one recording and writes what it gave; the answer is for the log. Raises when it does not count."""
+    while (free := available_gb()) < ROOM_GB:
+        print(f"waiting for memory: {free:.1f} GB available", flush=True)
+        time.sleep(60)
+    began = time.time()
+    result = engine.run(file)
+    seconds = time.time() - began
+    if engine.kept.get("ear3_skipped"):
+        raise RuntimeError("heard without the third model, for want of memory")
+    out.mkdir(parents=True, exist_ok=True)
+    for lp, which in zip(engine.logprobs, ("main", "enhanced"), strict=False):
+        engine.numpy.save(out / f"logprobs-{which}.npy", lp)
+    write(out / "passes.json", {k: engine.kept.pop(k, None) for k in ("diag", "trace")})
+    about = {"seconds": round(seconds, 1), "load": os.getloadavg()[1], **engine.kept}
+    write(out / "result.json", {"json": result, "about": about})  # last: its presence says that all is there
+    length = engine.kept.get("samples", 0) / 16000
+    return f"{length:.0f} s of sound in {seconds:.0f} s, {len(result.get('segments', []))} captions"
+
+
+def main() -> None:
+    args = argparse.ArgumentParser()
+    args.add_argument("reference", type=Path)
+    args.add_argument("list", type=Path)
+    args.add_argument("--results", type=Path)
+    args.add_argument("--logprobs", type=Path)
+    a = args.parse_args()
+    reference: Path = a.reference.resolve()
+    results: Path = a.results or reference / "results"
+    if (reference / "commit.txt").read_text().strip() != HEAD:
+        raise SystemExit("the frozen copy is not the commit this script is for")
+    recordings = [line.split("\t")[:2] for line in a.list.read_text().splitlines() if line.strip()]
+    left = [(name, file) for name, file in recordings if not (results / name / "result.json").exists()]
+    print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
+    engine = Engine1(reference / "tree", a.logprobs)
+    engine.check_tree()
+    for _ in range(3):
+        again = []
+        for i, (name, file) in enumerate(left, 1):
+            try:
+                print(f"{i}/{len(left)} {name}: {one(engine, name, file, results / name)}", flush=True)
+            except Exception:
+                print(f"{i}/{len(left)} {name}: FAILED\n{traceback.format_exc()}", flush=True)
+                again.append((name, file))
+        left = again
+        if not left:
+            print("REFERENCE_DONE", flush=True)
+            return
+        print(f"{len(left)} to try again", flush=True)
+    raise SystemExit(f"not done: {[name for name, _ in left]}")
+
+
+if __name__ == "__main__":
+    main()
