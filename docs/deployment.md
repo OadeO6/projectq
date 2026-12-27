@@ -24,7 +24,7 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
 
 | Machine | Runs | Size |
 |---|---|---|
-| Main server | everything but the engines | 4 vCPU, 16 GB, steady CPU (not burstable). Its parts need about 5–7 GB; the rest may hold one engine under limits (R6) |
+| Main server | everything but the engines | 4 vCPU, 16 GB, steady CPU (not burstable). Its parts need about 5–7 GB; the rest may hold one engine under limits (R6), if 10 GB are left for it: with less it leaves a model out (`engine.md`) |
 | CPU node | 2 engines per 4 vCPU / 16 GB | as many as the owner adds; one is enough to start |
 | Modal | the GPU engine, as today | nothing kept running (R27) |
 | Cloudflare | files and the CDN | needs the product's domain on Cloudflare |
@@ -36,6 +36,7 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
 ## How parts are shipped
 
 - **Every part is a container image**, tagged with the git commit, which it also carries inside as `BUILD`: every trace, metric and log start says which build it is from. Each machine has one Compose file for its role. Deploying is: set the tag, pull, restart. No Kubernetes (R21).
+- **Whatever ends is started again, always** (`restart: unless-stopped`), and with a pause that grows: a worker that Hatchet does not know any more counts on it (`operations.md`, "Health endpoints"). Stopping a node on purpose gives it the time to finish its recording (`stop_grace_period`).
 - **Models are not in the image.** They are versioned files in R2 under their checksum; a node keeps a local copy and fetches a set only when it changes. Most releases change code, not 5 GB of models. Modal keeps its own copy in its volume, as today.
 - **One lockfile builds both engine images** (CPU and GPU), so both modes run the same code. Whether Modal can start from our image and keep its memory snapshots has to be tried.
 

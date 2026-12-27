@@ -11,7 +11,7 @@ Read this before writing, moving or reviewing code. These are the current best c
 | `packages/engine/` | the engine: prepare, listen, render (`engine.md`). Imported by workers, never run on its own | Python |
 | `packages/contracts/` | what the parts exchange, as language-neutral schemas with example documents | JSON Schema, OpenAPI |
 | `tests/` | tests that cross parts: a file in and captions out on the real path, the failure drills; `parity/`: is the engine as good as engine1-fork (`engine.md`) | |
-| `dev/` | the local setup: our Postgres, Hatchet with its Postgres, one command that runs every test | |
+| `dev/` | the local setup: our Postgres, Hatchet with its Postgres, engine1-fork for the workers until M3, one command that runs every test | |
 | `deploy/` | images, one Compose file per machine role, the Modal app | |
 | `plans/` | milestones: what is built next and how we know it is done | |
 | `data/`, `docs/`, `spikes/` | data files with their licences; the design; the trials | |

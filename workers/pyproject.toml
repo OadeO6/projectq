@@ -11,6 +11,8 @@ dependencies = [
     "projectq-contracts",
     "projectq-engine",
     "pydantic-settings>=2.14,<3",
+    "urllib3>=2.6,<3",
+    "grpcio",  # the version is the Hatchet SDK's choice
 ]
 
 [build-system]

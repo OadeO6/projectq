@@ -63,12 +63,13 @@ Uploads are hostile until proven otherwise. A media tool reads many formats, and
 **Tested 12-22** with three disguised uploads (an HLS playlist and an `ffconcat` list pointing at a local web address and at a local file), run through engine1-fork's audio extraction:
 - Nothing reached the web server, in any variant.
 - **A playlist named `.m3u8` and pointing at a local file was accepted: its sound was taken from that other file.** On a server holding other users' uploads, that is a leak. Named `.mp4`, or with no extension at all, it was refused.
+- **A DASH list (`<MPD`) is followed whatever the file is called**, with no extension too, to any file on the machine (tested 12-27, ffmpeg 6.1.1): the name protects against HLS only.
 - With the formats limited to a list (MP4 family, Matroska/WebM, MP3, Ogg, WAV, FLAC, AAC) and only the `file` protocol allowed, the playlist was refused and a real video still read.
 
 The rules, all of them, because no single one is enough:
-1. **Allowed formats and protocols are listed** on every `ffprobe` and `ffmpeg` call; anything else is refused. Never trust a file's name.
-2. **The prepare step runs in its own container** with no network, a read-only system, a user without privileges, only that one file visible, and limits on CPU, memory and time.
-3. **Decoding stops at the longest accepted length** (R26), whatever the file claims about itself. A small file can unpack into hours of sound.
+1. **Allowed formats and protocols are listed** on every `ffprobe` and `ffmpeg` call; anything else is refused. Never trust a file's name. **[built]**, also for the calls engine1-fork makes itself, which have no such list of their own: the light worker adds it (`workers/src/projectq_workers/engine1/inside.py`).
+2. **The prepare step runs in its own container** with no network, a read-only system, a user without privileges, only that one file visible, and limits on CPU, memory and time. **Not kept yet:** today it is a process of its own with limits on its time, its memory and what it may write, as the worker's user, who can also read the worker's two tokens. It must be kept before a stranger can send us a file, so before the API is open to anybody (M4, `plans/README.md`).
+3. **Decoding stops at the longest accepted length** (R26), whatever the file claims about itself. A small file can unpack into hours of sound. **[built]** The length a file declares is not used to refuse it either: of many files it is a guess, and 40 s were taken for 156 (tested).
 4. **`ffmpeg` is pinned to one version** and updated deliberately: security fixes matter, and a different version can change the decoded samples, hence the hash (record 0008).
 
 ## Still open

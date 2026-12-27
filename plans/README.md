@@ -123,13 +123,26 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    - killed between the call and the run id, and the answer lost: one run each, its id written (`TestARunOfWhichWeNeverHeard`);
    - the sender's connection cut: a waiting job went out 0.1 to 1.2 s later (`TestTwoCopiesSendAtOnce`, `TestOneCopyLeadsAndAnotherTakesOver`);
    - cancelled before it was sent (`TestWhatIsCancelledIsNotSent`); always refused (`TestOneBadDispatchDoesNotHoldUpTheOthers`, with a stand-in: we found nothing of ours that the real one refuses);
-   - just sent, lost, at work (`TestARunThatHatchetForgets`, `TestARunThatWasLostIsSentAgain`, `TestARunIsLeftAloneWhileANodeIsAtWork`); and with Hatchet's database really destroyed while a node worked for three minutes: that work was left alone and accepted, and the job nobody had begun was sent again once (`TestHatchetLosesItsDatabase -lose`);
+   - just sent, lost, at work (`TestARunThatHatchetForgets`, `TestARunThatWasLostIsSentAgain`, `TestARunIsLeftAloneWhileANodeIsAtWork`); and with Hatchet's database really destroyed while a node worked for three minutes: that work was left alone and accepted, and the job nobody had begun was sent again: once in two runs, twice in a third. The backend was back about 0.1 s before the new worker had registered, and a run for a task that nobody has registered is taken and forgotten, which most likely explains the third (not seen happening). It costs a resend, never work done twice (`TestHatchetLosesItsDatabase -lose`, which now prints each resend);
    - the first result counts, and the transaction left open: step 1's tests;
    - `/metrics` and the check (`internal/checker`).
    The review by a subagent, of this and of step 1's fixes, found four faults that had to go first, each now with a test that fails without its fix: a result of a replaced build could take the place of a good one; after an absence of our own every node counted as silent, and its work was sent again; a job failed although a node that had been silent was back at work on it; and one run that cannot be asked about would have kept the reconciler from all behind it. Its second look found that a verdict could come late, or be lost, while another node was still trying. Also changed after it: the leader's lock is free 25 s after a network goes silent, not after two hours; a refused Dispatch keeps nobody waiting; what `NOTIFY` costs is written down. All 46 places where step 2's code was broken on purpose are noticed.
    Left for step 4: every real task started twice with the same Dispatch, and the trial's failure tests that need a node to kill or cut off (2, 3, 10 to 13 in `spikes/hatchet/README.md`), with the real workers and two copies of the backend. Two things found on the way that step 4 must hold: a key that does not fit the input is no error in Hatchet, the run just has none; and a worker whose token is refused must finish its work and deliver it (Hatchet's Go worker ends its program; try the Python one). And one from the review: a job waits for as long as a node reports on it, so a worker must end its work, and its reports, at its own time limit.
 3. Storage: signed addresses, keys, results in R2 (`projectq-dev`). Also: a normalised copy is removed after a day, and Work that waits longer than that for a node is handed a sound that is gone (its job fails, and may be sent again). Keeping the copies for a week costs cents; decide it here.
 4. The light worker and a CPU node. Until the engine package passes M3, engine1-fork stands in behind the contract, through the converter in `spikes/recognition-format/`.
+   **Built on 2026-12-27 as far as it goes without storage and the node's calls (steps 3 and 5): not done.** The real programs run against the real Hatchet, with a stand-in for the control plane and the storage (`tests/plane.py`) that holds every message to the contract.
+   - Each real task started twice with one Dispatch runs once; a cancel kills the engine and the next recording gets a new one; a node that is stopped finishes, delivers, and takes nothing new; one without its engine takes no work and says why; the light worker prepares a video and renders captions, with its default settings (`tests/test_workers.py`).
+   - The drills (`tests/test_drills.py`). Hatchet's database lost while a node works: it delivers, says at `/readyz` that it is not connected, ends by itself and, started again, takes work. Hatchet away, or its database away, for 2 minutes: it delivers meanwhile, stays, and takes work again.
+   - The caption files of the contract's six examples come out exactly as they are there. Uploads that are no good, too long or disguised are refused; a tool that is killed, missing or cannot write is no verdict on the file (`workers/tests/test_light.py`, with the real engine1-fork).
+   - Four short real recordings through our `prepare` and `listen`: the same sound and the same Recognition as the reference's (`--drill real`). 32 recordings, four of them refused: the same sound, or the same reason (`--drill sounds`).
+   - The review by a subagent found that the light worker never rendered with its default settings, that one unreadable answer silenced an Attempt or lost its result, that a node short of memory refused good files for good, and that an engine could die while its node went on taking work. Its second look: a signed address could still reach a log, and a node whose engine is gone held on to the recording that waited for it. Each is fixed, with a test.
+
+   Left, for when the real control plane is there:
+   - the whole path (a recording in, its caption file out, the same sound reused, another Source only rendered), and the trial's failure tests with real nodes (2, 3, 10 to 13 in `spikes/hatchet/README.md`);
+   - a control plane away for 15 minutes while runs are handed out: they must wait and not use up their tries;
+   - a last report may arrive after the result: it is to be taken without an error.
+
+   Left for the setup per machine (M4): `prepare` in a container of its own (rule 2 of `docs/security.md`, before a stranger can send a file), with a folder for its files that is emptied at each start: a node that is killed leaves the upload it had there.
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.
 
 Done when, on this server: a recording goes in and its caption file comes out; the same sound sent again is reused, not processed again; another Source is only rendered.
@@ -157,7 +170,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
 
 ## M4: ready to go live
 
-The setup per machine with HTTPS (`docs/deployment.md`), backups with one restore rehearsed, the checks and alerts and the drills of `docs/operations.md`.
+The setup per machine with HTTPS (`docs/deployment.md`), backups with one restore rehearsed, the checks and alerts and the drills of `docs/operations.md`. And the container for `prepare` (rule 2 of `docs/security.md`): before that, no stranger may send us a file.
 
 ## Later on purpose
 

@@ -1,0 +1,148 @@
+"""What the workers' programs share: their settings, how one runs, and how it notices that Hatchet has lost it."""
+
+import logging
+import os
+import signal
+import socket
+import sys
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Event, Thread
+from typing import Any
+
+import grpc
+import urllib3
+from hatchet_sdk import Hatchet
+from hatchet_sdk.connection import new_conn
+from hatchet_sdk.contracts.v1.workflows_pb2 import GetRunDetailsRequest
+from hatchet_sdk.contracts.v1.workflows_pb2_grpc import AdminServiceStub
+from hatchet_sdk.runnables.workflow import BaseWorkflow
+from hatchet_sdk.utils.api_auth import create_authorization_header
+from pydantic import Field
+
+from projectq_workers import metrics, traces
+from projectq_workers.control import Control
+from projectq_workers.engine1 import link
+from projectq_workers.settings import Settings
+
+log = logging.getLogger(__name__)
+
+LOOK = 5.0
+LOST = 60.0
+"""Seconds in which Hatchet is well and this worker is not connected. Its own way back takes about 10."""
+
+
+class NodeSettings(Settings):
+    control_plane: str = Field(pattern=r"^https?://")
+    """The backend's internal side: http://127.0.0.1:18101."""
+    node_token_file: Path
+    """What this node proves its name with."""
+    engine1_root: Path
+    """engine1-fork at one commit, named in its file COMMIT: it stands in for the engine package until M3."""
+    engine1_python: str = "/usr/bin/python3"
+    quran: Path = Path("data/quran/tanzil-uthmani-1.1.txt")
+
+    def control(self, build: str) -> Control:
+        return Control(self.control_plane, self.node_token_file, self.node_name, build)
+
+
+Checks = dict[str, Callable[[], bool]]
+
+
+def run(
+    part: str,
+    settings: Settings,
+    work: Callable[[Hatchet], list[BaseWorkflow[Any]]],
+    slots: int,
+    loaded: Checks,
+) -> None:
+    """Until SIGTERM: then the worker takes nothing new, finishes what it has and delivers it, and ends.
+
+    It connects to Hatchet once everything of `loaded` is there: before, it would be handed work that it cannot do."""
+    traces.setup(part, settings.node_name, settings.build, settings.traces_endpoint)
+    port = _free_port()
+    hatchet = settings.hatchet(health=port)
+    metrics.serve(settings.listen_internal, settings.build, loaded | {"hatchet": lambda: connected(port)})
+    while not all(is_there() for is_there in loaded.values()):
+        time.sleep(0.2)
+    # Not earlier: from here on SIGTERM is the SDK's, and before its worker runs it does nothing.
+    worker = hatchet.worker(settings.node_name, slots=slots, workflows=work(hatchet))
+    ended = Event()
+    troubles = [Trouble("Hatchet is well and does not know it", LOST, lambda: not connected(port) and knows(hatchet))]
+    troubles += [
+        Trouble(f"{name} does not load any more", link.GONE, _not(is_there)) for name, is_there in loaded.items()
+    ]
+    Thread(target=end_in_trouble, args=(troubles, ended), name="trouble", daemon=True).start()
+    worker.start()
+    if ended.is_set():
+        sys.exit(1)  # nobody asked it to end: also one who restarts only what failed starts it again
+
+
+def _not(is_there: Callable[[], bool]) -> Callable[[], bool]:
+    return lambda: not is_there()
+
+
+def connected(port: int) -> bool:
+    """Does Hatchet take this worker's heartbeats? Only the SDK's helper process knows. The worker's own `status` stays
+    HEALTHY for as long as that process lives, connected or not."""
+    try:
+        answer = urllib3.request("GET", f"http://127.0.0.1:{port}/health", timeout=2, retries=False)
+    except urllib3.exceptions.HTTPError:
+        return False
+    return answer.status == 200
+
+
+def knows(hatchet: Hatchet) -> bool:
+    """Is Hatchet's engine well? Then it says that a run does not exist, or that it does not take our token. While its
+    own database is away it answers too, but with INTERNAL (tested), and an open port says nothing at all."""
+    config = hatchet.config
+    ask = GetRunDetailsRequest(external_id=str(uuid.uuid4()))
+    with new_conn(config, False) as channel:
+        try:
+            AdminServiceStub(channel).GetRunDetails(ask, timeout=3, metadata=create_authorization_header(config.token))
+        except grpc.RpcError as error:
+            return error.code() in _WELL
+    return True
+
+
+_WELL = (grpc.StatusCode.NOT_FOUND, grpc.StatusCode.UNAUTHENTICATED, grpc.StatusCode.PERMISSION_DENIED)
+
+
+@dataclass
+class Trouble:
+    """What a worker does not get out of by itself, when it lasts."""
+
+    what: str
+    lasts: float
+    is_so: Callable[[], bool]
+    since: float | None = None
+
+
+def end_in_trouble(troubles: list[Trouble], ended: Event) -> None:
+    """Ends the program, as SIGTERM does, when one of the troubles lasts. Whoever runs the program starts it again.
+
+    Hatchet does not know this worker any more when its database was lost or restored, or the token changed: the SDK
+    would try for ever with what it was given at its start. A new start registers anew. While Hatchet is away or ill
+    nothing ends: the SDK finds back. And a node whose engine is gone would take work and let it run out of time."""
+    while not ended.wait(LOOK):
+        for trouble in troubles:
+            if not trouble.is_so():
+                trouble.since = None
+                continue
+            trouble.since = trouble.since or time.monotonic()
+            if time.monotonic() > trouble.since + trouble.lasts:
+                log.error("this worker ends, to be started again", extra={"why": trouble.what})
+                ended.set()
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+
+
+def _free_port() -> int:
+    """Should somebody take it before Hatchet's SDK does, the worker says that it is not ready."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port: int = probe.getsockname()[1]
+        return port

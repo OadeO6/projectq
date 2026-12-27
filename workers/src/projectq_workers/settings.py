@@ -39,12 +39,16 @@ class Settings(BaseSettings):
             raise ValueError(f"unset {', '.join(theirs)}: a library would follow it past our settings")
         return self
 
-    def hatchet(self) -> Hatchet:
-        """A client with this worker's token. Hatchet's addresses are written in the token."""
+    def hatchet(self, health: int | None = None) -> Hatchet:
+        """A client with this worker's token. Hatchet's addresses are written in the token.
+
+        health: the port on localhost where the SDK's helper process says whether it is connected (node.py)."""
         return Hatchet(
             config=ClientConfig(
                 _env_file=None,  # each part of the SDK's settings reads the files by itself
-                healthcheck=HealthcheckConfig(_env_file=None),
+                healthcheck=HealthcheckConfig(
+                    _env_file=None, enabled=health is not None, port=health or 0, bind_address="127.0.0.1"
+                ),
                 otel=OpenTelemetryConfig(_env_file=None),
                 tenacity=TenacityConfig(_env_file=None),
                 token=self.hatchet_token_file.read_text().strip(),

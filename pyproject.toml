@@ -33,6 +33,10 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["packages/contracts", "packages/engine", "workers", "tests"]
 
+[[tool.mypy.overrides]]
+module = "grpc" # it brings no types
+ignore_missing_imports = true
+
 [tool.pydantic-mypy]
 init_forbid_extra = true # a misspelled field in our own code
 init_typed = true

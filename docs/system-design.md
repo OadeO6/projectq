@@ -85,7 +85,7 @@ control plane                 Hatchet                    worker
 | a failure, not `retryable` | the same; the Work has failed for good | raises Hatchet's "do not retry" error |
 | the failure `cancelled` | the same; it ends the Attempt and never fails a Work, whoever cancelled | after `wanted: false`, returns `unwanted`. When Hatchet stopped the task, raises; the reconciler then sees whether the Work still needs doing. A task that ran out of time sends `timed_out` instead |
 | anything not taken | a 4xx status and `refusal`: an unknown Dispatch or Attempt, a wrong token, a document that breaks its schema | logs it and raises. The same message again would be refused again |
-| anything | no answer, or a 5xx | keeps the message and sends it again until it is answered; that is how work survives a lost connection |
+| anything | no answer, a 5xx, or something that is no answer of ours | keeps the message and sends it again until it is answered; that is how work survives a lost connection. While a `start` waits, the worker asks Hatchet for more time, so that an outage of ours is not counted as a try that failed |
 
 - **Hatchet carries ids and nothing else.** Every node's token can read the input of every run (`security.md`), so an address in an input would be readable by all of them; and a run may wait longer than an address lives.
 - **`start` fetches the order**: signed addresses made at that moment, the length, the longest accepted recording. This is also where the control plane learns that an Attempt began, so there is no separate "started" report.
@@ -104,9 +104,9 @@ Both sides check every document against its schema and its rules. A result is ke
 **Pull node.** One Python process connected to Hatchet, with one engine process per slot.
 - The engine is loaded once, by the main process only. Hatchet's SDK starts a helper process that imports the worker file again: an engine loaded at import time was loaded twice (4 GB and 55 s wasted in the test).
 - An engine dies with its node (`PR_SET_PDEATHSIG`).
-- Cancel means killing the engine process. The next job then pays the reload (about 70 s on CPU), so a node should keep a spare or reload at once [proposed].
+- Cancel means killing the engine process. The next job then pays the reload (about 70 s on CPU), so it is loaded again at once, not when the next job comes [built]. A spare would hide the wait and cost 4 GB [not now].
 - Without network, a node finishes its work and delivers it when the connection returns.
-- On the main server the node runs under CPU and memory limits, so that it cannot starve the API: an engine can reach 6 GB [proposed].
+- On the main server the node runs under CPU and memory limits, so that it cannot starve the API [proposed]. Not under 10 GB for each engine, or its captions get worse (`engine.md`): whether the main server has room for one beside everything else is open.
 - Adding a node: install, give it a token, start it. Removing one: stop it with enough grace; it takes no new work, finishes what it has, and leaves [tested].
 
 **One image per engine build**, made from one lockfile, in a CPU and a GPU variant. Servers and Modal run that image, so "which code made this" has one answer everywhere, and a node says which build it runs. [proposed]

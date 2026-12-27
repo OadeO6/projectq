@@ -767,6 +767,7 @@ name = "projectq-workers"
 version = "0"
 source = { editable = "workers" }
 dependencies = [
+    { name = "grpcio" },
     { name = "hatchet-sdk" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -774,10 +775,12 @@ dependencies = [
     { name = "projectq-engine" },
     { name = "prometheus-client" },
     { name = "pydantic-settings" },
+    { name = "urllib3" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "grpcio" },
     { name = "hatchet-sdk", specifier = "==2.1.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.46,<2" },
     { name = "opentelemetry-sdk", specifier = ">=1.46,<2" },
@@ -785,6 +788,7 @@ requires-dist = [
     { name = "projectq-engine", editable = "packages/engine" },
     { name = "prometheus-client", specifier = ">=0.27,<1" },
     { name = "pydantic-settings", specifier = ">=2.14,<3" },
+    { name = "urllib3", specifier = ">=2.6,<3" },
 ]
 
 [[package]]
