@@ -1,0 +1,197 @@
+# The fast set: what the engine package is compared on while it is worked on (R41, docs/engine.md, "Moving it").
+#
+# How it was chosen. engine1-fork's own diagnostics say which of its passes changed something in a recording, and which
+# doubts and warnings a result carries. Over its saved results of 606 recordings, this list is the shortest found in
+# which every pass, doubt and warning that occurs there at all occurs in two different recordings, or in the only one
+# there is; to that were added the cases its docs/ISSUES.md names as hard and the diagnostics cannot show. So a pass
+# that was broken on the way here has a recording that needs it. `why` names the class; the letters are engine1-fork's
+# names of its passes. What those 606 never made happen, nothing here proves: a pass that never fires in them, a file
+# that is refused (but for the small files below). A caption that goes on into the next verse is not here because it
+# cannot occur: engine1-fork always cuts at the end of a verse, and none of 28 785 saved results has one.
+#
+# In the reference's own results four passes work in one recording only: J, V, Z-said and surah-open. No saved result
+# of any version of engine1-fork knows a second one.
+#
+# 4.8 hours of sound in all.
+recordings = 174
+
+[folders]
+videos = "/home/ubuntu/samples"
+qab = "/home/ubuntu/quran_exp/reserch/sandbox/qab"
+census = "/home/ubuntu/quran_exp_r25/census/flac16"
+generated = "/home/ubuntu/quran_exp/generated_samples"
+made = "/home/ubuntu/projectq-engine-reference/files" # by make_files.py
+
+# For the checkpoints: what engine1-fork replayed for its own acceptance, with the main model's output saved, so that
+# this model need not run. `list` names 716 of the 729 recordings there are; the other 13 are longer than 400 s, and
+# their passes would take many hours for one more of a kind (three as long are in the fast set). Of the 716, those are
+# left out whose sound is in the fast set already: the 101 videos, the QAB recordings, copies of both, and the ones
+# listed below. recordings.py does that by the hash of the sound, in `sounds`.
+[census]
+recordings = 514
+folder = "census"
+list = "/home/ubuntu/projectq-engine-reference/tree/scripts/census_716.txt"
+sounds = "/home/ubuntu/quran_exp_r25/census/keys.json"
+
+[[group]]
+class = "real videos"
+why = "What users send: 101 files, each once (some are there under two names). All of them decode the plain way: none has an edit list that ffmpeg reads wrongly, inverted stereo or a warning, hence the small files below."
+folder = "videos"
+every = "*.mp4"
+
+[[group]]
+class = "files that need care"
+why = "Each takes a way through `prepare` that no video takes: a sound that begins after the pictures, where ffmpeg's plain decode would put every caption 0.7 s too early, a clip cut out without encoding, inverted stereo, a download that broke off, and what must be refused, each with its own code."
+folder = "made"
+every = "*"
+
+[[group]]
+class = "real halls"
+why = "Whole-surah recitations by known reciters, in mosques and halls, cut around the hard places. Two are 12 minutes long with speech, prayer and several surahs. luhaidan-fatir is there as a piece and whole, 18 minutes: the one noisy, long recording, whose surah was once not recognised because it is long (round 26)."
+folder = "qab"
+files = [
+    "cases/luhaidan-fatir.mp3",
+    "cases/luhaidan-haqqah.mp3",
+    "cases/prayer-baqarah-yasin.mp3",
+    "cases/witr-muawwidhat.mp3",
+    "cases_h/badri-mid4.wav",
+    "cases_h/baqarah-mid4.wav",
+    "cases_h/fath-4min.wav",
+    "cases_h/fatir-b4.wav",
+    "cases_h/jaber-inshiqaq.wav",
+    "cases_h/jaber-nisa.wav",
+    "cases_h/juzamma-mid4.wav",
+    "cases_h/luhaidan-fatir-4min.wav",
+    "cases_h/luhaidan-qiyamah.wav",
+    "cases_h/luqman-b4.wav",
+    "cases_h/mandour-taha-4min.wav",
+    "cases_h/minshawi-luqman-4min.wav",
+    "cases_h/raad-mid4.wav",
+    "cases_h/taraweeh-mid4.wav",
+]
+
+[[group]]
+class = "letters that open a surah"
+why = "Alif Lam Mim, Ya Sin, Ha Mim, Ta Sin and the basmala before them, which the main model does not write (C, C1, C2, Y, LF, NP)."
+folder = "census"
+files = [
+    "dev__muqattaat_dev_01__hard_combo.flac",
+    "ho2__muqattaat2_01.flac",
+    "ho2__muqattaat2_02__hard_combo.flac",
+    "ho2__muqattaat2_03__hard_combo.flac",
+]
+
+[[group]]
+class = "letters that open a surah"
+why = "41:1 once read as the Fatiha, and 44:1-3 as 12:1-2 (rounds 26 and 27)."
+folder = "generated"
+files = ["holdout_v3_20261207/variants/v3_letters_1.wav", "holdout_v3_20261207/variants/v3_letters_3__hard_combo.wav"]
+
+[[group]]
+class = "repeats"
+why = "Short verses said again and again, two verses in turn, refrains: one word or two, and which copy (M, N, P, H, Z, SW)."
+folder = "census"
+files = [
+    "fresh__repdense_dev_01__pa_mosque.flac",
+    "ho2__repdense_dev_02__pa_mosque.flac",
+    "ho2__repabab_dev_01__pa_mosque.flac",
+    "dev__refrain_dev_01__hard_combo.flac",
+]
+
+[[group]]
+class = "repeats"
+why = "A held last word that once drew in the next verse (96:7, 99:3), and a session with both that and 27:30 (round 28)."
+folder = "generated"
+files = [
+    "holdout_v6_20261211/variants/r28_held_1.wav",
+    "holdout_v6_20261211/variants/r28_held_2__pa_mosque.wav",
+    "holdout_v3_20261207/variants/v3_session_ali_jaber.wav",
+]
+
+[[group]]
+class = "words left out"
+why = "The reading of a join in which whole words may be missing (RA), long silences, and the fastest reciter there is (SW, words_skipped)."
+folder = "census"
+files = ["ho2__s_ghamadi_062__mp3_24k.flac", "dev__gapslong_dev_01__hard_combo.flac", "t__x_diban-sad_0.flac"]
+
+[[group]]
+class = "words left out"
+why = "Sections cut out without and with a pause, and slips of a word: what was not said must not be shown (rounds 26 and 27)."
+folder = "generated"
+files = [
+    "intent_test_20261209/variants/section_1.wav",
+    "intent_test_20261209/variants/slip_1.wav",
+    "intent_test_20261210/variants/sectionpause_1.wav",
+]
+
+[[group]]
+class = "a formula inside a verse"
+why = "27:30 holds the basmala and 16:98 the isti'adha: the verse's words, not a formula (FV)."
+folder = "generated"
+files = [
+    "holdout_v6_20261211/variants/r28_formula_16_1.wav",
+    "holdout_v6_20261211/variants/r28_formula_27_1__pa_mosque.wav",
+]
+
+[[group]]
+class = "speech and quotations"
+why = "Verses quoted in a talk, speech behind and between recitation: no caption inside speech, and `quoted` where it belongs (F, G, V, QW)."
+folder = "census"
+files = [
+    "fresh__quote_hold_01.flac",
+    "ho2__quote_dev_02.flac",
+    "dev__mix_dev_04.flac",
+    "dev__s_abdul_basit_murattal_051__talk_bg.flac",
+    "dev__own_938fc939__hard_combo.flac",
+]
+
+[[group]]
+class = "nothing recited"
+why = "Silence, noise and music: no caption, and the note that says so."
+folder = "census"
+files = ["dev__nonspeech_dev_01.flac", "ho2__nonspeech2_01.flac", "ho2__nonspeech2_05.flac"]
+
+[[group]]
+class = "another surah's words"
+why = "The worst case (R4): a caption under a verse that was not recited. Fragments of another surah, several surahs in one recording, words only the other models hear (foreign, quote, readers, C, K, Q)."
+folder = "census"
+files = [
+    "dev__own_ef7fa4f2__hard_combo.flac",
+    "dev__own_ef7fa4f2__reverb_mid.flac",
+    "dev__own_a624ffec__noise10.flac",
+    "dev__own_a624ffec__hard_combo.flac",
+    "dev__montage_dev_01__hard_combo.flac",
+]
+
+[[group]]
+class = "words lost at an edge or in noise"
+why = "Missing first, last and inner words, in reverberation, loudspeakers and noise (E, L, K, W, O, inside-word, the enhanced second hearing). Three real videos belong here too: 938fc939 and d2c83126 (FR), e388d45d (W)."
+folder = "census"
+files = [
+    "dev__own_c6d8d9b4__pa_mosque.flac",
+    "dev__own_3d8d1a24__hard_combo.flac",
+    "dev__tight_dev_01__hard_combo.flac",
+    "dev__longverse_dev_01__hard_combo.flac",
+    "dev__s_abdurrahmaan_as-sudais_059__reverb_mid.flac",
+    "t__s_alafasy_059__reverb_heavy.flac",
+]
+
+[[group]]
+class = "very slow and very fast"
+why = "Sung vowels held for seconds (J, F), a recitation slowed to four fifths of its speed, and one at one and a half times its speed, where the reading model stops in the middle (round 24)."
+folder = "census"
+files = [
+    "fresh__mujawwad_dev_01.flac",
+    "dev__s_abdurrahmaan_as-sudais_047__tempo80.flac",
+    "t__s_alafasy_059__tempo150.flac",
+]
+
+[[group]]
+class = "a poor line"
+why = "A telephone's narrow band, half seconds that dropped out, and a second reciter 12 dB below the first. None is hard for engine1-fork; it must stay so."
+folder = "census"
+files = [
+    "dev__s_hani_rifai_035__phone.flac",
+    "ho2__s_alafasy_076__dropout.flac",
+    "dev__s_abdul_basit_murattal_023__dual_voice.flac",
+]

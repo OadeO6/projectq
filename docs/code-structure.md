@@ -10,7 +10,7 @@ Read this before writing, moving or reviewing code. These are the current best c
 | `workers/` | the light worker, the CPU node, the GPU adapter: each one deployable | Python |
 | `packages/engine/` | the engine: prepare, listen, render (`engine.md`). Imported by workers, never run on its own | Python |
 | `packages/contracts/` | what the parts exchange, as language-neutral schemas with example documents | JSON Schema, OpenAPI |
-| `tests/` | tests that cross parts: a file in and captions out on the real path, the failure drills | |
+| `tests/` | tests that cross parts: a file in and captions out on the real path, the failure drills; `parity/`: is the engine as good as engine1-fork (`engine.md`) | |
 | `dev/` | the local setup: our Postgres, Hatchet with its Postgres, engine1-fork for the workers until M3, one command that runs every test | |
 | `deploy/` | images, one Compose file per machine role, the Modal app | |
 | `plans/` | milestones: what is built next and how we know it is done | |
@@ -126,6 +126,8 @@ One installable package, organised by the three calls:
 ```
 packages/engine/src/<package>/
   __init__.py  the three calls, prepare, listen and render: all that others may import
+  quran.py     the text: its words, their numbers and letters. Listening and rendering both need it, and one reading
+               of it keeps a word's number the same in both
   preparing/   probe with the allowlists, decode once, the sound's hash, the stored copy
   listening/   the models, the decode, the repair passes: sound to Recognition
   rendering/   Recognition plus a Source to captions

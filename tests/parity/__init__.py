@@ -1,0 +1,10 @@
+"""Is the engine package as good as engine1-fork? Both results of a recording side by side (R41, docs/engine.md).
+
+    python -m tests.parity list                        the fast set, as run_engine1.py reads it
+    python -m tests.parity compare REFERENCE NEW       what differs, and whether that passes
+
+Both take `--census` in front, for the recordings of a checkpoint, and `--only NAME` for some of them. `fast_set.toml`
+says which recordings and why, `make_files.py` makes the small files among them, `run_engine1.py` the reference, and
+`queue.sh` runs it over all of them. `verdicts.toml` will hold what was decided about each structural difference after
+reading and listening.
+"""
