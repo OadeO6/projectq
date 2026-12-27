@@ -1,6 +1,8 @@
-"""A control plane and a storage for the workers' tests: it takes what the contract says, and fails when told to."""
+"""A stand-in for the control plane and the storage, for the workers' tests: it takes what the contract says, and fails
+when told to."""
 
 import json
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread
@@ -76,11 +78,11 @@ class Plane:
         self._server.shutdown()
         self._server.server_close()
 
-    def file(self, name: str, content: bytes | None = None, expires: str = LATER, **headers: str) -> dict[str, Any]:
+    def file(self, name: str, content: bytes | None = None, expires: str = LATER, kind: str = "") -> dict[str, Any]:
         if content is not None:
             self.files["/" + name] = content
         at: dict[str, Any] = {"url": f"{self.address}/{name}?{SECRET}", "expires": expires}
-        return at | ({"headers": headers} if headers else {})
+        return at | ({"headers": {"content-type": kind}} if kind else {})
 
     def take(self, path: str, body: bytes) -> dict[str, Any]:
         """Holds every message to the contract: a worker that breaks it fails its test here."""
@@ -99,3 +101,14 @@ class Plane:
 
     def said(self, what: str) -> list[dict[str, Any]]:
         return [body for kind, body in self.asked if kind == what]
+
+
+class Task:
+    """Hatchet's context, as far as we use it."""
+
+    def __init__(self) -> None:
+        self.is_cancelled = False
+        self.limit = timedelta()
+
+    def refresh_timeout(self, increment_by: timedelta) -> None:
+        self.limit = increment_by

@@ -248,7 +248,7 @@ def main():
         asked = json.loads(line)
         try:
             answer(ok=render(asked["recognition"], asked["source"]))
-        except Exception as error:  # one Recognition it cannot read must not end the others
+        except (Exception, SystemExit) as error:  # engine1-fork exits for a Source it does not know: the others go on
             answer(error=f"{type(error).__name__}: {error}")
 
 

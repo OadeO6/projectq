@@ -16,18 +16,7 @@ from projectq_workers.attempt import Attempt, Stopped, carry_out
 from projectq_workers.fault import Fault
 from urllib3.exceptions import ProtocolError
 
-from .plane import ATTEMPT, DISPATCH, SECRET, SOON, Plane
-
-
-class Task:
-    """Hatchet's context, as far as we use it."""
-
-    def __init__(self) -> None:
-        self.is_cancelled = False
-        self.limit = timedelta()
-
-    def refresh_timeout(self, increment_by: timedelta) -> None:
-        self.limit = increment_by
+from tests.plane import ATTEMPT, DISPATCH, SECRET, SOON, Plane, Task
 
 
 @pytest.fixture

@@ -3,6 +3,7 @@
 # A second git worktree on this machine takes a slot of its own the first time: make up SLOT=1 (0 to 4; 20 ports each).
 . "$(dirname "$0")/common.sh"
 mkdir -p "$RUN"
+dev/engine1.sh
 
 if [ ! -s "$ENV" ]; then
   slot=${SLOT:-0}
