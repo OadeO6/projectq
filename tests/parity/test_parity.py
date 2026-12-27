@@ -832,10 +832,13 @@ def test_the_reference_is_the_reference_and_counts(tmp_path: Path) -> None:
     a, b, none = tmp_path / "a", tmp_path / "b", tmp_path / "none"
     write(a, "one")
     write(b, "one")
-    for swapped in ((b, a), (b, b)):
-        with pytest.raises(ValueError, match="is of build 1234567: that is not the reference"):
-            report(recordings("one"), *swapped, none)
-    assert report(recordings("one"), a, a, none).passes  # the reference heard a second time
+    with pytest.raises(ValueError, match="is of build 1234567: that is not the reference"):
+        report(recordings("one"), b, a, none)
+    for itself in ((b, b), (a, a), (a, tmp_path / "b/../a")):
+        with pytest.raises(ValueError, match="is compared with itself"):
+            report(recordings("one"), *itself, none)
+    write(tmp_path / "again", "one", build="6948987")
+    assert report(recordings("one"), a, tmp_path / "again", none).passes  # the reference heard a second time
     (a / "one/passes.json").write_text('{"diag": [{"p": "Z-error", "error": "KeyError: 3"}]}')
     made = report(recordings("one"), a, b, none)
     assert not made.passes
@@ -850,7 +853,9 @@ def test_a_recording_without_a_result_does_not_pass(tmp_path: Path, side: str) -
     made = report(recordings("one", "two"), tmp_path / "a", tmp_path / "b", tmp_path / "none")
     assert not made.passes
     assert "missing: one: " in made.text()
-    assert not report([], tmp_path, tmp_path, tmp_path / "none").passes  # nothing compared is no proof either
+    assert not report(
+        [], tmp_path / "a", tmp_path / "b", tmp_path / "none"
+    ).passes  # nothing compared is no proof either
 
 
 def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:

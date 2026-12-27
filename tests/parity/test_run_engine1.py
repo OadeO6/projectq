@@ -141,6 +141,9 @@ def test_what_is_kept(reference: Path) -> None:
         ("result.json", '{"about": {"ear3_skipped": true}}', "the third model was left out"),
         ("result.json", "", "it cannot be read: JSONDecodeError"),
         ("result.json", "{}", "it cannot be read: KeyError"),
+        ("result.json", "null", "it cannot be read: TypeError"),
+        ("result.json", '{"about": null}', "it cannot be read: AttributeError"),
+        ("passes.json", '{"diag": [{}]}', "it cannot be read: KeyError"),
         ("passes.json", None, "it cannot be read: FileNotFoundError"),
     ],
 )
@@ -185,6 +188,21 @@ def test_a_recording_that_takes_the_process_with_it_is_given_up(reference: Path)
     assert (ended.returncode, ended.stdout.splitlines()[-1]) == (NOT_DONE, "NOT DONE: takes-the-process-with-it")
     assert (reference / "results/plain").exists()
     assert not (reference / "under-way").exists()
+
+
+def test_a_start_that_cannot_go_on_leaves_no_name_behind(reference: Path) -> None:
+    """Else the queue would take the name for a recording that ended the engine, and start again without end."""
+    (reference / "under-way").mkdir()
+    (reference / "under-way/name").write_text("plain")
+    (reference / "tree/data/table.json").write_text("another")
+    assert run(reference, "plain").returncode == 1
+    assert not (reference / "under-way").exists()
+    assert (reference / "crashes.txt").read_text() == "plain\n"
+
+
+def test_a_kill_before_the_name_was_written_blocks_nothing(reference: Path) -> None:
+    (reference / "under-way/result").mkdir(parents=True)
+    assert run(reference, "plain").returncode == 0
 
 
 @pytest.mark.parametrize(
@@ -236,6 +254,7 @@ if what == "is killed": os.makedirs("under-way"); open("under-way/name", "w").wr
 if what == "crashes twice":
     if open("ran").read().count(name) == 3: shutil.rmtree("under-way"); sys.exit()
     os.makedirs("under-way", exist_ok=True); open("under-way/name", "w").write("one"); os.kill(os.getpid(), 9)
+if what == "cannot start, and left a name": os.makedirs("under-way"); open("under-way/name", "w").close(); sys.exit(1)
 if what == "cannot start": sys.exit("the frozen copy is not the commit this script is for")
 if what == "goes on": open("began", "w").close(); time.sleep(60)
 """
@@ -279,12 +298,21 @@ def test_the_queue_starts_the_engine_again_when_a_recording_ended_it(queue: Path
 
 
 @pytest.mark.parametrize(
-    ("what", "why"), [("is killed", "stopped with kill"), ("cannot start", "with 1: logs/again.log")]
+    ("what", "why"),
+    [
+        ("is killed", "stopped with kill"),
+        ("cannot start", "with 1: logs/again.log"),
+    ],
 )
 def test_the_queue_ends_when_its_engine_was_stopped_or_cannot_start(queue: Path, what: str, why: str) -> None:
     (queue / "again.tsv").write_text(what)
     assert run_queue(queue) == (1, f"ENDED: again, {why}", ["fast_set", "again"])
     assert not (queue / "under-way").exists()  # else it would count as a crash of that recording
+
+
+def test_the_queue_starts_nothing_again_that_was_not_killed(queue: Path) -> None:
+    (queue / "again.tsv").write_text("cannot start, and left a name")
+    assert run_queue(queue) == (1, "ENDED: again, with 1: logs/again.log", ["fast_set", "again"])
 
 
 def test_the_queue_stops_when_asked(queue: Path) -> None:

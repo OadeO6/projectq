@@ -125,6 +125,8 @@ def report(
     left_out: int = 0,
 ) -> Report:
     """`left_out`: how many recordings of the list are not among these."""
+    if reference.resolve() == new.resolve():
+        raise ValueError(f"{reference} is compared with itself")
     made = Report(verdicts=read_verdicts(verdicts), not_compared=[NOT_YET, NEVER])
     made.left_out += [PARTS[part] for part in sorted(without)]
     made.left_out += [f"{left_out} other recordings of the list"] if left_out else []

@@ -171,9 +171,9 @@ def why_not(out: Path) -> str:
     try:
         about = json.loads((out / "result.json").read_text(encoding="utf-8"))["about"]
         diag = json.loads((out / "passes.json").read_text(encoding="utf-8"))["diag"]
-    except (OSError, ValueError, KeyError) as e:
+        return "; ".join(told_by_the_engine(diag, about.get("ear3_skipped")))
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as e:
         return f"it cannot be read: {type(e).__name__}: {e}"
-    return "; ".join(told_by_the_engine(diag, about.get("ear3_skipped")))
 
 
 def is_done(reference: Path, out: Path) -> bool:
@@ -200,6 +200,7 @@ class UnderWay:
         return Counter(self.crashes.read_text().splitlines() if self.crashes.exists() else [])
 
     def begin(self, name: str) -> None:
+        self.end()  # of one that was killed before its name was written
         (self.folder / "result").mkdir(parents=True)
         (self.folder / "name").write_text(name)
 
@@ -266,10 +267,10 @@ def main() -> None:
     results: Path = a.results or reference / "results"
     if (reference / "commit.txt").read_text().strip() != HEAD:
         raise SystemExit("the frozen copy is not the commit this script is for")
+    under_way, given_up = UnderWay(reference), []
+    tries = under_way.tries()  # before anything can end this process: what is noted there counts once
     check_data(reference)
     recordings = [line.split("\t")[:2] for line in a.list.read_text().splitlines() if line.strip()]
-    under_way, given_up = UnderWay(reference), []
-    tries = under_way.tries()
     left = [(name, file) for name, file in recordings if not is_done(reference, results / name)]
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
     engine = Engine1(reference / "tree", a.logprobs)

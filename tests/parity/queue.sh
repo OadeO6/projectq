@@ -33,7 +33,8 @@ run() { # NAME LIST [options of run_engine1.py]
                say "done, but for some: $name"; return ;;
             143) rm -rf under-way; end ": $name, stopped with kill" ;; # not the recording's fault
         esac
-        [ -e under-way/name ] || end ": $name, with $code: logs/$name.log"
+        # Killed (above 128) while it was at a recording: try again. Anything else would only happen again.
+        [ $code -gt 128 ] && [ -e under-way/name ] || end ": $name, with $code: logs/$name.log"
         say "$name: the engine ended with $code at $(cat under-way/name), and is started again"
     done
 }
