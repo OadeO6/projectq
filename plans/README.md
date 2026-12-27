@@ -110,7 +110,7 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    - the sender's database connection is cut: the other copy takes over within 10 s, and a waiting job goes out;
    - a job cancelled before it was sent is never sent, and no longer counts as waiting;
    - a Dispatch that Hatchet always refuses does not hold up the others, and its job fails in the end;
-   - a run just sent is not sent again; one that Hatchet lost is; one that a node still works on is not, also after Hatchet's database was lost;
+   - a run just sent is not sent again; one that Hatchet lost is; one that a node still works on is not, also after Hatchet's database was lost, tried with a task that runs for longer than 2 minutes;
    - each real task, started twice with the same Dispatch, runs once: the key belongs to what the worker registers, and a worker without it would take it away unnoticed;
    - of two results for the same prepare, and for the same render, the first counts;
    - a transaction left open is ended at its limit, and the backend goes on working;
