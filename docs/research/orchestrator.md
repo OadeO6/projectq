@@ -38,8 +38,9 @@ Hatchet's own figures: hundreds of tasks a second on a 4-CPU database, 2 000 a s
 Version 0.124.6. The spikes ran with Python SDK 2.1.1; the workers run 2.1.2 since 2026-12-27. "Tested" refers to `spikes/hatchet/README.md`.
 
 **Which Python SDK, and when to move it.** 2.1.2, compared file by file with its neighbours on 2026-12-27:
-- 2.1.1 → 2.1.2 changes two files. The listener that all waiting for runs shares kept the context of the task that happened to start it, trace included, for as long as the worker lived; it now starts with an empty one. Our log lines take their `trace` and ids from that context, so the listener's lines would have named a task long over. Nothing of ours waits for a run inside a task today (0004); this keeps it harmless if something does.
-- 2.1.3 → 2.3.0 add nothing we use: encryption of inputs and outputs (ours are ids only), which now stands in the path of every task's input and output, and messages for a server newer than ours.
+- 2.1.1 → 2.1.2 fixes two things. The listener shared by everything that waits for a run with `await` kept the context of the task that happened to start it, trace included, for as long as the worker lived; it now starts with an empty one. Our log lines take their `trace` and ids from that context, so the listener's lines named a task long over (tried with our log formatter). And `result(timeout=...)` raises `TimeoutError` instead of returning a result that came too late. Nothing of ours waits for a run inside a task (0004): this keeps it harmless if something does.
+- 2.1.3 → 2.3.0 add nothing we use: encryption of inputs and outputs (ours are ids only), which now stands in the path of every task's input and output, and more messages that our server does not know.
+- An SDK can be ahead of the server: 2.1.0 to 2.1.2 already offer dynamic DAGs, which v0.124.6 does not have. We do not use them.
 - So the next move goes together with the server's, or when a fix we need appears.
 
 **Would hurt us by default**
