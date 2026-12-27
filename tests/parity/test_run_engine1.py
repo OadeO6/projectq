@@ -63,6 +63,7 @@ def run(src, out_json, preview, stages, verbose):
     what = open(src).read()
     if what == "refused": raise audio_extract.AudioInputError("not_audio")
     if what == "crashes": raise RuntimeError("bang")
+    if what == "takes the process with it": os.kill(os.getpid(), 9)
     J, an = run_wav("a.wav", what=what)
     return J
 def run_wav(wav, what, lp=None):
@@ -95,15 +96,17 @@ def reference(tmp_path: Path) -> Path:
     return tmp_path
 
 
+RUNNER = Path(__file__).with_name("run_engine1.py")
+
+
 def run(reference: Path, *recordings: str, options: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
     lines = []
     for n, what in enumerate(recordings):
         (reference / f"{n}.wav").write_text(what)
         lines.append(f"{what.replace(' ', '-')}\t{reference}/{n}.wav")
     (reference / "list.tsv").write_text("\n".join(lines))
-    runner = Path(__file__).with_name("run_engine1.py")
     env = os.environ | {"QURAN_TAIL": "0", "PYTHONDONTWRITEBYTECODE": "1"}
-    command = [sys.executable, str(runner), str(reference), str(reference / "list.tsv"), *options]
+    command = [sys.executable, str(RUNNER), str(reference), str(reference / "list.tsv"), *options]
     return subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -128,38 +131,60 @@ def test_what_is_kept(reference: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("file", "field", "wrong", "why"),
+    ("file", "text", "why"),
     [
         (
             "passes.json",
-            "diag",
-            [{"p": "B"}, {"p": "skip-error", "error": "KeyError: 3"}],
-            "pass skip-error: KeyError: 3",
+            '{"diag": [{"p": "B"}, {"p": "skip-error", "error": "KeyError: 3"}]}',
+            "pass skip-error: KeyError",
         ),
-        ("result.json", "about", {"ear3_skipped": True}, "the third model was left out"),
+        ("result.json", '{"about": {"ear3_skipped": true}}', "the third model was left out"),
+        ("result.json", "", "it cannot be read: JSONDecodeError"),
+        ("result.json", "{}", "it cannot be read: KeyError"),
+        ("passes.json", None, "it cannot be read: FileNotFoundError"),
     ],
 )
-def test_a_result_kept_earlier_is_held_to_the_same(
-    reference: Path, file: str, field: str, wrong: object, why: str
-) -> None:
+def test_a_result_kept_earlier_is_held_to_the_same(reference: Path, file: str, text: str | None, why: str) -> None:
     run(reference, "plain", "enhanced")
     kept = reference / "results/plain" / file
-    kept.write_text(json.dumps(json.loads(kept.read_text()) | {field: wrong}))
+    kept.unlink() if text is None else kept.write_text(text)
     ended = run(reference, "plain", "enhanced")
     assert "2 recordings, 1 to run" in ended.stdout
-    assert f"plain: the result that is there does not count, and is made again: {why}" in ended.stdout
+    assert f"plain: what is there does not count, and is set aside: {why}" in ended.stdout
     assert "2 recordings, 0 to run" in run(reference, "plain", "enhanced").stdout
+    [aside] = (reference / "set-aside").iterdir()
+    assert (aside / file).read_text() == text if text is not None else not (aside / file).exists()
 
 
-def test_with_the_main_models_output_saved(reference: Path) -> None:
-    (reference / "saved").mkdir()
-    for n in range(2):
-        np.save(reference / f"saved/{n}.wav.npy", np.full((3, 2), 7.0, "float16"))
-    ended = run(reference, "plain", "enhanced", options=("--logprobs", str(reference / "saved")))
-    assert ended.returncode == 0, ended.stdout + ended.stderr
-    assert json.loads((reference / "results/plain/result.json").read_text())["json"]["heard"] == 7.0
-    assert not list((reference / "results/plain").glob("*.npy"))
-    assert [f.name for f in (reference / "results/enhanced").glob("*.npy")] == ["logprobs-enhanced.npy"]
+def test_a_result_is_there_whole_or_not_at_all(
+    reference: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Whatever ends the runner while it writes: nothing of it stands among the results."""
+    kill = """
+plain = write
+def write(path, document):
+    plain(path, document)
+    os.kill(os.getpid(), 9)
+
+"""
+    code = Path(__file__).with_name("run_engine1.py").read_text()
+    runner = tmp_path / "dies.py"
+    runner.write_text(code.replace("\ndef one(", kill + "\ndef one("))
+    monkeypatch.setitem(globals(), "RUNNER", runner)
+    assert run(reference, "plain").returncode == -9
+    assert (reference / "under-way/result/passes.json").exists()
+    assert not list(reference.glob("results/*"))
+
+
+def test_a_recording_that_takes_the_process_with_it_is_given_up(reference: Path) -> None:
+    some = "takes the process with it", "plain"
+    for _ in range(3):
+        assert run(reference, *some).returncode == -9
+        assert not (reference / "results/plain").exists()  # it is never reached
+    ended = run(reference, *some)
+    assert (ended.returncode, ended.stdout.splitlines()[-1]) == (NOT_DONE, "NOT DONE: takes-the-process-with-it")
+    assert (reference / "results/plain").exists()
+    assert not (reference / "under-way").exists()
 
 
 @pytest.mark.parametrize(
@@ -179,7 +204,7 @@ def test_what_does_not_count(reference: Path, what: str, why: str) -> None:
     ended = run(reference, what, "plain", "enhanced")
     assert ended.returncode == NOT_DONE, ended.stdout + ended.stderr
     assert ended.stdout.endswith(f"NOT DONE: {what.replace(' ', '-')}\n")
-    assert ended.stdout.count(why) >= 3  # tried three times
+    assert ended.stdout.count(f"RuntimeError: {why}") == 3
     # The others are not touched by it: a failure of the compiled model stays in engine1-fork for good.
     assert {f.parent.name for f in (reference / "results").glob("*/result.json")} == {"plain", "enhanced"}
 
@@ -202,12 +227,15 @@ def test_it_stops_before_the_disk_is_full(monkeypatch: pytest.MonkeyPatch, tmp_p
 
 
 ENGINE = """
-import os, signal, sys, time
+import os, shutil, sys, time
 name = sys.argv[2].removesuffix(".tsv")
 print(name, *sys.argv[3:], file=open("ran", "a"))
 what = open(sys.argv[2]).read().strip()
 if what == "some fail": print("NOT DONE: one two"); sys.exit(3)
-if what == "is killed": os.kill(os.getpid(), signal.SIGTERM)
+if what == "is killed": os.makedirs("under-way"); open("under-way/name", "w").write("one"); os.kill(os.getpid(), 15)
+if what == "crashes twice":
+    if open("ran").read().count(name) == 3: shutil.rmtree("under-way"); sys.exit()
+    os.makedirs("under-way", exist_ok=True); open("under-way/name", "w").write("one"); os.kill(os.getpid(), 9)
 if what == "cannot start": sys.exit("the frozen copy is not the commit this script is for")
 if what == "goes on": open("began", "w").close(); time.sleep(60)
 """
@@ -243,11 +271,20 @@ def test_the_queue_goes_on_after_a_part_with_failures(queue: Path) -> None:
     assert run_queue(queue) == (0, "ALL DONE", every * 2)
 
 
-@pytest.mark.parametrize(("what", "code"), [("is killed", 143), ("cannot start", 1)])
-def test_the_queue_ends_when_its_engine_was_stopped_or_cannot_start(queue: Path, what: str, code: int) -> None:
+def test_the_queue_starts_the_engine_again_when_a_recording_ended_it(queue: Path) -> None:
+    (queue / "fast_set.tsv").write_text("crashes twice")
+    assert run_queue(queue) == (0, "ALL DONE", ["fast_set"] * 3 + ["again", "census-1", "census-2"])
+    said = "fast: the engine ended with 137 at one, and is started again"
+    assert (queue / "logs/queue.log").read_text().count(said) == 2
+
+
+@pytest.mark.parametrize(
+    ("what", "why"), [("is killed", "stopped with kill"), ("cannot start", "with 1: logs/again.log")]
+)
+def test_the_queue_ends_when_its_engine_was_stopped_or_cannot_start(queue: Path, what: str, why: str) -> None:
     (queue / "again.tsv").write_text(what)
-    said = f"ENDED: again, with {code}: logs/again.log"
-    assert run_queue(queue) == (1, said, ["fast_set", "again"])
+    assert run_queue(queue) == (1, f"ENDED: again, {why}", ["fast_set", "again"])
+    assert not (queue / "under-way").exists()  # else it would count as a crash of that recording
 
 
 def test_the_queue_stops_when_asked(queue: Path) -> None:

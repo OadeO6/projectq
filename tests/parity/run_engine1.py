@@ -17,7 +17,9 @@ It runs with the server's own Python, not with this workspace's: engine1-fork's 
 (requirements-engine.txt), and `libraries.txt` in REFERENCE says which.
 
 engine1-fork goes on when a model or a pass fails, with a poorer result and a line in its log. Such a result does not
-count here: it is not kept, and the recording is tried again. A result kept earlier is held to the same.
+count here: it is not kept, and the recording is tried again. A result kept earlier is held to the same, and moved to
+`set-aside/` when it does not count. A recording that ends the whole process (out of memory) is found out at the next
+start, and that was one of its tries: `crashes.txt` counts them.
 """
 
 import argparse
@@ -29,6 +31,7 @@ import shutil
 import sys
 import time
 import traceback
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -39,6 +42,7 @@ only when there is room."""
 FULLEST = 0.89
 """How full the disk may be when a recording begins. The owner is told before it is 90 % full, and others write too."""
 NOT_DONE = 3
+TRIES = 3
 SETTINGS = {
     # as quran_worker.py sets them, for one engine in CPU mode
     "MKL_ENABLE_INSTRUCTIONS": "AVX512",
@@ -162,16 +166,49 @@ def told_by_the_engine(diag: list[dict[str, Any]] | None, third_left_out: bool |
     return wrong + (["the third model was left out, for want of memory"] if third_left_out else [])
 
 
-def counts(out: Path) -> bool:
-    """Is there a result in this folder, and one that counts?"""
-    if not (out / "result.json").exists():
-        return False
-    about = json.loads((out / "result.json").read_text(encoding="utf-8"))["about"]
-    diag = json.loads((out / "passes.json").read_text(encoding="utf-8"))["diag"]
-    wrong = told_by_the_engine(diag, about.get("ear3_skipped"))
-    if wrong:
-        print(f"{out.name}: the result that is there does not count, and is made again: {'; '.join(wrong)}", flush=True)
-    return not wrong
+def why_not(out: Path) -> str:
+    """Why the result in this folder does not count; empty when it does."""
+    try:
+        about = json.loads((out / "result.json").read_text(encoding="utf-8"))["about"]
+        diag = json.loads((out / "passes.json").read_text(encoding="utf-8"))["diag"]
+    except (OSError, ValueError, KeyError) as e:
+        return f"it cannot be read: {type(e).__name__}: {e}"
+    return "; ".join(told_by_the_engine(diag, about.get("ear3_skipped")))
+
+
+def is_done(reference: Path, out: Path) -> bool:
+    if out.exists() and (why := why_not(out)):
+        print(f"{out.name}: what is there does not count, and is set aside: {why}", flush=True)
+        (reference / "set-aside").mkdir(exist_ok=True)
+        out.rename(reference / "set-aside" / f"{out.name}-{time.time_ns()}")
+    return out.exists()
+
+
+class UnderWay:
+    """The folder for the recording under way: its name, and its result until all of it is written. When it is there at
+    the start, that recording took the process with it."""
+
+    def __init__(self, reference: Path) -> None:
+        self.folder, self.crashes = reference / "under-way", reference / "crashes.txt"
+
+    def tries(self) -> Counter[str]:
+        """What the crashes so far have cost each recording."""
+        if (self.folder / "name").exists():
+            with self.crashes.open("a") as f:
+                f.write((self.folder / "name").read_text() + "\n")
+            self.end()
+        return Counter(self.crashes.read_text().splitlines() if self.crashes.exists() else [])
+
+    def begin(self, name: str) -> None:
+        (self.folder / "result").mkdir(parents=True)
+        (self.folder / "name").write_text(name)
+
+    def keep(self, out: Path) -> None:
+        out.parent.mkdir(exist_ok=True)
+        (self.folder / "result").rename(out)
+
+    def end(self) -> None:
+        shutil.rmtree(self.folder, ignore_errors=True)
 
 
 def check_disk(folder: Path) -> None:
@@ -197,13 +234,11 @@ def check_data(reference: Path) -> None:
 
 
 def write(path: Path, document: object) -> None:
-    part = path.with_suffix(".part")
-    part.write_text(json.dumps(document, ensure_ascii=False, default=lambda o: o.item()), encoding="utf-8")
-    part.replace(path)
+    path.write_text(json.dumps(document, ensure_ascii=False, default=lambda o: o.item()), encoding="utf-8")
 
 
 def one(engine: Engine1, file: str, out: Path) -> str:
-    """Runs one recording and writes what it gave; the answer is for the log. Raises when it does not count."""
+    """Runs one recording and writes what it gave to `out`. The answer is for the log. Raises when it does not count."""
     check_disk(engine.tree)
     while (free := available_gb()) < ROOM_GB:
         print(f"waiting for memory: {free:.1f} GB available", flush=True)
@@ -211,12 +246,11 @@ def one(engine: Engine1, file: str, out: Path) -> str:
     began = time.time()
     result = engine.run(file)
     seconds = time.time() - began
-    out.mkdir(parents=True, exist_ok=True)
     for which, lp in engine.logprobs.items():
         engine.numpy.save(out / f"logprobs-{which}.npy", lp)
     write(out / "passes.json", {k: engine.kept.pop(k, None) for k in ("diag", "trace")})
     about = {"seconds": round(seconds, 1), "load": os.getloadavg()[1], **engine.kept}
-    write(out / "result.json", {"json": result, "about": about})  # last: its presence says that all is there
+    write(out / "result.json", {"json": result, "about": about})
     length = engine.kept.get("samples", 0) / 16000
     return f"{length:.0f} s of sound in {seconds:.0f} s, {len(result.get('segments', []))} captions"
 
@@ -234,25 +268,34 @@ def main() -> None:
         raise SystemExit("the frozen copy is not the commit this script is for")
     check_data(reference)
     recordings = [line.split("\t")[:2] for line in a.list.read_text().splitlines() if line.strip()]
-    left = [(name, file) for name, file in recordings if not counts(results / name)]
+    under_way, given_up = UnderWay(reference), []
+    tries = under_way.tries()
+    left = [(name, file) for name, file in recordings if not is_done(reference, results / name)]
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
     engine = Engine1(reference / "tree", a.logprobs)
     engine.check_tree()
-    for _ in range(3):
+    while left:
         again = []
         for i, (name, file) in enumerate(left, 1):
+            if tries[name] >= TRIES:
+                given_up.append(name)
+                continue
+            tries[name] += 1
+            under_way.begin(name)
             try:
-                print(f"{i}/{len(left)} {name}: {one(engine, file, results / name)}", flush=True)
+                said = one(engine, file, under_way.folder / "result")
+                under_way.keep(results / name)
+                print(f"{i}/{len(left)} {name}: {said}", flush=True)
             except Exception:
                 print(f"{i}/{len(left)} {name}: FAILED\n{traceback.format_exc()}", flush=True)
                 again.append((name, file))
+            finally:
+                under_way.end()
         left = again
-        if not left:
-            print("REFERENCE_DONE", flush=True)
-            return
-        print(f"{len(left)} to try again", flush=True)
-    print(f"NOT DONE: {' '.join(name for name, _ in left)}", flush=True)
-    sys.exit(NOT_DONE)
+    if given_up:
+        print(f"NOT DONE: {' '.join(given_up)}", flush=True)
+        sys.exit(NOT_DONE)
+    print("REFERENCE_DONE", flush=True)
 
 
 if __name__ == "__main__":

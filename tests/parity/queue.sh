@@ -3,8 +3,9 @@
 #   fast      the fast set
 #   again     some of it a second time, to see whether the engine repeats itself -> results-again/
 #   census-N  the recordings of the checkpoints, with the main model's output saved before, in parts
-# What is done is not done again. A part in which some recordings failed three times does not hold up the next one;
-# the last line of logs/queue.log names them.
+# What is done is not done again. A recording is given up after three tries, one that ends the engine itself (out of
+# memory) too, and holds up nothing: the last line of logs/queue.log names it. To try it again, take its lines out of
+# crashes.txt.
 #
 # In the background: setsid nohup ./queue.sh > /dev/null 2>&1 &
 # To stop: `touch stop` (ends after the part under way), or kill $(cat logs/current.pid) (ends now; nothing is lost
@@ -21,16 +22,20 @@ run() { # NAME LIST [options of run_engine1.py]
     shift
     [ ! -e stop ] || end ": the file 'stop' is there"
     say "begins: $name"
-    nice -n 19 ionice -c3 python3 run_watched.py . "$@" >> "logs/$name.log" 2>&1 < /dev/null &
-    echo $! > logs/current.pid
-    wait $!
-    code=$?
-    case $code in
-        0) say "done: $name" ;;
-        3) failed+="${failed:+; }$name: $(sed -n 's/^NOT DONE: //p' "logs/$name.log" | tail -n 1)"
-           say "done, but for some: $name" ;;
-        *) end ": $name, with $code: logs/$name.log" ;;
-    esac
+    while :; do
+        nice -n 19 ionice -c3 python3 run_watched.py . "$@" >> "logs/$name.log" 2>&1 < /dev/null &
+        echo $! > logs/current.pid
+        wait $!
+        code=$?
+        case $code in
+            0) say "done: $name"; return ;;
+            3) failed+="${failed:+; }$name: $(sed -n 's/^NOT DONE: //p' "logs/$name.log" | tail -n 1)"
+               say "done, but for some: $name"; return ;;
+            143) rm -rf under-way; end ": $name, stopped with kill" ;; # not the recording's fault
+        esac
+        [ -e under-way/name ] || end ": $name, with $code: logs/$name.log"
+        say "$name: the engine ended with $code at $(cat under-way/name), and is started again"
+    done
 }
 
 run fast fast_set.tsv
