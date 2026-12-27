@@ -193,6 +193,25 @@ def test_of_several_sounds_the_one_that_ffmpeg_takes_is_heard(tmp_path: Path, so
     assert made.warnings == () and np.abs(heard).max() > 1000
 
 
+def test_a_file_does_not_say_itself_which_sound_is_heard(tmp_path: Path) -> None:
+    """ffmpeg prints the language of the sound it takes as it stands, with line breaks: here like a line of its own."""
+    video = several(tmp_path / "video.mkv", "the voice, marked as the default")
+    lie = ["-metadata:s:a:1", "language=eng\n  Stream #0:1 -> #0:0 (copy)", str(tmp_path / "lie.mkv")]
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-map", "0", "-c", "copy", *lie], check=True)
+    assert prepared(tmp_path / "lie.mkv") == prepared(video)
+
+
+@pytest.mark.parametrize(
+    ("name", "tag"), [("song.mp3", "lyrics"), ("song.m4a", "description"), ("song.mka", "comment")]
+)
+def test_a_recitation_may_bring_all_its_words(tmp_path: Path, name: str, tag: str) -> None:
+    (tmp_path / "words").write_text(f";FFMETADATA1\n{tag}=" + "\\\n".join(f"verse {n}" for n in range(1500)) + "\n")
+    song = make(tmp_path / name, "-i", str(tmp_path / "words"), "-map_metadata", "1")
+    shown = subprocess.run(["ffmpeg", "-i", str(song)], capture_output=True, text=True).stderr
+    assert "verse 1499" in shown, "it is there, on lines of its own"
+    assert abs(prepared(song).duration - 2000) < 80
+
+
 @pytest.mark.parametrize("sounds", ["a default that is empty", "a longer one before the default"])
 def test_so_it_is_in_an_mp4_that_is_written_in_pieces(tmp_path: Path, sounds: str) -> None:
     """Its table names each sound, before any of it is there."""
@@ -204,8 +223,10 @@ def test_so_it_is_in_an_mp4_that_is_written_in_pieces(tmp_path: Path, sounds: st
     "sounds", ["the voice, marked as the default", "a stereo comment beside a voice in six channels"]
 )
 def test_damaged_pictures_do_not_change_which_sound_is_heard(tmp_path: Path, sounds: str) -> None:
-    """ffprobe gives no answer then, because it opens the pictures too."""
-    video = several(tmp_path / "video.mkv", sounds, "-c:v", "libx265", "-x265-params", "log-level=none")
+    """ffprobe gives no answer then, because it opens the pictures too. Nor does it matter how much the video tells."""
+    hevc = ("-c:v", "libx265", "-x265-params", "log-level=none")
+    long = "comment=" + "\n".join(f"verse {n}" for n in range(1500))
+    video = several(tmp_path / "video.mkv", sounds, *hevc, "-metadata", long)
     whole = prepared(video)
     data = bytearray(video.read_bytes())
     header = data.index(b"\x63\xa2", data.index(b"V_MPEGH/ISO/HEVC")) + 4
@@ -225,6 +246,16 @@ def test_neither_do_they_change_what_is_heard_of_it(tmp_path: Path) -> None:
     whole = prepared(video)
     assert whole.warnings == ("stereo_out_of_phase",) and abs(whole.duration - 3500) < 50
     assert prepared(damaged(video, b"hvcC", at=26)) == whole
+
+
+def test_a_film_without_sound_is_that_also_with_damaged_pictures(tmp_path: Path) -> None:
+    film = tmp_path / "film.mkv"
+    hevc = ["-c:v", "libx265", "-x265-params", "log-level=none", str(film)]
+    subprocess.run(["ffmpeg", "-v", "error", *PICTURE, *hevc], check=True)
+    data = bytearray(film.read_bytes())
+    data[data.index(b"\x63\xa2", data.index(b"V_MPEGH/ISO/HEVC")) + 30] ^= 0xFF
+    film.write_bytes(data)
+    assert refusal(film).code == "no_audio_stream"
 
 
 def test_a_copy_that_cannot_be_heard_is_not_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
