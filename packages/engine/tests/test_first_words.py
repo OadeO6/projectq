@@ -13,6 +13,8 @@ from projectq_engine.listening.decoding.first import FirstWords
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
 from projectq_engine.listening.decoding.retrieval import consonants
+from projectq_engine.listening.decoding.search import Said, Stretch
+from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
 from projectq_engine.listening.models.main import Numbers
 from projectq_engine.listening.sound import Samples
@@ -197,6 +199,15 @@ def test_no_word_goes_on_through_a_pause(tables: Tables) -> None:
     voice.pause(2).verse(36, 21)
     for word in found(voice):
         assert word.end <= end + 0.05 or word.start >= end + 1.95
+
+
+def test_a_word_of_a_formula_is_not_near_the_last_surah(tables: Tables) -> None:
+    """Though its number is the next one."""
+    last = tables.quran.count - 1
+    surah = Stretch([Said(last - 4 + n, 20 * n, 20 * n + 15) for n in range(5)], 0, 95)
+    word = Stretch([Said(last + 1, 120, 130)], 120, 130)
+    (passage,) = passages([surah, word], Voice(tables).hold(3).flow, tables.quran)
+    assert [word.number for word in passage.words] == [*range(last - 4, last + 1)]
 
 
 @pytest.mark.parametrize(

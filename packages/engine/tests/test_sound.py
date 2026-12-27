@@ -62,6 +62,11 @@ def test_a_short_dip_is_no_pause(dip: float) -> None:
     assert flow((-20, 2), (-60, dip), (-20, 2)).pauses == []
 
 
+def test_a_pause_begins_after_a_short_dip_before_it() -> None:
+    (pause,) = flow((-20, 2), (-70, 0.03), (-20, 0.05), (-70, 0.2), (-20, 2)).pauses
+    assert (pause.start, pause.end) == pytest.approx((2.04, 2.29), abs=0.011)
+
+
 def test_the_middle_of_a_long_silence_is_silent_too() -> None:
     """Nothing in its surroundings is louder there."""
     pauses = flow((-20, 5), (-63, 6), (-20, 5)).pauses

@@ -15,7 +15,8 @@ SYMBOLS = {"<pad>": 0, "<s>": 1, "|": 2, "ب": 3, "آ": 4, "ا": 5, "ز": 6}
 
 
 class Session:
-    """Gives in each row the loudness of the sound there as the likelihood of ب."""
+    """Gives in each row the loudness of the sound there as the likelihood of ب, and an ا in the first and in the last
+    second of what it hears."""
 
     def __init__(self, model: str, options: Any, providers: list[str]) -> None:
         assert model.endswith("model.onnx") and providers == ["CPUExecutionProvider"]
@@ -27,6 +28,7 @@ class Session:
         rows = np.zeros((1, features.shape[2] // 4, len(OWN) + 1), np.float32)
         rows[0, :, 2] = features[0, 0, : 4 * rows.shape[1] : 4]
         rows[0, :, -1] = -1
+        rows[0, :25, 1] = rows[0, -25:, 1] = 1
         return [rows]
 
 
@@ -57,7 +59,9 @@ def test_a_sound_is_found_where_it_is_whatever_window_heard_it(model: SecondMode
     assert heard.shape == (rows, len(SYMBOLS)) and heard.dtype == np.float32
     # Three rows earlier than the middle of the sound: this model writes a letter later than the main one.
     assert int(heard[:, SYMBOLS["ب"]].argmax()) * 0.02 == pytest.approx(at + 0.05 - 0.06, abs=0.08)
-    assert (heard[:, 0] == -1).all(), "every row but none comes from a window"
+    assert (heard[:, 0] == -1).all(), "every row comes from a window"
+    edges = np.flatnonzero(heard[:, SYMBOLS["ا"]]) * 0.02
+    assert edges.max() > seconds - 1.1 and not ((edges > 1) & (edges < seconds - 1.1)).any(), "but not from its edge"
 
 
 @pytest.mark.parametrize("rows", [40, 50, 55])
@@ -67,6 +71,6 @@ def test_it_has_as_many_rows_as_the_main_model(model: SecondModel, rows: int) ->
 
 def test_its_symbols_stand_where_those_of_the_main_model_do(model: SecondModel) -> None:
     heard = model.hear(click(1, 0.5), 50)
-    assert (heard[:, SYMBOLS["|"]] == 0).all() and (heard[:, SYMBOLS["آ"]] == 0).all()
+    assert (heard[:, SYMBOLS["|"]] == 0).all() and (heard[:, SYMBOLS["آ"]] == heard[:, SYMBOLS["ا"]]).all()
     unknown = [SYMBOLS["ز"], SYMBOLS["<s>"]]
     assert (heard[:, unknown] == -30).all()
