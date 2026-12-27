@@ -13,12 +13,31 @@ import (
 )
 
 const atWork = `-- name: AtWork :one
-select exists (select from processing.attempts where dispatch = $1 and ended is null and heard > statement_timestamp() - interval '2 minutes')
+select exists (
+  select from processing.attempts a join processing.dispatches d on d.id = a.dispatch
+  where a.ended is null and ($1::boolean or a.heard > statement_timestamp() - interval '2 minutes')
+    and (d.id = $2 or d.stopped is not null
+      and (d.job = $3 or d.work = $4 or d.rendering = $5)))
 `
 
-// Is a node working on it? It reports at least every 30 s.
-func (q *Queries) AtWork(ctx context.Context, dispatch uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, atWork, dispatch)
+type AtWorkParams struct {
+	Deaf      bool
+	ID        uuid.UUID
+	Job       *uuid.UUID
+	Work      *uuid.UUID
+	Rendering *uuid.UUID
+}
+
+// Is a node working on what this Dispatch is for? On this one, or on one that was replaced because its node was silent, and
+// the node is back. It reports at least every 30 s. deaf: no report could reach us, so silence says nothing.
+func (q *Queries) AtWork(ctx context.Context, arg AtWorkParams) (bool, error) {
+	row := q.db.QueryRow(ctx, atWork,
+		arg.Deaf,
+		arg.ID,
+		arg.Job,
+		arg.Work,
+		arg.Rendering,
+	)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -101,7 +120,7 @@ func (q *Queries) OpenJobs(ctx context.Context) ([]OpenJobsRow, error) {
 }
 
 const othersWentOut = `-- name: OthersWentOut :one
-select exists (select from processing.dispatches o where o.sent > d.last_failed)::boolean from processing.dispatches d where d.id = $1
+select coalesce((select max(sent) from processing.dispatches) > d.last_failed, false)::boolean from processing.dispatches d where d.id = $1
 `
 
 // Since this one last failed to start.

@@ -57,10 +57,18 @@ func (s *Sender) Loop() db.Loop {
 	return db.Loop{Name: "processing.sender", Listen: jobs.Signal, Round: s.round}
 }
 
-// round sends everything, or stops when a start fails. Then the next comes after 1, 2, 4, 8 and every 10 s, and a signal
-// does not bring it forward. The wait is the sender's and not each Dispatch's: all go out in the first round that succeeds.
+// round sends everything, or stops when a start fails. Then the next comes after 1, 2, 4, 8 and every 10 s, and while
+// nobody answers a signal does not bring it forward. The wait is the sender's and not each Dispatch's: all go out in the
+// first round that succeeds.
 func (s *Sender) round(ctx context.Context) db.Next {
-	err := s.send(ctx)
+	err := limited(ctx, checkLimit, s.hatchet.CheckEngine)
+	there := err == nil
+	if there {
+		err = s.send(ctx)
+		if there = !away(err); there { // a Dispatch that is refused keeps nobody else waiting
+			err = errors.Join(err, s.cancel(ctx))
+		}
+	}
 	if err == nil {
 		if s.wait > 0 {
 			s.log.InfoContext(ctx, "sending again")
@@ -72,13 +80,10 @@ func (s *Sender) round(ctx context.Context) db.Next {
 		s.log.WarnContext(ctx, "sending stopped", "error", err)
 	}
 	s.wait = min(max(2*s.wait, time.Second), sendEvery)
-	return db.Next{In: s.wait, Deaf: true}
+	return db.Next{In: s.wait, Deaf: !there}
 }
 
 func (s *Sender) send(ctx context.Context) error {
-	if err := limited(ctx, checkLimit, s.hatchet.CheckEngine); err != nil {
-		return err
-	}
 	for {
 		due, err := s.q.ToSend(ctx, batch)
 		if err != nil {
@@ -96,10 +101,9 @@ func (s *Sender) send(ctx context.Context) error {
 			}
 		}
 		if len(due) < batch {
-			break
+			return nil
 		}
 	}
-	return s.cancel(ctx)
 }
 
 func (s *Sender) start(ctx context.Context, d queries.ToSendRow) error {

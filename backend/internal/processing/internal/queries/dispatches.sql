@@ -11,10 +11,14 @@ select d.id, d.mode, d.priority, exists (
 from processing.dispatches d
 where d.stopped is null and (d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering));
 
--- name: StopDispatches :exec
+-- name: StopDispatches :one
 -- What they were for has ended. A run that was started is to be cancelled in Hatchet, except the one that brought the end.
-update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null and id is distinct from sqlc.narg(by))
-where stopped is null and (job = sqlc.narg(job) or work = sqlc.narg(work) or rendering = sqlc.narg(rendering));
+-- Is there one to cancel?
+with stopped as (
+  update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null and id is distinct from sqlc.narg(by))
+  where stopped is null and (job = sqlc.narg(job) or work = sqlc.narg(work) or rendering = sqlc.narg(rendering))
+  returning cancel)
+select coalesce(bool_or(cancel), false)::boolean from stopped;
 
 -- name: StopThese :exec
 update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null)

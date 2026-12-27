@@ -32,6 +32,11 @@ select exists (
 -- name: OpenWork :one
 select id from processing.works where audio = $1 and kind = 'recognition' and state = 'open';
 
+-- name: OpenWorkFor :one
+-- The open Work for a sound that a result of this build may close: a replaced build's results are not reused.
+select id from processing.works where audio = $1 and kind = 'recognition' and state = 'open'
+  and exists (select from processing.engine_builds b where b.build = $2 and b.status = 'accepted');
+
 -- name: InsertWork :one
 insert into processing.works (audio, kind) values ($1, 'recognition') returning id;
 

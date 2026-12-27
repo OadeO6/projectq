@@ -131,3 +131,16 @@ func TestASignalBringsTheNextRoundForward(t *testing.T) {
 		t.Error("a signal brought a round forward that was not to be hurried")
 	}
 }
+
+func TestPostgresLooksAfterTheLeadersConnection(t *testing.T) {
+	t.Parallel()
+	conn, err := db.Own(t.Context(), dbtest.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	var is string
+	if err := conn.QueryRow(t.Context(), `select concat_ws(' ', current_setting('tcp_keepalives_idle'), current_setting('tcp_keepalives_interval'), current_setting('tcp_keepalives_count'))`).Scan(&is); err != nil || is != "10 5 3" {
+		t.Errorf("%s, %v", is, err)
+	}
+}

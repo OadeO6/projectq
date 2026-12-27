@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"io"
 	"net"
@@ -403,6 +404,29 @@ func TestTwoCopiesSendAtOnce(t *testing.T) {
 	within(t, 30*time.Second, "it is done", func() bool { return number(t, pool, notDone) == 0 })
 	if n := number(t, pool, sentAgain); n != 0 {
 		t.Errorf("%d were sent again without need", n)
+	}
+}
+
+func TestAnEngineThatIsSlowIsNotLost(t *testing.T) {
+	c := realHatchet(t).client("")
+	reached := true
+	c.reach = func(context.Context) error {
+		if reached {
+			return nil
+		}
+		return errors.New("nobody there")
+	}
+	over, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	for _, again := range []int{0, 1} { // new clients: none while a connection of our own gets through, one after an outage
+		reached = again == 0
+		if err := c.CheckEngine(over); err == nil {
+			t.Fatal("it answered in no time")
+		}
+		reached = true
+		if err := c.CheckEngine(t.Context()); err != nil || c.replaced != again {
+			t.Errorf("%v, %d new clients, want %d", err, c.replaced, again)
+		}
 	}
 }
 

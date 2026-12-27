@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,11 +62,7 @@ func (l Loop) Run(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) {
 // The connection is the loop's own, beside the pool: it carries the lock, which goes when it goes, and the signals. First
 // the lock, then LISTEN, then a round: so nothing stored in between is missed.
 func (l Loop) lead(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) (led bool, err error) {
-	c := pool.Config()
-	if err := c.BeforeConnect(ctx, c.ConnConfig); err != nil {
-		return false, err
-	}
-	conn, err := pgx.ConnectConfig(ctx, c.ConnConfig)
+	conn, err := own(ctx, pool)
 	if err != nil {
 		return false, err
 	}
@@ -105,6 +102,17 @@ func (l Loop) lead(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) (l
 			return true, err
 		}
 	}
+}
+
+// own is a connection beside the pool. When the network between us goes silent, Postgres ends its session after 25 s; left
+// to itself it would keep it, and with it the lock, for two hours.
+func own(ctx context.Context, pool *pgxpool.Pool) (*pgx.Conn, error) {
+	c := pool.Config()
+	if err := c.BeforeConnect(ctx, c.ConnConfig); err != nil {
+		return nil, err
+	}
+	maps.Copy(c.ConnConfig.RuntimeParams, map[string]string{"tcp_keepalives_idle": "10", "tcp_keepalives_interval": "5", "tcp_keepalives_count": "3"})
+	return pgx.ConnectConfig(ctx, c.ConnConfig)
 }
 
 func ask(ctx context.Context, conn *pgx.Conn, sql string, to any, args ...any) error {

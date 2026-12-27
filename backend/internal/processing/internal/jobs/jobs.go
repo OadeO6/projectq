@@ -83,7 +83,8 @@ func send(ctx context.Context, q *queries.Queries, t thing, mode string, p Prior
 // stop ends every Dispatch of a thing that has ended. by is the one whose Attempt brought the end: its run ends by itself.
 // The runs of the others are cancelled in Hatchet after the commit.
 func stop(ctx context.Context, q *queries.Queries, t thing, by *uuid.UUID) error {
-	if err := q.StopDispatches(ctx, queries.StopDispatchesParams{Job: t.job, Work: t.work, Rendering: t.rendering, By: by}); err != nil {
+	cancel, err := q.StopDispatches(ctx, queries.StopDispatchesParams{Job: t.job, Work: t.work, Rendering: t.rendering, By: by})
+	if err != nil || !cancel {
 		return err
 	}
 	return q.Wake(ctx)

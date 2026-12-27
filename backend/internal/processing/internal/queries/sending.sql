@@ -19,7 +19,7 @@ update processing.dispatches set run = $2, sent = statement_timestamp(), cancel 
 
 -- name: OthersWentOut :one
 -- Since this one last failed to start.
-select exists (select from processing.dispatches o where o.sent > d.last_failed)::boolean from processing.dispatches d where d.id = $1;
+select coalesce((select max(sent) from processing.dispatches) > d.last_failed, false)::boolean from processing.dispatches d where d.id = $1;
 
 -- name: StartFailed :one
 update processing.dispatches set last_failed = statement_timestamp(),
@@ -42,8 +42,13 @@ order by id
 limit $2;
 
 -- name: AtWork :one
--- Is a node working on it? It reports at least every 30 s.
-select exists (select from processing.attempts where dispatch = $1 and ended is null and heard > statement_timestamp() - interval '2 minutes');
+-- Is a node working on what this Dispatch is for? On this one, or on one that was replaced because its node was silent, and
+-- the node is back. It reports at least every 30 s. deaf: no report could reach us, so silence says nothing.
+select exists (
+  select from processing.attempts a join processing.dispatches d on d.id = a.dispatch
+  where a.ended is null and (@deaf::boolean or a.heard > statement_timestamp() - interval '2 minutes')
+    and (d.id = @id or d.stopped is not null
+      and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering))));
 
 -- name: LastAttempt :one
 select * from processing.attempts where dispatch = $1 order by started desc, id desc limit 1;

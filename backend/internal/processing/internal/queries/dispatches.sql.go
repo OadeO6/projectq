@@ -262,9 +262,12 @@ func (q *Queries) LockAttempt(ctx context.Context, id uuid.UUID) (Attempt, error
 	return i, err
 }
 
-const stopDispatches = `-- name: StopDispatches :exec
-update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null and id is distinct from $1)
-where stopped is null and (job = $2 or work = $3 or rendering = $4)
+const stopDispatches = `-- name: StopDispatches :one
+with stopped as (
+  update processing.dispatches set stopped = statement_timestamp(), cancel = (run is not null and id is distinct from $1)
+  where stopped is null and (job = $2 or work = $3 or rendering = $4)
+  returning cancel)
+select coalesce(bool_or(cancel), false)::boolean from stopped
 `
 
 type StopDispatchesParams struct {
@@ -275,14 +278,17 @@ type StopDispatchesParams struct {
 }
 
 // What they were for has ended. A run that was started is to be cancelled in Hatchet, except the one that brought the end.
-func (q *Queries) StopDispatches(ctx context.Context, arg StopDispatchesParams) error {
-	_, err := q.db.Exec(ctx, stopDispatches,
+// Is there one to cancel?
+func (q *Queries) StopDispatches(ctx context.Context, arg StopDispatchesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, stopDispatches,
 		arg.By,
 		arg.Job,
 		arg.Work,
 		arg.Rendering,
 	)
-	return err
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const stopQuietly = `-- name: StopQuietly :exec

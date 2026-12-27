@@ -27,13 +27,15 @@ import (
 type standIn struct {
 	mu        sync.Mutex
 	away      error
+	silent    bool            // it answered when it was asked, and then no more
 	refuse    map[string]bool // Dispatches
 	during    func()          // while a run is being started
 	noCancel  error
 	started   []started
 	cancelled []uuid.UUID
 	says      map[string]state // of a run; without an entry it is under way
-	listed    bool             // the list knows what is under way; it lags
+	cannotSay map[string]error
+	listed    bool // the list knows what is under way; it lags
 	asked     int
 }
 
@@ -59,6 +61,9 @@ func (h *standIn) Start(ctx context.Context, task string, input any, priority in
 	if h.during != nil {
 		h.during()
 	}
+	if h.silent {
+		return "", context.DeadlineExceeded
+	}
 	if h.refuse[in.Dispatch] {
 		return "", errors.New("refused")
 	}
@@ -76,7 +81,7 @@ func (h *standIn) alive(_ context.Context, ids []uuid.UUID, _ time.Time) (map[uu
 
 func (h *standIn) state(_ context.Context, run string) (state, error) {
 	h.asked++
-	return h.says[run], nil
+	return h.says[run], h.cannotSay[run]
 }
 
 func (h *standIn) cancel(_ context.Context, runs []uuid.UUID) error {
@@ -104,7 +109,13 @@ func newBench(t *testing.T) *bench {
 	b.sender = NewSender(pool, b.j, nil, logging.Discard())
 	b.rec = NewReconciler(pool, b.j, nil, logging.Discard(), prometheus.NewRegistry())
 	b.sender.hatchet, b.rec.hatchet = b.h, b.h
+	b.hearing(time.Hour)
 	return b
+}
+
+// hearing: nodes have been able to report for so long.
+func (b *bench) hearing(long time.Duration) {
+	b.rec.since, b.rec.last = time.Now().Add(-long), time.Now()
 }
 
 func (b *bench) ok(err error) {
@@ -256,6 +267,7 @@ func TestOneBadDispatchDoesNotHoldUpTheOthers(t *testing.T) {
 	if next := b.sender.round(t.Context()); next.In != time.Second || len(b.h.started) != together-1 {
 		t.Fatalf("a failure ends the round: %+v, %d sent", next, len(b.h.started))
 	}
+	b.exec(`update processing.dispatches set last_failed = last_failed - interval '1 minute' where job = $1`, bad) // before the others
 	for n := 1; n <= 5; n++ {
 		if next := b.sender.round(t.Context()); next.Deaf {
 			t.Fatalf("round %d: its own fault stopped the sending", n)
@@ -300,12 +312,49 @@ func TestABadDispatchAloneKeepsTheAlarmRinging(t *testing.T) {
 	b := newBench(t)
 	job := b.job(jobs.Normal)
 	b.h.refuse[b.last(job)] = true
-	for range 8 { // nothing says whether it is Hatchet or the Dispatch
-		b.sender.round(t.Context())
+	cancelled := b.job(jobs.Waiting)
+	b.sender.round(t.Context())
+	b.ok(b.j.Cancel(t.Context(), cancelled))
+	b.exec(`update processing.dispatches set sent = sent - interval '1 hour'`) // long before: nothing goes out any more
+	for range 8 {                                                              // nothing says whether it is Hatchet or the Dispatch
+		if next := b.sender.round(t.Context()); next.Deaf {
+			t.Fatal("whoever comes next has to wait for it")
+		}
+	}
+	if len(b.h.cancelled) != 1 {
+		t.Errorf("%d runs cancelled meanwhile", len(b.h.cancelled))
 	}
 	b.exec(`update processing.dispatches set due = due - interval '2 minutes'`)
 	if b.state(job) != "checking" || b.waiting() < 120 {
 		t.Errorf("%s, due for %d s", b.state(job), b.waiting())
+	}
+}
+
+func TestHatchetGoesSilentInTheMiddleOfARound(t *testing.T) {
+	b := newBench(t)
+	b.job(jobs.Normal)
+	b.h.silent = true
+	if next := b.sender.round(t.Context()); next != (db.Next{In: time.Second, Deaf: true}) {
+		t.Errorf("%+v", next)
+	}
+}
+
+func TestMoreThanOneBatch(t *testing.T) {
+	b := newBench(t)
+	const all = batch + 10
+	for range all {
+		b.job(jobs.Normal)
+	}
+	b.sender.round(t.Context())
+	if len(b.h.started) != all {
+		t.Fatalf("%d of %d sent in one round", len(b.h.started), all)
+	}
+	b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+	last := b.text(`select run from processing.dispatches order by id desc limit 1`)
+	b.h.says[last] = unknown
+	b.rec.round(t.Context())
+	if n := b.text(`select count(*)::text from processing.dispatches where before = 1`); n != "1" || b.h.asked != all {
+		t.Errorf("asked about %d of %d runs, and the last one, which was lost, was sent again %s times", b.h.asked, all, n)
 	}
 }
 
@@ -378,6 +427,131 @@ func TestARunThatWasLostIsSentAgain(t *testing.T) {
 	}
 	if len(b.h.cancelled) != 0 {
 		t.Error("cancelled a run that Hatchet does not know")
+	}
+}
+
+func TestARunThatNobodyCanAskAboutKeepsNobodyElseFromIt(t *testing.T) {
+	b := newBench(t)
+	first, second := b.job(jobs.Normal), b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+	run := func(job uuid.UUID) string {
+		return b.text(`select run from processing.dispatches where job = $1 and run is not null order by id limit 1`, job)
+	}
+	b.h.cannotSay = map[string]error{run(first): errors.New("a bug of Hatchet's")}
+	b.h.says[run(second)] = unknown
+	b.rec.round(t.Context())
+	b.rec.round(t.Context())
+	if n := b.text(`select count(*)::text from processing.dispatches where job = $1`, second); n != "2" {
+		t.Error("the one behind it was lost, and not sent again")
+	}
+	asked := b.h.asked
+	b.rec.round(t.Context())
+	if b.h.asked == asked || !b.rec.failing {
+		t.Error("it is not asked about any more")
+	}
+}
+
+func TestWhileHatchetIsAwayTheReconcilerAsksNothing(t *testing.T) {
+	b := newBench(t)
+	b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+	b.h.away = errors.New("away")
+	if b.rec.round(t.Context()); b.h.asked != 0 || !b.rec.failing { // the question is also how its client finds back
+		t.Errorf("asked %d times, failing %t", b.h.asked, b.rec.failing)
+	}
+}
+
+func TestAfterOurOwnAbsenceSilenceSaysNothing(t *testing.T) {
+	b := newBench(t)
+	job := b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	_, err := b.j.Start(t.Context(), contract.Start{Dispatch: b.last(job), Key: uuid.NewString(), Node: "n", Build: "light"})
+	b.ok(err)
+	b.exec(`update processing.dispatches set sent = sent - interval '1 hour'`)
+	b.exec(`update processing.attempts set heard = now() - interval '10 minutes'`) // for as long as we were away
+	run := b.text(`select run from processing.dispatches`)
+	sent := func() string { return b.text(`select count(*)::text from processing.dispatches`) }
+	for _, says := range []state{unknown, failed, over} {
+		b.h.says[run] = says
+		b.rec.since, b.rec.last = time.Time{}, time.Time{} // the program has just started
+		b.rec.round(t.Context())
+		b.hearing(time.Hour)
+		b.rec.last = b.rec.last.Add(-2 * time.Minute) // or our database is back, or we lead again
+		b.rec.round(t.Context())
+		b.hearing(silence - 10*time.Second)
+		b.rec.round(t.Context())
+		if sent() != "1" || b.state(job) != "checking" {
+			t.Fatalf("Hatchet says %d: %s, and the node could not tell us that it is at work", says, b.state(job))
+		}
+	}
+	b.hearing(silence)
+	b.rec.round(t.Context())
+	if sent() != "2" {
+		t.Error("it could have reported for 2 minutes, and nobody works on it: not sent again")
+	}
+}
+
+func TestANodeThatIsBackKeepsTheJobAlive(t *testing.T) {
+	for _, ends := range []string{"it fails", "its run failed", "its run was lost"} {
+		t.Run(ends, func(t *testing.T) {
+			b := newBench(t)
+			job := b.job(jobs.Normal)
+			start := func() (jobs.Order, string) {
+				t.Helper()
+				b.sender.round(t.Context())
+				b.exec(`update processing.dispatches set sent = sent - interval '1 minute'`)
+				o, err := b.j.Start(t.Context(), contract.Start{Dispatch: b.last(job), Key: uuid.NewString(), Node: "n", Build: "light"})
+				b.ok(err)
+				return o, b.text(`select run from processing.dispatches where id::text = $1`, b.last(job))
+			}
+			silent := func(o jobs.Order, minutes int) {
+				b.exec(`update processing.attempts set heard = now() - make_interval(mins => $2) where id = $1`, o.Attempt, minutes)
+			}
+			slow, lost := start()
+			silent(slow, 3)
+			b.h.says[lost] = unknown
+			b.rec.round(t.Context()) // and so it is sent again
+			second, run := start()
+			if wanted, err := b.j.Progress(t.Context(), slow.Attempt, contract.Progress{N: 1, At: at(), Stage: "read"}); !wanted || err != nil {
+				t.Fatalf("the first node is back: wanted %t, %v", wanted, err)
+			}
+
+			end := func() {
+				t.Helper()
+				switch ends {
+				case "it fails":
+					_, err := b.j.Failed(t.Context(), second.Attempt, contract.Failure{At: at(), Code: "not_audio"})
+					b.ok(err)
+					b.h.says[run] = failed
+				case "its run failed":
+					silent(second, 3)
+					b.h.says[run] = failed
+				default:
+					silent(second, 3)
+					b.h.says[run] = unknown
+				}
+				b.rec.round(t.Context())
+			}
+			end()
+			if n := b.text(`select count(*)::text from processing.dispatches`); b.state(job) != "checking" || n != "2" {
+				t.Fatalf("%s, sent %s times, while the first node works on it", b.state(job), n)
+			}
+			// It falls silent for good: somebody notices.
+			silent(slow, 3)
+			b.rec.round(t.Context())
+			want, sent := "failed not_audio f", "2"
+			switch ends {
+			case "its run failed":
+				want = "failed processing_failed t"
+			case "its run was lost":
+				want, sent = "checking", "3"
+			}
+			if n := b.text(`select count(*)::text from processing.dispatches`); b.state(job) != want || n != sent {
+				t.Errorf("%s, sent %s times, and nobody works on it any more", b.state(job), n)
+			}
+		})
 	}
 }
 
@@ -461,6 +635,15 @@ func TestARunThatFailedForGood(t *testing.T) {
 	}
 	if got := b.text(`select concat_ws(' ', state, error, build) from processing.works`); got != "failed engine_crashed b1" {
 		t.Errorf("the Work is %s: the sound that crashed this build is remembered", got)
+	}
+
+	stopped := b.job(jobs.Normal) // Hatchet stopped the last try: that is no reason
+	b.sender.round(t.Context())
+	fail(b.last(stopped), "cancelled")
+	b.h.says[b.text(`select run from processing.dispatches where job = $1`, stopped)] = failed
+	settle()
+	if got := b.text(`select info->>'code' from processing.events where job = $1 and stage = 'failed'`, stopped); got != "internal" {
+		t.Errorf("it failed with %s", got)
 	}
 
 	silent := b.job(jobs.Normal) // and one whose node said nothing before it died
