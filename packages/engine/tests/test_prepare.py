@@ -90,6 +90,7 @@ def test_a_video_gives_the_sound_that_is_heard_and_its_own_untouched(tmp_path: P
         ("video.mkv", "libvorbis", "audio/ogg"),
         ("video.mov", "pcm_s16le", "audio/quicktime"),
         ("video.mov", "pcm_s8", "audio/quicktime"),  # Matroska cannot hold it
+        ("video.mp4", "ac3", "audio/x-matroska"),
         ("video.mkv", "wavpack", "audio/x-matroska"),  # nothing else can
     ],
 )
@@ -159,6 +160,7 @@ SOUNDS = {
     "the voice, marked as the default": ((OTHER, "0", ()), (VOICE, "default", ())),
     "a default that is empty": ((VOICE, "default", ("empty",)), (OTHER, "0", ())),
     "a default that is empty for long": ((VOICE, "default", ("-itsoffset", "10")), (OTHER, "0", ())),
+    "a longer one before the default": ((OTHER, "0", ("-stream_loop", "4")), (VOICE, "default", ())),
     "a stereo comment beside a voice in six channels": (
         (f"{OTHER}|{OTHER}", "comment", ()),
         (f"{OTHER}|{OTHER}|{VOICE}|0|0|0", "0", ()),
@@ -191,9 +193,10 @@ def test_of_several_sounds_the_one_that_ffmpeg_takes_is_heard(tmp_path: Path, so
     assert made.warnings == () and np.abs(heard).max() > 1000
 
 
-def test_so_it_is_in_an_mp4_whose_table_names_an_empty_sound(tmp_path: Path) -> None:
-    in_pieces = ("-movflags", "frag_keyframe+empty_moov")  # written so, its table is there before the sound
-    video = several(tmp_path / "video.mp4", "a default that is empty", *in_pieces)
+@pytest.mark.parametrize("sounds", ["a default that is empty", "a longer one before the default"])
+def test_so_it_is_in_an_mp4_that_is_written_in_pieces(tmp_path: Path, sounds: str) -> None:
+    """Its table names each sound, before any of it is there."""
+    video = several(tmp_path / "video.mp4", sounds, "-movflags", "frag_keyframe+empty_moov")
     assert prepared(video).warnings == () and np.array_equal(samples(tmp_path / "sound"), samples(video))
 
 
@@ -305,6 +308,16 @@ def test_a_voice_that_two_channels_cancel_is_heard(tmp_path: Path) -> None:
     heard = samples(tmp_path / "sound")
     assert not prepared(make(tmp_path / "plain.wav")).warnings
     assert np.abs(heard.astype(int) - samples(tmp_path / "sound")).max() <= 1
+
+
+def test_so_it_is_when_the_channels_hold_a_mix_of_more(tmp_path: Path) -> None:
+    """ffmpeg has another name for such a pair: a WAV file can say it in its header."""
+    plain = make(tmp_path / "plain.wav", "-f", "s16le", voice=f"{VOICE}|-{VOICE}").read_bytes()
+    a_mix, plain_samples = 0x6000_0000, bytes.fromhex("0100000000001000800000aa00389b71")
+    form = struct.pack("<HHIIHHHHI", 0xFFFE, 2, 44_100, 4 * 44_100, 4, 16, 22, 16, a_mix) + plain_samples
+    parts = b"WAVE" + b"fmt " + struct.pack("<I", len(form)) + form + b"data" + struct.pack("<I", len(plain)) + plain
+    (tmp_path / "mix.wav").write_bytes(b"RIFF" + struct.pack("<I", len(parts)) + parts)
+    assert prepared(tmp_path / "mix.wav").warnings == ("stereo_out_of_phase",)
 
 
 def test_less_than_a_second_is_too_little_to_judge_two_channels(tmp_path: Path) -> None:

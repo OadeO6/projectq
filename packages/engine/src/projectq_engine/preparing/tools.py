@@ -105,22 +105,22 @@ def heard(file: Path) -> Sound:
     """Which sound ffmpeg takes when nobody tells it. It has rules of its own for that (one that holds nothing yet comes
     last, for example), and any of ours would differ from them for some file. Nothing is decoded for this, so damaged
     pictures do not matter."""
-    listing = ["-vn", "-map_metadata", "-1", "-c", "copy", "-t", "0", "-f", "framecrc", "pipe:1"]
+    listing = ["-vn", "-c", "copy", "-t", "0", "-f", "framecrc", "pipe:1"]
     ended = _run(["ffmpeg", "-v", "info", "-hide_banner", *_LISTED, "-i", _name(file), *listing])
     about = dict(re.findall(r"^#(\w+) 0: (.*)$", ended.out.decode(errors="replace"), re.MULTILINE))
-    streams, _, mapping = ended.said.rpartition("\nOutput #0, ")  # from there on, nothing is quoted from the file
+    # What ffmpeg quotes of the file, a title for example, is set in deeper than these lines of its own.
+    streams, _, mapping = ended.said.rpartition("\nOutput #0, ")
     taken = re.search(r"^  Stream #0:(\d+) -> #0:0 ", mapping, re.MULTILINE)
     if not about or not taken:
         raise refused("decode_failed", ended.why)
     sounds = re.findall(r"^  Stream #0:(\d+).*?: Audio: ", streams, re.MULTILINE)
-    layout = about["channel_layout_name"]
     return Sound(
         stream=int(taken[1]),
         number=sounds.index(taken[1]),
         of=len(sounds),
         codec=about["codec_id"],
         rate=int(about["sample_rate"]),
-        paired=layout in ("stereo", "downmix") or layout.startswith("2 channels"),
+        paired=about["channel_layout_name"] in ("stereo", "downmix"),
         video=any(
             "(attached pic)" not in line for line in re.findall(r"^  Stream #0:\d+.*?: Video: .*$", streams, re.M)
         ),
