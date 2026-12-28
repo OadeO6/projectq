@@ -178,7 +178,7 @@ def _aligned(new: range, beside: Word, room: Interval, at_the_edge: bool, record
     rows = spots.between(numbers, start, end, writing.letters_of(all_words)).rows
     if not rows:
         return _Not.POSSIBLE
-    ends = np.cumsum([len(part) for part in parts]).tolist()
+    ends: list[int] = np.cumsum([len(part) for part in parts]).tolist()
     first = [rows[last - len(part)] * ROW for part, last in zip(parts, ends, strict=True)]
     last = [rows[last - 1] * ROW for last in ends]
 

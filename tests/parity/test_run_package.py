@@ -160,8 +160,9 @@ def listening(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(run_package, "Engine", RealEngine)
     monkeypatch.setattr(run_package, "recited", recited)
-    for name in ("MainModel", "SecondModel", "ReadingModel"):
-        monkeypatch.setattr(run_package, name, lambda *_: Model())
+    for module, name in (("main", "MainModel"), ("second", "SecondModel"), ("reading", "ReadingModel")):
+        stand_in: Any = SimpleNamespace(**{name: lambda *_: Model()})
+        monkeypatch.setitem(sys.modules, f"projectq_engine.listening.models.{module}", stand_in)
     for name in ("Quran", "Writing", "Tables"):
         monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
 

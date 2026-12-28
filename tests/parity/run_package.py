@@ -44,7 +44,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from importlib import metadata
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import projectq_engine
@@ -52,9 +52,6 @@ from projectq_engine import EngineError, prepare
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.models.main import MainModel
-from projectq_engine.listening.models.reading import ReadingModel
-from projectq_engine.listening.models.second import SecondModel
 from projectq_engine.listening.models.together import Asked, Models
 from projectq_engine.listening.recited import recited
 from projectq_engine.listening.sound import Samples, read
@@ -62,6 +59,11 @@ from projectq_engine.listening.words import Word
 from projectq_engine.listening.writing import Writing
 from projectq_engine.quran import Quran
 from projectq_engine.runtime.models import checked
+
+if TYPE_CHECKING:
+    from projectq_engine.listening.models.main import MainModel
+    from projectq_engine.listening.models.reading import ReadingModel
+    from projectq_engine.listening.models.second import SecondModel
 
 from tests.parity.kept import Kept
 from tests.parity.names import STEPS, Traced, traced
@@ -152,16 +154,24 @@ class Engine:
         self._writing = Writing(quran, models / "main/vocab.json", models / "spelling.json")
         self._tables = Tables(quran, self._writing)
 
+    # Each is imported when it is asked: with --kept nobody needs their libraries, which are large.
+
     @cached_property
-    def _main(self) -> MainModel:
+    def _main(self) -> "MainModel":
+        from projectq_engine.listening.models.main import MainModel
+
         return MainModel(self._models / "main")
 
     @cached_property
-    def _second(self) -> SecondModel:
+    def _second(self) -> "SecondModel":
+        from projectq_engine.listening.models.second import SecondModel
+
         return SecondModel(self._models / "second", self._writing.symbols)
 
     @cached_property
-    def _reading(self) -> ReadingModel:
+    def _reading(self) -> "ReadingModel":
+        from projectq_engine.listening.models.reading import ReadingModel
+
         return ReadingModel(self._models / "reading")
 
     def listen(self, name: str, sound: Samples) -> Listened:

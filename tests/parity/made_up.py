@@ -38,7 +38,7 @@ HARD = [
 class MadeUp:
     def __init__(self, quran: Quran, writing: Writing, seed: int) -> None:
         self.random, self.noise = random.Random(seed), np.random.default_rng(seed)
-        self._quran = quran
+        self._quran, self._writing = quran, writing
         self._with_twins = list(quran.twins)
         self._in_chains = [(surah, ayah) for surah, ayah in quran.twins if (surah, ayah + 1) in quran.twins]
         self._hard = [verse for verse in HARD if verse in quran.start]

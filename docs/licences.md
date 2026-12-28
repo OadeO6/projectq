@@ -34,7 +34,7 @@ Rights belong to each translator or publisher, wherever the copy came from. The 
 
 ## Models
 
-The second and third listening models are published under CC BY 4.0 and MIT. For the third, the licences of the recordings it was trained on have not been checked.
+The second and third listening models are published under CC BY 4.0 and MIT. For the third, the licences of the recordings it was trained on have not been checked. The reading model (a Whisper trained on recitation) is published under Apache 2.0, as its own page says. It was trained from `tarteel-ai/whisper-base-ar-quran` and `openai/whisper-base`. The list of tokens beside it is from `openai/whisper-tiny`; the terms of these three have not been looked up.
 
 ## Sources read
 

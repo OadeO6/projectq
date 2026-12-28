@@ -323,15 +323,15 @@ def _of_spans(analysis: dict[str, Any]) -> list[list[Timed]]:
 _FINDERS = {theirs: ours for ours, theirs in FOUND_BY.items()}
 
 
-def _through_passes(b: Beside, round: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
+def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
     ours_by_name = {STEPS[one.__name__]: one for one in PASSES}
-    theirs = round.words
+    theirs = first.words
     for name, their_pass in THEIR_PASSES.items():
         before = words_of(theirs)
         given = [Word(n, start, end, _FINDERS.get(by, by)) for n, start, end, by in before]
         try:
-            numbers = np.asarray(round.analysis["lpq"])
-            theirs = their_pass(b.frozen.repair, round.analysis, numbers, theirs, round.key)
+            numbers = np.asarray(first.analysis["lpq"])
+            theirs = their_pass(b.frozen.repair, first.analysis, numbers, theirs, first.key)
             if models.failed:
                 raise models.failed[0]
             ours = ours_by_name[name](in_time(given), recording)
@@ -424,7 +424,7 @@ def rounds(b: Beside, recording: Recording) -> None:
         asked.copies = []
         numbers = asked.main()
         features = b.frozen.analyze_video.audio_feats(key, str(file))
-        round, models = first_round(b.frozen, asked, key, file, features, numbers)
+        first, models = first_round(b.frozen, asked, key, file, features, numbers)
     if models.failed:
         raise models.failed[0]
 
@@ -437,9 +437,9 @@ def rounds(b: Beside, recording: Recording) -> None:
     words = first_words(sound, heard, asked, b.tables, failures)
     if failures.of:
         raise RuntimeError(f"failed: {failures.of}")
-    b.tally.hold("the first words", _rounded(words_of(round.words)), traced(words), [], name)
+    b.tally.hold("the first words", _rounded(words_of(first.words)), traced(words), [], name)
     b.tally.hold("the samples of a clearer copy", _sums(models.copies), _sums(asked.copies), [], name)
-    _through_passes(b, round, models, PassesRecording(b.tables, heard, asked, words), name)
+    _through_passes(b, first, models, PassesRecording(b.tables, heard, asked, words), name)
 
 
 def _rounded(words: Iterable[Traced]) -> list[Traced]:

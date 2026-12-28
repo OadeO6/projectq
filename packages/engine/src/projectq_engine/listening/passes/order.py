@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import replace
+from functools import partial
 
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.passes.alone import with_joined_words_split, with_words_alone
@@ -41,7 +42,7 @@ Watch = Callable[[str, Sequence[Word]], None]
 def corrected(words: list[Word], recording: Recording, failures: Failures, watch: Watch | None = None) -> list[Word]:
     for one in PASSES:
         before = [replace(word) for word in words]
-        words = failures.unless_it_fails(one.__name__, before, lambda one=one, words=words: one(words, recording))
+        words = failures.unless_it_fails(one.__name__, before, partial(one, words, recording))
         if watch:
             watch(one.__name__, words)
     return words

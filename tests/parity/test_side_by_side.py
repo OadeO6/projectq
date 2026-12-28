@@ -162,7 +162,7 @@ def test_each_pass_gets_the_words_that_the_one_before_left_in_engine1_fork(
         raise NotKept("4-5 s")
 
     def noted(*_: Any) -> Theirs:
-        models.failed.append(NotKept("5-6 s"))
+        stood_in.failed.append(NotKept("5-6 s"))
         return []
 
     monkeypatch.setattr(side_by_side, "PASSES", [with_leaps, with_gaps, with_read, with_read])
@@ -173,13 +173,12 @@ def test_each_pass_gets_the_words_that_the_one_before_left_in_engine1_fork(
         "W": noted,
     }
     monkeypatch.setattr(side_by_side, "THEIR_PASSES", theirs)
-    models, nothing = StoodIn(), np.zeros((1, 1), np.float32)
-    beside.frozen.repair = None
-    round = Round("key", {"lpq": nothing}, [{"g": 1, "start": 0, "end": 1}])
-    side_by_side._through_passes(beside, round, models, SimpleNamespace(), "a recording")  # type: ignore[arg-type]
+    stood_in, nothing = StoodIn(), np.zeros((1, 1), np.float32)
+    first = Round("key", {"lpq": nothing}, [{"g": 1, "start": 0, "end": 1}])
+    side_by_side._through_passes(beside, first, stood_in, SimpleNamespace(), "a recording")  # type: ignore[arg-type]
     tally = beside.tally
     assert (tally.tried, tally.differ, tally.not_tried) == ({"D": 1, "B": 1}, {"D": 1}, {"W": 1})
-    assert "W is not compared: a recording: 5-6 s" in capsys.readouterr().out and not models.failed
+    assert "W is not compared: a recording: 5-6 s" in capsys.readouterr().out and not stood_in.failed
 
 
 def test_a_made_up_reader_writes_what_is_said_there_and_always_the_same(beside: Beside) -> None:

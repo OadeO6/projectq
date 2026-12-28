@@ -190,10 +190,10 @@ def _with_right_edges(sung: _Sung, numbers: Numbers, after: Word | None, recordi
         return recording.fit.of_more(stretch, writing.letters_of(run), writing.letters(number), at_end)
 
     while len(words) > 1:
-        last, first = goes_on(words[:-1], words[-1], at_end=True), goes_on(words[1:], words[0], at_end=False)
-        if last < _STAYS and last <= first:
+        of_last, of_first = goes_on(words[:-1], words[-1], at_end=True), goes_on(words[1:], words[0], at_end=False)
+        if of_last < _STAYS and of_last <= of_first:
             words = words[:-1]
-        elif first < _STAYS:
+        elif of_first < _STAYS:
             words = words[1:]
         else:
             break
