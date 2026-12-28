@@ -290,8 +290,10 @@ func TestInTxSurvivesADeadlock(t *testing.T) {
 	if err := pool.QueryRow(ctx, `select max(n) filter (where id = 1), max(n) filter (where id = 2) from t`).Scan(&a, &b); err != nil {
 		t.Fatal(err)
 	}
-	if a != 2 || b != 2 || runs != 3 {
-		t.Errorf("counted %d and %d, want 2 and 2, in %d runs, want 3", a, b, runs)
+	// Two that met, and one of them again. More when the one that was ended is back before the other has woken up: then they
+	// meet once more.
+	if a != 2 || b != 2 || runs < 3 {
+		t.Errorf("counted %d and %d, want 2 and 2, in %d runs, want 3 or more", a, b, runs)
 	}
 }
 
