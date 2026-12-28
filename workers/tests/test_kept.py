@@ -74,9 +74,8 @@ def test_the_log_tells_one_that_is_slow_from_one_that_hangs(keep: Keep, caplog: 
 def test_it_is_given_up_a_while_after_it_went_and_not_after_somebody_began_to_wait(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    went = 1800.0
+    went, off = 1800.0, -1
     monkeypatch.setattr(time, "monotonic", lambda: went + kept.GONE + kept.LONGER + off)
-    off = -1
     assert not given_up(went) and not given_up(None)
     off = 1
     assert given_up(went) and not given_up(None), "one that still loads is waited for"
