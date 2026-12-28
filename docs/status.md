@@ -1,10 +1,10 @@
 # Status
 
-*2026-12-27. Replace what is no longer true; history is in git and in the decision records.*
+*2026-12-28. Replace what is no longer true; history is in git and in the decision records.*
 
-**Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone. It does nothing for a caller yet: no job can be created until M1 is done.
+**Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone.
 
-**M0b, traces and metrics, is done and merged into `main`** (2026-12-26; evidence in `plans/README.md`): a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side. With it came a docs page, `/docs/` on the internal side, made from the calls the backend really answers (R40, `api.md`); the planned calls are read in `api.md` and `packages/contracts/openapi/api.json`.
+**M0b, traces and metrics, is done and merged into `main`** (2026-12-26; evidence in `plans/README.md`): a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side. With it came a docs page, `/docs/` on the internal side, made from the calls the backend really answers (R40, `api.md`).
 
 The design is complete enough to build on: the orchestrator is chosen and tested, and the path up to a finished Recognition has been run end to end with the real engine, on CPU and on Modal, in the spikes.
 
@@ -14,9 +14,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Next
 
-**M1 step 3 (storage) and step 5 (the API) are under way** (the owner's go, 2026-12-27), by a second agent in the `projectq` Herdr tab; the first goes on with the workers and the engine. What is needed but not now, with the moment each must be done by: `plans/later.md`.
-
-**M1 steps 1 and 2 are done** (2026-12-27; evidence in `plans/README.md`): what is stored, the rules a job follows, and the sender, the reconciler and the checker, which run inside the backend. Nothing calls them yet: a job can be made only by a test, until steps 3 to 5.
+**M1 steps 1, 2, 3 and 5 are done** (2026-12-27 and 28; evidence in `plans/README.md`): what is stored, the rules a job follows, sending, storage on R2, and the API. A job can be made with a key (`make up` prints where it is), its file goes straight to storage, and the docs page shows every call. What is needed but not now, with the moment each must be done by: `plans/later.md`.
 
 **M1 step 4, the workers: they run on the whole path** with the real backend, storage and Hatchet (2026-12-28; `tests/test_path.py`), so far with a small program in place of the listening engine; engine1-fork renders. What is left, the real engine on that path above all, is in the plan. M1 is done when that has run.
 
@@ -37,7 +35,7 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 ## Running now, and what exists outside git
 
 - The spike's containers (`projectq-spike-*`) are stopped; their data is kept. `spikes/hatchet/README.md` says how to start and how to remove them.
-- **The local setup** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18106 (containers `projectq-dev-0-*`); traces are shown at 18106. Since 2026-12-26 the owner reaches 18100, 18101, 18104 and 18106 over their own Tailscale network at `https://ade1.tail6bffd8.ts.net:<port>` (`tailscale serve`, not public; off again with `tailscale serve --https=<port> off`). `make down` there stops it. One more setup belongs to the work under way: slot 4 (`/home/ubuntu/projectq-workers`).
+- **The local setup** runs from `/home/ubuntu/projectq-m0` on 127.0.0.1, ports 18100 to 18106 (containers `projectq-dev-0-*`); traces are shown at 18106. Since 2026-12-26 the owner reaches 18100, 18101, 18104 and 18106 over their own Tailscale network at `https://ade1.tail6bffd8.ts.net:<port>` (`tailscale serve`, not public; off again with `tailscale serve --https=<port> off`). `make down` there stops it. Setups of the work under way: slot 2 (`/home/ubuntu/projectq-api`), slot 4 (`/home/ubuntu/projectq-workers`).
 - Stopped test containers `projectq-keepalive-*` (five) and the Docker network `projectq-keepalive`, from the test of a silent network on 2026-12-27: nothing in them is needed.
 - **An untested draft** of the platform and workers (`platform/`, `workers/`, `deploy/`, moved out of the repo to `/home/ubuntu/projectq-draft` on 2026-12-24 when M0 was merged; nothing deleted) was written on 2026-12-22 by mistake. It has never run. Do not commit it or trust it: it is a starting point for M1, and each piece is tested as it is taken over; M0's pieces have been. `deploy/.env` holds generated secrets: never commit it.
-- In the owner's Cloudflare account: the R2 bucket `projectq-dev`, empty, with the lifecycle rules of `storage.md`. Credentials stay in `~/.env.r2` (R33).
+- In the owner's Cloudflare account: the R2 bucket `projectq-dev`, with the rules of `storage.md` (set by `server bucket`) and some small files of tests: nothing in it is needed. Credentials stay in `~/.env.r2` (R33).
