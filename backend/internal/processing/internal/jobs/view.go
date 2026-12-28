@@ -110,7 +110,10 @@ func (o *Output) completed(ctx context.Context, q *queries.Queries, r queries.Jo
 // Changed says whether a job is no longer in the state it was seen in.
 func (j *Jobs) Changed(ctx context.Context, seen View) (bool, error) {
 	now, err := found(queries.New(j.pool).JobState(ctx, seen.ID))
-	return now.State != seen.State || !now.Since.Equal(seen.Since), err
+	if err != nil {
+		return false, err
+	}
+	return now.State != seen.State || !now.Since.Equal(seen.Since), nil
 }
 
 // End is how a job ended, and when: what a caller is told about it.

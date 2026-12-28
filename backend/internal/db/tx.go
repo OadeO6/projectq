@@ -56,6 +56,7 @@ func InTx[Q, T any](ctx context.Context, pool Beginner, bind func(DBTX) Q, f fun
 }
 
 func once[Q, T any](ctx context.Context, pool Beginner, bind func(DBTX) Q, f func(Q) (T, error)) (out T, err error) {
+	defer func() { count(ctx, err) }()
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return out, fmt.Errorf("begin: %w", err)
@@ -81,6 +82,20 @@ func once[Q, T any](ctx context.Context, pool Beginner, bind func(DBTX) Q, f fun
 }
 
 const endLimit = 5 * time.Second
+
+// count notes a transaction that one of our own time limits ended, or that never got a connection. On a machine that is
+// short of processor time that happens with nothing broken (docs/operations.md, "Our time limits"). It is always safe:
+// nothing was done, or it was done and saying it again finds it. But it must be seen.
+func count(ctx context.Context, err error) {
+	var never *pgconn.ConnectError
+	switch {
+	case err == nil || ctx.Err() != nil: // whoever asked has left: that is no limit of ours
+	case code(err) == "25P04":
+		failed.WithLabelValues("too_long").Inc()
+	case errors.As(err, &never):
+		failed.WithLabelValues("no_connection").Inc()
+	}
+}
 
 // ErrAgain is what f returns when another transaction was faster in a way that f only understands by starting over.
 var ErrAgain = errors.New("another transaction was faster")

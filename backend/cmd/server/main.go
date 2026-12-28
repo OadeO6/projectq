@@ -69,7 +69,7 @@ func run(ctx context.Context, args, environ []string, log *slog.Logger, out io.W
 }
 
 func migrate(ctx context.Context, s config.Settings, log *slog.Logger) error {
-	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read, db.Limits{})
+	pool, err := db.Open(ctx, s.Database.URL(), s.Database.Password.Read, db.Limits{Connect: time.Minute}) // nobody waits for an answer, and a deployment must not fail because the machine is slow
 	if err != nil {
 		return err
 	}

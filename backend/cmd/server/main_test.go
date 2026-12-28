@@ -319,12 +319,18 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 		}
 	}
 	copies := []*program{start(t, environ), start(t, environ)}
+	// How long it took is said and not judged, as in internal/db/lead_test.go.
 	soon := func(within time.Duration, what string, is func() bool) {
 		t.Helper()
-		for end := time.Now().Add(within); !is(); time.Sleep(20 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatalf("not within %v: %s", within, what)
+		start := time.Now()
+		for !is() {
+			if time.Since(start) > 20*within {
+				t.Fatalf("not within %v: %s", 20*within, what)
 			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if took := time.Since(start); took > within {
+			t.Logf("SLOW: %s after %v, usually within %v", what, took.Round(time.Millisecond), within)
 		}
 	}
 	const sender = "processing.sender"

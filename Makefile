@@ -27,7 +27,7 @@ DEV = test -s dev/.env || { echo "no local setup: run 'make up' first"; exit 1; 
 	if [ -e dev/run/engine1/COMMIT ]; then export ENGINE1_ROOT="$(CURDIR)/dev/run/engine1"; fi;
 # -count=1: Go would reuse a result when only an example, the database or Hatchet changed, all outside its module.
 # -race: Hatchet's SDK makes parts of its client at first use, without a lock.
-# -timeout: only for a test that hangs. About 15 s are enough on a quiet machine, and many minutes on a starved one (R42).
+# -timeout: only for a test that hangs. About 15 s are enough on a quiet machine, and many minutes on a server that is short of processor time.
 go:
 	@$(DEV) cd backend && go test -race -count=1 -timeout 30m ./...
 python: python-engine python-parity python-rest

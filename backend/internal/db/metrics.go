@@ -19,6 +19,16 @@ var (
 	gaveUp      = prometheus.NewDesc("db_pool_acquires_canceled_total", "Times the caller gave up before it got a connection.", nil, nil)
 )
 
+// failed is counted where transactions are made (tx.go), for the whole program: it has one database.
+var failed = func() *prometheus.CounterVec {
+	c := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "db_transactions_failed_total",
+		Help: "Transactions ended by a time limit of ours (too_long), and those that got no connection (no_connection)."}, []string{"why"})
+	for _, why := range []string{"too_long", "no_connection"} { // zeros too: a line that comes and goes cannot be watched
+		c.WithLabelValues(why)
+	}
+	return c
+}()
+
 func (m poolMetrics) Describe(to chan<- *prometheus.Desc) { prometheus.DescribeByCollect(m, to) }
 
 func (m poolMetrics) Collect(to chan<- prometheus.Metric) {
@@ -33,4 +43,5 @@ func (m poolMetrics) Collect(to chan<- prometheus.Metric) {
 	to <- prometheus.MustNewConstMetric(acquires, prometheus.CounterValue, float64(s.AcquireCount()))
 	to <- prometheus.MustNewConstMetric(waited, prometheus.CounterValue, s.AcquireDuration().Seconds())
 	to <- prometheus.MustNewConstMetric(gaveUp, prometheus.CounterValue, float64(s.CanceledAcquireCount()))
+	failed.Collect(to)
 }

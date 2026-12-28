@@ -46,6 +46,7 @@ Counts and times, in the Prometheus format, which every monitoring stack reads: 
 | `http_request_duration_seconds` by `side`, `method`, `route`, `status` | requests, errors and times. `route` is the pattern, or `unmatched` |
 | `dependency_up`, `dependency_check_seconds` by `dependency` | the readiness checks. Reading the metrics asks them, at most every 5 s, so they are watched even when nobody probes |
 | `db_pool_*` | how busy the connections to our Postgres are, and how long requests waited for one |
+| `db_transactions_failed_total` by `why` | `too_long`: Postgres ended a transaction at our limit of 10 s; `no_connection`: none could be opened within 5 s. On a starved machine both happen with nothing broken, and both are safe |
 | `dispatch_oldest_due_seconds` | for how long the oldest Dispatch that is to be sent has been due; 0 when all is well. The same from every copy |
 | `dispatches_sent_again_total` | how often the reconciler had to send again, counted by the copy that did it |
 | `jobs_open` by `state` | jobs that have not ended |

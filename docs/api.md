@@ -135,6 +135,7 @@ A request itself can be refused with:
 | 401 | `unauthorized` | no key, or one we do not know |
 | 403 | `forbidden` | a permission the key lacks [no key lacks one yet: `later.md`] |
 | 404, 405 | `not_found`, `method_not_allowed` | another product's job is not found either |
+| 408 | `request_incomplete` | its body did not arrive whole within 30 s: nothing is wrong with it, send it again |
 | 409 | `idempotency_conflict`, `upload_missing`, `upload_mismatch` | it does not fit what we have; only `upload_missing` can be mended by waiting |
 | 413 | `too_big` | the file, or the request itself |
 | 429 | `too_many_requests` | [no limits yet: `later.md`] |

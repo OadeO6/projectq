@@ -253,6 +253,10 @@ type stream struct {
 // here that nobody listens any more.
 var silence = 15 * time.Second
 
+// unanswered is for how long the database may fail to say how a job is before a stream ends. One question that fails is
+// ordinary on a busy machine, and every client would connect again at once, which asks more of it.
+const unanswered = 30 * time.Second
+
 func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
@@ -277,26 +281,46 @@ func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 		if _, err := fmt.Fprintf(w, "event: job\ndata: %s\n\n", b); err != nil || c.Flush() != nil || s.job.Ended != nil {
 			return nil //nolint:nilerr // nobody listens any more, or there is nothing more to say
 		}
-		for changed := false; !changed; {
-			waiting, enough := context.WithTimeout(ctx, silence)
-			changed, err = s.a.service.Changed(waiting, s.job)
-			enough()
-			if err != nil {
-				return s.broken(ctx, err)
-			}
+		for answered := time.Now(); ; {
+			next, err := s.next(ctx)
 			if ctx.Err() != nil {
 				return nil
 			}
-			if !changed {
-				if _, err := fmt.Fprint(w, ": waiting\n\n"); err != nil || c.Flush() != nil {
-					return nil //nolint:nilerr // nobody listens any more
+			if next != nil {
+				s.job = *next
+				break
+			}
+			if err == nil {
+				answered = time.Now()
+			} else if time.Since(answered) > unanswered {
+				return s.broken(ctx, err)
+			}
+			if _, err := fmt.Fprint(w, ": waiting\n\n"); err != nil || c.Flush() != nil {
+				return nil //nolint:nilerr // nobody listens any more
+			}
+			if err != nil { // not again and again at once
+				select {
+				case <-time.After(min(silence, time.Second)):
+				case <-ctx.Done():
 				}
 			}
 		}
-		if s.job, err = s.a.service.Job(ctx, from(ctx).product, s.job.ID); err != nil {
-			return s.broken(ctx, err)
-		}
 	}
+}
+
+// next is the job once it has changed. nil: it has not, for as long as a stream may be silent.
+func (s stream) next(ctx context.Context) (*processing.Job, error) {
+	waiting, enough := context.WithTimeout(ctx, silence)
+	defer enough()
+	changed, err := s.a.service.Changed(waiting, s.job)
+	if err != nil || !changed {
+		return nil, err
+	}
+	job, err := s.a.service.Job(ctx, from(ctx).product, s.job.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &job, nil
 }
 
 // broken ends the stream: whoever follows connects again, and has missed nothing.

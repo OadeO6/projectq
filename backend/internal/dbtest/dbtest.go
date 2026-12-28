@@ -8,12 +8,17 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"projectq/backend/internal/db"
 )
+
+// patient: opening a connection took longer than the program's 5 s on a starved machine, with nothing broken. Tests are
+// about what comes after it.
+const patient = 2 * time.Minute
 
 // Empty is a new database without any migration.
 func Empty(t *testing.T) *pgxpool.Pool {
@@ -56,7 +61,7 @@ func empty(t *testing.T) (pool *pgxpool.Pool, open func(db.Limits) *pgxpool.Pool
 		}
 		return pool
 	}
-	pool = open(db.Limits{Connections: 20, Transaction: db.Serving})
+	pool = open(db.Limits{Connections: 20, Transaction: db.Serving, Connect: patient})
 	t.Cleanup(func() {
 		pool.Close()
 		if _, err := admin.Exec(ctx, "drop database "+pgx.Identifier{name}.Sanitize()+" with (force)"); err != nil {
@@ -82,7 +87,7 @@ func Password(t *testing.T) string {
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool, open := empty(t)
-	migrating := open(db.Limits{}) // as `server migrate` does: on a busy machine a migration may take longer than serving may
+	migrating := open(db.Limits{Connect: patient}) // as `server migrate` does: on a busy machine a migration may take longer than serving may
 	defer migrating.Close()
 	if _, err := db.Migrate(context.Background(), migrating); err != nil {
 		t.Fatal(err)

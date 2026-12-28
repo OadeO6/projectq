@@ -78,7 +78,7 @@ def test_a_run_goes_on_with_the_trace_of_the_request_that_caused_it(worker: Path
         ("projectq-startrun", "a request"),
         ("projectq-startrun", "hatchet.run_workflow"),
         ("projectq-test-worker", "test-task"),
-        ("projectq-backend", "POST unmatched"),
+        ("projectq-backend", "POST /node/v1/start"),
     ]
     assert [line["msg"] for line in lines(worker, trace)] == ["working", "reported"]
     assert [line["msg"] for line in lines(ROOT / "dev/run/backend.log", trace)] == ["request"]

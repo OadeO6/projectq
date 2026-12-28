@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -33,6 +35,14 @@ func checked() (func(http.Handler) http.Handler, error) {
 			if item == nil || item.GetOperation(method) == nil {
 				panic(fmt.Sprintf("%s %s is not in the contract", method, path))
 			}
+			// Read here and not by the library: a body that did not arrive whole and one that is not whole JSON give it the same
+			// error, and only the first is worth saying again.
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				unread(w, err)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 			given := make(map[string]string, len(at.URLParams.Keys))
 			for i, name := range at.URLParams.Keys {
 				given[name] = at.URLParams.Values[i]
@@ -50,12 +60,18 @@ func checked() (func(http.Handler) http.Handler, error) {
 // badRequest says which rule of the contract a request breaks, and where. The library's own text would repeat the whole
 // schema and what was sent.
 func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
+	refuse(w, http.StatusBadRequest, Error{Code: "bad_request", Message: broken(err)})
+}
+
+// unread: the body is too large, or it did not come to its end because the line or one of the two machines is slow. Then
+// nothing is wrong with the request, and a caller that heard bad_request would not send it again.
+func unread(w http.ResponseWriter, err error) {
 	var large *http.MaxBytesError
 	if errors.As(err, &large) {
 		refuse(w, http.StatusRequestEntityTooLarge, Error{Code: "too_big", Message: "the request is too large: a file goes to the job's upload address"})
 		return
 	}
-	refuse(w, http.StatusBadRequest, Error{Code: "bad_request", Message: broken(err)})
+	refuse(w, http.StatusRequestTimeout, Error{Code: "request_incomplete", Message: "the request did not arrive whole in time: send it again", Retryable: true})
 }
 
 func broken(err error) string {

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"projectq/backend/internal/config"
@@ -28,22 +29,24 @@ import (
 
 // The calls themselves are tested with the whole program: cmd/server/calls_test.go. Here is what needs a hand inside.
 
-func service(t *testing.T) *processing.Service {
+func service(t *testing.T) (*processing.Service, *pgxpool.Pool) {
 	t.Helper()
+	pool := dbtest.New(t)
 	token := filepath.Join(t.TempDir(), "token")
 	claims := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://127.0.0.1:1","grpc_broadcast_address":"127.0.0.1:1","exp":4102444800}`))
 	if err := os.WriteFile(token, []byte("e30."+claims+".c2ln"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := processing.New(dbtest.New(t), store.New(storetest.New(t).Settings), config.Processing{Longest: time.Hour, Largest: 100},
+	s, err := processing.New(pool, store.New(storetest.New(t).Settings), config.Processing{Longest: time.Hour, Largest: 100},
 		config.Hatchet{Token: config.SecretFile(token)}, io.Discard, logging.Discard(), prometheus.NewRegistry())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	return s, pool
 }
 
-// While nothing happens a stream gives a sign of life, and it does not count as a slow request.
+// While nothing happens a stream gives a sign of life, and it does not count as a slow request. A question to the database
+// that fails does not end it either: every client would connect again at once.
 func TestAStreamGivesSignsOfLife(t *testing.T) {
 	was := silence
 	silence = 50 * time.Millisecond
@@ -52,7 +55,8 @@ func TestAStreamGivesSignsOfLife(t *testing.T) {
 	if err := os.WriteFile(list, fmt.Appendf(nil, "app %x\n", sha256.Sum256([]byte("k"))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	svc, registry := service(t), prometheus.NewRegistry()
+	svc, pool := service(t)
+	registry := prometheus.NewRegistry()
 	r := NewRouter(Public, logging.Discard(), registry)
 	if err := MountProcessing(r, svc, keys.List(list), logging.Discard(), context.Background()); err != nil {
 		t.Fatal(err)
@@ -63,7 +67,7 @@ func TestAStreamGivesSignsOfLife(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, leave := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, leave := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer leave()
 	q, err := http.NewRequestWithContext(ctx, "GET", server.URL+"/v1/jobs/"+job.ID.String()+"/events", nil)
 	if err != nil {
@@ -75,16 +79,35 @@ func TestAStreamGivesSignsOfLife(t *testing.T) {
 		t.Fatal(err)
 	}
 	var said strings.Builder
-	for b := make([]byte, 4096); strings.Count(said.String(), ": waiting\n\n") < 3; {
-		n, err := a.Body.Read(b)
-		said.Write(b[:n])
-		if err != nil {
-			t.Fatalf("%v after %q", err, said.String())
+	until := func(what string, times int) {
+		t.Helper()
+		for b := make([]byte, 4096); strings.Count(said.String(), what) < times; {
+			n, err := a.Body.Read(b)
+			said.Write(b[:n])
+			if err != nil && strings.Count(said.String(), what) < times { // the last of it may come together with the end
+				all := said.String()
+				t.Fatalf("%v while waiting for %q; it ended with %q", err, what, all[max(0, len(all)-400):])
+			}
 		}
 	}
+	const sign = ": waiting\n\n"
+	until(sign, 3)
 	if !strings.HasPrefix(said.String(), "event: job\ndata: {") || strings.Count(said.String(), "event: job") != 1 {
 		t.Errorf("%q", said.String())
 	}
+	run := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(`alter table processing.jobs rename to away`) // every question fails now
+	until(sign, strings.Count(said.String(), sign)+4)
+	run(`alter table processing.away rename to jobs`)
+	if _, err := svc.Cancel(t.Context(), "app", job.ID); err != nil {
+		t.Fatal(err)
+	}
+	until(`"state":"cancelled"`, 2) // the job's and its output's: it goes on where it was
 	leave()
 	_ = a.Body.Close()
 	server.Close() // waits until the handler has noticed that nobody listens

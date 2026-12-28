@@ -1,7 +1,6 @@
 package jobs
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -430,12 +429,14 @@ func (w *world) listening() (signals func() int) {
 	w.Cleanup(conn.Release)
 	_, err = conn.Exec(w.Context(), "listen "+Signal)
 	w.ok(err)
-	return func() (n int) {
+	return func() (n int) { // Postgres passes signals on in the order of their commits: behind the mark there is none left
+		w.Helper()
+		mark := uuid.NewString()
+		w.exec(`select pg_notify($1, $2)`, Signal, mark)
 		for {
-			ctx, cancel := context.WithTimeout(w.Context(), 200*time.Millisecond)
-			_, err := conn.Conn().WaitForNotification(ctx)
-			cancel()
-			if err != nil {
+			s, err := conn.Conn().WaitForNotification(w.Context())
+			w.ok(err)
+			if s.Payload == mark {
 				return n
 			}
 			n++
