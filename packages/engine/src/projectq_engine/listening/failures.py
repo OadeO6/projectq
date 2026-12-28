@@ -3,6 +3,8 @@
 import logging
 from collections.abc import Callable
 
+from projectq_engine.failure import EngineError
+
 log = logging.getLogger(__name__)
 
 
@@ -20,7 +22,7 @@ class Failures:
         """
         try:
             return part()
-        except (MemoryError, OSError):
+        except (MemoryError, OSError, EngineError):
             raise
         except Exception:
             log.exception("a part of listening failed, and the words stay as they were before it: %s", name)

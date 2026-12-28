@@ -2,7 +2,6 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from functools import cached_property
 
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.likelihood.fit import Fit
@@ -43,7 +42,7 @@ class Recording:
         self.readings = Readings(asked, times, self.writing)
         self._asked = asked
 
-    @cached_property
+    @property
     def second(self) -> Numbers:
         """What the second model says, for the same rows."""
         return self._asked.second()

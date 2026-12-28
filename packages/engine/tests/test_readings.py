@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from projectq_engine.failure import EngineError
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.models.together import Models
 from projectq_engine.listening.passes.readings import Readings
@@ -27,6 +28,21 @@ def test_each_model_gets_its_part_of_the_sound() -> None:
     models.read(2, 4.5, 5)
     models.read_by_second(-0.3, 1)
     assert asked == [("main", 1, 9), ("second", 0, 10, 500), ("reading", 2, 2.5, 5), ("second reads", 0, 1)]
+
+
+def test_a_model_that_fails_ends_the_attempt() -> None:
+    """Its library says in words of its own that it got no memory, and the words without its answer would be others."""
+
+    def fails(*_: Any) -> Any:
+        raise RuntimeError("DefaultCPUAllocator: not enough memory")
+
+    broken: Any = SimpleNamespace(hear=fails, read=fails)
+    models = Models(np.zeros(RATE, np.float32), 50, broken, broken, broken)
+    asks = (lambda: models.of_copy(np.zeros(9, np.float32)), models.second, lambda: models.read(0, 1, 5))
+    for ask in (*asks, lambda: models.read_by_second(0, 1)):
+        with pytest.raises(EngineError, match="model failed: RuntimeError: DefaultCPUAllocator") as failed:
+            ask()
+        assert failed.value.retryable
 
 
 def test_the_same_part_is_read_once(tables: Tables) -> None:

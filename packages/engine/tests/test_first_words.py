@@ -4,6 +4,7 @@ tests.parity steps` (docs/engine.md)."""
 import json
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 import pytest
 from projectq_engine.listening.decoding.again import added
@@ -17,6 +18,8 @@ from projectq_engine.listening.decoding.times import not_held_too_long, outside_
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, Evidence
 from projectq_engine.listening.likelihood.fit import Fit
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.together import Models
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.words import Passage, Word, one_after_the_other
 from projectq_engine.listening.writing import Writing, read
@@ -253,9 +256,17 @@ def test_the_second_model_hears_a_recording_once_however_often_it_is_asked(
     voice = Voice(tables).verse(36, 12)
     for ayah in (13, 15, 17):  # each of them is asked about by itself
         voice.pause(1).verse(36, ayah, clear=0).pause(1).verse(36, ayah + 1)
-    asked = Answers(voice, copy=voice)
+    heard = []
+
+    class Second:
+        def hear(self, sound: Samples, rows: int) -> Numbers:
+            heard.append(rows)
+            return voice.numbers
+
+    asked: Any = Models(voice.sound, len(voice.numbers), None, Second(), None)  # type: ignore[arg-type]
+    asked.of_copy = lambda copy: voice.numbers
     first_words(voice.sound, voice.heard, asked, tables, Failures())
-    assert asked.times["second"] == 1
+    assert heard == [len(voice.numbers)]
 
 
 def test_a_clearer_copy_that_fails_leaves_the_words_as_they_were(

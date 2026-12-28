@@ -5,6 +5,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 import pytest
+from projectq_engine.failure import trouble as no_model
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.passes import order
@@ -441,9 +442,9 @@ def test_a_pass_that_fails_leaves_the_words_as_they_were(
     assert seen == [("fails", len(voice.said)), ("adds", len(voice.said) + 1)]
 
 
-@pytest.mark.parametrize("trouble", [MemoryError, OSError])
+@pytest.mark.parametrize("trouble", [MemoryError(), OSError(), no_model("no memory")], ids=repr)
 def test_trouble_of_the_machine_is_no_failure_of_a_pass(
-    tables: Tables, monkeypatch: pytest.MonkeyPatch, trouble: type[Exception]
+    tables: Tables, monkeypatch: pytest.MonkeyPatch, trouble: Exception
 ) -> None:
     """Another try may give the right words."""
 
@@ -452,7 +453,7 @@ def test_trouble_of_the_machine_is_no_failure_of_a_pass(
 
     monkeypatch.setattr(order, "PASSES", [fails])
     voice = Voice(tables).verse(36, 12)
-    with pytest.raises(trouble):
+    with pytest.raises(type(trouble)):
         corrected([], Recording(tables, voice.heard, Answers(voice), []), Failures())
 
 

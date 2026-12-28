@@ -7,6 +7,7 @@ the package asks about a part of a recording about which engine1-fork never aske
 import json
 import math
 from collections.abc import Callable
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -45,6 +46,10 @@ class Kept:
         return kept_numbers(self._folder / COPY_NUMBERS, copy)
 
     def second(self) -> Numbers:
+        return self._by_second
+
+    @cached_property
+    def _by_second(self) -> Numbers:
         if not self._of_second.exists():
             raise NotKept(f"the reference never asked its second model: {self._of_second} is not there")
         return np.asarray(np.load(self._of_second), np.float32)

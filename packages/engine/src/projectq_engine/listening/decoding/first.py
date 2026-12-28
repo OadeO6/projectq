@@ -1,7 +1,6 @@
 """The first words: all that the sound itself says clearly. The passes that follow complete and correct them."""
 
 from collections.abc import Callable, Sequence
-from functools import cache
 
 from projectq_engine.listening.decoding.again import Understood, added
 from projectq_engine.listening.decoding.compared import Comparison
@@ -29,7 +28,7 @@ Second = Callable[[], Numbers]
 def first_words(sound: Samples, heard: Heard, asked: Asked, tables: Tables, failures: Failures) -> list[Word]:
     """heard: the sound as the main model heard it."""
     quran, writing, flow = tables.quran, tables.writing, heard.flow
-    fit, second = Fit(writing.stream), cache(asked.second)  # it takes long, and is asked for in several places
+    fit, second = Fit(writing.stream), asked.second
     passages, verses = _read(heard, second, fit, tables)
     understood = Understood(passages, verses, heard.text, flow, quran)
     if understood.too_little() and not understood.is_talk(writing):
