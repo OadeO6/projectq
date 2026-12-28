@@ -314,18 +314,22 @@ def test_a_cover_makes_no_video(tmp_path: Path) -> None:
 IN_PIECES = ("-movflags", "frag_keyframe+empty_moov")
 
 
-@pytest.mark.parametrize(("name", "how"), [("v.mp4", ()), ("v.mp4", IN_PIECES), ("v.mkv", ()), ("v.webm", ())])
-def test_sound_that_begins_late_is_heard_when_it_is_played(tmp_path: Path, name: str, how: tuple[str, ...]) -> None:
-    """ffmpeg leaves the silence out, and each word would come too early. Held against the first picture: some files
-    begin it a block of sound later, to have room for what the encoder puts before the sound."""
-    after_the_picture = []
-    for late in ("0", "0.2", "1.5"):
-        video = late_video(tmp_path / name, late, VOICE, *how)
-        ask = ["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=start_time", "-of", "csv=p=0"]
-        picture = float(subprocess.run([*ask, str(video)], check=True, capture_output=True, text=True).stdout)
-        after_the_picture.append(begins(video) - picture * 16_000)
-    at_once, soon, later = after_the_picture
-    assert abs(soon - at_once - 3_200) <= 32 and abs(later - at_once - 24_000) <= 32, "a video counts in milliseconds"
+BLOCK = 380
+"""Samples of silence that the encoder of AAC puts before a sound: 23 ms. A plain MP4 says that they are none of it;
+other files play them when the sound begins at once."""
+
+
+@pytest.mark.parametrize(
+    ("name", "how", "off"), [("v.mp4", (), 32), ("v.mp4", IN_PIECES, BLOCK), ("v.mkv", (), BLOCK), ("v.webm", (), 32)]
+)
+def test_sound_that_begins_late_is_heard_when_it_is_played(
+    tmp_path: Path, name: str, how: tuple[str, ...], off: int
+) -> None:
+    """ffmpeg leaves the silence out, and each word would come too early."""
+    at_once = begins(make(tmp_path / "voice.wav"))
+    for late in (0, 0.2, 1.5):
+        found = begins(late_video(tmp_path / name, str(late), VOICE, *how))
+        assert abs(found - at_once - late * 16_000) <= off, f"{late} s late"
 
 
 def test_so_is_what_comes_after_a_piece_that_is_missing(tmp_path: Path) -> None:
