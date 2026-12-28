@@ -293,8 +293,8 @@ func TestOneBadDispatchDoesNotHoldUpTheOthers(t *testing.T) {
 		if b.state(bad) != "checking" || b.waiting() != 0 {
 			t.Fatalf("after %d times: %s, due for %d s", n, b.state(bad), b.waiting())
 		}
-		if s := b.text(`select round(extract(epoch from due - now()))::text from processing.dispatches where job = $1`, bad); s != "60" && s != "59" {
-			t.Fatalf("it is due again in %s s", s)
+		if s := b.text(`select round(extract(epoch from due - last_failed))::text from processing.dispatches where job = $1`, bad); s != "60" {
+			t.Fatalf("it is due again %s s after it failed", s)
 		}
 		b.exec(`update processing.dispatches set due = now(), last_failed = last_failed - interval '1 minute' where job = $1`, bad)
 		b.job(jobs.Normal) // others keep going out
