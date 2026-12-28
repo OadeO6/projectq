@@ -107,7 +107,8 @@ def said_of_one_that_is_stopped(
 def test_the_log_shows_that_an_engine_was_at_work(keep: Keep, caplog: pytest.LogCaptureFixture, tmp_path: Path) -> None:
     done = tmp_path / "done"
     said = said_of_one_that_is_stopped(keep, f"work(0.5); open({str(done)!r}, 'w')", done.exists, caplog)
-    assert 500 <= said["worked"] < 1000 and said["took"] >= said["worked"], "in milliseconds, without the loading"
+    # A little less than the 500 that it used may be read: the system counts in steps of 10 ms, two kinds of time apart.
+    assert 450 <= said["worked"] < 1000 and said["took"] >= said["worked"], "in milliseconds, without the loading"
 
 
 def test_the_log_shows_that_an_engine_hung(keep: Keep, caplog: pytest.LogCaptureFixture) -> None:
