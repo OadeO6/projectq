@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"projectq/backend/internal/config"
 )
@@ -155,5 +159,39 @@ func TestAddresses(t *testing.T) {
 	}
 	if _, err := New(config.Storage{CredentialsFile: path + "x"}).Reading(t.Context(), "x", "", time.Minute); err == nil {
 		t.Error("signed without credentials")
+	}
+}
+
+// days are after how many days files are removed or moved to the cheaper class, by the prefix of their keys.
+func days(rules []types.LifecycleRule) (removed, cheaper map[string]int32) {
+	removed, cheaper = map[string]int32{}, map[string]int32{}
+	for _, r := range rules {
+		prefix := "" // every file
+		if r.Filter != nil {
+			prefix = aws.ToString(r.Filter.Prefix)
+		}
+		if r.Expiration != nil {
+			removed[prefix] = aws.ToInt32(r.Expiration.Days)
+		}
+		for _, to := range r.Transitions {
+			cheaper[prefix] = aws.ToInt32(to.Days)
+		}
+	}
+	return removed, cheaper
+}
+
+var (
+	someRules   = []Rule{{Prefix: "test-rules/a/", Removed: 3}, {Prefix: "test-rules/b/", Cheaper: 40}}
+	someRemoved = map[string]int32{"test-rules/a/": 3}
+	someCheaper = map[string]int32{"test-rules/b/": 40}
+)
+
+// A prefix that is lost on the way would have storage remove every file that we keep.
+func TestARuleIsForItsPrefixOnly(t *testing.T) {
+	if removed, cheaper := days(lifecycle(someRules)); !maps.Equal(removed, someRemoved) || !maps.Equal(cheaper, someCheaper) {
+		t.Errorf("removed after %v, cheaper after %v", removed, cheaper)
+	}
+	if err := New(config.Storage{}).SetRules(t.Context(), []Rule{{Removed: 7}}); err == nil || !strings.Contains(err.Error(), "without a prefix") {
+		t.Errorf("a rule for every file: %v", err)
 	}
 }

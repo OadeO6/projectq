@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -40,6 +42,9 @@ func lifecycle(rules []Rule) []types.LifecycleRule {
 
 // SetRules gives the bucket these rules, in place of all that it has. The credentials must be allowed to.
 func (s *Store) SetRules(ctx context.Context, rules []Rule) error {
+	if slices.ContainsFunc(rules, func(r Rule) bool { return r.Prefix == "" }) {
+		return errors.New("a rule without a prefix would be for every file in the bucket")
+	}
 	c, err := s.s3()
 	if err != nil {
 		return err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestR2(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(config.Storage{CredentialsFile: filepath.Join(home, ".env.r2"), Bucket: "projectq-dev"})
-	ctx, key := t.Context(), "work/test-"+uuid.NewString() // work/ is emptied by the bucket's own rule
+	ctx, key := t.Context(), "work/test-"+uuid.NewString() // where the bucket removes files by itself (docs/storage.md)
 	address := func(a Address, err error) Address {
 		t.Helper()
 		if err != nil {
@@ -127,41 +128,36 @@ func TestR2(t *testing.T) {
 		t.Errorf("stored: %+v, %v", there, err)
 	}
 
-	// The bucket takes rules as we say them. It gets its own back: `server bucket` sets them, and they are not known here.
-	c, err := s.s3()
-	if err != nil {
-		t.Fatal(err)
-	}
-	has := func() []types.LifecycleRule {
-		t.Helper()
-		set, err := c.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: &s.bucket})
+	t.Run("the bucket takes rules as we say them", func(t *testing.T) {
+		c, err := s.s3()
 		if err != nil {
 			t.Fatal(err)
 		}
-		return set.Rules
-	}
-	before := has()
-	defer func() {
-		if _, err := c.PutBucketLifecycleConfiguration(context.WithoutCancel(ctx), &s3.PutBucketLifecycleConfigurationInput{Bucket: &s.bucket,
-			LifecycleConfiguration: &types.BucketLifecycleConfiguration{Rules: before}}); err != nil {
-			t.Errorf("the bucket has the rules of a test now: server bucket. %v", err)
+		has := func() []types.LifecycleRule {
+			t.Helper()
+			set, err := c.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: &s.bucket})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return set.Rules
 		}
-	}()
-	if err := s.SetRules(ctx, []Rule{{Prefix: "test-rules/a/", Removed: 3}, {Prefix: "test-rules/b/", Cheaper: 40}}); err != nil {
-		t.Fatal(err)
-	}
-	removed, cheaper := map[string]int32{}, map[string]int32{}
-	for _, r := range has() {
-		if r.Expiration != nil && r.Expiration.Days != nil {
-			removed[*r.Filter.Prefix] = *r.Expiration.Days
+		before := has()
+		if removed, _ := days(before); maps.Equal(removed, someRemoved) {
+			t.Fatal("the bucket still has the rules of a run of this test that was cut off: run `server bucket` first")
 		}
-		for _, to := range r.Transitions {
-			cheaper[*r.Filter.Prefix] = *to.Days
+		defer func() { // it gets its own back: what they are is for `server bucket` to say
+			if _, err := c.PutBucketLifecycleConfiguration(context.WithoutCancel(ctx), &s3.PutBucketLifecycleConfigurationInput{Bucket: &s.bucket,
+				LifecycleConfiguration: &types.BucketLifecycleConfiguration{Rules: before}}); err != nil {
+				t.Errorf("the bucket has the rules of a test now, run `server bucket`: %v", err)
+			}
+		}()
+		if err := s.SetRules(ctx, someRules); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if len(removed) != 1 || removed["test-rules/a/"] != 3 || len(cheaper) != 1 || cheaper["test-rules/b/"] != 40 {
-		t.Errorf("removed after %v, cheaper after %v", removed, cheaper)
-	}
+		if removed, cheaper := days(has()); !maps.Equal(removed, someRemoved) || !maps.Equal(cheaper, someCheaper) {
+			t.Errorf("removed after %v, cheaper after %v", removed, cheaper)
+		}
+	})
 
 	short := address(s.Reading(ctx, key, "", time.Second))
 	time.Sleep(3 * time.Second)

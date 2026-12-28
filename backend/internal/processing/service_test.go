@@ -164,10 +164,14 @@ func TestNewRefusesWhatIsNoToken(t *testing.T) {
 
 // Only what can be made again may be removed. Uploads, Recognitions and caption files are kept (R25).
 func TestStorageRemovesOnlyTheNormalisedCopies(t *testing.T) {
+	removed := map[string]int32{}
 	for _, r := range StorageRules() {
-		if r.Prefix == "" || (r.Removed != 0) != (r.Prefix == jobs.Sounds) {
-			t.Errorf("%+v", r)
+		if r.Removed != 0 {
+			removed[r.Prefix] = r.Removed
 		}
+	}
+	if len(removed) != 1 || removed[jobs.Sounds] != jobs.SoundDays {
+		t.Errorf("removed after so many days: %v", removed)
 	}
 }
 

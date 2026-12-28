@@ -129,10 +129,19 @@ func (a api) refuse(w http.ResponseWriter, r *http.Request, err error) {
 
 var priorities = map[Priority]processing.Priority{Background: processing.Background, Normal: processing.Normal, Waiting: processing.Waiting}
 
+// What we take where a caller says nothing. The contract says it too, and the library that checks a request does not fill
+// it in (checked.go).
+const (
+	defaultLimit          = 100
+	defaultPriority       = Normal
+	defaultAllowOtherMode = false
+	defaultForce          = false
+)
+
 func (a api) CreateJob(ctx context.Context, q CreateJobRequestObject) (CreateJobResponseObject, error) {
 	b := q.Body
 	r := processing.Request{Product: from(ctx).product, IdempotencyKey: q.Params.IdempotencyKey, Reference: or(b.Reference, ""), OnBehalfOf: or(b.User, ""),
-		Mode: string(b.Mode), AllowOtherMode: or(b.AllowOtherMode, false), Priority: priorities[or(b.Priority, Normal)], Force: or(b.Force, false),
+		Mode: string(b.Mode), AllowOtherMode: or(b.AllowOtherMode, defaultAllowOtherMode), Priority: priorities[or(b.Priority, defaultPriority)], Force: or(b.Force, defaultForce),
 		Sources: or(b.Outputs.Captions.Sources, nil)}
 	switch {
 	case b.File != nil:
@@ -219,10 +228,8 @@ func (a api) GetCaptions(ctx context.Context, q GetCaptionsRequestObject) (GetCa
 	return GetCaptions302Response{GetCaptions302ResponseHeaders{Location: at}}, nil
 }
 
-const page = 100 // the contract's default
-
 func (a api) ListEvents(ctx context.Context, q ListEventsRequestObject) (ListEventsResponseObject, error) {
-	ends, next, err := a.service.Ends(ctx, from(ctx).product, or(q.Params.After, ""), or(q.Params.Limit, page))
+	ends, next, err := a.service.Ends(ctx, from(ctx).product, or(q.Params.After, ""), or(q.Params.Limit, defaultLimit))
 	if err != nil {
 		return nil, err
 	}

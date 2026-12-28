@@ -126,7 +126,7 @@ func TestThereIsAMessageForEveryCodeOfAFile(t *testing.T) {
 	}
 }
 
-// The library that checks a request does not fill in what is left out (checked.go): we do, and must mean the same.
+// We fill in what a caller leaves out, and must mean what the contract says.
 func TestTheDefaultsAreTheContracts(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromData(contracts.API)
 	if err != nil {
@@ -134,10 +134,10 @@ func TestTheDefaultsAreTheContracts(t *testing.T) {
 	}
 	request := doc.Components.Schemas["JobRequest"].Value.Properties
 	for what, d := range map[string][2]any{
-		"limit":            {doc.Paths.Value("/v1/events").Get.Parameters.GetByInAndName("query", "limit").Schema.Value.Default, float64(page)},
-		"priority":         {doc.Components.Schemas["Priority"].Value.Default, string(Normal)},
-		"allow_other_mode": {request["allow_other_mode"].Value.Default, false},
-		"force":            {request["force"].Value.Default, false},
+		"limit":            {doc.Paths.Value("/v1/events").Get.Parameters.GetByInAndName("query", "limit").Schema.Value.Default, float64(defaultLimit)},
+		"priority":         {doc.Components.Schemas["Priority"].Value.Default, string(defaultPriority)},
+		"allow_other_mode": {request["allow_other_mode"].Value.Default, defaultAllowOtherMode},
+		"force":            {request["force"].Value.Default, defaultForce},
 	} {
 		if d[0] != d[1] {
 			t.Errorf("%s: the contract says %v, and we take %v", what, d[0], d[1])
