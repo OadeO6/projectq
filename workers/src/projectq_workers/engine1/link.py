@@ -1,42 +1,39 @@
-"""Our side of engine1-fork: its processes, started, asked, killed and started again."""
+"""Our side of engine1-fork: how its processes are started and what is asked of them. How they are kept is kept.py."""
 
-import itertools
 import json
 import logging
-import math
 import os
-import queue
-import subprocess
-import time
-from collections import deque
-from collections.abc import Callable
 from pathlib import Path
-from threading import Event, Lock, Thread
-from typing import Any
+from threading import Event
 
 from projectq_contracts.recognition import Recognition
 
-from projectq_workers.attempt import Stopped
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
-from projectq_workers.processes import Process, begin, kill
+from projectq_workers.kept import Died, Kept, Said
+from projectq_workers.processes import Process, begin
+from projectq_workers.settings import Settings
 
 log = logging.getLogger(__name__)
 
 _INSIDE = str(Path(__file__).with_name("inside.py"))
-_POLL = 0.1  # how soon a stop is noticed
-GONE = 300.0
-"""Seconds without an engine that is loaded or loads (Kept.gone): then the worker ends itself, to be started again."""
-LONGER = 60.0
-"""So much later what waits for the engine is given back (Patience)."""
-FAILED = 3
-"""Loads in a row that came to nothing, after which no engine is expected any more. One can fail for want of memory."""
 LOADING = 1800.0
 """Seconds that an engine may take to load. It is 70 on a quiet server; one that hangs is given up after this."""
 RENDERER_LOADING = 200.0
-"""The same for the renderer: 4 on a quiet server, 85 the slowest seen. With GONE and LONGER it stays within the time
-that rendering may take (light.py): a renderer that hangs ends its worker before it costs a run one of its tries."""
-Said = dict[str, Any]
+"""The same for the renderer: 4 on a quiet server, 85 the slowest seen. With kept.GONE and kept.LONGER it stays within
+the time that rendering may take (light.py). So one that hangs costs each run that waits for it one try, not three."""
+
+
+class Engine1Settings(Settings):
+    """For the workers that have engine1-fork in them, until the engine package takes its place (M3)."""
+
+    engine1_root: Path
+    """engine1-fork at one commit, named in its file COMMIT."""
+    engine1_python: str = "/usr/bin/python3"
+    quran: Path = Path("data/quran/tanzil-uthmani-1.1.txt")
+
+    def engine1(self) -> "Engine1":
+        return Engine1(self.engine1_root, self.engine1_python, self.quran)
 
 
 class Engine1:
@@ -56,166 +53,6 @@ class Engine1:
 
     def begin(self, *arguments: str) -> Process:
         return begin([self.python, *arguments], self._environment, self.root)
-
-
-def _close(process: Process) -> None:
-    for pipe in (process.stdin, process.stdout, process.stderr):
-        if pipe is not None:
-            try:
-                pipe.close()
-            except OSError:  # a question that never got through
-                pass
-
-
-class Died(Exception):
-    """The process ended in the middle of a question."""
-
-
-class Patience:
-    """How long a run waits for an engine: as long as one is to be expected, and once it is gone for longer than its
-    worker needs to stop taking work (node.py). Given back earlier, the run would be handed to the same worker again."""
-
-    def __init__(self, gone: Callable[[], bool]) -> None:
-        self._gone, self._since = gone, math.inf
-
-    def is_over(self) -> bool:
-        self._since = min(self._since, time.monotonic()) if self._gone() else math.inf
-        return time.monotonic() > self._since + GONE + LONGER
-
-
-class Kept:
-    """A process that stays, loaded, and answers one question at a time. One thread owns it for as long as the node
-    lives: it starts it, reads it, and starts it again when it has ended or was killed.
-
-    Each question has a number, and only what carries that number is its answer: an engine also prints other things, and
-    the answer to one question must never be taken for that to the next."""
-
-    def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool], loading: float) -> None:
-        """loading: seconds that it may take to load."""
-        self.name, self._begin, self._is_ready, self._loading = name, begin, ready, loading
-        self._process: Process | None = None
-        self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
-        self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
-        self._began: float | None = None  # when the one that is there was started
-        self._failed = 0  # so many in a row ended before they were loaded
-        self._pause = 1.0  # before the next start, when the last one came to nothing
-        Thread(target=self._keep, name=name, daemon=True).start()
-
-    def loaded(self) -> bool:
-        return self._ready.is_set()
-
-    def gone(self) -> bool:
-        """It is not loaded, and one that loads is not to be expected. On a server without processor time to spare an
-        engine takes twenty times as long to load as on a quiet one (measured), and that is no reason to give it up."""
-        began = self._began
-        hangs = began is not None and time.monotonic() > began + self._loading
-        return not self.loaded() and (hangs or self._failed >= FAILED)
-
-    def wait(self, stop: Event) -> None:
-        waiting = Patience(self.gone)
-        while not self._ready.wait(_POLL):
-            if stop.is_set():
-                raise Stopped
-            if waiting.is_over():
-                raise Fault("load", "internal", True, f"{self.name} does not load")
-
-    def ask(self, question: Said, stop: Event) -> Said:
-        """What it answers. A stop kills it, and it is loaded again at once, for whoever comes next."""
-        while not self._asking.acquire(timeout=_POLL):
-            if stop.is_set():
-                raise Stopped
-        try:
-            return self._ask(question | {"id": next(self._numbers)}, stop)
-        finally:
-            self._asking.release()
-
-    def _ask(self, question: Said, stop: Event) -> Said:
-        self.wait(stop)
-        process = self._process
-        assert process is not None and process.stdin is not None
-        while not self._said.empty():  # what an earlier question left behind
-            self._said.get_nowait()
-        try:
-            process.stdin.write(json.dumps(question) + "\n")
-            process.stdin.flush()
-        except (OSError, ValueError):  # it ended just now, and its pipe is closed
-            raise Died from None
-        while True:
-            if stop.is_set():
-                self._ready.clear()
-                kill(process)
-                raise Stopped
-            try:
-                said = self._said.get(timeout=_POLL)
-            except queue.Empty:
-                continue
-            if said is None:
-                raise Died
-            if said.get("id") == question["id"]:
-                return said
-
-    def _keep(self) -> None:
-        while True:
-            try:
-                loaded = self._one_life()
-            except Exception:  # it could not even be started, for want of memory for example
-                log.exception("an engine could not be kept", extra={"engine": self.name})
-                loaded = False
-            self._began, self._failed = None, 0 if loaded else self._failed + 1
-            self._ready.clear()
-            self._said.put(None)
-            if loaded:
-                self._pause = 1.0
-            else:  # not again and again at once
-                time.sleep(self._pause)
-                self._pause = min(2 * self._pause, 60)
-
-    def _one_life(self) -> bool:
-        """From its start to its end. Was it ever loaded?"""
-        began = self._began = time.monotonic()
-        loaded = False
-        process = self._process = self._begin()
-        last: deque[str] = deque(maxlen=5)
-        beside = Thread(target=lambda: last.extend(process.stderr or ()), daemon=True)
-        beside.start()
-        try:
-            assert process.stdout is not None
-            for line in process.stdout:
-                said = _answer(line)
-                if said is None:
-                    continue
-                if loaded:
-                    self._said.put(said)
-                elif self._is_ready(said):
-                    took = round((time.monotonic() - began) * 1000)
-                    log.info("an engine is loaded", extra={"engine": self.name, "took": took})
-                    loaded, self._failed = True, 0
-                    self._ready.set()
-        finally:
-            self._ready.clear()
-            status = _status(process)
-            kill(process)  # whatever it had started, too
-            beside.join(1)
-            _close(process)
-        more = {"engine": self.name, "status": status, "loaded": loaded, "said": [line.strip()[:300] for line in last]}
-        log.warning("an engine ended", extra=more)
-        return loaded
-
-
-def _answer(line: str) -> Said | None:
-    try:
-        said = json.loads(line)
-    except ValueError:
-        return None
-    return said if isinstance(said, dict) else None
-
-
-def _status(process: Process) -> int | None:
-    """What it ended with by itself. None: it has only closed its output."""
-    try:
-        return process.wait(1)
-    except subprocess.TimeoutExpired:
-        return None
 
 
 class Renderer:

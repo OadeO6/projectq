@@ -16,6 +16,9 @@ from projectq_workers.fault import Fault
 
 log = logging.getLogger(__name__)
 
+_CONNECT, _READ = 5, 30
+ONE_QUESTION = _CONNECT + _READ + 5.0
+"""Seconds: the longest that one question takes, and a little more."""
 _AGAIN = {408, 429}  # and every 5xx: nobody has looked at the message
 _NOT_KNOWN = {401, 403}
 _ENOUGH = 5  # answers that break the contract
@@ -55,7 +58,9 @@ class Refused(Fault):
 class Control:
     def __init__(self, address: str, token: Path, node: str, build: str) -> None:
         self._address, self._token, self._node, self._build = address.rstrip("/"), token, node, build
-        self._http = urllib3.PoolManager(maxsize=16, retries=False, timeout=urllib3.Timeout(connect=5, read=30))
+        self._http = urllib3.PoolManager(
+            maxsize=16, retries=False, timeout=urllib3.Timeout(connect=_CONNECT, read=_READ)
+        )
         self.unknown = False
         """Our token was not taken when we last heard from the control plane."""
 

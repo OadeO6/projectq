@@ -17,10 +17,9 @@ import pytest
 from hatchet_sdk import NonRetryableError
 from projectq_contracts.captions import CaptionFile
 from projectq_contracts.recognition import Recognition
-from projectq_workers import preparing
+from projectq_workers import kept, preparing
 from projectq_workers.attempt import Stopped, carry_out
-from projectq_workers.engine1 import link
-from projectq_workers.engine1.link import Engine1, Renderer
+from projectq_workers.engine1.link import RENDERER_LOADING, Engine1, Renderer
 from projectq_workers.fault import Fault
 from projectq_workers.light import RENDERING, Light
 
@@ -255,6 +254,5 @@ def test_a_source_nobody_has_harms_only_its_own_rendering(plane: Plane, engine: 
     assert renderer.render(heard, "pickthall", Event())["captions"]
 
 
-def test_a_renderer_that_hangs_costs_its_worker_its_work_and_not_the_job_its_tries() -> None:
-    """The run is given back once the worker has ended, and before its own time is over."""
-    assert link.RENDERER_LOADING + link.GONE + link.LONGER < RENDERING - 30
+def test_the_wait_for_a_renderer_fits_into_the_time_for_rendering() -> None:
+    assert RENDERER_LOADING + kept.GONE + kept.LONGER < RENDERING - 30

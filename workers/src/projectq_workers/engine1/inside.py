@@ -20,10 +20,6 @@ def answer(**what):
     ANSWERS.flush()
 
 
-def ms(seconds):
-    return round(seconds * 1000)
-
-
 class Renderer:
     """from_recognition of spikes/recognition-format/recognition.py and captions_1 of examples.py, which were tested on
     real results there."""

@@ -23,9 +23,8 @@ from hatchet_sdk.runnables.workflow import BaseWorkflow
 from hatchet_sdk.utils.api_auth import create_authorization_header
 from pydantic import Field
 
-from projectq_workers import metrics, traces
+from projectq_workers import kept, metrics, traces
 from projectq_workers.control import Away, Control, Unknown
-from projectq_workers.engine1 import link
 from projectq_workers.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -44,10 +43,6 @@ class NodeSettings(Settings):
     """The backend's internal side: http://127.0.0.1:18101."""
     node_token_file: Path
     """What this node proves its name with."""
-    engine1_root: Path
-    """engine1-fork at one commit, named in its file COMMIT: it stands in for the engine package until M3."""
-    engine1_python: str = "/usr/bin/python3"
-    quran: Path = Path("data/quran/tanzil-uthmani-1.1.txt")
 
     def control(self, build: str) -> Control:
         return Control(self.control_plane, self.node_token_file, self.node_name, build)
@@ -86,8 +81,7 @@ def run(
     checks: dict[str, Callable[[], bool]] = {name: engine.loaded for name, engine in engines.items()}
     checks |= {"control plane": lambda: introduced.is_set() and not unknown()}
     metrics.serve(settings.listen_internal, settings.build, checks | {"hatchet": lambda: connected(port)})
-    while not all(engine.loaded() for engine in engines.values()):
-        time.sleep(0.2)
+    wait_for(engines)
     introduce(controls[0])
     introduced.set()
     # Not earlier: from here on SIGTERM is the SDK's, and before its worker runs it does nothing.
@@ -101,12 +95,24 @@ def run(
         sys.exit(1)  # nobody asked it to end: also one who restarts only what failed starts it again
 
 
+def wait_for(engines: Mapping[str, Engine]) -> None:
+    """Until each is loaded. Ends the program when one is gone: started again, it may find what it lacked, and whoever
+    looks sees a worker that ends and not one that is silent."""
+    waiting = {name: kept.Patience(engine.gone) for name, engine in engines.items()}
+    while missing := [name for name, engine in engines.items() if not engine.loaded()]:
+        for name in missing:
+            if waiting[name].is_over():
+                log.error("this worker ends, to be started again", extra={"why": f"{name} does not load"})
+                sys.exit(1)
+        time.sleep(0.2)
+
+
 def of_ours(controls: list[Control], engines: Mapping[str, Engine]) -> "list[Trouble]":
     """The troubles that have nothing to do with Hatchet."""
     unknown = Trouble(
         "the control plane does not know it any more", LOST, lambda: any(not_known(control) for control in controls)
     )
-    gone = [Trouble(f"{name} does not load any more", link.GONE, engine.gone) for name, engine in engines.items()]
+    gone = [Trouble(f"{name} does not load any more", kept.GONE, engine.gone) for name, engine in engines.items()]
     return [unknown, *gone]
 
 

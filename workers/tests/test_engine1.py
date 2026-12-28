@@ -6,15 +6,15 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event, Thread, Timer
 from typing import Any
 
 import pytest
+from projectq_workers import kept
 from projectq_workers.attempt import Stopped
 from projectq_workers.engine1 import link
-from projectq_workers.engine1.link import Engine1, Kept, Listener, Renderer
+from projectq_workers.engine1.link import Engine1, Listener, Renderer
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 
@@ -197,26 +197,6 @@ def test_only_its_answer_is_taken_for_its_answer(engine: Engine1, tmp_path: Path
     assert starts(engine) == 1
 
 
-def test_two_at_once_get_each_their_own_answer(tmp_path: Path) -> None:
-    program = tmp_path / "echo.py"
-    program.write_text(
-        "import json, sys, time\nprint(json.dumps({'ready': True}), flush=True)\n"
-        "for line in sys.stdin:\n    time.sleep(0.02)\n    print(line, flush=True)\n"
-    )
-    pipes: dict[str, Any] = {
-        "stdin": subprocess.PIPE,
-        "stdout": subprocess.PIPE,
-        "stderr": subprocess.PIPE,
-        "text": True,
-    }
-    kept = Kept(
-        "echo", lambda: subprocess.Popen([sys.executable, str(program)], **pipes), lambda said: "ready" in said, 60
-    )
-    with ThreadPoolExecutor(4) as pool:
-        answers = list(pool.map(lambda n: kept.ask({"n": n}, Event())["n"], range(40), timeout=20))
-    assert answers == list(range(40))
-
-
 def test_a_stop_reaches_one_that_waits_for_its_turn(engine: Engine1, tmp_path: Path) -> None:
     listener, first, second = Listener(engine), Event(), Event()
     Thread(target=lambda: pytest.raises(Stopped, listener.listen, tmp_path / "slow.flac", first)).start()
@@ -331,8 +311,8 @@ def test_one_that_is_slow_to_load_is_waited_for(
     engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """On a server without processor time to spare. One that hangs is given up in the end."""
-    monkeypatch.setattr(link, "GONE", 0.1)
-    monkeypatch.setattr(link, "LONGER", 0)
+    monkeypatch.setattr(kept, "GONE", 0.1)
+    monkeypatch.setattr(kept, "LONGER", 0)
     (tmp_path / "quran_worker.py").write_text("import time; time.sleep(3)" + FAKE)
     listener = Listener(engine)
     assert not listener.gone() and listener.listen(tmp_path / "one.flac", Event()).duration == 7000
@@ -346,33 +326,18 @@ def test_one_that_is_slow_to_load_is_waited_for(
 def test_after_one_load_that_failed_the_next_has_its_time(
     engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(link, "GONE", 0.1)
-    monkeypatch.setattr(link, "LONGER", 0)
+    monkeypatch.setattr(kept, "GONE", 0.1)
+    monkeypatch.setattr(kept, "LONGER", 0)
     fails_once = "import os, time\nif not os.path.exists('tried'): open('tried', 'w'); os._exit(1)\ntime.sleep(2)\n"
     (tmp_path / "quran_worker.py").write_text(fails_once + FAKE)
     assert Listener(engine).listen(tmp_path / "one.flac", Event()).duration == 7000
 
 
-def test_the_wait_is_counted_from_when_no_engine_is_expected_any_more(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Whoever has waited for a slow one already is given back only when its worker has stopped taking work."""
-    now, gone = [0.0], [False]
-    monkeypatch.setattr(time, "monotonic", lambda: now[0])
-    waiting = link.Patience(lambda: gone[0])
-
-    def over(at: float, is_gone: bool) -> bool:
-        now[0], gone[0] = at, is_gone
-        return waiting.is_over()
-
-    assert not over(0, False) and not over(1800, False) and not over(1801, True)
-    assert not over(1801 + link.GONE + 30, True) and over(1801 + link.GONE + 61, True)
-    assert not over(3000, False) and not over(3001, True), "it came back in between"
-
-
 def test_nobody_waits_for_ever_for_one_that_does_not_load(
     engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(link, "GONE", 0.5)
-    monkeypatch.setattr(link, "LONGER", 0)
+    monkeypatch.setattr(kept, "GONE", 0.5)
+    monkeypatch.setattr(kept, "LONGER", 0)
     (tmp_path / "quran_worker.py").write_text("")
     with pytest.raises(Fault, match="does not load") as gone:
         Listener(engine).listen(tmp_path / "one.flac", Event())

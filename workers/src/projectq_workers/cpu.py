@@ -19,23 +19,22 @@ from projectq_contracts.node import RecognizeOrder, RecognizeResult
 from projectq_contracts.recognition import Recognition
 from projectq_contracts.tasks import Output, RecognizeInput
 
-from projectq_workers import files, logs, node
+from projectq_workers import files, kept, logs, node
 from projectq_workers.about import about
 from projectq_workers.attempt import Attempt, Given, Stopped, carry_out
 from projectq_workers.control import Control
-from projectq_workers.engine1 import link
-from projectq_workers.engine1.link import Engine1, Listener
+from projectq_workers.engine1.link import LOADING, Engine1Settings, Listener
 from projectq_workers.fault import Fault
 from projectq_workers.tasks import ONE_RUN, WAITING, task
 
 
-class CpuSettings(node.NodeSettings):
+class CpuSettings(node.NodeSettings, Engine1Settings):
     engines: int = 1
     """Each takes 3 to 4 GB, 6 at the peak of an hour's recording. Two fit on 4 vCPU and 16 GB (docs/engine.md)."""
 
 
 class Listens(Protocol):
-    """engine.md's `listen`, and how the engine is (link.Kept)."""
+    """engine.md's `listen`, and how the engine is (kept.Kept)."""
 
     def loaded(self) -> bool: ...
     def gone(self) -> bool: ...
@@ -51,7 +50,7 @@ def listening(order: Given) -> float:
 
 def limit(order: Given) -> float:
     """With the longest wait for an engine: one that was killed for the recording before is loaded first."""
-    return link.LOADING + link.GONE + link.LONGER + listening(order)
+    return LOADING + kept.GONE + kept.LONGER + listening(order)
 
 
 class Ears:
@@ -63,7 +62,7 @@ class Ears:
     @contextmanager
     def _one(self, a: Attempt) -> Iterator[Listens]:
         """One that is loaded: after a cancel an engine is away for a minute, and another may be idle."""
-        waiting = link.Patience(self._gone)
+        waiting = kept.Patience(self._gone)
         while (engine := self._take()) is None:
             if a.stop.wait(0.1):
                 raise Stopped
@@ -116,7 +115,7 @@ def tasks(hatchet: Hatchet, ears: Ears, control: Control) -> list[BaseWorkflow[A
 
 def main() -> None:
     settings = CpuSettings()
-    engine = Engine1(settings.engine1_root, settings.engine1_python, settings.quran)
+    engine = settings.engine1()
     listeners = [Listener(engine, f"engine-{n + 1}") for n in range(settings.engines)]
     ears, control = Ears(listeners), settings.control(engine.build)
     engines = {f"engine-{n + 1}": engine for n, engine in enumerate(listeners)}
