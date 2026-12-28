@@ -35,7 +35,7 @@ RENDERING = 600.0
 """Seconds. Longer than a run is held for a renderer that does not load (engine1/link.py, RENDERER_LOADING)."""
 
 
-class LightSettings(node.NodeSettings, Engine1Settings):
+class LightSettings(Engine1Settings):
     slots: int = 4
     renderer: str = "0"
     """The version of what renders. It is in the name of every caption file (docs/storage.md)."""

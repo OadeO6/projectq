@@ -24,14 +24,15 @@ class Engine:
         self.busy = 0
         self.most = 0
         self.does: list[Exception | float] = []
-        self.is_loaded, self.is_gone = True, False
+        self.is_loaded = True
+        self.since: float | None = None
         self.heard = 0
 
     def loaded(self) -> bool:
         return self.is_loaded
 
-    def gone(self) -> bool:
-        return self.is_gone
+    def gone_since(self) -> float | None:
+        return self.since
 
     def listen(self, sound: Path, stop: Event) -> Recognition:
         assert sound.read_bytes() == b"flac"
@@ -100,10 +101,19 @@ def test_nobody_waits_for_ever_for_an_engine(plane: Plane, monkeypatch: pytest.M
     monkeypatch.setattr(kept, "GONE", 0.5)
     monkeypatch.setattr(kept, "LONGER", 0)
     gone = Engine()
-    gone.is_loaded, gone.is_gone = False, True
+    gone.is_loaded, gone.since = False, time.monotonic()
     with pytest.raises(RuntimeError, match="^engine_failed$"):
         hear(plane, Ears([gone]))
     assert plane.said("failure")[0]["retryable"]
+
+
+def test_as_long_as_one_engine_may_come_none_is_given_up() -> None:
+    first, second = Engine(), Engine()
+    ears = Ears([first, second])
+    first.since = 100.0
+    assert ears._gone_since() is None
+    second.since = 200.0
+    assert ears._gone_since() == 200.0, "since the last one went"
 
 
 def test_an_engine_comes_back_after_every_end(plane: Plane) -> None:

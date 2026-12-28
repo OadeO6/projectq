@@ -28,7 +28,7 @@ from projectq_workers.fault import Fault
 from projectq_workers.tasks import ONE_RUN, WAITING, task
 
 
-class CpuSettings(node.NodeSettings, Engine1Settings):
+class CpuSettings(Engine1Settings):
     engines: int = 1
     """Each takes 3 to 4 GB, 6 at the peak of an hour's recording. Two fit on 4 vCPU and 16 GB (docs/engine.md)."""
 
@@ -37,7 +37,7 @@ class Listens(Protocol):
     """engine.md's `listen`, and how the engine is (kept.Kept)."""
 
     def loaded(self) -> bool: ...
-    def gone(self) -> bool: ...
+    def gone_since(self) -> float | None: ...
     def listen(self, sound: Path, stop: Event) -> Recognition: ...
 
 
@@ -62,11 +62,10 @@ class Ears:
     @contextmanager
     def _one(self, a: Attempt) -> Iterator[Listens]:
         """One that is loaded: after a cancel an engine is away for a minute, and another may be idle."""
-        waiting = kept.Patience(self._gone)
         while (engine := self._take()) is None:
             if a.stop.wait(0.1):
                 raise Stopped
-            if waiting.is_over():
+            if kept.given_up(self._gone_since()):
                 raise Fault("recognize", "engine_failed", True, "no engine is loaded")
         try:
             yield engine
@@ -74,9 +73,12 @@ class Ears:
             with self._lock:
                 self._free.append(engine)
 
-    def _gone(self) -> bool:
+    def _gone_since(self) -> float | None:
+        """Since when none is to be expected: since the last one went."""
         with self._lock:
-            return all(engine.gone() for engine in self._free)
+            since = [engine.gone_since() for engine in self._free]
+        gone = [one for one in since if one is not None]
+        return max(gone, default=None) if len(gone) == len(since) else None
 
     def _take(self) -> Listens | None:
         with self._lock:

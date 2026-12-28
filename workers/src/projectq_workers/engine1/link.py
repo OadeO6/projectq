@@ -11,8 +11,8 @@ from projectq_contracts.recognition import Recognition
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 from projectq_workers.kept import Died, Kept, Said
+from projectq_workers.node import NodeSettings
 from projectq_workers.processes import Process, begin
-from projectq_workers.settings import Settings
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ RENDERER_LOADING = 200.0
 the time that rendering may take (light.py). So one that hangs costs each run that waits for it one try, not three."""
 
 
-class Engine1Settings(Settings):
+class Engine1Settings(NodeSettings):
     """For the workers that have engine1-fork in them, until the engine package takes its place (M3)."""
 
     engine1_root: Path
@@ -63,7 +63,7 @@ class Renderer:
             raise FileNotFoundError(f"the text of the Quran is not at {engine.quran}")
         begin = lambda: engine.begin(_INSIDE, str(engine.root), str(engine.quran))  # noqa: E731
         self._process = Kept("render", begin, lambda said: "ready" in said, RENDERER_LOADING)
-        self.loaded, self.gone = self._process.loaded, self._process.gone
+        self.loaded, self.gone_since = self._process.loaded, self._process.gone_since
 
     def render(self, recognised: Recognition, source: str, stop: Event) -> Said:
         if recognised.text.model_dump() != TEXT:  # its word numbers are those of another text
@@ -86,7 +86,7 @@ class Listener:
         self._engine = engine
         begin = lambda: engine.begin(str(engine.root / "quran_worker.py"))  # noqa: E731
         self._process = Kept(name, begin, lambda said: said.get("event") == "ready", LOADING)
-        self.loaded, self.gone = self._process.loaded, self._process.gone
+        self.loaded, self.gone_since = self._process.loaded, self._process.gone_since
 
     def listen(self, sound: Path, stop: Event) -> Recognition:
         out = sound.with_suffix(".json")

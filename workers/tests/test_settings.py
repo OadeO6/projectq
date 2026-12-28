@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 
 import pytest
+from projectq_workers.cpu import CpuSettings
+from projectq_workers.light import LightSettings
 from projectq_workers.settings import Settings
 from pydantic import ValidationError
 
@@ -79,3 +81,12 @@ def test_the_receiver_of_traces_is_a_whole_address() -> None:
             listen_internal="127.0.0.1:0",
             traces_endpoint="127.0.0.1:4318",
         )
+
+
+@pytest.mark.parametrize("settings", [CpuSettings, LightSettings])
+def test_a_worker_says_which_commit_it_is(monkeypatch: pytest.MonkeyPatch, settings: type[Settings]) -> None:
+    """Every Attempt names it (R12): an unknown one is refused at the start."""
+    monkeypatch.delenv("BUILD", raising=False)
+    with pytest.raises(ValidationError) as refused:
+        settings()
+    assert "build" in {e["loc"][0] for e in refused.value.errors()}

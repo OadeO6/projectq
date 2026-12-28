@@ -52,8 +52,8 @@ class Engine(Protocol):
     """What a worker cannot work without."""
 
     def loaded(self) -> bool: ...
-    def gone(self) -> bool:
-        """It is not to be expected that it comes back."""
+    def gone_since(self) -> float | None:
+        """Since when (time.monotonic) it is not to be expected that it comes back. None: it is there, or may come."""
 
 
 def run(
@@ -83,6 +83,7 @@ def run(
     metrics.serve(settings.listen_internal, settings.build, checks | {"hatchet": lambda: connected(port)})
     wait_for(engines)
     introduce(controls[0])
+    wait_for(engines)  # that may have taken hours, and an engine may have gone meanwhile
     introduced.set()
     # Not earlier: from here on SIGTERM is the SDK's, and before its worker runs it does nothing.
     worker = hatchet.worker(settings.node_name, slots=slots, workflows=work(hatchet))
@@ -98,10 +99,9 @@ def run(
 def wait_for(engines: Mapping[str, Engine]) -> None:
     """Until each is loaded. Ends the program when one is gone: started again, it may find what it lacked, and whoever
     looks sees a worker that ends and not one that is silent."""
-    waiting = {name: kept.Patience(engine.gone) for name, engine in engines.items()}
     while missing := [name for name, engine in engines.items() if not engine.loaded()]:
         for name in missing:
-            if waiting[name].is_over():
+            if kept.given_up(engines[name].gone_since()):
                 log.error("this worker ends, to be started again", extra={"why": f"{name} does not load"})
                 sys.exit(1)
         time.sleep(0.2)
@@ -112,8 +112,12 @@ def of_ours(controls: list[Control], engines: Mapping[str, Engine]) -> "list[Tro
     unknown = Trouble(
         "the control plane does not know it any more", LOST, lambda: any(not_known(control) for control in controls)
     )
-    gone = [Trouble(f"{name} does not load any more", kept.GONE, engine.gone) for name, engine in engines.items()]
+    gone = [Trouble(f"{name} does not load any more", kept.GONE, is_gone(engine)) for name, engine in engines.items()]
     return [unknown, *gone]
+
+
+def is_gone(engine: Engine) -> Callable[[], bool]:
+    return lambda: engine.gone_since() is not None
 
 
 def not_known(control: Control) -> bool:
