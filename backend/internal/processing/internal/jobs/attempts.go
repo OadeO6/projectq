@@ -291,7 +291,8 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 			return "", err
 		}
 		if err := q.InsertRecognition(ctx, queries.InsertRecognitionParams{ID: id, Audio: s.audio.ID, Work: cmp.Or(closes, s.thing.work),
-			Build: &a.Build, Mode: s.dispatch.Mode, Node: &a.Node, Key: RecognitionKey(id), Captions: int32(len(r.Captions))}); err != nil {
+			Build: &a.Build, Mode: s.dispatch.Mode, Node: &a.Node, Key: RecognitionKey(id),
+			Captions: int32(len(r.Captions))}); err != nil { //nolint:gosec // a message of 16 MB holds far fewer than 2 billion
 			return "", err
 		}
 		if out == kept {

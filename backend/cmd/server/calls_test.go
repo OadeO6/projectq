@@ -477,7 +477,7 @@ func (s *stage) follow(ctx context.Context, id string) <-chan string {
 		s.Fatal(err)
 	}
 	r.Header.Set("Authorization", "Bearer app-key")
-	a, err := http.DefaultClient.Do(r)
+	a, err := http.DefaultClient.Do(r) //nolint:bodyclose // closed below, when the stream has ended
 	if err != nil || a.StatusCode != 200 || a.Header.Get("Content-Type") != "text/event-stream" {
 		s.Fatalf("%+v, %v", a, err)
 	}

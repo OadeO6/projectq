@@ -15,6 +15,10 @@ x-hatchet-volumes: &hatchet-volumes [hatchet-certs:/hatchet/certs, hatchet-confi
 services:
   pg:
     image: postgres:18.7
+    # An init in front of Postgres, always. Without one Postgres is process 1 and inherits what a health check leaves behind
+    # when Docker cuts it off; pg_isready then ends with 2, and Postgres takes that for a crash of its own: it throws out
+    # every connection and recovers (seen on 2026-12-28 on a busy machine, and shown in a container of its own).
+    init: true
     environment: { POSTGRES_USER: projectq, POSTGRES_PASSWORD: "${DATABASE_PASSWORD}", POSTGRES_DB: projectq }
     ports: ["127.0.0.1:${PG_PORT}:5432"]
     volumes: [pg:/var/lib/postgresql]
@@ -22,6 +26,7 @@ services:
 
   hatchet-pg:
     image: postgres:15.6
+    init: true
     command: postgres -c max_connections=200
     environment: { POSTGRES_USER: hatchet, POSTGRES_PASSWORD: "${HATCHET_PG_PASSWORD}", POSTGRES_DB: hatchet }
     volumes: [hatchet-pg:/var/lib/postgresql/data]
