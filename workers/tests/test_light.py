@@ -19,9 +19,10 @@ from projectq_contracts.captions import CaptionFile
 from projectq_contracts.recognition import Recognition
 from projectq_workers import preparing
 from projectq_workers.attempt import Stopped, carry_out
+from projectq_workers.engine1 import link
 from projectq_workers.engine1.link import Engine1, Renderer
 from projectq_workers.fault import Fault
-from projectq_workers.light import Light
+from projectq_workers.light import RENDERING, Light
 
 from tests.plane import ATTEMPT, DISPATCH, Plane, Task
 
@@ -252,3 +253,8 @@ def test_a_source_nobody_has_harms_only_its_own_rendering(plane: Plane, engine: 
     with pytest.raises(NonRetryableError, match="^render_failed$"):
         carry_out(Task(), plane.control, DISPATCH, lambda _: 60, Light(nothing, renderer.render, "0").render)
     assert renderer.render(heard, "pickthall", Event())["captions"]
+
+
+def test_a_renderer_that_hangs_costs_its_worker_its_work_and_not_the_job_its_tries() -> None:
+    """The run is given back once the worker has ended, and before its own time is over."""
+    assert link.RENDERER_LOADING + link.GONE + link.LONGER < RENDERING - 30

@@ -176,12 +176,12 @@ def test_it_is_heard_of_while_nothing_new_happens(plane: Plane, monkeypatch: pyt
 
     def work(a: Attempt) -> RenderResult:
         a.stage("render")
-        time.sleep(1.2)
+        eventually("it is said again, and again", lambda: len(plane.said("progress")) >= 3)
         return result()
 
     run(plane, work)
     said = plane.said("progress")
-    assert len(said) >= 3 and {p["stage"] for p in said} == {"render"}
+    assert {p["stage"] for p in said} == {"render"}
     assert [p["n"] for p in said] == list(range(1, len(said) + 1))
 
 
@@ -480,6 +480,22 @@ def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path) -> N
     assert (tmp_path / "got").read_bytes() == b"what was heard" and plane.short == 0
 
 
+def test_a_large_file_whose_line_breaks_late_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first try alone took longer than storage is waited for."""
+    monkeypatch.setattr(files, "_PATIENCE", 0.5)
+    tries = []
+
+    def once(at: Any) -> int:
+        tries.append(at)
+        if len(tries) == 1:
+            time.sleep(1)
+            raise ProtocolError("the line broke")
+        return 200
+
+    files._keep_trying("write", once, lambda refused: Address.model_construct(url="u", expires=LATER), Event())
+    assert len(tries) == 2
+
+
 def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
     task = Task()
 
@@ -528,8 +544,8 @@ def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytes
     def work(a: Attempt) -> RenderResult:
         plane.fail_files = [503, 500]
         files.store(a.address(written), out, a.stop, kind="audio/mp4")
-        plane.fail_files = [503]
-        monkeypatch.setattr(files, "_PATIENCE", 0)
+        plane.fail_files = [503] * 5
+        monkeypatch.setattr(files, "_PATIENCE", 0.5)
         files.store(a.address(written), out, a.stop)
         return result()
 

@@ -50,8 +50,8 @@ def listening(order: Given) -> float:
 
 
 def limit(order: Given) -> float:
-    """With the wait for an engine: one that was killed for the recording before is loaded first."""
-    return link.LOADING + listening(order)
+    """With the longest wait for an engine: one that was killed for the recording before is loaded first."""
+    return link.LOADING + link.GONE + link.LONGER + listening(order)
 
 
 class Ears:

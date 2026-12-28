@@ -273,7 +273,7 @@ def test_a_node_whose_engine_is_gone_gives_up_what_waits_for_it_and_ends(
         recognize(control, new_id())
         eventually("the crash is told", lambda: len(plane.said("failure")) >= 1)
         assert plane.said("failure")[0]["code"] == "engine_crashed"
-        eventually("the node ends", lambda: node.process.poll() is not None, 60)
+        eventually("the node ends", lambda: node.process.poll() is not None, 120)
         assert node.process.returncode == 1, "to be started again"
         assert {f["code"] for f in plane.said("failure")[1:]} <= {"engine_failed"}, "what waited was given back"
         assert not plane.said("result")

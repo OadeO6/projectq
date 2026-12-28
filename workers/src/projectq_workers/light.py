@@ -31,6 +31,9 @@ from projectq_workers.engine1.link import Engine1, Renderer
 from projectq_workers.fault import Fault
 from projectq_workers.tasks import ONE_RUN, WAITING, task
 
+RENDERING = 600.0
+"""Seconds. Longer than a run is held for a renderer that does not load (link.RENDERER_LOADING)."""
+
 
 class LightSettings(node.NodeSettings):
     slots: int = 4
@@ -135,7 +138,7 @@ def tasks(hatchet: Hatchet, light: Light, preparer: Control, renderer: Control) 
     )
     def render(given: RenderInput, ctx: Context) -> Output:
         with task("render", ctx):
-            return carry_out(ctx, renderer, given.dispatch, lambda _: 10 * 60, light.render)
+            return carry_out(ctx, renderer, given.dispatch, lambda _: RENDERING, light.render)
 
     return [prepare, render]
 
