@@ -20,7 +20,12 @@ NAME = "under-a-second"
 
 
 def reference(
-    root: Path, trace: Any = TRACE, numbers: Any = NUMBERS, error: str | None = None, name: str = NAME
+    root: Path,
+    trace: Any = TRACE,
+    numbers: Any = NUMBERS,
+    error: str | None = None,
+    name: str = NAME,
+    of_copy: Any = None,
 ) -> Path:
     folder = root / "reference" / name
     folder.mkdir(parents=True)
@@ -31,11 +36,19 @@ def reference(
     (folder / "passes.json").write_text(json.dumps({"diag": None if error else [], "trace": None if error else trace}))
     if numbers is not None and not error:
         np.save(folder / "logprobs-main.npy", numbers)
+    if of_copy is not None:
+        np.save(folder / "logprobs-enhanced.npy", of_copy)
     return folder.parent
 
 
 def package(
-    root: Path, trace: Any = None, numbers: Any = NUMBERS, name: str = NAME, numbers_of: str = OWN, **result: Any
+    root: Path,
+    trace: Any = None,
+    numbers: Any = NUMBERS,
+    name: str = NAME,
+    numbers_of: str = OWN,
+    of_copy: Any = None,
+    **result: Any,
 ) -> Path:
     """Of an engine that is not finished: it has no Recognition."""
     folder = root / "new" / name
@@ -47,10 +60,13 @@ def package(
         "error": None,
         "recognition": None,
         "numbers": numbers_of,
+        "copy": of_copy is not None,
     }
     (folder / "result.json").write_text(json.dumps(made | result))
     if numbers is not None:
         np.save(folder / "logprobs-main.npy", numbers)
+    if of_copy is not None:
+        np.save(folder / "logprobs-enhanced.npy", of_copy)
     if trace is not None:
         (folder / "passes.json").write_text(json.dumps({"trace": trace}))
     return folder.parent
@@ -166,6 +182,74 @@ def test_numbers_that_were_taken_from_the_reference_do_not_count_as_compared(tmp
     assert (found.steps, found.until, found.parts_at) == (2, "decode", "")
     assert found.not_compared[1:] == ("the main model, whose numbers were taken from the reference",)
     assert "(1 up to decode)" in followed(tmp_path).answer
+
+
+@pytest.mark.parametrize(
+    ("theirs", "ours", "steps", "says"),
+    [
+        (NUMBERS, NUMBERS, 8, ""),
+        (NUMBERS, NUMBERS + np.float32(1), 2, "clearer copy: 4 of 4 rows differ, by up to 1"),
+        (NUMBERS, None, 2, "clearer copy, where the new engine has decode"),
+        (None, NUMBERS, 2, "decode, where the new engine has clearer copy"),
+    ],
+)
+def test_the_clearer_copy_is_a_step_of_its_own(tmp_path: Path, theirs: Any, ours: Any, steps: int, says: str) -> None:
+    reference(tmp_path, of_copy=theirs)
+    package(tmp_path, TRACE, of_copy=ours, recognition=HEARD)
+    found = on_one(tmp_path)
+    assert (found.steps, found.not_compared) == (steps, ()) and found.parts_at.startswith(says)
+    assert bool(found.parts_at) is bool(says)
+
+
+def test_a_copy_whose_numbers_the_new_engine_did_not_keep_is_a_difference(tmp_path: Path) -> None:
+    reference(tmp_path, of_copy=NUMBERS)
+    package(tmp_path, TRACE, recognition=HEARD, copy=True)
+    assert on_one(tmp_path).parts_at == "clearer copy: numbers, now made, and its numbers not kept"
+
+
+def test_with_numbers_of_the_reference_only_that_both_made_a_copy_is_compared(tmp_path: Path) -> None:
+    for name, theirs, ours in (("both", NUMBERS, True), ("only-there", NUMBERS, False), ("only-here", None, True)):
+        reference(tmp_path, of_copy=theirs, name=name)
+        package(tmp_path, TRACE, numbers=None, numbers_of=KEPT, recognition=HEARD, copy=ours, name=name)
+    found = followed(tmp_path, "both", "only-there", "only-here")
+    lacking = "the samples of the clearer copy and the main model's numbers for it"
+    assert lacking in found.found["both"].not_compared and f"{lacking} (1 recordings)" in found.not_compared
+    assert not found.found["both"].parts_at
+    assert found.found["only-there"].parts_at == "clearer copy, where the new engine has decode"
+    assert found.found["only-here"].parts_at == "decode, where the new engine has clearer copy"
+
+
+def test_a_copy_that_only_the_new_engine_made_is_seen_without_the_words_of_the_reference(tmp_path: Path) -> None:
+    reference(tmp_path, trace=None)
+    package(tmp_path, TRACE, of_copy=NUMBERS, recognition=HEARD)
+    assert on_one(tmp_path).parts_at == "the end, where the new engine has clearer copy"
+
+
+@pytest.mark.parametrize(
+    ("theirs", "ours", "parts"),
+    [
+        (NUMBERS, None, ""),  # it may have been made for the second round
+        (NUMBERS, NUMBERS, ""),
+        (NUMBERS, NUMBERS + np.float32(1), "clearer copy: 4 of 4 rows differ"),
+        (None, NUMBERS, "the end, where the new engine has clearer copy"),
+    ],
+)
+def test_the_copy_of_a_recording_with_two_rounds(tmp_path: Path, theirs: Any, ours: Any, parts: str) -> None:
+    reference(tmp_path, of_copy=theirs)
+    package(tmp_path, TRACE[:1], of_copy=ours)
+    (tmp_path / "tree/work/whisper_verses").mkdir(parents=True)
+    (tmp_path / f"tree/work/whisper_verses/key of {NAME}.json").write_text("{}")
+    found = on_one(tmp_path)
+    assert found.parts_at.startswith(parts) and bool(found.parts_at) is bool(parts)
+    assert any("may have made for that round only" in why for why in found.not_compared) is (ours is None)
+
+
+def test_a_result_that_does_not_say_whether_there_was_a_copy_is_refused(tmp_path: Path) -> None:
+    reference(tmp_path)
+    result = package(tmp_path, TRACE[:1]) / NAME / "result.json"
+    result.write_text(json.dumps({k: v for k, v in json.loads(result.read_text()).items() if k != "copy"}))
+    with pytest.raises(ValueError, match="does not say whether a clearer copy was made"):
+        followed(tmp_path)
 
 
 @pytest.mark.parametrize("finished", [False, True])

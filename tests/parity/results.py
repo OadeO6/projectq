@@ -46,6 +46,8 @@ class Result:
             raise ValueError(f"{wrong}: not one text for each of the {captions} captions")
 
 
+MAIN_NUMBERS, COPY_NUMBERS = "logprobs-main.npy", "logprobs-enhanced.npy"
+"""What the main model gave for a recording, and for its clearer copy, beside a result of either engine."""
 OWN, KEPT = "its own", "of the reference"
 """Whose numbers of the main model a result of the package was made from."""
 
@@ -65,7 +67,7 @@ def read(path: Path) -> Result:
     and beside it, when the main model ran, logprobs-main.npy and logprobs-enhanced.npy.
     """
     document = json.loads(path.read_text(encoding="utf-8"))
-    files = {which: path.with_name(f"logprobs-{which}.npy") for which in ("main", "enhanced")}
+    files = {"main": path.with_name(MAIN_NUMBERS), "enhanced": path.with_name(COPY_NUMBERS)}
     logprobs = {which: file for which, file in files.items() if file.exists()}
     if "json" in document:
         return from_engine1(document["json"], document["about"].get("sound"), logprobs)

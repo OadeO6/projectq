@@ -6,6 +6,7 @@ import subprocess
 import sys
 from importlib.metadata import version
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -18,7 +19,8 @@ from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, read
 
 MADE_BY = {"build": "0123456", "models": "ab" * 6}
-OTHER_LIBRARIES = run_package.other_libraries  # some tests put another in its place
+OTHER_LIBRARIES, RealEngine = run_package.other_libraries, run_package.Engine
+"""Some tests put another in its place."""
 
 
 class Engine:
@@ -37,7 +39,8 @@ class Engine:
             raise MemoryError("no room")
         self.heard.append(seconds)
         words = [Word(100 - n, n, n + 0.123456, by="basmala" if n else SEARCH) for n in range(seconds)]
-        return np.full((seconds, 3), 0.5, np.float32), words
+        of_copy = np.full((seconds, 3), 0.25, np.float32) if seconds == 2 else None
+        return run_package.Listened(np.full((seconds, 3), 0.5, np.float32), of_copy, words)
 
 
 @pytest.fixture(autouse=True)
@@ -70,6 +73,9 @@ def test_what_is_kept_of_each_recording(recordings: list[Recording], results: Pa
     result = json.loads((results / "2s/result.json").read_text())
     assert result | MADE_BY == result and len(result["sound"]) == 64 and result["error"] is None
     assert np.load(results / "2s/logprobs-main.npy").shape == (2, 3)
+    assert result["copy"] is True and (np.load(results / "2s/logprobs-enhanced.npy") == 0.25).all()
+    assert json.loads((results / "3s/result.json").read_text())["copy"] is False
+    assert not (results / "3s/logprobs-enhanced.npy").exists()
     words = [[99, 1, 1.12, "basmala"], [100, 0, 0.12, "q"]]  # as the reference keeps them
     assert json.loads((results / "2s/passes.json").read_text()) == {"trace": [["decode", words]]}
     assert not (results / "under-way").exists()
@@ -81,9 +87,10 @@ def test_what_is_kept_of_each_recording(recordings: list[Recording], results: Pa
 def test_the_numbers_of_the_reference_are_not_kept_again_and_their_results_not_mixed_with_others(
     recordings: list[Recording], results: Path
 ) -> None:
-    assert run_package.run(recordings[:1], results, results, MADE_BY, kept=results) == []
-    assert not (results / "1s/logprobs-main.npy").exists()
-    assert json.loads((results / "1s/result.json").read_text())["numbers"] == KEPT
+    assert run_package.run(recordings[:2], results, results, MADE_BY, kept=results) == []
+    assert not [*results.glob("*/logprobs-*.npy")]
+    result = json.loads((results / "2s/result.json").read_text())
+    assert (result["numbers"], result["copy"]) == (KEPT, True)
     with pytest.raises(SystemExit, match="take another folder"):
         run_package.run(recordings, results, results, MADE_BY)
 
@@ -118,6 +125,64 @@ def test_trouble_of_this_machine_is_not_taken_for_a_refused_file(
 
     monkeypatch.setattr(run_package, "prepare", prepare)
     assert run_package.run(recordings[:1], results, results, MADE_BY) == ["1s"] and not (results / "1s").exists()
+
+
+def test_a_folder_of_an_older_runner_is_not_gone_on_with(recordings: list[Recording], results: Path) -> None:
+    """Its results did not say yet whose numbers they were made from."""
+    (results / "1s").mkdir()
+    (results / "1s/result.json").write_text(json.dumps(MADE_BY))
+    with pytest.raises(SystemExit, match="'numbers': None.*take another folder"):
+        run_package.run(recordings, results, results, MADE_BY)
+
+
+@pytest.fixture
+def listening(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real `Engine`, with stand-ins behind it: of the first words, one that hears a copy twice as loud."""
+
+    class FirstWords:
+        def __init__(self, tables: Any, hear: Any) -> None:
+            self.hear = hear
+
+        def find(self, sound: Any, numbers: Any, flow: Any, second: Any) -> list[Word]:
+            return [Word(len(self.hear(2 * sound)), 0, float(second()[0]))]
+
+    class Second:
+        def hear(self, sound: Any, rows: int) -> Any:
+            return np.full(rows, 7.0)
+
+    class Main:
+        def hear(self, sound: Any) -> Any:
+            return np.full((50, 3), sound[0], np.float32)
+
+    monkeypatch.setattr(run_package, "Engine", RealEngine)
+    monkeypatch.setattr(run_package, "FirstWords", FirstWords)
+    monkeypatch.setattr(run_package, "MainModel", lambda folder: Main())
+    monkeypatch.setattr(run_package, "SecondModel", lambda folder, symbols: Second())
+    for name in ("Quran", "Writing", "Tables", "Flow", "measured"):
+        monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
+
+
+def test_the_copy_has_numbers_of_its_own(listening: None, tmp_path: Path) -> None:
+    heard = run_package.Engine(tmp_path, None).listen("a", np.ones(16000, np.float32))
+    assert heard.of_copy is not None
+    assert (heard.numbers == 1).all() and (heard.of_copy == 2).all()
+    assert (heard.words[0].number, heard.words[0].end) == (50, 7)
+
+
+def test_numbers_of_the_reference_must_fit_the_sound(listening: None, tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    np.save(tmp_path / "a/logprobs-main.npy", np.ones((50, 3), np.float32))
+    np.save(tmp_path / "a/logprobs-enhanced.npy", np.full((50, 3), 2, np.float32))
+    engine = run_package.Engine(tmp_path, tmp_path)
+    heard = engine.listen("a", np.zeros(16000, np.float32))
+    assert heard.of_copy is not None and (heard.numbers == 1).all() and (heard.of_copy == 2).all()
+    with pytest.raises(
+        ValueError, match="logprobs-main.npy has 50 rows, and this sound needs 51: it is of another one"
+    ):
+        engine.listen("a", np.zeros(16001, np.float32))
+    np.save(tmp_path / "a/logprobs-enhanced.npy", np.ones((49, 3), np.float32))
+    with pytest.raises(ValueError, match="logprobs-enhanced.npy has 49 rows"):
+        engine.listen("a", np.zeros(16000, np.float32))
 
 
 @pytest.mark.parametrize("other", [{"build": "7654321"}, {"models": "cd" * 6}])
@@ -177,11 +242,14 @@ def test_here_the_libraries_are_those_of_the_lockfile() -> None:
 def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
     ask = [sys.executable, "-m", "tests.parity.run_package", "--help"]
     switches = {"TORCH_COMPILE_DISABLE": "1", "ONEDNN_MAX_CPU_ISA": "AVX2", "OMP_NUM_THREADS": "7"}
+    switches |= {"NUMBA_DISABLE_JIT": "1", "NPY_DISABLE_CPU_FEATURES": "AVX512F", "ORT_LOGGING_LEVEL": "0"}
+    harmless = {"NUMBA_CACHE_DIR": str(tmp_path)}
     said = subprocess.run(
-        ask, env=os.environ | switches, cwd=run_package.ROOT, capture_output=True, text=True, timeout=120
+        ask, env=os.environ | switches | harmless, cwd=run_package.ROOT, capture_output=True, text=True, timeout=120
     )
     first, second = said.stdout.splitlines()[:2]
     assert first.startswith("started again without ") and all(switch in first for switch in switches)
+    assert "NUMBA_CACHE_DIR" not in first
     assert second.startswith("usage: python -m tests.parity.run_package") and said.returncode == 0
 
 

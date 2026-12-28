@@ -8,10 +8,12 @@ MODELS is the folder that make_models.py makes. RESULTS gets a folder for each r
     result.json          what results.py reads: the engine's commit and models, what `prepare` made and said of the
                          file, the Recognition, or why the file was refused
     logprobs-main.npy    what the main model gave, to the bit
+    logprobs-enhanced.npy    the same for the clearer copy of the recording, if the engine made one
     passes.json          the words after each step that the package has
 
-With --numbers, the main model is not run: its numbers are those in the reference's folder of results. It is two thirds
-of the time, and gives the same to the bit. `steps` does not count them as compared then.
+With --numbers, the main model is not run: its numbers are those in the reference's folder of results, also for the
+clearer copy. It is two thirds of the time, and gives the same to the bit. `steps` does not count them as compared then,
+nor the samples of the copy: `side_by_side.py` holds these against the reference's.
 
 It can be stopped and started at any time: what is done is not done again. All results in a folder are of one commit of
 the engine and one set of models; after a change to either, take another folder. A recording on which the engine fails
@@ -27,6 +29,7 @@ So far `listen` goes as far as the first words. There is no Recognition yet, and
 import argparse
 import fcntl
 import json
+import math
 import os
 import re
 import shutil
@@ -37,7 +40,7 @@ import time
 import tomllib
 import traceback
 from collections.abc import Iterable
-from functools import cache
+from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -49,24 +52,26 @@ from projectq_engine.listening.decoding.first import FirstWords
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.models.main import MainModel, Numbers
 from projectq_engine.listening.models.second import SecondModel
-from projectq_engine.listening.sound import Samples, read
+from projectq_engine.listening.sound import RATE, Samples, read
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import measured
 from projectq_engine.listening.words import SEARCH, Word
-from projectq_engine.listening.writing import Writing
+from projectq_engine.listening.writing import ROW, Writing
 from projectq_engine.quran import Quran
 from projectq_engine.runtime.models import checked
 
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import KEPT, OWN
+from tests.parity.results import COPY_NUMBERS, KEPT, MAIN_NUMBERS, OWN
 from tests.parity.run_engine1 import INHERITED, NOT_DONE, check_disk, write
 
 ROOT = Path(__file__).parents[2]
 ENGINE = ("packages/engine/src", "packages/engine/pyproject.toml", "uv.lock")
 """What a result depends on."""
-SWITCHES = (*INHERITED, "ATEN_", "DNNL_", "KMP_", "ONEDNN_", "OPENBLAS_")
+SWITCHES = (*INHERITED, "ATEN_", "DNNL_", "KMP_", "NPY_", "NUMBA_", "ONEDNN_", "OPENBLAS_", "ORT_")
 """The beginnings of what the libraries read from the environment. Some of it changes the numbers without a word."""
+HARMLESS = ("NUMBA_CACHE_DIR",)
+"""It says only where compiled code is kept."""
 
 
 def start_clean() -> None:
@@ -74,7 +79,7 @@ def start_clean() -> None:
     # Not `os.environ`: libraries set such names themselves while they are imported, and the engine sets one.
     given = os.fsdecode(Path("/proc/self/environ").read_bytes()).split("\0")
     environment = dict(line.split("=", 1) for line in given if "=" in line)
-    if inherited := [name for name in environment if name.startswith(SWITCHES)]:
+    if inherited := [name for name in environment if name.startswith(SWITCHES) and name not in HARMLESS]:
         print(f"started again without {', '.join(sorted(inherited))}", flush=True)
         environment = {name: value for name, value in environment.items() if name not in inherited}
         os.execve(sys.executable, [sys.executable, *sys.orig_argv[1:]], environment)
@@ -116,11 +121,21 @@ def done(results: Path, made_by: dict[str, str]) -> set[str]:
     found = set()
     for result in results.glob("*/result.json"):
         document = json.loads(result.read_text(encoding="utf-8"))
-        there = {name: document[name] for name in made_by}
+        there = {name: document.get(name) for name in made_by}
         if there != made_by:
             raise SystemExit(f"{result} was made by {there}, and this is {made_by}: take another folder")
         found.add(result.parent.name)
     return found
+
+
+@dataclass(frozen=True)
+class Listened:
+    numbers: Numbers
+    """The main model's."""
+    of_copy: Numbers | None
+    """The same for the clearer copy, if one was made."""
+    words: list[Word]
+    """The first words."""
 
 
 class Engine:
@@ -134,23 +149,32 @@ class Engine:
         self._main = None if kept else MainModel(models / "main")
         self._second = SecondModel(models / "second", writing.symbols)
 
-    def listen(self, name: str, sound: Samples) -> tuple[Numbers, list[Word]]:
-        """The main model's numbers and the first words."""
+    def listen(self, name: str, sound: Samples) -> Listened:
+        of_copy: list[Numbers] = []
 
-        @cache
-        def second() -> Numbers:
-            return self._second.hear(sound, len(numbers))
+        def hear_copy(copy: Samples) -> Numbers:
+            of_copy.append(self._hear(name, COPY_NUMBERS, copy))
+            return of_copy[-1]
 
-        numbers = self._hear(name, "logprobs-main.npy", sound)
-        first = FirstWords(self._tables, lambda copy: self._hear(name, "logprobs-enhanced.npy", copy))
-        return numbers, first.find(sound, numbers, Flow(measured(sound)), second)
+        numbers = self._hear(name, MAIN_NUMBERS, sound)
+        first = FirstWords(self._tables, hear_copy)
+        words = first.find(sound, numbers, Flow(measured(sound)), lambda: self._second.hear(sound, len(numbers)))
+        return Listened(numbers, of_copy[0] if of_copy else None, words)
 
     def _hear(self, name: str, kept: str, sound: Samples) -> Numbers:
         if self._main:
             return self._main.hear(sound)
         assert self._kept
-        numbers: Numbers = np.load(self._kept / name / kept)
-        return numbers
+        return kept_numbers(self._kept / name / kept, sound)
+
+
+def kept_numbers(file: Path, sound: Samples) -> Numbers:
+    """What the reference's main model gave for this sound. That it is the same sound nobody knows here, but for its
+    length."""
+    numbers: Numbers = np.load(file)
+    if len(numbers) != (rows := math.ceil(len(sound) / RATE / ROW)):
+        raise ValueError(f"{file} has {len(numbers)} rows, and this sound needs {rows}: it is of another one")
+    return numbers
 
 
 def traced(words: Iterable[Word]) -> list[tuple[int, float, float, str]]:
@@ -167,12 +191,15 @@ def one(engine: Engine, recording: Recording, out: Path, keep_numbers: bool) -> 
         except EngineError as refused:
             if refused.retryable:
                 raise
-            return {"recognition": None, "error": refused.code, "sound": None, "warnings": [], "texts": {}}
-        numbers, words = engine.listen(recording.name, read(sound))
+            nothing: dict[str, Any] = {"recognition": None, "sound": None, "warnings": [], "texts": {}, "copy": False}
+            return nothing | {"error": refused.code}
+        listened = engine.listen(recording.name, read(sound))
     if keep_numbers:
-        np.save(out / "logprobs-main.npy", numbers)
-    (out / "passes.json").write_text(json.dumps({"trace": [["decode", traced(words)]]}))
-    heard = {"sound": made.sound_hash, "warnings": made.warnings}
+        np.save(out / MAIN_NUMBERS, listened.numbers)
+        if listened.of_copy is not None:
+            np.save(out / COPY_NUMBERS, listened.of_copy)
+    (out / "passes.json").write_text(json.dumps({"trace": [["decode", traced(listened.words)]]}))
+    heard = {"sound": made.sound_hash, "warnings": made.warnings, "copy": listened.of_copy is not None}
     return {"recognition": None, "error": None, "texts": {}, **heard}
 
 

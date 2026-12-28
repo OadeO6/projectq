@@ -1,8 +1,9 @@
 """How far do two engines go together on a recording, and where do they part?
 
-A word that is wrong at the end was made wrong somewhere: by `prepare`, by the main model, or by one of the 45 steps
-after it, each of which changes the words that the one before left. This goes through them in the order in which they
-work, and names the first that differs. Whatever comes after it only follows from it.
+A word that is wrong at the end was made wrong somewhere: by `prepare`, by the main model, by a clearer copy of the
+recording, or by one of the 45 steps after them, each of which changes the words that the one before left. This goes
+through them in the order in which they work, and names the first that differs. Whatever comes after it only follows
+from it.
 
 An engine that is not finished gives no Recognition yet, and is followed as far as it goes. That is no pass: whatever
 was not compared, for this or another reason, is named in the answer. Something that the new engine must have made and
@@ -22,13 +23,16 @@ from numpy.typing import NDArray
 
 from tests.parity.compare import clock
 from tests.parity.recordings import Recording
-from tests.parity.results import KEPT, MADE_BY, check_apart
+from tests.parity.results import COPY_NUMBERS, KEPT, MADE_BY, MAIN_NUMBERS, check_apart
 from tests.parity.run_engine1 import why_not
 
 Word = tuple[int, float, float, str]
 """Its number, when it begins and ends, and which step put it there."""
 
-PREPARE, MAIN = "prepare", "main model"
+PREPARE, MAIN, COPY = "prepare", "main model", "clearer copy"
+"""The steps before the words: what `prepare` made, and the main model's numbers for it and for the clearer copy of a
+recording that was hard to hear."""
+BEFORE_WORDS = {PREPARE, MAIN, COPY}
 
 
 @dataclass(frozen=True)
@@ -134,20 +138,26 @@ def together(reference: Way, new: Way) -> Together:
     if _was_heard(reference):
         if reference.two_rounds and not new.finished:
             not_compared.append("the words after each step, of a second round that the new engine does not have yet")
-            one, other = ({k: made for k, made in way.items() if k in (PREPARE, MAIN)} for way in (one, other))
+            if COPY in one and COPY not in other:
+                not_compared.append("the clearer copy, which the reference may have made for that round only")
+                one.pop(COPY)
+            one, other = ({k: made for k, made in way.items() if k in BEFORE_WORDS} for way in (one, other))
         if new.numbers_kept:
             not_compared.append("the main model, whose numbers were taken from the reference")
             one.pop(MAIN, None)
             other.pop(MAIN, None)
+            if COPY in one and COPY in other:  # that both made one is compared
+                not_compared.append("the samples of the clearer copy and the main model's numbers for it")
+                one[COPY] = other[COPY]
         elif MAIN not in one:
             not_compared.append("the main model's numbers, which the reference did not keep")
             other.pop(MAIN, None)
-        if reference.steps.keys() <= {PREPARE, MAIN}:
+        if reference.steps.keys() <= BEFORE_WORDS:
             not_compared.append("the words after each step, which the reference did not keep")
-            other = {step: made for step, made in other.items() if step in one}
+            other = {step: made for step, made in other.items() if step in one or step == COPY}
     until = ""
     for done, (step, theirs) in enumerate(zip_longest(one, other)):
-        if theirs is None and not new.finished and step != MAIN:
+        if theirs is None and not new.finished and step not in (MAIN, COPY):
             rest = f"{len(one) - done} of {len(one)} steps, from {step} on, which the new engine does not have yet"
             return Together(done, until, not_compared=(rest, *not_compared))
         if theirs != step:
@@ -177,10 +187,17 @@ def _way(folder: Path) -> Way:
         sound, error = document["sound"], document["error"]
         finished = bool(document["recognition"])
         made_by = f"build {document['build']} with models {document['models']}"
+        if "copy" not in document:
+            raise ValueError(
+                f"{folder} does not say whether a clearer copy was made: run it again, into another folder"
+            )
     steps: dict[str, Any] = {PREPARE: f"refused as {error}" if error else sound}
-    numbers, passes = folder / "logprobs-main.npy", folder / "passes.json"
-    if numbers.exists():
-        steps[MAIN] = np.load(numbers, mmap_mode="r")
+    passes = folder / "passes.json"
+    for step, numbers in ((MAIN, folder / MAIN_NUMBERS), (COPY, folder / COPY_NUMBERS)):
+        if numbers.exists():
+            steps[step] = np.load(numbers, mmap_mode="r")
+    if document.get("copy") and COPY not in steps:
+        steps[COPY] = "made, and its numbers not kept"
     trace = json.loads(passes.read_text(encoding="utf-8")).get("trace") if passes.exists() else None
     for step, words in trace or []:
         steps[_once(step, steps)] = [tuple(w) for w in words]
@@ -199,7 +216,7 @@ def _once(step: str, steps: dict[str, Any]) -> str:
 def _difference(before: Any, now: Any) -> str:
     """Empty when they are the same."""
     if isinstance(before, np.ndarray):
-        return _numbers(before, now)
+        return _numbers(before, now) if isinstance(now, np.ndarray) else f"numbers, now {now}"
     if isinstance(before, list):
         return _words(before, now)
     return "" if before == now else f"{before}, now {now}"
