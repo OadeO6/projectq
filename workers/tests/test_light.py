@@ -87,7 +87,7 @@ def prepared(track: str | None) -> Callable[..., dict[str, Any]]:
 def test_prepare_stores_the_sound_and_a_videos_own(plane: Plane, track: str | None) -> None:
     to_prepare(plane, b"a video")
     light = Light(prepared(track), nothing, "0")
-    assert carry_out(Task(), plane.control, DISPATCH, lambda _: 60, light.prepare).outcome == "accepted"
+    assert carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, light.prepare).outcome == "accepted"
     (said,) = plane.said("result")
     assert (said["sound_hash"], said["duration"], said["decoder"]) == ("0a" * 32, 61_000, "ffmpeg 6")
     assert (plane.files["/sound"], plane.types["/sound"]) == (b"flac", "audio/flac")
@@ -112,7 +112,7 @@ def test_render_stores_the_caption_file_and_what_the_job_shows(plane: Plane) -> 
     heard, want = example("repeated-verse.json")
     to_render(plane, heard)
     light = Light(nothing, lambda recognised, source, stop: body_of(want), "7")
-    carry_out(Task(), plane.control, DISPATCH, lambda _: 60, light.render)
+    carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, light.render)
     body, (said,) = plane.files["/captions"], plane.said("result")
     assert (said["bytes"], said["sha256"]) == (len(body), hashlib.sha256(body).hexdigest())
     assert json.loads(body) == want | {"renderer": "7", "recognition": RECOGNITION}
@@ -123,7 +123,7 @@ def test_render_stores_the_caption_file_and_what_the_job_shows(plane: Plane) -> 
 def test_what_is_no_recognition_is_not_tried_again(plane: Plane, read: bytes) -> None:
     to_render(plane, read)
     with pytest.raises(NonRetryableError, match="^render_failed$"):
-        carry_out(Task(), plane.control, DISPATCH, lambda _: 60, Light(nothing, nothing, "0").render)
+        carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(nothing, nothing, "0").render)
     assert "/captions" not in plane.files
 
 
@@ -132,7 +132,9 @@ def test_a_wrong_caption_file_is_never_stored(plane: Plane) -> None:
     want["captions"][0]["end"] = want["duration"] + 1
     to_render(plane, heard)
     with pytest.raises(NonRetryableError, match="^render_failed$"):
-        carry_out(Task(), plane.control, DISPATCH, lambda _: 60, Light(nothing, lambda *_: body_of(want), "0").render)
+        carry_out(
+            Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(nothing, lambda *_: body_of(want), "0").render
+        )
     assert "/captions" not in plane.files and "ends after the recording" in plane.said("failure")[0]["detail"]
 
 
@@ -145,7 +147,7 @@ def sound(path: Path, *options: str) -> bytes:
 def test_a_real_video(plane: Plane, tmp_path: Path) -> None:
     picture = ["-f", "lavfi", "-i", "color=size=64x64:duration=2", "-c:v", "libx264", "-c:a", "aac"]
     to_prepare(plane, sound(tmp_path / "in.mp4", *picture))
-    carry_out(Task(), plane.control, DISPATCH, lambda _: 60, Light(preparing.prepare, nothing, "0").prepare)
+    carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(preparing.prepare, nothing, "0").prepare)
     (said,) = plane.said("result")
     assert abs(said["duration"] - 2000) < 30 and said["track"]["type"] == plane.types["/track"] == "audio/mp4"
     for name in ("sound", "track"):
@@ -159,7 +161,7 @@ def test_an_upload_that_is_no_good_is_refused_for_good(plane: Plane) -> None:
     """What else is no good, and what is not: packages/engine/tests/test_prepare.py."""
     to_prepare(plane, b"no sound at all")
     with pytest.raises(NonRetryableError, match="^not_audio$"):
-        carry_out(Task(), plane.control, DISPATCH, lambda _: 60, Light(preparing.prepare, nothing, "0").prepare)
+        carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(preparing.prepare, nothing, "0").prepare)
     (failure,) = plane.said("failure")
     assert (failure["code"], failure["retryable"]) == ("not_audio", False) and "/sound" not in plane.files
 
@@ -228,7 +230,7 @@ def test_real_captions_are_those_of_the_contract(plane: Plane, engine: Engine1) 
         heard, want = example(file.name)
         to_render(plane, heard)
         plane.order |= {"recognition": want["recognition"]}
-        carry_out(Task(), plane.control, DISPATCH, lambda _: 60, light.render)
+        carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, light.render)
         CaptionFile.model_validate_json(plane.files["/captions"])
         assert json.loads(plane.files["/captions"]) == want, file.name
 
@@ -250,7 +252,7 @@ def test_a_source_nobody_has_harms_only_its_own_rendering(plane: Plane, engine: 
     heard = Recognition.model_validate_json((EXAMPLES / "recognition/good/repeated-verse.json").read_bytes())
     to_render(plane, gzip.compress(heard.to_json().encode()), source="nobody")
     with pytest.raises(NonRetryableError, match="^render_failed$"):
-        carry_out(Task(), plane.control, DISPATCH, lambda _: 60, Light(nothing, renderer.render, "0").render)
+        carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(nothing, renderer.render, "0").render)
     assert renderer.render(heard, "pickthall", Event())["captions"]
 
 
