@@ -331,6 +331,31 @@ func TestAStartThatOnlyTakesTooLongNeverFailsAJob(t *testing.T) {
 	}
 }
 
+// What the SDK takes for a trouble of Hatchet's it tries again by itself, until our time is over: we never hear that this
+// one was refused.
+func TestAStartThatIsNeverAnsweredComesToAnEnd(t *testing.T) {
+	b := newBench(t)
+	job := b.job(jobs.Waiting)
+	b.h.slow = map[string]bool{b.last(job): true}
+	b.exec(`update processing.dispatches set created = created - interval '1 hour' where job = $1`, job)
+	rounds := 0
+	for ; b.state(job) == "checking" && rounds < 20; rounds++ {
+		b.job(jobs.Normal)
+		b.sender.round(t.Context())
+		b.exec(`update processing.dispatches set due = now(), last_failed = last_failed - interval '1 minute' where job = $1`, job)
+	}
+	if got := b.state(job); got != "failed processing_failed t" || rounds != 6 { // the first says nothing yet about whose fault it is
+		t.Errorf("after an hour and %d rounds: %s", rounds, got)
+	}
+}
+
+// Without it a job waits for the round that comes every 10 s, and the tests on a slow server would not notice.
+func TestTheSenderHearsTheSignal(t *testing.T) {
+	if l := newBench(t).sender.Loop(); l.Listen != jobs.Signal {
+		t.Errorf("it listens to %q", l.Listen)
+	}
+}
+
 func TestAGroupOfBadOnesInFrontGoesBehindTheOthers(t *testing.T) {
 	b := newBench(t)
 	for range together { // as many as are sent at once

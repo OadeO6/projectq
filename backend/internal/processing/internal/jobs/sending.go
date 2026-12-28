@@ -25,7 +25,9 @@ const mostStarts = 5
 
 // StartFailed notes that Hatchet did not take a Dispatch. It goes behind the others. When others went out since it last
 // failed, the fault is its own and not Hatchet's: it waits a minute, and after the fifth time what it is for fails. A start
-// that nobody answered is not counted: a slow Hatchet lets some through and not others, and that says nothing about this one.
+// that nobody answered is not counted in the first hour: a slow Hatchet lets some through and not others, and that says
+// nothing about this one. After that it is, or what Hatchet's SDK tries again and again by itself would never come to an
+// end: some refusals it takes for a trouble that passes, and all we see of them is that our time is over.
 func (j *Jobs) StartFailed(ctx context.Context, dispatch uuid.UUID, answered bool) (own bool, err error) {
 	return inTx(ctx, j, func(q *queries.Queries) (bool, error) {
 		s, err := lock(ctx, q, dispatch)
@@ -38,7 +40,7 @@ func (j *Jobs) StartFailed(ctx context.Context, dispatch uuid.UUID, answered boo
 				return false, err
 			}
 		}
-		n, err := q.StartFailed(ctx, queries.StartFailedParams{ID: dispatch, ItsOwnFault: own, Refused: own && answered})
+		n, err := q.StartFailed(ctx, queries.StartFailedParams{ID: dispatch, ItsOwnFault: own, Answered: answered})
 		if err != nil || n < mostStarts {
 			return own, err
 		}

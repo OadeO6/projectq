@@ -436,17 +436,31 @@ func TestAnEngineThatIsSlowIsNotLost(t *testing.T) {
 	}
 	over, cancel := context.WithTimeout(t.Context(), 0)
 	defer cancel()
-	for _, again := range []int{0, 1} { // new clients: none while a connection of our own gets through, one after an outage
-		reached = again == 0
-		if err := c.CheckEngine(over); err == nil {
+	for _, one := range []struct {
+		why     string
+		ctx     context.Context
+		reached bool
+		clients int // new ones, in all
+	}{
+		{"a connection of our own gets through", hurried{t.Context()}, true, 0},
+		{"no time was left to ask, which says nothing about Hatchet", over, false, 0},
+		{"an outage", hurried{t.Context()}, false, 1},
+	} {
+		reached = one.reached
+		if err := c.CheckEngine(one.ctx); err == nil {
 			t.Fatal("it answered in no time")
 		}
 		reached = true
-		if err := c.CheckEngine(t.Context()); err != nil || c.replaced != again {
-			t.Errorf("%v, %d new clients, want %d", err, c.replaced, again)
+		if err := c.CheckEngine(t.Context()); err != nil || c.replaced != one.clients {
+			t.Errorf("%s: %v, %d new clients, want %d", one.why, err, c.replaced, one.clients)
 		}
 	}
 }
+
+// hurried leaves no time for the first question, and then goes on.
+type hurried struct{ context.Context }
+
+func (hurried) Deadline() (time.Time, bool) { return time.Now(), true }
 
 func TestHatchetIsAwayForAWhile(t *testing.T) {
 	r := realHatchet(t)
