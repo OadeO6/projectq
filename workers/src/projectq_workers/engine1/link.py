@@ -17,12 +17,14 @@ from projectq_workers.processes import Process, begin
 log = logging.getLogger(__name__)
 
 _INSIDE = str(Path(__file__).with_name("inside.py"))
-LOADING = 1800.0
+LOADING = 3600.0
 """Seconds after which an engine that still loads counts as gone. Nothing is stopped then, and if it loads after all,
-that is forgotten: its worker ends kept.GONE later. It takes 70 s on a quiet server, and took 610 on a starved one."""
+that is forgotten: its worker ends kept.GONE later, and the next one would begin from nothing. It takes 70 s on a quiet
+server, and took 1391 on a starved one (2026-12-28)."""
 RENDERER_LOADING = 200.0
-"""The same for the renderer: 4 on a quiet server, 85 the slowest seen. With kept.GONE and kept.LONGER it stays within
-the time that rendering may take (light.py). So one that hangs costs each run that waits for it one try, not three."""
+"""The same for the renderer: 4 on a quiet server, 158 the slowest seen, at a load of 144. With kept.GONE and
+kept.LONGER it stays within the time that rendering may take (light.py). So one that hangs costs each run that waits for
+it one try, not three."""
 
 
 class Engine1Settings(NodeSettings):

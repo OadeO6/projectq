@@ -28,6 +28,7 @@ print(json.dumps({"event": "ready", "startup": {}}), flush=True)
 for line in sys.stdin:
     asked = json.loads(line)
     what = os.path.basename(asked["src"]).split(".")[0]
+    open("asked", "a").write(what + "\\n")
     if what == "crash":
         os._exit(9)
     if what == "chatty":  # what an engine prints beside its answers
@@ -40,6 +41,9 @@ for line in sys.stdin:
         open("child", "w").write(str(child.pid))
         time.sleep(60)
     if what == "slow":
+        time.sleep(60)
+    if what == "guard":  # against running out of memory: it says so, and takes its time to end
+        print(json.dumps({"event": "error", "id": asked["id"], "error": "memory", "fatal": True}), flush=True)
         time.sleep(60)
     if what in ("audio_too_long", "internal_error"):
         print(json.dumps({"event": "error", "id": asked["id"], "code": what, "error": what}), flush=True)
@@ -92,7 +96,7 @@ def starts(engine: Engine1) -> int:
     return len(file.read_text().splitlines()) if file.exists() else 0
 
 
-def soon(true: Callable[[], bool], seconds: float = 60) -> None:
+def soon(true: Callable[[], bool], seconds: float = 600) -> None:
     """The limit is for what never comes: on a busy machine a program may need 10 s to start."""
     end = time.monotonic() + seconds
     while not true():
@@ -173,7 +177,7 @@ def test_a_stop_kills_it_and_the_next_recording_finds_a_new_one(engine: Engine1,
     listener, stop = Listener(engine), Event()
     soon(listener.loaded)
     listener._process._pause = 300  # what one that never came would wait; this one is loaded again at once
-    Timer(0.3, stop.set).start()
+    Thread(target=lambda: (soon((tmp_path / "asked").exists), stop.set())).start()
     begin = time.monotonic()
     with pytest.raises(Stopped):
         listener.listen(tmp_path / "slow.flac", stop)
@@ -181,6 +185,14 @@ def test_a_stop_kills_it_and_the_next_recording_finds_a_new_one(engine: Engine1,
     soon(lambda: starts(engine) == 2)
     assert listener.listen(tmp_path / "one.flac", Event()).duration == 7000
     assert starts(engine) == 2
+
+
+def test_one_that_ends_itself_is_blamed_on_its_recording_and_on_no_other(engine: Engine1, tmp_path: Path) -> None:
+    listener = Listener(engine)
+    with pytest.raises(Fault, match="memory") as crashed:
+        listener.listen(tmp_path / "guard.flac", Event())
+    assert crashed.value.code == "engine_crashed" and crashed.value.retryable
+    assert listener.listen(tmp_path / "one.flac", Event()).duration == 7000 and starts(engine) == 2
 
 
 def alive(pid: int) -> bool:
