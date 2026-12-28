@@ -25,7 +25,7 @@ from projectq_workers.fault import Fault
 
 from tests.local import ROOT, eventually
 from tests.plane import Plane
-from tests.test_workers import Node, new_id, recognize, sender, to_hear
+from tests.test_workers import Node, new_id, of, recognize, sender, to_hear
 
 COMPOSE = ["docker", "compose", "--env-file", "dev/.env", "-f", "dev/compose.yml"]
 
@@ -44,7 +44,7 @@ def compose(*command: str) -> None:
 
 
 def at_work(plane: Plane, folder: Path) -> Node:
-    node = Node("cpu", plane, folder)
+    node = Node("cpu", folder, of(plane, folder))
     to_hear(plane)
     (node.root / "hold").touch()
     recognize(sender(), new_id())
@@ -170,9 +170,7 @@ def test_hatchet_loses_its_database(drill: Callable[[str], None], tmp_path: Path
         print(f"it ended {time.monotonic() - back:.0f} s after it had delivered")
     finally:
         node.end()
-    (tmp_path / "again").mkdir()
-    (tmp_path / "again/token").write_text((tmp_path / "token").read_text())
-    again = Node("cpu", plane, tmp_path / "again")
+    again = Node("cpu", tmp_path / "again", of(plane, tmp_path))
     try:
         recognize(sender(), new_id())
         eventually("started again, it takes work", lambda: len(plane.said("result")) == 2)
