@@ -162,11 +162,12 @@ func TestNewRefusesWhatIsNoToken(t *testing.T) {
 	}
 }
 
-// A row that says when a sound may still be relied on must be over before storage removes it, by a day at least: for so
-// long new Work may wait for a node.
-func TestASoundIsThereForAsLongAsItIsReliedOn(t *testing.T) {
-	if left := store.WorkDays*24*time.Hour - jobs.SoundLife; left < 24*time.Hour {
-		t.Errorf("only %v between the two", left)
+// Only what can be made again may be removed. Uploads, Recognitions and caption files are kept (R25).
+func TestStorageRemovesOnlyTheNormalisedCopies(t *testing.T) {
+	for _, r := range StorageRules() {
+		if r.Prefix == "" || (r.Removed != 0) != (r.Prefix == jobs.Sounds) {
+			t.Errorf("%+v", r)
+		}
 	}
 }
 

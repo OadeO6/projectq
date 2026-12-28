@@ -149,3 +149,20 @@ func compiled(ref string) (*jsonschema.Schema, error) {
 }
 
 const base = "https://projectq.invalid/" // the schemas name each other by file name; nothing is fetched
+
+// FileCodes are the codes of a failure that say what is wrong with a file: file_code in node.schema.json.
+var FileCodes = sync.OnceValue(func() []string {
+	var node struct {
+		Defs struct {
+			FileCode struct{ Enum []string } `json:"file_code"`
+		} `json:"$defs"`
+	}
+	b, err := contracts.Schemas.ReadFile("schemas/node.schema.json")
+	if err == nil {
+		err = json.Unmarshal(b, &node)
+	}
+	if err != nil || len(node.Defs.FileCode.Enum) == 0 {
+		panic(fmt.Sprintf("the schema that this program was built with names no file_code: %v", err))
+	}
+	return node.Defs.FileCode.Enum
+})

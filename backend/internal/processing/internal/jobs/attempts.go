@@ -39,7 +39,7 @@ func lock(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subjec
 		if s.job, err = q.LockJob(ctx, *d.Job); err != nil {
 			return s, err
 		}
-		s.open, s.done = s.job.State == "checking", s.job.Audio != nil
+		s.done = s.job.Audio != nil
 	case d.Work != nil:
 		if s.work, err = q.Work(ctx, *d.Work); err != nil {
 			return s, err
@@ -50,7 +50,7 @@ func lock(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subjec
 		if s.work, err = q.Work(ctx, *d.Work); err != nil { // as it is now that nobody else changes it
 			return s, err
 		}
-		s.open, s.done = s.work.State == "open", s.work.State == "done"
+		s.done = s.work.State == "done"
 	default:
 		if s.rendering, err = q.Rendering(ctx, *d.Rendering); err != nil {
 			return s, err
@@ -65,7 +65,10 @@ func lock(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subjec
 		if s.rendering, err = q.Rendering(ctx, *d.Rendering); err != nil {
 			return s, err
 		}
-		s.open, s.done = s.rendering.State == "open", s.rendering.State == "done"
+		s.done = s.rendering.State == "done"
+	}
+	if s.open, err = q.Wanted(ctx, dispatch); err != nil {
+		return s, err
 	}
 	s.dispatch, err = q.Dispatch(ctx, dispatch) // it may have been stopped while we waited
 	return s, err
@@ -451,7 +454,7 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 //
 // What is wrong with a file is wrong for every node: that ends its job at once.
 func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, again bool, build *string) error {
-	final := s.thing.job != nil && slices.Contains(fileCodes, code)
+	final := s.thing.job != nil && slices.Contains(contract.FileCodes(), code)
 	if !final {
 		if working, err := s.atWork(ctx, q, false); err != nil || working {
 			return err
@@ -461,7 +464,7 @@ func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, ag
 		return err
 	}
 	if !final {
-		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering})
+		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Silence: Silence.Seconds()})
 		if err != nil || len(others) > 0 {
 			return err
 		}
@@ -493,9 +496,13 @@ func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, ag
 	return q.JobsFailed(ctx, queries.JobsFailedParams{Jobs: jobs, Error: public, Retryable: retryable, Info: info{"code": code}.bytes()})
 }
 
+// Silence is after how long nobody works on an Attempt any more. A worker reports at least every 30 s.
+const Silence = 2 * time.Minute
+
 // atWork: is a node working on it? deaf: no report could reach us, so any node that has not ended counts.
 func (s subject) atWork(ctx context.Context, q *queries.Queries, deaf bool) (bool, error) {
-	return q.AtWork(ctx, queries.AtWorkParams{ID: s.dispatch.ID, Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Deaf: deaf})
+	return q.AtWork(ctx, queries.AtWorkParams{ID: s.dispatch.ID, Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Deaf: deaf,
+		Silence: Silence.Seconds()})
 }
 
 // Doing is what an Attempt does.

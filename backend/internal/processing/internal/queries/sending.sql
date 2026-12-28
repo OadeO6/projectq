@@ -44,10 +44,10 @@ limit $2;
 
 -- name: AtWork :one
 -- Is a node working on what this Dispatch is for? On this one, or on one that was replaced because its node was silent, and
--- the node is back. It reports at least every 30 s. deaf: no report could reach us, so silence says nothing.
+-- the node is back. silence: seconds. deaf: no report could reach us, so silence says nothing.
 select exists (
   select from processing.attempts a join processing.dispatches d on d.id = a.dispatch
-  where a.ended is null and (@deaf::boolean or a.heard > statement_timestamp() - interval '2 minutes')
+  where a.ended is null and (@deaf::boolean or a.heard > statement_timestamp() - make_interval(secs => @silence::float8))
     and (d.id = @id or d.stopped is not null
       and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering))));
 

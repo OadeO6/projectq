@@ -15,13 +15,14 @@ import (
 const atWork = `-- name: AtWork :one
 select exists (
   select from processing.attempts a join processing.dispatches d on d.id = a.dispatch
-  where a.ended is null and ($1::boolean or a.heard > statement_timestamp() - interval '2 minutes')
-    and (d.id = $2 or d.stopped is not null
-      and (d.job = $3 or d.work = $4 or d.rendering = $5)))
+  where a.ended is null and ($1::boolean or a.heard > statement_timestamp() - make_interval(secs => $2::float8))
+    and (d.id = $3 or d.stopped is not null
+      and (d.job = $4 or d.work = $5 or d.rendering = $6)))
 `
 
 type AtWorkParams struct {
 	Deaf      bool
+	Silence   float64
 	ID        uuid.UUID
 	Job       *uuid.UUID
 	Work      *uuid.UUID
@@ -29,10 +30,11 @@ type AtWorkParams struct {
 }
 
 // Is a node working on what this Dispatch is for? On this one, or on one that was replaced because its node was silent, and
-// the node is back. It reports at least every 30 s. deaf: no report could reach us, so silence says nothing.
+// the node is back. silence: seconds. deaf: no report could reach us, so silence says nothing.
 func (q *Queries) AtWork(ctx context.Context, arg AtWorkParams) (bool, error) {
 	row := q.db.QueryRow(ctx, atWork,
 		arg.Deaf,
+		arg.Silence,
 		arg.ID,
 		arg.Job,
 		arg.Work,

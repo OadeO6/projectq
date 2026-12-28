@@ -5,9 +5,9 @@ insert into processing.dispatches (job, work, rendering, mode, priority, tracepa
 select * from processing.dispatches where id = $1;
 
 -- name: CopiesUnderWay :many
--- The Dispatches of one thing that are not stopped, and whether a node is at work on each. It reports at least every 30 s.
+-- The Dispatches of one thing that are not stopped, and whether a node is at work on each: heard of within so many seconds.
 select d.id, d.mode, d.priority, exists (
-  select from processing.attempts a where a.dispatch = d.id and a.ended is null and a.heard > statement_timestamp() - interval '2 minutes') as at_work
+  select from processing.attempts a where a.dispatch = d.id and a.ended is null and a.heard > statement_timestamp() - make_interval(secs => @silence::float8)) as at_work
 from processing.dispatches d
 where d.stopped is null and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering));
 

@@ -59,7 +59,7 @@ func run(ctx context.Context, args, environ []string, log *slog.Logger, out io.W
 	case len(args) == 1 && args[0] == "migrate":
 		return migrate(ctx, s, log)
 	case len(args) == 1 && args[0] == "bucket":
-		if err := store.New(s.Storage).SetRules(ctx); err != nil {
+		if err := store.New(s.Storage).SetRules(ctx, processing.StorageRules()); err != nil {
 			return err
 		}
 		log.Info("the bucket has its rules", "bucket", s.Storage.Bucket)

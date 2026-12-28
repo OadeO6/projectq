@@ -2,6 +2,8 @@ package checker
 
 import (
 	"bytes"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 
 	"projectq/backend/internal/dbtest"
 	"projectq/backend/internal/logging"
+	"projectq/contracts"
 )
 
 func TestSendingThatIsStuckIsNoticed(t *testing.T) {
@@ -73,5 +76,20 @@ jobs_open{state="waiting_for_upload"} 0
 	}
 	if problems, err := testutil.CollectAndLint(Metrics(pool)); err != nil || len(problems) != 0 {
 		t.Errorf("%v %v", problems, err)
+	}
+}
+
+// A new state of a job must not be missing in the metric.
+func TestEveryStateIsCountedOrFinal(t *testing.T) {
+	var api struct {
+		Components struct {
+			Schemas struct{ JobState struct{ Enum []string } }
+		}
+	}
+	if err := json.Unmarshal(contracts.API, &api); err != nil {
+		t.Fatal(err)
+	}
+	if want := append(slices.Clone(states), "completed", "failed", "cancelled", "expired"); !slices.Equal(api.Components.Schemas.JobState.Enum, want) {
+		t.Errorf("the contract has %v, and we know %v", api.Components.Schemas.JobState.Enum, want)
 	}
 }

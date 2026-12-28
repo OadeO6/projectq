@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"flag"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/google/uuid"
 
 	"projectq/backend/internal/config"
@@ -125,27 +127,40 @@ func TestR2(t *testing.T) {
 		t.Errorf("stored: %+v, %v", there, err)
 	}
 
-	if err := s.SetRules(ctx); err != nil {
-		t.Error(err)
-	}
+	// The bucket takes rules as we say them. It gets its own back: `server bucket` sets them, and they are not known here.
 	c, err := s.s3()
 	if err != nil {
 		t.Fatal(err)
 	}
-	set, err := c.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: &s.bucket})
-	if err != nil {
+	has := func() []types.LifecycleRule {
+		t.Helper()
+		set, err := c.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: &s.bucket})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return set.Rules
+	}
+	before := has()
+	defer func() {
+		if _, err := c.PutBucketLifecycleConfiguration(context.WithoutCancel(ctx), &s3.PutBucketLifecycleConfigurationInput{Bucket: &s.bucket,
+			LifecycleConfiguration: &types.BucketLifecycleConfiguration{Rules: before}}); err != nil {
+			t.Errorf("the bucket has the rules of a test now: server bucket. %v", err)
+		}
+	}()
+	if err := s.SetRules(ctx, []Rule{{Prefix: "test-rules/a/", Removed: 3}, {Prefix: "test-rules/b/", Cheaper: 40}}); err != nil {
 		t.Fatal(err)
 	}
-	var days int32
-	for _, r := range set.Rules {
-		if r.Expiration != nil && *r.Filter.Prefix == "work/" {
-			days = *r.Expiration.Days
-		} else if r.Expiration != nil {
-			t.Errorf("the rule %s removes something that is kept for good", *r.ID)
+	removed, cheaper := map[string]int32{}, map[string]int32{}
+	for _, r := range has() {
+		if r.Expiration != nil && r.Expiration.Days != nil {
+			removed[*r.Filter.Prefix] = *r.Expiration.Days
+		}
+		for _, to := range r.Transitions {
+			cheaper[*r.Filter.Prefix] = *to.Days
 		}
 	}
-	if len(set.Rules) != len(rules()) || days != WorkDays {
-		t.Errorf("%d rules, and the normalised copies are kept for %d days", len(set.Rules), days)
+	if len(removed) != 1 || removed["test-rules/a/"] != 3 || len(cheaper) != 1 || cheaper["test-rules/b/"] != 40 {
+		t.Errorf("removed after %v, cheaper after %v", removed, cheaper)
 	}
 
 	short := address(s.Reading(ctx, key, "", time.Second))

@@ -561,13 +561,13 @@ func TestAfterOurOwnAbsenceSilenceSaysNothing(t *testing.T) {
 		b.hearing(time.Hour)
 		b.rec.last = b.rec.last.Add(-2 * time.Minute) // or our database is back, or we lead again
 		b.rec.round(t.Context())
-		b.hearing(silence - 10*time.Second)
+		b.hearing(jobs.Silence - 10*time.Second)
 		b.rec.round(t.Context())
 		if sent() != "1" || b.state(job) != "checking" {
 			t.Fatalf("Hatchet says %d: %s, and the node could not tell us that it is at work", says, b.state(job))
 		}
 	}
-	b.hearing(silence)
+	b.hearing(jobs.Silence)
 	b.rec.round(t.Context())
 	if sent() != "2" {
 		t.Error("it could have reported for 2 minutes, and nobody works on it: not sent again")

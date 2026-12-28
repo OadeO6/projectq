@@ -10,6 +10,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/go-cmp/cmp"
 
+	"projectq/backend/internal/contract"
 	"projectq/backend/internal/jsontest"
 	"projectq/contracts"
 )
@@ -111,4 +112,35 @@ func read(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// A caller must hear what is wrong with a file, whichever code a worker may give it.
+func TestThereIsAMessageForEveryCodeOfAFile(t *testing.T) {
+	for _, code := range append(contract.FileCodes(), "processing_failed") {
+		if failures[code] == "" {
+			t.Errorf("nothing is said about %s", code)
+		}
+	}
+	if len(failures) != len(contract.FileCodes())+1 {
+		t.Errorf("%d messages for %d codes", len(failures), len(contract.FileCodes())+1)
+	}
+}
+
+// The library that checks a request does not fill in what is left out (checked.go): we do, and must mean the same.
+func TestTheDefaultsAreTheContracts(t *testing.T) {
+	doc, err := openapi3.NewLoader().LoadFromData(contracts.API)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := doc.Components.Schemas["JobRequest"].Value.Properties
+	for what, d := range map[string][2]any{
+		"limit":            {doc.Paths.Value("/v1/events").Get.Parameters.GetByInAndName("query", "limit").Schema.Value.Default, float64(page)},
+		"priority":         {doc.Components.Schemas["Priority"].Value.Default, string(Normal)},
+		"allow_other_mode": {request["allow_other_mode"].Value.Default, false},
+		"force":            {request["force"].Value.Default, false},
+	} {
+		if d[0] != d[1] {
+			t.Errorf("%s: the contract says %v, and we take %v", what, d[0], d[1])
+		}
+	}
 }

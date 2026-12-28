@@ -35,6 +35,12 @@ type Service struct {
 	loops   []db.Loop
 }
 
+// StorageRules is what storage does by itself with our files (docs/storage.md). Everything else is kept as it is.
+func StorageRules() []store.Rule {
+	const seldomRead = 30 // days: uploads are read again only when something is processed anew
+	return []store.Rule{{Prefix: jobs.Sounds, Removed: jobs.SoundDays}, {Prefix: jobs.Uploads, Cheaper: seldomRead}, {Prefix: jobs.Tracks, Cheaper: seldomRead}}
+}
+
 // New prepares the module. The warnings of Hatchet's SDK go to sdkLog.
 func New(pool *pgxpool.Pool, files *store.Store, accepts config.Processing, h config.Hatchet, sdkLog io.Writer, log *slog.Logger,
 	registry prometheus.Registerer) (*Service, error) {

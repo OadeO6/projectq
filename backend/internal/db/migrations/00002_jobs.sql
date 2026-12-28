@@ -18,7 +18,7 @@ create table processing.audios (
   duration   bigint not null check (duration >= 0),
   decoder    text not null,           -- what decoded it: another one may give another sound of the same file
   upload     uuid not null,           -- the last one it was prepared from, for when its copy is gone
-  sound_key  text not null,           -- the normalised copy, a working file: gone a day after it was made
+  sound_key  text not null,           -- the normalised copy, a working file: storage removes it after some days (docs/storage.md)
   sound_made timestamptz not null,
   created    timestamptz not null default clock_timestamp()
 );

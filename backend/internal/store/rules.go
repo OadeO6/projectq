@@ -3,39 +3,49 @@ package store
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
-// WorkDays is how long a normalised copy is kept: it can be made again from the upload (docs/storage.md). Work that waits
-// longer than this for a node finds its sound gone, and its job fails.
-const WorkDays = 7
+// Rule is what the bucket does by itself with every file whose key begins with Prefix, so many days after it was stored.
+// 0: never.
+type Rule struct {
+	Prefix  string
+	Removed int32
+	Cheaper int32 // moved to the class that costs less to keep and more to read
+}
 
-const cheaperAfter = 30 // days; uploads are read again only when something is processed anew
-
-// rules are what the bucket does by itself.
-func rules() []types.LifecycleRule {
+func lifecycle(rules []Rule) []types.LifecycleRule {
 	under := func(id, prefix string) types.LifecycleRule {
 		return types.LifecycleRule{ID: &id, Status: types.ExpirationStatusEnabled, Filter: &types.LifecycleRuleFilter{Prefix: &prefix}}
 	}
-	work, uploads, sound, parts := under("work-removed", "work/"), under("uploads-cheaper", "uploads/"), under("sound-cheaper", "sound/"), under("parts-removed", "")
-	work.Expiration = &types.LifecycleExpiration{Days: aws.Int32(WorkDays)}
-	uploads.Transitions = []types.Transition{{Days: aws.Int32(cheaperAfter), StorageClass: types.TransitionStorageClassStandardIa}}
-	sound.Transitions = uploads.Transitions
+	parts := under("parts-removed", "") // of uploads in parts that nobody ended: whatever they were for
 	parts.AbortIncompleteMultipartUpload = &types.AbortIncompleteMultipartUpload{DaysAfterInitiation: aws.Int32(1)}
-	return []types.LifecycleRule{work, uploads, sound, parts}
+	out := []types.LifecycleRule{parts}
+	for _, r := range rules {
+		one := under(strings.Trim(r.Prefix, "/"), r.Prefix)
+		if r.Removed > 0 {
+			one.Expiration = &types.LifecycleExpiration{Days: &r.Removed}
+		}
+		if r.Cheaper > 0 {
+			one.Transitions = []types.Transition{{Days: &r.Cheaper, StorageClass: types.TransitionStorageClassStandardIa}}
+		}
+		out = append(out, one)
+	}
+	return out
 }
 
-// SetRules gives the bucket its rules, in place of those it has. The credentials must be allowed to.
-func (s *Store) SetRules(ctx context.Context) error {
+// SetRules gives the bucket these rules, in place of all that it has. The credentials must be allowed to.
+func (s *Store) SetRules(ctx context.Context, rules []Rule) error {
 	c, err := s.s3()
 	if err != nil {
 		return err
 	}
 	if _, err = c.PutBucketLifecycleConfiguration(ctx, &s3.PutBucketLifecycleConfigurationInput{Bucket: &s.bucket,
-		LifecycleConfiguration: &types.BucketLifecycleConfiguration{Rules: rules()}}); err != nil {
+		LifecycleConfiguration: &types.BucketLifecycleConfiguration{Rules: lifecycle(rules)}}); err != nil {
 		return fmt.Errorf("the rules of the bucket %s: %w", s.bucket, err)
 	}
 	return nil

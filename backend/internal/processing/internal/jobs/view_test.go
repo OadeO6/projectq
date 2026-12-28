@@ -275,13 +275,16 @@ func TestEnds(t *testing.T) {
 	read()
 	w.ok(w.j.Expire(t.Context(), third))
 	read(third)
+	fourth := w.create(nil)
+	w.ok(queries.New(w.pool).JobsFailed(t.Context(), queries.JobsFailedParams{Jobs: []uuid.UUID{fourth}, Error: "not_audio", Info: []byte("{}")}))
+	read(fourth) // completed is in cmd/server's tests
 
 	ends, next, err := w.j.Ends(t.Context(), "app", "", 2)
 	w.ok(err)
 	if len(ends) != 2 || ends[1].Reference != "mine" || ends[1].State != "cancelled" || ends[0].ID == uuid.Nil {
 		t.Errorf("%+v", ends)
 	}
-	if rest, _, err := w.j.Ends(t.Context(), "app", next, 2); err != nil || len(rest) != 1 || rest[0].Job != third || rest[0].State != "expired" {
+	if rest, _, err := w.j.Ends(t.Context(), "app", next, 2); err != nil || len(rest) != 2 || rest[0].Job != third || rest[0].State != "expired" || rest[1].State != "failed" {
 		t.Errorf("the second page: %+v, %v", rest, err)
 	}
 	for _, wrong := range []string{"x", "1", "1.", ".", "-1." + uuid.NewString(), "1." + uuid.NewString() + "x", "1; drop.x", "99999999999999999999." + uuid.NewString()} {

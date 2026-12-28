@@ -204,9 +204,12 @@ func (j *Jobs) Expire(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-// SoundLife is how long after it was made a normalised copy is relied on. Storage removes it a day later (docs/storage.md):
-// for so long at least, new Work may wait for a node.
-const SoundLife = 6 * 24 * time.Hour
+// SoundDays is how long storage keeps a normalised copy: it can be made again from the upload (docs/storage.md). Work that
+// waits longer than this for a node finds its sound gone, and its job fails.
+const SoundDays = 7
+
+// soundLife is how long after it was made a copy is relied on. For the day that is left at least, new Work may wait.
+const soundLife = (SoundDays - 1) * 24 * time.Hour
 
 // admit moves a job on whose Audio is known and locked: by the rules of docs/data-model.md, "A job arrives".
 func (j *Jobs) admit(ctx context.Context, q *queries.Queries, job queries.Job, audio queries.Audio) error {
@@ -223,7 +226,7 @@ func (j *Jobs) admit(ctx context.Context, q *queries.Queries, job queries.Job, a
 		return err
 	}
 	to := decide(job.Force, k)
-	if to == begin && time.Since(audio.SoundMade) > SoundLife { // it named an Audio, and nothing was uploaded for it
+	if to == begin && time.Since(audio.SoundMade) > soundLife { // it named an Audio, and nothing was uploaded for it
 		if err := q.CheckAgain(ctx, queries.CheckAgainParams{ID: job.ID, Upload: &audio.Upload}); err != nil {
 			return err
 		}
