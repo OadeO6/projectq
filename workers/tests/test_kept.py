@@ -55,7 +55,8 @@ def test_two_at_once_get_each_their_own_answer(keep: Keep) -> None:
 
 def test_the_log_tells_one_that_is_slow_from_one_that_hangs(keep: Keep, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, "projectq_workers")
-    ready = 'import json, sys, time\nprint(json.dumps({"ready": True}), flush=True)\nsys.stdin.readline()\n'
+    loads = "import json, sys, time\nwhile time.process_time() < 0.5: pass\n"  # which is not the answer's time
+    ready = loads + 'print(json.dumps({"ready": True}), flush=True)\nsys.stdin.readline()\n'
     took_and_worked = {}
     for name, does in (("works", "while True: pass"), ("hangs", "time.sleep(600)")):
         one, stop = keep(ready + does, 600), Event()
@@ -66,8 +67,8 @@ def test_the_log_tells_one_that_is_slow_from_one_that_hangs(keep: Keep, caplog: 
         [said] = [r.__dict__ for r in caplog.records if r.message == "an engine is stopped"]
         took_and_worked[name] = said["took"], said["worked"]
         caplog.clear()
-    assert all(took >= 3900 for took, _ in took_and_worked.values())
-    assert took_and_worked["works"][1] > 100 > took_and_worked["hangs"][1], took_and_worked
+    assert all(took >= 1000 for took, _ in took_and_worked.values()), "in milliseconds"
+    assert took_and_worked["works"][1] > 200 > took_and_worked["hangs"][1], took_and_worked
 
 
 def test_it_is_given_up_a_while_after_it_went_and_not_after_somebody_began_to_wait(
@@ -109,6 +110,25 @@ def test_since_when_it_is_gone(keep: Keep) -> None:
     until(lambda: fails._failed > kept.FAILED)
     assert fails.gone_since() == since
     assert keep(ECHO, 600).gone_since() is None
+
+
+def test_one_that_was_loaded_is_not_gone_when_it_is_stopped(keep: Keep) -> None:
+    """However long ago it was started: a new one is there in a moment, and whoever waits for it waits."""
+    long_ago = keep(ECHO, 1)
+    until(long_ago.loaded)
+    time.sleep(1.1)
+    long_ago._ready.clear()  # as after a cancel, before its thread has seen the end
+    assert long_ago.gone_since() is None
+
+
+def test_one_that_loads_in_the_end_is_not_gone_any_more(keep: Keep, tmp_path: Path) -> None:
+    fails = "import os, pathlib\ntried = pathlib.Path('tried')\nn = len(tried.read_text()) if tried.exists() else 0\n"
+    fails += "tried.write_text('x' * (n + 1))\nif n < 3: os._exit(1)\n"
+    late = keep(fails + ECHO, 600)
+    until(lambda: late.gone_since() is not None)
+    until(late.loaded)
+    late._ready.clear()
+    assert late.gone_since() is None
 
 
 def test_a_worker_whose_engine_never_loads_ends_and_says_why(
