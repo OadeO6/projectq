@@ -65,7 +65,7 @@ func (r *Reconciler) round(ctx context.Context) db.Next {
 // of the others is asked for by itself before anything is concluded. An error ends the round, and the next one goes on
 // behind what brought it: so one that can never be asked about keeps nobody else from it.
 func (r *Reconciler) look(ctx context.Context, deaf bool) error {
-	if err := limited(ctx, checkLimit, r.hatchet.CheckEngine); err != nil {
+	if err := limited(ctx, callLimit, r.hatchet.CheckEngine); err != nil {
 		return err
 	}
 	for {

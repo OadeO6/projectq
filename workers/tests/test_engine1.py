@@ -292,6 +292,21 @@ def test_one_that_does_not_start_is_not_started_all_the_time(engine: Engine1, tm
     assert not listener.loaded() and starts(engine) <= 3
 
 
+def test_one_that_is_slow_to_load_is_waited_for(
+    engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On a server without processor time to spare. One that hangs is given up in the end."""
+    monkeypatch.setattr(link, "GONE", 0.1)
+    (tmp_path / "quran_worker.py").write_text("import time; time.sleep(3)" + FAKE)
+    listener = Listener(engine)
+    assert not listener.gone() and listener.listen(tmp_path / "one.flac", Event()).duration == 7000
+
+    monkeypatch.setattr(link, "LOADING", 1)
+    (tmp_path / "quran_worker.py").write_text("import time; time.sleep(600)")
+    with pytest.raises(Fault, match="does not load"):
+        Listener(engine).listen(tmp_path / "one.flac", Event())
+
+
 def test_nobody_waits_for_ever_for_one_that_does_not_load(
     engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -123,7 +123,7 @@ def tasks(hatchet: Hatchet, light: Light, preparer: Control, renderer: Control) 
     )
     def prepare(given: PrepareInput, ctx: Context) -> Output:
         with task("prepare", ctx), about(job=given.job):
-            return carry_out(ctx, preparer, given.dispatch, lambda _: 20 * 60, light.prepare)
+            return carry_out(ctx, preparer, given.dispatch, lambda _: 60 * 60, light.prepare)
 
     @hatchet.task(
         name="render",
@@ -135,7 +135,7 @@ def tasks(hatchet: Hatchet, light: Light, preparer: Control, renderer: Control) 
     )
     def render(given: RenderInput, ctx: Context) -> Output:
         with task("render", ctx):
-            return carry_out(ctx, renderer, given.dispatch, lambda _: 2 * 60, light.render)
+            return carry_out(ctx, renderer, given.dispatch, lambda _: 10 * 60, light.render)
 
     return [prepare, render]
 
@@ -157,9 +157,15 @@ def main() -> None:
     renderer = Renderer(engine)
     light = Light(preparing.prepare, renderer.render, settings.renderer)
     preparer, rendering = settings.control(settings.build), settings.control(settings.renderer)
-    ready = {"renderer": renderer.loaded}
     controls = [preparer, rendering]
-    node.run("light", settings, lambda hatchet: tasks(hatchet, light, *controls), settings.slots, ready, controls)
+    node.run(
+        "light",
+        settings,
+        lambda hatchet: tasks(hatchet, light, *controls),
+        settings.slots,
+        {"renderer": renderer},
+        controls,
+    )
 
 
 logs.setup("light")

@@ -30,12 +30,12 @@ type orchestrator interface {
 }
 
 const (
-	sendEvery  = 10 * time.Second // the net under the signal, and the longest wait while Hatchet is away
-	checkLimit = 2 * time.Second
-	startLimit = 10 * time.Second
-	callLimit  = 10 * time.Second
-	batch      = 100
-	together   = 8 // starts at once: 47 a second instead of 12 on our busy server, and never more calls left behind
+	sendEvery = 10 * time.Second // the net under the signal, and the longest wait while Hatchet is away
+	// callLimit is for every question to Hatchet, also for whether it is there: one that is away refuses at once, and one
+	// that is slow must not count as away, or nothing would be sent for as long as it is slow (2 s were too few, 2026-12-28).
+	callLimit = 10 * time.Second
+	batch     = 100
+	together  = 8 // starts at once: 47 a second instead of 12 on our busy server, and never more calls left behind
 )
 
 // Sender gives Hatchet the Dispatches that are to be sent, and cancels the runs that nobody wants any more.
@@ -61,7 +61,7 @@ func (s *Sender) Loop() db.Loop {
 // nobody answers a signal does not bring it forward. The wait is the sender's and not each Dispatch's: all go out in the
 // first round that succeeds.
 func (s *Sender) round(ctx context.Context) db.Next {
-	err := limited(ctx, checkLimit, s.hatchet.CheckEngine)
+	err := limited(ctx, callLimit, s.hatchet.CheckEngine)
 	there := err == nil
 	if there {
 		err = s.send(ctx)
@@ -113,7 +113,7 @@ func (s *Sender) start(ctx context.Context, d queries.ToSendRow) error {
 		ctx = tracing.Continue(ctx, *d.Traceparent)
 	}
 	var run string
-	err := limited(ctx, startLimit, func(ctx context.Context) (err error) {
+	err := limited(ctx, callLimit, func(ctx context.Context) (err error) {
 		run, err = s.hatchet.Start(ctx, task, input, d.Priority)
 		return err
 	})
@@ -123,7 +123,7 @@ func (s *Sender) start(ctx context.Context, d queries.ToSendRow) error {
 	if ctx.Err() != nil { // the program is stopping
 		return err
 	}
-	own, noted := s.jobs.StartFailed(ctx, d.ID)
+	own, noted := s.jobs.StartFailed(ctx, d.ID, !away(err))
 	if noted != nil {
 		return noted
 	}

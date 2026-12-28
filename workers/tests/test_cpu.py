@@ -3,7 +3,7 @@
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Thread, Timer
 
 import pytest
 from projectq_contracts.node import RecognizeOrder
@@ -23,11 +23,14 @@ class Engine:
         self.busy = 0
         self.most = 0
         self.does: list[Exception | float] = []
-        self.is_loaded = True
+        self.is_loaded, self.is_gone = True, False
         self.heard = 0
 
     def loaded(self) -> bool:
         return self.is_loaded
+
+    def gone(self) -> bool:
+        return self.is_gone
 
     def listen(self, sound: Path, stop: Event) -> Recognition:
         assert sound.read_bytes() == b"flac"
@@ -83,10 +86,18 @@ def test_an_idle_engine_is_not_passed_over(plane: Plane) -> None:
     assert (away.heard, idle.heard) == (0, 3)
 
 
+def test_one_that_still_loads_is_waited_for(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(link, "GONE", 0.1)
+    slow = Engine()
+    slow.is_loaded = False
+    Timer(1, setattr, (slow, "is_loaded", True)).start()
+    assert hear(plane, Ears([slow])) == "accepted"
+
+
 def test_nobody_waits_for_ever_for_an_engine(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(link, "GONE", 0.5)
     gone = Engine()
-    gone.is_loaded = False
+    gone.is_loaded, gone.is_gone = False, True
     with pytest.raises(RuntimeError, match="^engine_failed$"):
         hear(plane, Ears([gone]))
     assert plane.said("failure")[0]["retryable"]

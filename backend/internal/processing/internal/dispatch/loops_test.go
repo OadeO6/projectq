@@ -29,6 +29,7 @@ type standIn struct {
 	away      error
 	silent    bool            // it answered when it was asked, and then no more
 	refuse    map[string]bool // Dispatches
+	slow      map[string]bool // the same: nobody answers in time
 	during    func()          // while a run is being started
 	noCancel  error
 	started   []started
@@ -64,6 +65,9 @@ func (h *standIn) Start(ctx context.Context, task string, input any, priority in
 		h.during()
 	}
 	if h.silent {
+		return "", context.DeadlineExceeded
+	}
+	if h.slow[in.Dispatch] {
 		return "", context.DeadlineExceeded
 	}
 	if h.refuse[in.Dispatch] {
@@ -297,6 +301,26 @@ func TestOneBadDispatchDoesNotHoldUpTheOthers(t *testing.T) {
 	}
 	if got := b.state(bad); got != "failed processing_failed t" {
 		t.Errorf("after the fifth time: %s", got)
+	}
+}
+
+// A Hatchet that is short of processor time lets some through and not others.
+func TestAStartThatOnlyTakesTooLongNeverFailsAJob(t *testing.T) {
+	b := newBench(t)
+	slow := b.job(jobs.Waiting)
+	b.h.slow = map[string]bool{b.last(slow): true}
+	for n := range 8 {
+		b.job(jobs.Normal) // these go out
+		b.sender.round(t.Context())
+		b.exec(`update processing.dispatches set due = now(), last_failed = last_failed - interval '1 minute' where job = $1`, slow)
+		if got := b.state(slow); got != "checking" {
+			t.Fatalf("after %d times: %s", n+1, got)
+		}
+	}
+	b.h.slow = nil
+	b.sender.round(t.Context())
+	if n := b.text(`select count(*)::text from processing.dispatches where job = $1 and run is not null`, slow); n != "1" {
+		t.Errorf("when Hatchet has time again: %s runs", n)
 	}
 }
 

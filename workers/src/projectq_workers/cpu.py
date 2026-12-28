@@ -7,7 +7,7 @@ Hatchet's SDK starts a helper process that imports this file again: an engine lo
 
 import tempfile
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -36,17 +36,19 @@ class CpuSettings(node.NodeSettings):
 
 
 class Listens(Protocol):
-    """engine.md's `listen`, and whether it is loaded."""
+    """engine.md's `listen`, and how the engine is (link.Kept)."""
 
     def loaded(self) -> bool: ...
+    def gone(self) -> bool: ...
     def listen(self, sound: Path, stop: Event) -> Recognition: ...
 
 
 def limit(order: Given) -> float:
     """Seconds. A CPU needs about a third of a recording's length; a hard one can take several times what its length
-    suggests, and an engine that was killed for the one before is loaded first (docs/engine.md)."""
+    suggests, and on a busy server everything takes several times as long. An engine that was killed for the one before
+    is loaded first (docs/engine.md)."""
     assert isinstance(order, RecognizeOrder)
-    return 300 + 6 * order.duration / 1000
+    return link.LOADING + 6 * order.duration / 1000
 
 
 class Ears:
@@ -62,13 +64,17 @@ class Ears:
         while (engine := self._take()) is None:
             if a.stop.wait(0.1):
                 raise Stopped
-            if time.monotonic() > end:
+            if time.monotonic() > end and self._gone():
                 raise Fault("recognize", "engine_failed", True, "no engine is loaded")
         try:
             yield engine
         finally:
             with self._lock:
                 self._free.append(engine)
+
+    def _gone(self) -> bool:
+        with self._lock:
+            return all(engine.gone() for engine in self._free)
 
     def _take(self) -> Listens | None:
         with self._lock:
@@ -109,8 +115,8 @@ def main() -> None:
     engine = Engine1(settings.engine1_root, settings.engine1_python, settings.quran)
     listeners = [Listener(engine, f"engine-{n + 1}") for n in range(settings.engines)]
     ears, control = Ears(listeners), settings.control(engine.build)
-    ready: dict[str, Callable[[], bool]] = {f"engine-{n + 1}": e.loaded for n, e in enumerate(listeners)}
-    node.run("cpu", settings, lambda hatchet: tasks(hatchet, ears, control), len(listeners), ready, [control])
+    engines = {f"engine-{n + 1}": engine for n, engine in enumerate(listeners)}
+    node.run("cpu", settings, lambda hatchet: tasks(hatchet, ears, control), len(listeners), engines, [control])
 
 
 logs.setup("cpu")

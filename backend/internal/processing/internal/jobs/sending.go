@@ -24,8 +24,9 @@ func (j *Jobs) Sent(ctx context.Context, dispatch uuid.UUID, run string) error {
 const mostStarts = 5
 
 // StartFailed notes that Hatchet did not take a Dispatch. It goes behind the others. When others went out since it last
-// failed, the fault is its own and not Hatchet's: it waits a minute, and after the fifth time what it is for fails.
-func (j *Jobs) StartFailed(ctx context.Context, dispatch uuid.UUID) (own bool, err error) {
+// failed, the fault is its own and not Hatchet's: it waits a minute, and after the fifth time what it is for fails. But not
+// when nobody answered: a slow Hatchet lets some through and not others, and that says nothing about this one.
+func (j *Jobs) StartFailed(ctx context.Context, dispatch uuid.UUID, answered bool) (own bool, err error) {
 	return inTx(ctx, j, func(q *queries.Queries) (bool, error) {
 		s, err := lock(ctx, q, dispatch)
 		if err != nil || s.dispatch.Stopped != nil || s.dispatch.Run != nil {
@@ -38,7 +39,7 @@ func (j *Jobs) StartFailed(ctx context.Context, dispatch uuid.UUID) (own bool, e
 			}
 		}
 		n, err := q.StartFailed(ctx, queries.StartFailedParams{ID: dispatch, ItsOwnFault: own})
-		if err != nil || n < mostStarts {
+		if err != nil || n < mostStarts || !answered {
 			return own, err
 		}
 		return own, s.giveUp(ctx, q, "internal", true, nil)

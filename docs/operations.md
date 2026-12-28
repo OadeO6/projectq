@@ -78,9 +78,10 @@ Rules:
 - **`/readyz` answers only on the internal side** (localhost, later the private network), never through the public address: its detail describes our insides. Neither endpoint shows a secret.
 - **The workers answer the same pair**, on their internal side. Their `/readyz` names each engine, or the renderer, and says whether it is loaded; and `hatchet`: whether Hatchet takes this worker's heartbeats. That comes from the helper process of Hatchet's SDK, over localhost, because the SDK's own status stays `HEALTHY` for a worker that Hatchet refuses (tested).
 - **A worker connects to Hatchet once its engines, or its renderer, are loaded.** Before, it would be handed work that it cannot do. Until then `/readyz` says what is missing, and the log why.
-- **A worker ends itself for a trouble it does not get out of**, with status 1, once it has finished and delivered what it had (`node.py`). Whoever runs it must start it again, always (`deployment.md`). There are two:
+- **A worker ends itself for a trouble it does not get out of**, with status 1, once it has finished and delivered what it had (`node.py`). Whoever runs it must start it again, always (`deployment.md`). There are three:
   - Hatchet does not know it any more, for a minute: its database was lost or restored, or the token changed, and the SDK would try for ever with what it was given at its start. A new start registers anew, with the token that is in the file by then. The worker asks Hatchet itself: "no such run" and "not with this token" are the answers of one that is well. While Hatchet is away, or answers `INTERNAL` because its own database is away, the worker stays and finds back by itself.
-  - An engine has not been loaded for 5 minutes. It takes 70 to 90 s, also after every cancel.
+  - An engine is gone for 5 minutes: it ends before it is loaded, again and again, or has been loading for half an hour. It takes 70 to 90 s, also after every cancel, and on a server without processor time to spare several times as long; one that still loads is waited for.
+  - The control plane does not know it any more, for a minute: its key was taken away. It would use up the tries of each job it is handed.
 
 ## What counts as trouble
 
@@ -99,6 +100,40 @@ Rules:
 | **Quality of a build** | after a release, the share of results needing review, of uncertain captions, or of "no recitation found" moves well away from the build before | wrong captions are the worst outcome (R4); a release can cause them without crashing anything |
 | **Upkeep** | a disk over 80 %; a backup older than 26 hours; a certificate expiring within 14 days | |
 | **Callers** | API errors over 1 % in 5 minutes; many refused keys or rate limits from one place | |
+
+## Our time limits, and what they do when only the server is slow [read and changed 2026-12-28]
+
+On 2026-12-27 and 28 this server had no processor time to spare for hours: load 60 to 130 on 4 cores, 60 % taken by the host. Several limits fired with nothing broken. Production can get there too, so each was looked at for that case: is it safe when it fires for no fault, and does one see it? Five were not safe and are changed: four in **bold**, and what a caller hears whose request did not arrive in time.
+
+| Limit | Where | When it fires though nothing is broken | Safe | Seen by |
+|---|---|---|---|---|
+| **10 s** for every question to Hatchet; it was 2 s for "is it there?" | `dispatch/sender.go`, `reconciler.go` | the round ends, the next comes 1 to 10 s later. With 2 s nothing at all would have been sent for as long as Hatchet took longer than that | yes, since 2026-12-28 | "sending stopped", "cannot look after the runs"; the checker's "Sending is stuck" |
+| 10 s for a start | `dispatch/sender.go` | Hatchet may have taken it: the next try has the same key and finds that run. **It is not held against the Dispatch**: before, a start that timed out six times while others went out failed its job | yes | "a start failed" |
+| 2 minutes of silence | `dispatch/reconciler.go` and the queries | nothing by itself: work is sent again only when Hatchet has also lost or ended its run | yes | "sent again", `dispatches_sent_again_total` |
+| 1 minute without a round of the reconciler | the same | the silence of the nodes counts for nothing for the next 2 minutes: later, never wrong | yes |  |
+| 5 s for an answer on a loop's own connection | `db/lead.go` | the lock is given back, and the loop leads again a second later, here or in another copy. A round is made each time before the next question, so the work goes on | yes | "not leading: the database connection failed" |
+| 25 s until Postgres ends the session of a leader that went silent | `db/lead.go` | it is the system's network code that answers, not our program: a busy server does not make it fire | yes | the same |
+| 30 s for a worker's message, then it is said again | `control.py` | the control plane may have taken it: the second one changes nothing | yes | "the control plane does not answer" |
+| 20 s between a worker's reports | `attempt.py` | later reports; see the 2 minutes of silence | yes |  |
+| 30 s without a heartbeat to Hatchet (its own limit; it beats every 4 s, and 5.5 s were seen) | Hatchet | it hands the run to another node while the first goes on. Both work, the first result counts, the other is `late`. On a CPU that costs time; **before a paid call is made twice for it, M2 must look at this** | for a CPU, yes; for a paid call not yet looked at | two Attempts of one Dispatch |
+| 60 s in which Hatchet is well and does not know a worker | `node.py` | the worker takes nothing new, delivers what it has, ends, and is started again | yes | "this worker ends, to be started again" |
+| **5 minutes without an engine, but only when it is gone; one that loads has half an hour** | `engine1/link.py` | before, whatever waited for an engine that was slow to load failed, three times over, and so did its job. The renderer took 85 s at a load of 100, and 4 s on a quiet server | yes, since 2026-12-28 | "does not load any more" |
+| **Rendering 10 minutes** (it was 2), **preparing 60** (20), **listening half an hour and 6 times the length** (5 minutes and 6 times) | `light.py`, `cpu.py` | the Attempt ends as `timed_out` and is tried again, three times in all. A tool or an engine that hangs is noticed that much later: that is the price | yes, since 2026-12-28 | "the attempt failed", `timed_out` |
+| 10 s, twice in a row: the check whether Hatchet is there, and then a connection of our own to it | `dispatch/hatchet.go`, `CheckEngine` | a new client of Hatchet's SDK takes the place of the old one, which cannot be closed | yes, but it only grows: 2 connections after 4 h 43 min under this load, 1 after 16 h with 35 changes of `/readyz` | the connections to Hatchet of the backend |
+| A transaction: 10 s | `db.Serving`, as Postgres's `transaction_timeout`; waiting for a lock counts | Postgres ends the connection and undoes the transaction; a caller hears 500 `internal`, `retryable`, a worker 503, a loop goes on in its next round | yes: nothing was done, and the same again is one job, one Attempt, one result (`TestManyAtOnce` repeats what was cut off, and every rule holds) | `db_transactions_failed_total{why="too_long"}`; an ERROR line with 25P04 |
+| Opening a connection to Postgres: 5 s | `db.Open`, `ConnectTimeout` | as above, before anything was done. On 2026-12-28 all 26 creates that two runs of `TestManyAtOnce` lost were this limit, at load 74 to 95; in a later run, at load 118, creates were lost to the 10 s as well | yes | `db_transactions_failed_total{why="no_connection"}` |
+| Commit and rollback: 5 s | `db.InTx`, `endLimit` | we do not know whether it was stored, and say 500 or 503 | yes, because every move may be said twice: a create finds its job by its key, a result its own answer | the same ERROR line, "commit:" |
+| A readiness check: 2 s | `health.limit` | `/readyz` says 503 and "no answer within 2s" of a dependency that is only slow, and is well again 5 s later | yes: nothing acts on it. Restarts look only at `/healthz`, which asks nobody | `dependency_up`, and one line "readiness changed" each time |
+| Reading `/metrics` from the database: 2 s | `checker.Metrics` | `dispatch_oldest_due_seconds` and `jobs_open` are missing from that answer. They are never shown as 0 | yes, but whoever watches must take a missing line for trouble, not for calm | the lines are missing |
+| Is the file in storage: 10 s | `uploads.answer` | the caller who said "uploaded" hears 500, `retryable`; the loop ends its round and goes on behind that job in the next | yes: only a clear "not there" lets a job expire, never silence | a WARN line "cannot look for uploads", once |
+| Storing a Recognition: 20 s | `processing.putLimit` | the worker hears 503, keeps its result and says it again. The file of the first try may be there all the same, a few kB that nobody reads | yes: the row is written once, whichever try gets there | an ERROR line `store_recognition` |
+| A request's headers 10 s, the whole request 30 s | `cmd/server`, `reading` | 408 `request_incomplete`, `retryable`. Until 2026-12-28 it was 400 `bad_request`, not retryable: a caller would have given up a good job | yes, since then | `http_request_duration_seconds{status="408"}` |
+| A stream's sign of life: every 15 s | `httpapi.silence` | nothing: it is sent late. If a question to the database fails, the stream ends and the client connects again | yes: every event is the whole job | an ERROR line "a stream broke off" |
+| Stopping: 7 s for open requests | `cmd/server`, `grace` | requests are cut off, and their transactions undone | yes: the same again | a WARN line "requests cut off" |
+| An upload's address: 1 hour, its job: 1½ hours | `uploads.AddressLife`, `patience` | nothing that starvation of the server brings about; a client that is slow for an hour and a half must make a new job | yes: the job says `expired` | the job's event |
+| A worker's addresses: 30 min | `processing.fileLife` | storage answers 403, and the worker asks for new ones with the same key | yes: the same Attempt | nothing to see |
+
+The whole path passed its five cases at a load of 100 (`tests/test_path.py`, 2026-12-28): nothing lost, nothing done twice, every caption right. A drill that starves the processors on purpose was considered and is not made: that run was one.
 
 ## How the owner hears of it
 
