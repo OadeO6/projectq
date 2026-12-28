@@ -8,14 +8,14 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from email.message import Message
 from pathlib import Path
 from typing import IO, Any, TextIO
 
 import pytest
 
-from tests.local import ROOT, SECRETS, dev_settings, eventually
+from tests.local import ROOT, SECRETS, dev_settings, eventually, log_lines
 from tests.test_api import api, ask
 from tests.test_workers import ENGINE, Node
 
@@ -60,6 +60,23 @@ def cpu(light: Node, tmp_path: Path) -> Iterator[Node]:
     made.end()
 
 
+Start = Callable[..., Node]
+
+
+@pytest.fixture
+def start() -> Iterator[Start]:
+    """Starts nodes, and ends them whatever happens."""
+    made: list[Node] = []
+
+    def started(name: str, folder: Path, **more: Any) -> Node:
+        made.append(node(name, folder, **more))
+        return made[-1]
+
+    yield started
+    for one in reversed(made):
+        one.end()
+
+
 def video(file: Path) -> bytes:
     """7 s of a noise that nobody has heard before."""
     noise = ["-f", "lavfi", "-i", f"anoisesrc=seed={uuid.uuid4().int % 2**32}:duration=7:amplitude=0.1"]
@@ -78,9 +95,9 @@ def told(file: Path, title: str) -> bytes:
     return other.read_bytes()
 
 
-def send(file: bytes, *sources: str) -> str:
+def send(file: bytes, *sources: str, **more: Any) -> str:
     """As a caller does it. The id of its job."""
-    wanted = {"mode": "cpu", "outputs": {"captions": {"sources": sources}}}
+    wanted = {"mode": "cpu", "outputs": {"captions": {"sources": sources}}} | more
     wanted |= {"file": {"bytes": len(file), "type": "video/mp4"}}
     code, job = api("POST", "/v1/jobs", wanted, **{"idempotency-key": str(uuid.uuid4())})
     assert code == 201, job
@@ -146,6 +163,14 @@ def test_from_a_recording_to_its_captions(cpu: Node, tmp_path: Path) -> None:
     assert other["captions"][1]["text"] != made["captions"][1]["text"]
     assert len(cpu.heard()) == 1, "it was not listened to again"
 
+    # A last report that arrives after the result is answered, and changes nothing.
+    attempt = next(line["attempt"] for line in log_lines(cpu.log) if "attempt" in line)
+    late = {"n": 999, "at": first["since"], "stage": "decode"}
+    token = {"authorization": f"Bearer {(SECRETS / 'node_cpu-1').read_text()}", "content-type": "application/json"}
+    address = f"http://{dev_settings()['LISTEN_INTERNAL']}/node/v1/attempts/{attempt}/progress"
+    assert ask("POST", address, json.dumps(late).encode(), token) == (200, b'{"wanted":false}\n')
+    assert now(first["id"])["state"] == "completed"
+
     # Whoever knows the Recognition gets the file from storage.
     code, address = where(about["recognition"], "pickthall")
     assert code == 302 and json.loads(ask("GET", address)[1]) == other
@@ -167,32 +192,27 @@ def test_a_caller_who_cancels_stops_the_engine(cpu: Node, tmp_path: Path) -> Non
     assert ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"))["state"] == "completed", "the next one is heard"
 
 
-def test_a_recording_that_crashes_the_engine_fails_and_harms_no_other(light: Node, tmp_path: Path) -> None:
+def test_a_recording_that_crashes_the_engine_fails_and_harms_no_other(
+    light: Node, start: Start, tmp_path: Path
+) -> None:
     crashes = ENGINE.replace("    json.dump", "    os.path.exists('crash') and os._exit(9)\n    json.dump", 1)
-    cpu = node("cpu-1", tmp_path, engine=crashes)
-    try:
-        (cpu.root / "crash").touch()
-        job = ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"), 240)
-        assert job["state"] == "failed" and job["error"]["code"] == "processing_failed", job
-        assert len(cpu.heard()) == 3, "three tries"
-        (cpu.root / "crash").unlink()
-        assert ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"))["state"] == "completed"
-    finally:
-        cpu.end()
+    cpu = start("cpu-1", tmp_path, engine=crashes)
+    (cpu.root / "crash").touch()
+    job = ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"), 240)
+    assert job["state"] == "failed" and job["error"]["code"] == "processing_failed", job
+    assert len(cpu.heard()) == 3, "three tries"
+    (cpu.root / "crash").unlink()
+    assert ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"))["state"] == "completed"
 
 
-def test_a_node_that_is_killed_leaves_its_work_to_another(light: Node, tmp_path: Path) -> None:
+def test_a_node_that_is_killed_leaves_its_work_to_another(light: Node, start: Start, tmp_path: Path) -> None:
     """Hatchet notices within half a minute."""
-    first = node("cpu-1", tmp_path)
+    first = start("cpu-1", tmp_path)
     (first.root / "hold").touch()
     job = send(video(tmp_path / "video.mp4"), "yusuf_ali")
     eventually("the engine works", lambda: len(first.heard()) == 1)
     first.process.kill()
-    second = node("cpu-2", tmp_path)
-    try:
-        began = time.monotonic()
-        assert ended(job, 240)["state"] == "completed" and len(second.heard()) == 1
-        print(f"done elsewhere after {time.monotonic() - began:.0f} s")
-    finally:
-        first.end()
-        second.end()
+    second = start("cpu-2", tmp_path)
+    began = time.monotonic()
+    assert ended(job, 240)["state"] == "completed" and len(second.heard()) == 1
+    print(f"done elsewhere after {time.monotonic() - began:.0f} s")

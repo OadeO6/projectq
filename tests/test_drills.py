@@ -8,12 +8,13 @@ uv run pytest tests/test_drills.py --drill real -s     four real recordings thro
 uv run pytest tests/test_drills.py --drill sounds -s   our prepare gives the reference's sound: its recordings, the
                                                        smallest first, for as many SECONDS (60)
 
-With the running backend and its storage, on the whole path (tests/test_path.py):
+On the whole path (tests/test_path.py), with the running backend and its storage:
 
 --drill path      the four recordings of `real`, sent as a caller does; it needs the same as that one
 --drill frozen    a node of which nothing is heard for 12 s, and then for 2 minutes
 --drill restart   Hatchet, and then our backend, is started again with two jobs under way and two waiting
---drill quarter   our backend is away for 15 minutes while a node is handed a run
+
+--drill quarter   the control plane is away for 15 minutes while a node is handed a run: with the stand-in
 """
 
 import json
@@ -22,6 +23,7 @@ import signal
 import subprocess
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from threading import Event
 
@@ -33,8 +35,8 @@ from projectq_workers.fault import Fault
 
 from tests.local import ROOT, eventually
 from tests.plane import Plane
-from tests.test_path import captions, ended, node, now, send, video
-from tests.test_workers import Node, new_id, of, recognize, sender, to_hear
+from tests.test_path import Start, captions, ended, now, send, video
+from tests.test_workers import OURS, Node, new_id, of, recognize, sender, status, to_hear
 
 REAL = ("video-8c2acdc3", "video-94cc8ec5", "video-2b51c511", "video-2981cb0b")
 COMPOSE = ["docker", "compose", "--env-file", "dev/.env", "-f", "dev/compose.yml"]
@@ -45,11 +47,19 @@ def drill(request: pytest.FixtureRequest) -> Callable[[str], None]:
     def wanted(name: str) -> None:
         if request.config.getoption("--drill") != name:
             pytest.skip(f"a drill: --drill {name}")
+        request.getfixturevalue("alone")
 
     return wanted
 
 
+def owned() -> None:
+    """`dev/run` may be a link to the setup of another worktree, which somebody else is using."""
+    linked = [name for name in ("dev/run", "dev/.env") if (ROOT / name).is_symlink()]
+    assert not linked, "this setup is not ours to stop"
+
+
 def compose(*command: str) -> None:
+    owned()
     subprocess.run([*COMPOSE, *command], cwd=ROOT, check=True, capture_output=True)
 
 
@@ -189,23 +199,26 @@ def test_hatchet_loses_its_database(drill: Callable[[str], None], tmp_path: Path
         plane.close()
 
 
-def test_real_recordings_on_the_whole_path(drill: Callable[[str], None], tmp_path: Path) -> None:
+def test_real_recordings_on_the_whole_path(drill: Callable[[str], None], start: Start, tmp_path: Path) -> None:
     drill("path")
     results = Path(os.environ["REFERENCE"]) / "results"
-    nodes = [node("light-1", tmp_path), node("cpu-1", tmp_path, engine=None)]
-    try:
-        for name in REAL:
-            reference = json.loads((results / name / "result.json").read_text())
-            began = time.monotonic()
-            job = ended(send(Path(reference["about"]["file"]).read_bytes(), "yusuf_ali"), 1200)
-            made = captions(job, "yusuf_ali")
-            want = recognition(reference["json"], {"engine": "0", "build": "b", "models": "m", "mode": "cpu"})
-            assert [(c["start"], c["end"]) for c in made["captions"]] == [(c.start, c.end) for c in want.captions], name
-            took = time.monotonic() - began
-            print(f"{name}: {len(made['captions'])} captions at the reference's times, {took:.0f} s after it was sent")
-    finally:
-        for one in nodes:
-            one.end()
+    start("light-1", tmp_path)
+    start("cpu-1", tmp_path, engine=None)
+    for name in REAL:
+        reference = json.loads((results / name / "result.json").read_text())
+        began = time.monotonic()
+        file = Path(reference["about"]["file"]).read_bytes()
+        job = ended(send(file, "yusuf_ali", force=True), 1200)  # force: also when this backend knows the sound
+        assert not job["outputs"]["captions"]["made_by"]["reused"]
+        want = recognition(reference["json"], {"engine": "0", "build": "b", "models": "m", "mode": "cpu"})
+        for made, meant in zip(captions(job, "yusuf_ali")["captions"], want.captions, strict=True):
+            words = want.words[meant.first : meant.last + 1]
+            assert made["words"] == [[w.start, w.end] for w in words], name
+            spans = [(f"{v['surah']}:{v['ayah']}", range(v["words"][0], v["words"][1] + 1)) for v in made["verses"]]
+            refs = [f"{verse}:{n}" for verse, numbers in spans for n in numbers]
+            assert refs == [w.ref for w in words if w.ref[0].isdigit()], name  # the others are of a formula
+        took = time.monotonic() - began
+        print(f"{name}: the reference's {len(want.words)} words and times, {took:.0f} s after it was sent")
 
 
 def to_all(program: int, what: signal.Signals) -> None:
@@ -221,14 +234,16 @@ def to_all(program: int, what: signal.Signals) -> None:
     for one in family:
         family += children.get(one, [])
     for one in family:
-        os.kill(one, what)
+        with suppress(ProcessLookupError):
+            os.kill(one, what)
 
 
-def test_a_node_that_freezes(drill: Callable[[str], None], tmp_path: Path) -> None:
-    """As one whose network is cut, or whose machine hangs: nothing is heard of it, and then it goes on."""
+def test_a_node_that_freezes(drill: Callable[[str], None], start: Start, tmp_path: Path) -> None:
+    """As one whose machine hangs: nothing is heard of it, and then it goes on. A cut network is another thing: there
+    the engine goes on working."""
     drill("frozen")
-    light, first = node("light-1", tmp_path), node("cpu-1", tmp_path)
-    others: list[Node] = []
+    start("light-1", tmp_path)
+    first = start("cpu-1", tmp_path)
     try:
         (first.root / "hold").touch()
         job = send(video(tmp_path / "video.mp4"), "yusuf_ali")
@@ -244,71 +259,79 @@ def test_a_node_that_freezes(drill: Callable[[str], None], tmp_path: Path) -> No
         eventually("the engine works", lambda: len(first.heard()) == 2, 120)
         to_all(first.process.pid, signal.SIGSTOP)
         silent = time.monotonic()
-        others.append(node("cpu-2", tmp_path))
+        second = start("cpu-2", tmp_path)
         done = captions(ended(job, 240), "yusuf_ali")
+        assert len(second.heard()) == 1
         print(f"done elsewhere {time.monotonic() - silent:.0f} s after the silence began")
         time.sleep(max(0, silent + 120 - time.monotonic()))
-        to_all(first.process.pid, signal.SIGCONT)
-        (first.root / "hold").unlink()
-        time.sleep(90)  # it delivers too late, and finds back to Hatchet or ends to be started again
-        assert captions(now(job), "yusuf_ali") == done, "one result counts"
-        others.pop().end()
-        if first.process.poll() is not None:
-            assert first.process.returncode == 1
-            print("it ended by itself, to be started again")
-            others.append(node("cpu-1", tmp_path / "again"))
-        assert ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"))["state"] == "completed", "it works again"
     finally:
-        for one in (*others, first, light):
-            one.end()
+        to_all(first.process.pid, signal.SIGCONT)
+    (first.root / "hold").unlink()
+    second.end()
+
+    def back() -> bool:
+        return first.process.poll() is not None or first.ask("/readyz")[0] == 200
+
+    eventually("it finds back to Hatchet, or ends to be started again", back, 240)
+    assert captions(now(job), "yusuf_ali") == done, "one result counts"
+    if first.process.poll() is not None:
+        assert first.process.returncode == 1
+        print("it ended by itself, to be started again")
+        first = start("cpu-1", tmp_path / "again")
+    before = len(first.heard())
+    assert ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"))["state"] == "completed", "it works again"
+    assert len(first.heard()) == before + 1
 
 
 @pytest.mark.parametrize("what", ["hatchet", "backend"])
-def test_a_restart_loses_nothing_and_repeats_nothing(drill: Callable[[str], None], tmp_path: Path, what: str) -> None:
+def test_a_restart_loses_nothing_and_repeats_nothing(
+    drill: Callable[[str], None], start: Start, tmp_path: Path, what: str
+) -> None:
     drill("restart")
-    nodes = [node(name, tmp_path) for name in ("light-1", "cpu-1", "cpu-2")]
-    try:
-        for one in nodes[1:]:
-            (one.root / "hold").touch()
-        jobs = [send(video(tmp_path / "video.mp4"), "yusuf_ali") for _ in range(4)]
-        eventually("two are under way", lambda: all(len(one.heard()) == 1 for one in nodes[1:]), 120)
-        if what == "hatchet":
-            compose("restart", "hatchet-engine")
-        else:
-            backend("stop")
-            time.sleep(5)
-            backend("start")
-        for one in nodes[1:]:
-            (one.root / "hold").unlink()
-        assert [ended(job, 240)["state"] for job in jobs] == ["completed"] * 4
-        assert sum(len(one.heard()) for one in nodes[1:]) == 4, "none was heard twice"
-    finally:
-        for one in nodes:
-            one.end()
-
-
-def test_the_backend_is_away_while_a_run_is_handed_out(drill: Callable[[str], None], tmp_path: Path) -> None:
-    drill("quarter")
-    light = node("light-1", tmp_path)
-    nodes = [light]
-    try:
-        job = send(video(tmp_path / "video.mp4"), "yusuf_ali")
-        eventually("it waits for a node", lambda: now(job)["state"] == "queued", 120)
-        backend("stop")
-        nodes.append(node("cpu-1", tmp_path))
-        time.sleep(15 * 60)
-        assert not nodes[1].heard() and nodes[1].process.poll() is None
-        backend("start")
-        assert ended(job, 240)["state"] == "completed" and len(nodes[1].heard()) == 1
-    finally:
-        backend("start")
-        for one in nodes:
-            one.end()
-
-
-def backend(what: str) -> None:
-    """Of this worktree's setup."""
-    if what == "start":
-        subprocess.run(["make", "up"], cwd=ROOT, check=True, capture_output=True)
+    start("light-1", tmp_path)
+    nodes = [start(name, tmp_path) for name in ("cpu-1", "cpu-2")]
+    for one in nodes:
+        (one.root / "hold").touch()
+    jobs = [send(video(tmp_path / "video.mp4"), "yusuf_ali") for _ in range(4)]
+    eventually("two are under way", lambda: all(len(one.heard()) == 1 for one in nodes), 120)
+    if what == "hatchet":
+        compose("restart", "hatchet-engine")
     else:
-        os.kill(int((ROOT / "dev/run/backend.pid").read_text()), signal.SIGTERM)
+        restart_backend()
+    for one in nodes:
+        (one.root / "hold").unlink()
+    assert [ended(job, 240)["state"] for job in jobs] == ["completed"] * 4
+    assert sum(len(one.heard()) for one in nodes) == 4, "none was heard twice"
+
+
+def test_the_control_plane_is_away_while_a_run_is_handed_out(drill: Callable[[str], None], tmp_path: Path) -> None:
+    """With the stand-in, which answers nothing but 503. The run waits with its node, and uses up none of its tries."""
+    drill("quarter")
+    plane = Plane(tmp_path)
+    plane.ours = OURS
+    node = Node("cpu", tmp_path, of(plane, tmp_path))
+    try:
+        to_hear(plane)
+        plane.fail = [503] * 100_000
+        control = sender()
+        run = recognize(control, new_id())
+        eventually("the node asks for the order", lambda: len(plane.fail) < 100_000)
+        time.sleep(15 * 60)
+        assert status(control, run) == "RUNNING" and not node.heard() and node.process.poll() is None
+        plane.fail = []
+        eventually("it is heard and delivered", lambda: len(plane.said("result")) == 1, 60)
+        eventually("the run is done", lambda: status(control, run) == "COMPLETED")
+        assert len(plane.said("start")) == 1 and not plane.said("failure"), "one Attempt"
+    finally:
+        node.end()
+        plane.close()
+
+
+def restart_backend() -> None:
+    """That of this worktree's setup, as it is: `make up` would build it anew."""
+    owned()
+    pid, run = int((ROOT / "dev/run/backend.pid").read_text()), ROOT / "dev/run"
+    os.kill(pid, signal.SIGTERM)
+    eventually("the backend has ended", lambda: not Path(f"/proc/{pid}").exists(), 60)
+    subprocess.run(["make", "up"], cwd=ROOT, check=True, capture_output=True)
+    assert int((run / "backend.pid").read_text()) != pid

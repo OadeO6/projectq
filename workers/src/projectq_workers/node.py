@@ -24,7 +24,7 @@ from hatchet_sdk.utils.api_auth import create_authorization_header
 from pydantic import Field
 
 from projectq_workers import metrics, traces
-from projectq_workers.control import Control
+from projectq_workers.control import Away, Control
 from projectq_workers.engine1 import link
 from projectq_workers.settings import Settings
 
@@ -32,7 +32,8 @@ log = logging.getLogger(__name__)
 
 LOOK = 5.0
 LOST = 60.0
-"""Seconds in which Hatchet is well and this worker is not connected. Its own way back takes about 10."""
+"""Seconds in which Hatchet is well and this worker is not connected (its own way back takes about 10), or in which the
+control plane does not take its token."""
 
 
 class NodeSettings(Settings):
@@ -61,20 +62,33 @@ def run(
     work: Callable[[Hatchet], list[BaseWorkflow[Any]]],
     slots: int,
     loaded: Checks,
+    controls: list[Control],
 ) -> None:
     """Until SIGTERM: then the worker takes nothing new, finishes what it has and delivers it, and ends.
 
-    It connects to Hatchet once everything of `loaded` is there: before, it would be handed work that it cannot do."""
+    It connects to Hatchet once everything of `loaded` is there and the control plane knows it: before, it would be
+    handed work that it cannot do, and use up the tries of jobs that others could have done.
+
+    controls: what the tasks of `work` speak through."""
     traces.setup(part, settings.node_name, settings.build, settings.traces_endpoint)
     port = _free_port()
+
+    def unknown() -> bool:
+        return any(control.unknown for control in controls)
+
     hatchet = settings.hatchet(health=port)
-    metrics.serve(settings.listen_internal, settings.build, loaded | {"hatchet": lambda: connected(port)})
+    introduced = Event()
+    checks = loaded | {"control plane": lambda: introduced.is_set() and not unknown()}
+    metrics.serve(settings.listen_internal, settings.build, checks | {"hatchet": lambda: connected(port)})
     while not all(is_there() for is_there in loaded.values()):
         time.sleep(0.2)
+    introduce(controls[0])
+    introduced.set()
     # Not earlier: from here on SIGTERM is the SDK's, and before its worker runs it does nothing.
     worker = hatchet.worker(settings.node_name, slots=slots, workflows=work(hatchet))
     ended = Event()
     troubles = [Trouble("Hatchet is well and does not know it", LOST, lambda: not connected(port) and knows(hatchet))]
+    troubles.append(Trouble("the control plane does not know it any more", LOST, unknown))
     troubles += [
         Trouble(f"{name} does not load any more", link.GONE, _not(is_there)) for name, is_there in loaded.items()
     ]
@@ -82,6 +96,19 @@ def run(
     worker.start()
     if ended.is_set():
         sys.exit(1)  # nobody asked it to end: also one who restarts only what failed starts it again
+
+
+def introduce(control: Control) -> None:
+    """Waits until the control plane is there and knows this worker."""
+    said = 0.0
+    while True:
+        try:
+            return control.introduce()
+        except Away as error:
+            if time.monotonic() > said + 60:
+                said = time.monotonic()
+                log.warning("no work is taken yet: the control plane", extra={"cause": str(error)})
+        time.sleep(LOOK)
 
 
 def _not(is_there: Callable[[], bool]) -> Callable[[], bool]:
@@ -129,7 +156,9 @@ def end_in_trouble(troubles: list[Trouble], ended: Event) -> None:
 
     Hatchet does not know this worker any more when its database was lost or restored, or the token changed: the SDK
     would try for ever with what it was given at its start. A new start registers anew. While Hatchet is away or ill
-    nothing ends: the SDK finds back. And a node whose engine is gone would take work and let it run out of time."""
+    nothing ends: the SDK finds back. A node whose engine is gone would take work and let it run out of time, and one
+    that the control plane does not know any more would use up the tries of each job it is handed: started again, both
+    wait before they take any."""
     while not ended.wait(LOOK):
         for trouble in troubles:
             if not trouble.is_so():

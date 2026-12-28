@@ -158,7 +158,8 @@ def main() -> None:
     light = Light(preparing.prepare, renderer.render, settings.renderer)
     preparer, rendering = settings.control(settings.build), settings.control(settings.renderer)
     ready = {"renderer": renderer.loaded}
-    node.run("light", settings, lambda hatchet: tasks(hatchet, light, preparer, rendering), settings.slots, ready)
+    controls = [preparer, rendering]
+    node.run("light", settings, lambda hatchet: tasks(hatchet, light, *controls), settings.slots, ready, controls)
 
 
 logs.setup("light")

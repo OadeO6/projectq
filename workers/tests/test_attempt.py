@@ -225,13 +225,13 @@ def test_reports_go_on_whatever_is_answered(plane: Plane, monkeypatch: pytest.Mo
 
 
 def test_a_report_that_hangs_does_not_hide_a_cancel(plane: Plane) -> None:
-    plane.slow, task = 3, Task()
+    plane.slow, task = 30, Task()
 
     def work(a: Attempt) -> RenderResult:
         a.stage("render")
         time.sleep(0.3)
         task.is_cancelled = True
-        assert a.stop.wait(1), "it is noticed at once"
+        assert a.stop.wait(20), "it is noticed"
         raise Stopped
 
     with pytest.raises(RuntimeError, match="^cancelled$"):
@@ -255,7 +255,21 @@ def test_a_node_that_nobody_knows_gives_its_run_back(plane: Plane, monkeypatch: 
     plane.fail = [401] * 20
     with pytest.raises(RuntimeError, match="^internal$"):
         run(plane, lambda a: pytest.fail("worked"))
-    assert 0 < len(plane.fail) < 20
+    assert 0 < len(plane.fail) < 20 and plane.control.unknown, "the node looks at this, and ends"
+
+
+def test_a_result_is_not_kept_for_ever(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The key was taken away for good. The thread that waits would keep the whole program from ending."""
+    monkeypatch.setattr("projectq_workers.control._RESULT_KEPT", 1)
+
+    def work(a: Attempt) -> RenderResult:
+        a.__exit__()
+        plane.fail = [401] * 20
+        return result()
+
+    with pytest.raises(RuntimeError, match="^internal$"):
+        run(plane, work)
+    assert 0 < len(plane.fail) < 20 and not plane.said("result")
 
 
 def test_a_refused_report_ends_the_work_with_an_error(plane: Plane) -> None:

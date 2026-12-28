@@ -20,6 +20,8 @@ _AGAIN = {408, 429}  # and every 5xx: nobody has looked at the message
 _NOT_KNOWN = {401, 403}
 _ENOUGH = 5  # answers that break the contract
 _KNOWN_WITHIN = 60  # seconds: a key that is being replaced is known by then
+_NOBODYS = "019b4a10-7c00-7a14-8000-000000000014"  # always the same, to be recognised in the backend's log
+_RESULT_KEPT = 3600  # seconds without a key that is known: by then somebody else has done the work
 
 
 Meanwhile = Callable[[float], None]
@@ -42,35 +44,52 @@ class Unknown(Away):
 class Refused(Fault):
     """A message that is not taken. The same again would be refused again."""
 
+    answer = ""
+    """The control plane's own code for why."""
+
 
 class Control:
     def __init__(self, address: str, token: Path, node: str, build: str) -> None:
         self._address, self._token, self._node, self._build = address.rstrip("/"), token, node, build
         self._http = urllib3.PoolManager(maxsize=16, retries=False, timeout=urllib3.Timeout(connect=5, read=30))
+        self.unknown = False
+        """Our token was not taken when we last heard from the control plane."""
+
+    def introduce(self) -> None:
+        """Does it know us, by our token and our name? Asked before any work is taken, with a start for a Dispatch that
+        nobody made: whoever knows us says that there is none. Unknown when not, Away when nobody answers."""
+        nobodys = Start(dispatch=_NOBODYS, key=_NOBODYS, node=self._node, build=self._build)
+        try:
+            self._ask("/node/v1/start", nobodys, ORDER.validate_json)
+        except Refused as error:
+            if error.answer != "unknown_dispatch":  # a wrong address says 404 as well
+                raise Unknown(error.message) from None
 
     def start(self, dispatch: str, key: str, meanwhile: Meanwhile) -> Order:
         """The order for a Dispatch, or `unwanted`. The same key again: the same Attempt, with fresh addresses."""
         message = Start(dispatch=dispatch, key=key, node=self._node, build=self._build)
         # Nothing is lost yet: a node that is not known must not sit on work that another could do.
-        return self._until_answered("/node/v1/start", message, ORDER.validate_json, meanwhile, _KNOWN_WITHIN)
+        return self._until_answered("/node/v1/start", message, ORDER.validate_json, _KNOWN_WITHIN, meanwhile)
 
     def progress(self, attempt: str, said: Progress) -> bool:
         """Is the Attempt still wanted? Asked once: Away when nobody answers."""
         return self._ask(f"/node/v1/attempts/{attempt}/progress", said, Standing.model_validate_json).wanted
 
     def result(self, attempt: str, found: BaseModel) -> Receipt:
-        return self._until_answered(f"/node/v1/attempts/{attempt}/result", found, Receipt.model_validate_json)
+        path = f"/node/v1/attempts/{attempt}/result"
+        return self._until_answered(path, found, Receipt.model_validate_json, _RESULT_KEPT)
 
     def failure(self, attempt: str, why: Failure) -> Receipt:
-        return self._until_answered(f"/node/v1/attempts/{attempt}/failure", why, Receipt.model_validate_json)
+        path = f"/node/v1/attempts/{attempt}/failure"
+        return self._until_answered(path, why, Receipt.model_validate_json, _KNOWN_WITHIN)
 
     def _until_answered[T](
         self,
         path: str,
         message: BaseModel,
         read: Callable[[bytes], T],
+        known_within: float,
         meanwhile: Meanwhile = time.sleep,
-        known_within: float = math.inf,
     ) -> T:
         """Keeps the message until somebody answers: that is how work survives a lost connection, and a new key.
 
@@ -110,7 +129,12 @@ class Control:
         if answer.status >= 500 or answer.status in _AGAIN:
             raise Away(f"status {answer.status}")
         if answer.status in _NOT_KNOWN:
-            raise Unknown(f"status {answer.status}: our token is not taken")
+            why = _refused(path, answer.status, answer.data).message
+            if not self.unknown:
+                log.warning("the control plane does not take our token", extra={"path": path, "cause": why})
+            self.unknown = True
+            raise Unknown(why)
+        self.unknown = False
         if answer.status != 200:
             raise _refused(path, answer.status, answer.data)
         try:
@@ -136,4 +160,6 @@ def _refused(path: str, status: int, body: bytes) -> Refused:
         error = Refusal.model_validate_json(body).error
     except ValidationError:  # not from our control plane: something stands in between
         return Refused(step, "internal", False, f"refused with status {status}")
-    return Refused(step, "internal", error.retryable, f"refused with status {status}: {error.code}: {error.message}")
+    refused = Refused(step, "internal", error.retryable, f"refused with status {status}: {error.code}: {error.message}")
+    refused.answer = error.code
+    return refused
