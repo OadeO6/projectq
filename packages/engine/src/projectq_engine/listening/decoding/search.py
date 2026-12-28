@@ -12,7 +12,7 @@ from numba import njit
 from numpy.typing import NDArray
 
 from projectq_engine.listening.likelihood.aligned import SURE
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.writing import NOTHING, Symbols, Writing
 from projectq_engine.quran import Quran, Verse
 

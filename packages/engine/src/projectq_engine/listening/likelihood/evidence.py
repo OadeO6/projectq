@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 from projectq_engine.listening.likelihood.fit import NOT_THERE, Fit, Letters
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 
 SURE = 4.0
 """By how much letters must stand out to be there on their own evidence. Of 393 true verses 97 in 100 reach it, or 99

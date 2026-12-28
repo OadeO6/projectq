@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.writing import NOTHING
 
 SURE = -1.9

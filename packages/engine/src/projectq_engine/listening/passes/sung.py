@@ -11,26 +11,21 @@ from typing import Literal
 
 from projectq_engine.listening.decoding.plausible import too_fast
 from projectq_engine.listening.likelihood.evidence import LESS_SURE
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.passes.recording import Recording, first_after, last_before
-from projectq_engine.listening.passes.runs import LAST_LETTER, Bar, joined
+from projectq_engine.listening.passes.runs import FASTEST, SLOWEST, Bar, inside_or_a_letter, most_letters
 from projectq_engine.listening.sound.flow import Interval
-from projectq_engine.listening.words import SUNG, Word, in_time
-from projectq_engine.listening.writing import ROW
+from projectq_engine.listening.words import SUNG, Word
+from projectq_engine.listening.writing import ROW, rows
 
 Kind = Literal["goes on", "leads", "repeats"]
 _ENOUGH: dict[Kind, float] = {"goes on": 5.0, "leads": 5.0, "repeats": 6.5}
 """How much words must stand out. The right ones are 5 to 8 above others. A repetition has less that speaks for it."""
 
-_AROUND = 0.12
-"""Seconds on both sides of a word that are its own."""
 _SHORTEST = 1.5
-_MOST_FOUND = 4
-"""Stretches in which words are found, for a whole recording however long it is (docs/engine.md)."""
 _BACK, _BACK_FROM_NEXT, _ON_FROM_NEXT = 7, 8, 2
 _MOST_WORDS = 8
-_FASTEST_TRIED, _AT_LEAST = 22, 3
-"""Letters in a second, and three more. As in `runs`, no reason is known for the numbers from the shortest on."""
+"""No reason is known for the numbers up to here."""
 _PART, _PART_STEP = 1.2, 0.5
 """Seconds. Words may fill only the beginning of a stretch or its end: parts of 1.2, 1.7, 2.2 s ... are tried, if the
 whole stretch holds something."""
@@ -42,7 +37,7 @@ _STAYS, _ONE_MORE, _MOST_MORE = 1.0, 3.0, 2
 """How much better a word at the edge must go on than others would (`Fit.of_more`), to stay, and to be added; and how
 many are added. Whether one or two words are sung is not seen in the fit of all together (57:18 has two that sound
 nearly the same)."""
-_FEWEST_LETTERS, _SLOWEST, _FASTEST = 6, 1.0, 14.0
+_FEWEST_LETTERS = 6
 _ANY = Bar(likely=-99, stands_out=-99, stricter=False)
 
 
@@ -61,19 +56,10 @@ class _Sung:
 
 
 def with_sung_words(words: list[Word], recording: Recording) -> list[Word]:
-    words = in_time(words)
-    for _ in range(_MOST_FOUND):
-        for stretch in recording.without_word(words, _AROUND, _AROUND, _SHORTEST):
-            new = _sung_in(stretch, words, recording)
-            if new:
-                words = in_time([*words, *new])
-                break
-        else:
-            break
-    return words
+    return recording.filled(words, _SHORTEST, _words_in)
 
 
-def _sung_in(stretch: Interval, words: Sequence[Word], recording: Recording) -> list[Word]:
+def _words_in(stretch: Interval, words: Sequence[Word], recording: Recording) -> list[Word]:
     recited = recording.recited(words)
     before, after = last_before(recited, stretch[0] + 0.5), first_after(recited, stretch[1] - 0.5)
     candidates = _candidates(before, after, recording)
@@ -92,11 +78,11 @@ def _sung_in(stretch: Interval, words: Sequence[Word], recording: Recording) -> 
 
     sung = best.sung
     start, end = sung.part
-    numbers = recording.second() if sung.by_second else recording.numbers
+    numbers = recording.second if sung.by_second else recording.numbers
     chosen = _with_right_edges(sung, numbers, after, recording)
-    letters = len(joined(recording.runs.letters(chosen)))
+    letters = len(recording.writing.letters_of(chosen))
     speed = letters / max(0.3, end - start)
-    if not sung.worth[0] or letters < _FEWEST_LETTERS or not _SLOWEST <= speed <= _FASTEST:
+    if not sung.worth[0] or letters < _FEWEST_LETTERS or not SLOWEST <= speed <= FASTEST:
         return []
     if sung.kind != "repeats":
         if recording.said_beside(chosen, words, start, end):
@@ -109,7 +95,7 @@ def _sung_in(stretch: Interval, words: Sequence[Word], recording: Recording) -> 
     times = match.times()
     if sung.by_second and too_fast([Word(*timed) for timed in times], recording.writing):
         return []
-    return [Word(n, max(s, start - 0.1), max(min(e, end + 0.1), s + LAST_LETTER), SUNG) for n, s, e in times]
+    return [Word(*timed, SUNG) for timed in inside_or_a_letter(times, (start - 0.1, end + 0.1))]
 
 
 def _candidates(before: Word | None, after: Word | None, recording: Recording) -> list[tuple[range, Kind]]:
@@ -151,12 +137,12 @@ def _best(
     best: _Sung | None = None
     most = -99.0
     for part in parts:
-        rows = _rows(part, recording)
-        stretch = recording.numbers[rows]
+        first, stop = _rows(part)
+        stretch = recording.numbers[first:stop]
         if len(stretch) < 10:
             continue
-        longest = int(_FASTEST_TRIED * (len(stretch) * ROW)) + _AT_LEAST
-        lettered = [(words, kind, joined(recording.runs.letters(words))) for words, kind in candidates]
+        longest = most_letters(len(stretch) * ROW)
+        lettered = [(words, kind, recording.writing.letters_of(words)) for words, kind in candidates]
         lettered = [(words, kind, letters) for words, kind, letters in lettered if 3 <= len(letters) <= longest]
         if not lettered:
             continue
@@ -166,7 +152,7 @@ def _best(
             for (words, kind, _), stands_out in zip(lettered, recording.fit.of_many(stretch, every), strict=True)
         ]
         if not any(sung.worth[0] for sung in found):
-            by_second = [each - LESS_SURE for each in recording.fit.of_many(recording.second()[rows], every)]
+            by_second = [each - LESS_SURE for each in recording.fit.of_many(recording.second[first:stop], every)]
             found = [
                 _Sung(sung.words, sung.kind, part, stands_out, by_second=True)
                 if stands_out > sung.stands_out and _is_near(sung, before, after)
@@ -180,8 +166,8 @@ def _best(
     return _Best(best, most) if best else None
 
 
-def _rows(part: Interval, recording: Recording) -> slice:
-    return slice(max(0, int((part[0] - 0.1) / ROW)), min(len(recording.numbers), int((part[1] + 0.1) / ROW) + 1))
+def _rows(part: Interval) -> tuple[int, int]:
+    return rows(part[0] - 0.1, part[1] + 0.1)
 
 
 def _is_near(sung: _Sung, before: Word | None, after: Word | None) -> bool:
@@ -196,11 +182,12 @@ def _is_near(sung: _Sung, before: Word | None, after: Word | None) -> bool:
 
 def _with_right_edges(sung: _Sung, numbers: Numbers, after: Word | None, recording: Recording) -> range:
     """Without words at the edges that others would fit as well, and with the next ones that fit clearly better."""
-    quran, writing, runs = recording.quran, recording.writing, recording.runs
-    stretch, words = numbers[_rows(sung.part, recording)], sung.words
+    quran, writing = recording.quran, recording.writing
+    first, stop = _rows(sung.part)
+    stretch, words = numbers[first:stop], sung.words
 
     def goes_on(run: range, number: int, at_end: bool) -> float:
-        return recording.fit.of_more(stretch, joined(runs.letters(run)), writing.letters(number), at_end)
+        return recording.fit.of_more(stretch, writing.letters_of(run), writing.letters(number), at_end)
 
     while len(words) > 1:
         last, first = goes_on(words[:-1], words[-1], at_end=True), goes_on(words[1:], words[0], at_end=False)
@@ -210,14 +197,14 @@ def _with_right_edges(sung: _Sung, numbers: Numbers, after: Word | None, recordi
             words = words[1:]
         else:
             break
-    most = int(_FASTEST_TRIED * (sung.part[1] - sung.part[0])) + _AT_LEAST
+    most = most_letters(sung.part[1] - sung.part[0])
     for _ in range(_MOST_MORE if sung.kind != "leads" else 0):
         longer = quran.run(words[0], len(words) + 1)
         if longer is None or len(longer) > _MOST_WORDS + _MOST_MORE:
             break
         if sung.kind == "repeats" and after and longer[-1] > after.number + 1:
             break
-        if len(joined(runs.letters(longer))) > most or goes_on(words, longer[-1], at_end=True) < _ONE_MORE:
+        if len(writing.letters_of(longer)) > most or goes_on(words, longer[-1], at_end=True) < _ONE_MORE:
             break
         words = longer
     return words

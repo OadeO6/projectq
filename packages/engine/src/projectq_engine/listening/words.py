@@ -3,10 +3,14 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from projectq_engine.listening.writing import ROW
 from projectq_engine.quran import Quran
 
 CONTINUES = 6.0
 """Seconds. Two words that follow each other in the Quran belong together if there is no more time between them."""
+LAST_LETTER = 0.06
+"""Seconds that a word goes on after the row of its last letter."""
+
 SEARCH, LEAPS, GAPS, READ, UNITS, SUNG, EDGES = "search", "leaps", "gaps", "read", "units", "sung", "edges"
 """What finds words: the search, and the passes after it that put words in (`passes/order.py`)."""
 
@@ -68,8 +72,7 @@ def as_passages(words: Iterable[Word], quran: Quran) -> list[Passage]:
             if (soon and of_formula == last_of_formula) or (of_formula and quran.same_surah(word.number, last.number)):
                 passages[-1].words.append(word)
                 continue
-        formula = next((name for name, its in quran.formulas.items() if word.number in its), "")
-        passages.append(Passage([word], formula))
+        passages.append(Passage([word], quran.formula_of(word.number)))
     return passages
 
 
@@ -92,3 +95,23 @@ def follow_each_other(words: Sequence[Word]) -> bool:
 def without(passages: Iterable[Passage], dropped: set[Word]) -> list[Passage]:
     left = [Passage([w for w in passage.words if w not in dropped], passage.formula) for passage in passages]
     return [passage for passage in left if passage.words]
+
+
+# Words that are looked for by their letters
+
+Timed = tuple[int, float, float]
+"""The number of a word, and when it begins and ends."""
+
+
+def times(words: Iterable[int], letters: Iterable[int], rows: Sequence[int]) -> list[Timed]:
+    """Of each word: from its first letter to its last. letters: how many each has. rows: of each letter."""
+    found, at = [], 0
+    for number, count in zip(words, letters, strict=True):
+        found.append((number, rows[at] * ROW, rows[at + count - 1] * ROW + LAST_LETTER))
+        at += count
+    return found
+
+
+def as_words(timed: Iterable[Timed], by: str) -> list[Word]:
+    """None of them shorter than a letter."""
+    return [Word(number, start, max(end, start + LAST_LETTER), by) for number, start, end in timed]

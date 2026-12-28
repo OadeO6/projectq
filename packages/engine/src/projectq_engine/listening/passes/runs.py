@@ -1,18 +1,18 @@
 """Which words of the Quran, one after the other, stand in a stretch of sound? Several runs are tried, and the one that
 stands out most is taken."""
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 import numpy as np
 
 from projectq_engine.listening.likelihood.spots import Spots, spotted
-from projectq_engine.listening.models.main import Numbers
-from projectq_engine.listening.writing import ROW, Symbols, Writing
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.words import LAST_LETTER, Timed, times
+from projectq_engine.listening.writing import ROW, Writing, rows
 from projectq_engine.quran import Quran
 
-LAST_LETTER = 0.06
-"""Seconds that a word goes on after the row of its last letter."""
 _LONGEST_RUN = 8
 """Words. No reason is known for the number."""
 _FASTEST, _AT_LEAST = 22, 3
@@ -28,6 +28,10 @@ _LONG_RUN, _CLEAR_THERE = 8, 4.0
 _NEARER, _FAR = 0.12, 20
 """What a word of distance from the words around takes from a run, up to 20 words. It decides between words that sound
 the same, like the two `wa-la` of 5:2. No reason is known for the numbers."""
+
+SLOWEST, FASTEST = 1.0, 14.0
+"""Letters in a second that a pass believes, which are more than anybody recites: the edges of a stretch are uncertain.
+No reason is known for the two."""
 
 Run = tuple[range, int]
 """Words, and how many letters of the first one are left out."""
@@ -53,13 +57,8 @@ class Match:
     rows: list[int]
     """Of the recording, for each letter."""
 
-    def times(self) -> list[tuple[int, float, float]]:
-        """Of each word: from its first letter to its last."""
-        found, at = [], 0
-        for number, count in zip(self.words, self.letters, strict=True):
-            found.append((number, self.rows[at] * ROW, self.rows[at + count - 1] * ROW + LAST_LETTER))
-            at += count
-        return found
+    def times(self) -> list[Timed]:
+        return times(self.words, self.letters, self.rows)
 
 
 class Runs:
@@ -89,8 +88,8 @@ class Runs:
     ) -> Match | None:
         """The run that stands out most in these seconds, if one is over the bar. near: words that would follow from
         the words around; of two that sound the same, the one nearer to these is taken."""
-        first = max(0, int(start / ROW))
-        stretch = numbers[first : min(len(numbers), int(end / ROW) + 1)]
+        first, stop = rows(start, end)
+        stretch = numbers[first:stop]
         if len(stretch) < 8:
             return None
         seconds = len(stretch) * ROW
@@ -99,11 +98,12 @@ class Runs:
         best: Match | None = None
         most = 0.0
         for words, missing in runs:
-            parts = self.letters(words, missing)
+            parts = [self._writing.letters(number) for number in words]
+            parts[0] = parts[0][missing:]
             count = sum(map(len, parts))
-            if not 3 <= count <= int(_FASTEST * seconds) + _AT_LEAST:
+            if not 3 <= count <= most_letters(seconds):
                 continue
-            likely, rows = spotted(stretch, joined(parts))
+            likely, found = spotted(stretch, np.concatenate(parts))
             if likely < likely_enough:
                 continue
             even = round(count / 2) * 2
@@ -115,15 +115,33 @@ class Runs:
             away = min((abs(edge - word) for word in near for edge in (words[0], words[-1])), default=0)
             worth = stands_out - _NEARER * min(away, _FAR)
             if stands_out >= clear_enough and (best is None or worth > most):
-                best = Match(words, likely, stands_out, [len(p) for p in parts], [first + row for row in rows])
+                best = Match(words, likely, stands_out, [len(p) for p in parts], [first + row for row in found])
                 most = worth
         return best
 
-    def letters(self, words: Iterable[int], missing: int = 0) -> list[Symbols]:
-        """Of each word. missing: how many of the first are left out."""
-        parts = [self._writing.letters(number) for number in words]
-        return [parts[0][missing:], *parts[1:]]
+
+def most_letters(seconds: float) -> int:
+    """With which words are looked for in so much sound."""
+    return int(_FASTEST * seconds) + _AT_LEAST
 
 
-def joined(parts: Sequence[Symbols]) -> Symbols:
-    return np.concatenate(parts)
+def by_letters(words: Iterable[int], start: float, seconds: float, writing: Writing) -> list[Timed]:
+    """Nobody hears where they are: one after the other, each with a part of the time by its letters."""
+    words = list(words)
+    letters = [len(writing.letters(number)) for number in words]
+    found = []
+    for number, count in zip(words, letters, strict=True):
+        length = seconds * count / sum(letters)
+        found.append((number, start, start + length))
+        start += length
+    return found
+
+
+def inside(timed: Iterable[Timed], room: Interval) -> list[Timed]:
+    """No earlier and no later than there is room for them."""
+    return [(number, max(start, room[0]), min(end, room[1])) for number, start, end in timed]
+
+
+def inside_or_a_letter(timed: Iterable[Timed], room: Interval) -> list[Timed]:
+    """The same, but a word that begins at the very end of the room has the time of a letter."""
+    return [(number, max(start, room[0]), max(min(end, room[1]), start + LAST_LETTER)) for number, start, end in timed]

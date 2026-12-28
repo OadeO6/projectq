@@ -9,7 +9,7 @@ import numpy as np
 from numba import njit
 from numpy.typing import NDArray
 
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.writing import Symbols
 
 Letters = Symbols | Sequence[int]

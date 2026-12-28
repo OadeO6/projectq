@@ -7,9 +7,9 @@ word of a passage, and before its first one, a few words more are looked for (`_
 from collections.abc import Sequence
 
 from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording
-from projectq_engine.listening.passes.runs import LAST_LETTER, Bar, Match
+from projectq_engine.listening.passes.runs import Bar, Match, inside
 from projectq_engine.listening.sound.flow import Interval
-from projectq_engine.listening.words import EDGES, READ, Passage, Word, as_passages, in_time
+from projectq_engine.listening.words import EDGES, READ, Passage, Word, as_passages, as_words, in_time
 
 _MOST_MISSING, _FURTHEST = 6, 8.0
 """Words and seconds between two passages. No reason is known for the numbers."""
@@ -95,8 +95,8 @@ def _spread(words: range, sound: Sequence[Interval]) -> list[Word]:
             passed += b - a
         return sound[-1][1]
 
-    times = [(number, at(n * each), at((n + 1) * each)) for n, number in enumerate(words)]
-    return [Word(number, start, max(end, start + LAST_LETTER), EDGES) for number, start, end in times]
+    timed = [(number, at(n * each), at((n + 1) * each)) for n, number in enumerate(words)]
+    return as_words(timed, EDGES)
 
 
 # Beyond the edges of a passage
@@ -142,6 +142,4 @@ def _beyond(room: Interval, runs: Sequence[range | None], said_twice: set[int], 
 
 
 def _words(match: Match, room: Interval) -> list[Word]:
-    """No earlier and no later than there is room for them."""
-    times = [(number, max(start, room[0]), min(end, room[1])) for number, start, end in match.times()]
-    return [Word(number, start, max(end, start + LAST_LETTER), EDGES) for number, start, end in times]
+    return as_words(inside(match.times(), room), EDGES)

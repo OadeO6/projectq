@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.quran import FORMULAS, Quran
 
 ROW = 0.02
@@ -19,6 +19,11 @@ NOTHING = 0
 
 Symbols = NDArray[np.int32]
 """Symbols of the main model by their number, one after the other."""
+
+
+def rows(start: float, end: float) -> tuple[int, int]:
+    """The first of these seconds, and the one after the last. A recording may have fewer."""
+    return max(0, int(start / ROW)), int(end / ROW) + 1
 
 
 class Writing:

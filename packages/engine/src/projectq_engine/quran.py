@@ -74,6 +74,10 @@ class Quran:
         self.words += words
         self.places += [Place(*verse, word) for word in range(1, len(words) + 1)]
 
+    def formula_of(self, word: int) -> str:
+        """The name of the formula that it is a word of, or ""."""
+        return next((name for name, words in self.formulas.items() if word in words), "")
+
     def is_formula(self, number: int) -> bool:
         return number >= self.count
 

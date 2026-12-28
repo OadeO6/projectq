@@ -7,7 +7,7 @@ import numpy as np
 
 from projectq_engine.listening.decoding.search import Stretch
 from projectq_engine.listening.likelihood.aligned import aligned
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.words import CONTINUES, Passage, Word
 from projectq_engine.listening.writing import ROW, Writing

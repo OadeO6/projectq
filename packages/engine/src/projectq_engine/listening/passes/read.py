@@ -11,11 +11,11 @@ from dataclasses import dataclass
 
 from projectq_engine.listening.likelihood.spots import Spot
 from projectq_engine.listening.passes.recording import Recording, first_after, last_before
-from projectq_engine.listening.passes.runs import LAST_LETTER, Bar, Match, joined
+from projectq_engine.listening.passes.runs import FASTEST, SLOWEST, Bar, Match, by_letters, inside_or_a_letter
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import alike
-from projectq_engine.listening.words import READ, Word, in_time
-from projectq_engine.listening.writing import ROW, Symbols
+from projectq_engine.listening.words import LAST_LETTER, READ, Timed, Word, in_time, times
+from projectq_engine.listening.writing import ROW, Symbols, rows
 
 _BEFORE, _HELD = 0.15, 0.5
 """Seconds before and after a word that are its own."""
@@ -33,8 +33,6 @@ _LEAST_HITS = 5
 _ENOUGH = [(9, 0.6), (6, 0.75), (12, 0.4)]
 """Hits, and the part of the text that they must explain. Twelve in a row are enough also where the rest is garbled."""
 _MOST_WORDS = 14
-_SLOWEST, _FASTEST = 1.0, 14.0
-"""Letters in a second."""
 _ONCE_MORE, _NOT_LATER = 4, 10
 """Words back from the last one. The text may begin with up to 4 that were found already; and a reciter goes back up to
 10 when he repeats."""
@@ -69,15 +67,12 @@ def with_read_words(words: list[Word], recording: Recording) -> list[Word]:
         if seen[int(stretch[0] // 600)] > _MOST_IN_TEN_MINUTES:
             continue
         read = max(0.0, stretch[0] - _AROUND), min(recording.length, stretch[1] + _AROUND)
-        text = recording.readings.of_stretch(*read)
+        text = recording.readings.of_part(*read)
         letters = recording.writing.letters_in(text)
         if len(letters) >= _FEWEST_LETTERS:
             new = _near_others(stretch, read, letters, found, recording) or _anywhere(stretch, text, letters, recording)
             found += [Word(*timed, READ) for timed in new]
     return in_time(found)
-
-
-Timed = tuple[int, float, float]
 
 
 # Near the words that are there
@@ -106,9 +101,9 @@ def _near_others(
         new = _first_part([number for number in range(run.first, run.last + 1) if number not in there][:_MOST_WORDS])
         if new and quran.run(new[0], len(new)):
             new = _placed(new, before, after, stretch, recording)
-            letters = sum(len(recording.writing.letters(number)) for number in new)
+            letters = len(recording.writing.letters_of(new))
             seconds = max(0.3, stretch[1] - stretch[0])
-            if new and not recording.said_beside(new, words, *stretch) and _SLOWEST <= letters / seconds <= _FASTEST:
+            if new and not recording.said_beside(new, words, *stretch) and SLOWEST <= letters / seconds <= FASTEST:
                 timed = _timed(new, before, stretch, text, words, recording)
                 return [(number, start, max(end, start + LAST_LETTER)) for number, start, end in timed]
     return []
@@ -177,17 +172,17 @@ def _heard(new: list[int], before: Word | None, stretch: Interval, recording: Re
     """Where the main model hears these words. Half a second after a word is taken for its end, but the next one may
     begin there: earlier beginnings are tried, and taken only if the words stand out much more so."""
     start, end = stretch
-    numbers, letters = recording.beside_formulas, joined(recording.runs.letters(new))
+    numbers, letters = recording.beside_formulas, recording.writing.letters_of(new)
     here = best = recording.spots.between(numbers, start - 0.1, end + 0.1, letters, _OTHERS, least=1)
     if not here.rows or not before or start - before.end <= 0.12:
         return here
     since = start - 0.2
     earliest = max(before.end - 0.05, start - 0.1 - _HELD - 0.2)
-    first_row, best_first_row = int(max(0, start - 0.1) / ROW), int(max(0, start - 0.1) / ROW)
+    first_row = best_first_row = rows(start - 0.1, end)[0]
     while since >= earliest - 1e-9:
         spot = recording.spots.between(numbers, since, end + 0.1, letters, _OTHERS, least=1)
         if spot.stands_out > best.stands_out + 1e-9:
-            best, best_first_row = spot, int(max(0, since) / ROW)
+            best, best_first_row = spot, rows(since, end)[0]
         since -= 0.1
     earlier = (
         best_first_row != first_row
@@ -210,7 +205,7 @@ def _with_word_before(
     it was said (39:55:8, `min` before `qabli`)."""
     quran, writing, start = recording.quran, recording.writing, stretch[0]
     missing = new[0] - 1
-    more = alike(joined(recording.runs.letters(new)), text).before
+    more = alike(writing.letters_of(new), text).before
     if more < 2 or missing < 0 or quran.verse(missing) != quran.verse(new[0]):
         return []
     if before and before.number == missing and start - before.end < 1.0:
@@ -224,7 +219,7 @@ def _with_word_before(
     if abs(more - count) > max(2, round(0.3 * count)):
         return []
     longer = [missing, *new]
-    letters = joined(recording.runs.letters(longer))
+    letters = writing.letters_of(longer)
     spot = recording.spots.between(recording.beside_formulas, start - 0.1, stretch[1] + 0.1, letters, _OTHERS)
     if not spot.rows:
         return []
@@ -236,25 +231,17 @@ def _with_word_before(
 
 
 def _by_rows(words: Sequence[int], rows: Sequence[int], recording: Recording) -> list[Timed]:
-    letters = [len(recording.writing.letters(number)) for number in words]
-    return Match(range(words[0], words[-1] + 1), 0, 0, letters, [*rows]).times()
+    return times(words, [len(recording.writing.letters(number)) for number in words], rows)
 
 
 def _spread(words: Sequence[int], stretch: Interval, recording: Recording) -> list[Timed]:
     """Nobody hears where they are: they share the sound, by their letters."""
     start, end = stretch
-    counts = [len(recording.writing.letters(number)) for number in words]
+    letters = len(recording.writing.letters_of(words))
     parts = [(max(a, start), min(b, end)) for a, b in recording.flow.units(0.12) if min(b, end) - max(a, start) > 0.05]
     sound = sum(b - a for a, b in parts) or max(0.3, end - start)
-    speed = max(3.0, min(10.0, sum(counts) / sound))
-    seconds = min(sound, sum(counts) / speed)
-    found = []
-    now = start + 0.1
-    for number, count in zip(words, counts, strict=True):
-        length = seconds * count / sum(counts)
-        found.append((number, now, now + length))
-        now += length
-    return found
+    speed = max(3.0, min(10.0, letters / sound))
+    return by_letters(words, start + 0.1, min(sound, letters / speed), recording.writing)
 
 
 # Anywhere in the Quran
@@ -269,7 +256,7 @@ class _Named:
 def _anywhere(stretch: Interval, text: str, letters: Symbols, recording: Recording) -> list[Timed]:
     """Several verses that the text could be from, and the one that the main model hears best."""
     quran = recording.quran
-    named = recording.tables.candidates.places_of(text)
+    named = recording.candidates.places_of(text)
     if not named:
         return []
     found = []
@@ -303,8 +290,7 @@ def _anywhere(stretch: Interval, text: str, letters: Symbols, recording: Recordi
     most = max(f.match.stands_out for f in found)
     tied = [f for f in found if f.match.stands_out >= most - _A_TIE]
     chosen = max(tied, key=lambda f: (f.votes, f.match.stands_out)).match
-    start, end = stretch
-    return [(number, max(s, start - 0.1), max(min(e, end + 0.1), s + LAST_LETTER)) for number, s, e in chosen.times()]
+    return inside_or_a_letter(chosen.times(), (stretch[0] - 0.1, stretch[1] + 0.1))
 
 
 def _match(runs: Sequence[range], stretch: Interval, recording: Recording) -> Match | None:
@@ -324,11 +310,11 @@ def _best_part(words: range, stretch: Interval, recording: Recording) -> Match |
         return None
     # A short part stands out most. It gets more words as long as each of them goes on better than others would.
     numbers, longer = recording.beside_formulas, match.words
-    first, end = max(0, int((stretch[0] - 0.2) / ROW)), min(len(numbers), int((stretch[1] + 0.2) / ROW) + 1)
+    first, stop = rows(stretch[0] - 0.2, stretch[1] + 0.2)
     while longer[-1] < words[-1]:
-        so_far = joined(recording.runs.letters(longer))
+        so_far = recording.writing.letters_of(longer)
         more = recording.writing.letters(longer[-1] + 1)
-        if recording.fit.of_more(numbers[first:end], so_far, more, at_end=True) < _ONE_MORE:
+        if recording.fit.of_more(numbers[first:stop], so_far, more, at_end=True) < _ONE_MORE:
             break
         longer = range(longer[0], longer[-1] + 2)
     return (_match([longer], stretch, recording) if longer != match.words else None) or match

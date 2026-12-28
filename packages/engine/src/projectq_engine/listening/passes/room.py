@@ -4,9 +4,10 @@ Three things must agree, none of which is enough by itself: sound that no word e
 left over there and resemble the word that should follow, and the main model, which finds its letters in that sound.
 """
 
-from difflib import SequenceMatcher
+import numpy as np
 
 from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import UNITS, Word, in_time
 
 _SHORTEST_UNIT, _ROOM = 1.0, 0.45
@@ -52,8 +53,7 @@ def with_half_read_words(words: list[Word], recording: Recording) -> list[Word]:
             left = _left_over(text, others, at_start)
             if len(left) < 2:
                 continue
-            blocks = SequenceMatcher(None, letters.tolist(), left, autojunk=False).get_matching_blocks()
-            same = sum(block.size for block in blocks)
+            same = alike(letters, np.array(left, np.int32)).count
             if same >= _SAME and same / min(len(letters), len(left) + 1) >= _RESEMBLES:
                 found.append(Word(number, round(room[0] + 0.02, 3), round(room[1] - 0.02, 3), UNITS))
     return in_time(found)

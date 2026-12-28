@@ -9,7 +9,7 @@ from projectq_engine.listening.decoding.retrieval import Formula, Retrieval, con
 from projectq_engine.listening.decoding.search import network, search
 from projectq_engine.listening.decoding.stretches import passages, with_edges
 from projectq_engine.listening.likelihood.aligned import aligned
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.texts import Texts
 from projectq_engine.listening.words import Passage, Word

@@ -13,10 +13,10 @@ from enum import Enum, auto
 import numpy as np
 
 from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording
-from projectq_engine.listening.passes.runs import LAST_LETTER, joined
+from projectq_engine.listening.passes.runs import FASTEST
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import InText
-from projectq_engine.listening.words import READ, UNITS, Word, in_time
+from projectq_engine.listening.words import LAST_LETTER, READ, UNITS, Word, in_time
 from projectq_engine.listening.writing import ROW
 
 _SHORTEST = 1.0
@@ -117,8 +117,8 @@ _EDGE = 0.1
 """Seconds around the unit in which a letter may still be."""
 _HELD = 0.6
 """Seconds to the next word that belong to the one before."""
-_FASTEST = 14.0
-"""Letters in a second, of four letters or more: between two or three there may be only 0.1 s."""
+_FEW = 4
+"""Letters. Fewer are never too fast: between two or three there may be only 0.1 s."""
 _STANDS_OUT = 1.5
 _ONE_LETTER = 0.3
 """How likely a word of one letter must be (the names of letters that begin a surah). No other test is possible."""
@@ -169,13 +169,13 @@ def _added(new: range, beside: Word, unit: Interval, words: Sequence[Word], reco
 
 def _aligned(new: range, beside: Word, room: Interval, at_the_edge: bool, recording: Recording) -> _Placed | _Not:
     """Where the letters of all of them are most likely together."""
-    numbers, spots, runs = recording.beside_formulas, recording.spots, recording.runs
+    numbers, spots, writing = recording.beside_formulas, recording.spots, recording.writing
     at_start = new[-1] < beside.number
     all_words = [*new, beside.number] if at_start else [beside.number, *new]
-    parts = runs.letters(all_words)
+    parts = [writing.letters(number) for number in all_words]
     around = _EDGE if at_the_edge else 0.0
     start, end = room[0] - (around if at_start else 0.0), room[1] + (0.0 if at_start else around)
-    rows = spots.between(numbers, start, end, joined(parts)).rows
+    rows = spots.between(numbers, start, end, writing.letters_of(all_words)).rows
     if not rows:
         return _Not.POSSIBLE
     ends = np.cumsum([len(part) for part in parts]).tolist()
@@ -194,13 +194,13 @@ def _aligned(new: range, beside: Word, room: Interval, at_the_edge: bool, record
         placed = [(number, first[n], min(room[1], until(n))) for n, number in enumerate(new, 1)]
         left = beside.start, min(beside.end, first[1]) if beside.end > beside.start else until(0)
 
-    letters, letters_beside = joined(runs.letters(new)), recording.writing.letters(beside.number)
+    letters, letters_beside = writing.letters_of(new), writing.letters(beside.number)
     if left[1] <= left[0] or any(end <= start for _, start, end in placed):
         return _Not.POSSIBLE
-    if len(letters_beside) >= 4 and len(letters_beside) / (left[1] - left[0]) > _FASTEST:
+    if len(letters_beside) >= _FEW and len(letters_beside) / (left[1] - left[0]) > FASTEST:
         return _Not.POSSIBLE
     since, till = placed[0][1], placed[-1][2]
-    if len(letters) >= 4 and len(letters) / (till - since) > _FASTEST:
+    if len(letters) >= _FEW and len(letters) / (till - since) > FASTEST:
         return _Not.POSSIBLE
     if len(letters) == 1:
         row = round(since / ROW)
@@ -232,8 +232,8 @@ def _beside(new: range, beside: Word, unit: Interval, recording: Recording) -> _
         if beside.length - taken < 0.15:
             taken = 0.0
         room += taken
-    letters = len(joined(recording.runs.letters(new)))
-    if room < needed or (letters >= 4 and letters / room > _FASTEST):
+    letters = len(recording.writing.letters_of(new))
+    if room < needed or (letters >= _FEW and letters / room > FASTEST):
         return None
     length = min(_A_WORD, max(0.12, room / len(new)))
     if at_start:

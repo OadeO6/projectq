@@ -3,7 +3,6 @@ is hard of hearing in other places. It is asked only where the main model is not
 """
 
 import json
-import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -12,9 +11,9 @@ import onnxruntime
 import torch
 from numpy.typing import NDArray
 
-from projectq_engine.listening.models import THREADS
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import THREADS, Numbers
 from projectq_engine.listening.sound import RATE, Samples
+from projectq_engine.listening.spelling import everyday
 
 _WINDOW, _STEP, _EDGE = 30 * RATE, 28 * RATE, 1.0
 """The model hears 30 s at a time. Of each window but the first, the first second is not used, and of each but the last,
@@ -121,30 +120,6 @@ def _quiet_place(sound: Samples, at: int, within: int) -> int:
         return at
     around = np.convolve(loud, np.ones(5) / 5, mode="same")[2:-2]
     return first + (int(np.argmin(around)) + 2) * step + step // 2
-
-
-_KASRA_YA = re.compile("(\u0650\u0651?|\u0651\u0650)\u0649")
-_LAST_ALEF = re.compile("\u0649([\u064b-\u065f]*)\u0670[\u064b-\u065f]*$")
-_ALEF_WITHIN = re.compile("\u0649([\u064b-\u065f]*)\u0670(?=[^\u064b-\u065f])")
-_ALEF, _MAQSURA, _YA = "\u0627", "\u0649", "\u064a"
-_FIRST_TO_ALEF = str.maketrans({"\u0671": _ALEF, "\u0640": None, "\u06e5": None, "\u06e6": None})
-"""An alef that joins words (wasla) is an alef. The line that joins letters, and small signs for a long vowel, go."""
-
-
-def everyday(text: str) -> str:
-    """Words in the Uthmani spelling, which this model writes, in the everyday one, which the main model and the reading
-    model write. Of the Quran's words 96 in 100 then have the same letters, instead of 82."""
-    return " ".join(_everyday(word.translate(_FIRST_TO_ALEF)) for word in text.split())
-
-
-def _everyday(word: str) -> str:
-    word = _KASRA_YA.sub(lambda m: m[0][:-1] + _YA, word)  # a ya without dots after an i is a ya
-    word = _LAST_ALEF.sub(
-        lambda m: _MAQSURA + m[1], word
-    )  # with a small alef it is a long a: at the end written so ...
-    word = _ALEF_WITHIN.sub(lambda m: _ALEF + m[1], word)  # ... and within a word as an alef
-    word = word.replace("\u0648\u0670", _ALEF).replace("\u0670", _ALEF)  # so is a waw with one, and one alone
-    return word.replace("\u0621\u064e" + _ALEF, "\u0622")  # a hamza, a and an alef are one letter
 
 
 def _columns(symbols: dict[str, int], own: list[str]) -> list[int | None]:

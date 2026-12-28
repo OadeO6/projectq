@@ -8,17 +8,13 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from numpy.typing import NDArray
 from transformers import Wav2Vec2ForCTC
 
-from projectq_engine.listening.models import THREADS
+from projectq_engine.listening.models import THREADS, Numbers
 from projectq_engine.listening.sound import RATE, Samples
 
 FRAME = 320
 """Samples that share one row of its numbers: 20 ms."""
-
-Numbers = NDArray[np.float32]
-"""A row for each 20 ms, and in it for each symbol the logarithm of how likely it is. The first symbol is no letter."""
 
 _WINDOW, _STEP, _EDGE = 40 * RATE, 36 * RATE, 2 * RATE
 """A long sound is heard in windows that share 4 s with the next. Of these, each gives the 2 s that are further from its

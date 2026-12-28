@@ -1,180 +1,32 @@
-"""The first words, of a made-up voice: a small Quran, and the numbers and the loudness that the voice would give. That
-real recordings give engine1-fork's words is shown by `python -m tests.parity steps` (docs/engine.md)."""
+"""The first words, of a made-up voice. That real recordings give engine1-fork's words is shown by `python -m
+tests.parity steps` (docs/engine.md)."""
 
 import json
-import re
-import unicodedata
 from collections.abc import Iterable
 from pathlib import Path
 
-import numpy as np
 import pytest
 from projectq_engine.listening.decoding.again import added
-from projectq_engine.listening.decoding.first import FirstWords
+from projectq_engine.listening.decoding.first import first_words
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
 from projectq_engine.listening.decoding.retrieval import consonants
 from projectq_engine.listening.decoding.search import Said, Stretch
 from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
+from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, Evidence
 from projectq_engine.listening.likelihood.fit import Fit
-from projectq_engine.listening.models.main import Numbers
 from projectq_engine.listening.sound import Samples
-from projectq_engine.listening.sound.flow import Flow
-from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import Passage, Word, one_after_the_other
-from projectq_engine.listening.writing import ROW, Writing, read
-from projectq_engine.quran import Quran, Verse
-
-TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
-SOME = [
-    (1, 1, 7),
-    (2, 253, 255),
-    (2, 266, 268),
-    (3, 88, 90),
-    (16, 97, 99),
-    (24, 3, 6),
-    (26, 7, 10),
-    (26, 102, 105),
-    (26, 120, 123),
-    (35, 1, 20),
-    (36, 1, 40),
-]
-SOME += [(surah, 1, 11) for surah in range(101, 115)]
-"""Surah, first and last ayah. In the whole Quran the search takes longer and finds the same."""
-
-
-@pytest.fixture(scope="module")
-def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """With the text, the main model's symbols and the spelling, as the folder of models has them."""
-    folder = tmp_path_factory.mktemp("tables")
-    kept = []
-    for line in TEXT.read_text(encoding="utf-8").splitlines():
-        verse = re.match(r"(\d+)\|(\d+)\|", line)
-        if verse and any(s == int(verse[1]) and first <= int(verse[2]) <= last for s, first, last in SOME):
-            kept.append(line)
-    (folder / "quran.txt").write_text("\n".join(kept), encoding="utf-8")
-    quran = Quran(folder / "quran.txt")
-    spelling = {f"{s}:{a}": [letters(quran.words[n]) for n in quran.numbers((s, a))] for s, a in quran.verses}
-    signs = sorted({c for words in spelling.values() for word in words for c in word})
-    symbols = {sign: number for number, sign in enumerate(["<pad>", "<s>", "</s>", "<unk>", "|", *signs])}
-    (folder / "symbols.json").write_text(json.dumps(symbols), encoding="utf-8")
-    (folder / "spelling.json").write_text(json.dumps(spelling), encoding="utf-8")
-    return folder
-
-
-@pytest.fixture(scope="module")
-def tables(folder: Path) -> Tables:
-    quran = Quran(folder / "quran.txt")
-    return Tables(quran, Writing(quran, folder / "symbols.json", folder / "spelling.json"))
-
-
-def letters(word: str) -> str:
-    """A word as the main model would write it if it knew no marks."""
-    word = word.replace("ٱ", "ا").replace("ـٰ", "ا")
-    return "".join(c for c in word if unicodedata.category(c) == "Lo" and "ء" <= c <= "ي")
-
-
-class Voice:
-    """Says one thing after the other, a letter in 0.1 s."""
-
-    def __init__(self, tables: Tables) -> None:
-        self.tables = tables
-        self.symbols: list[int] = []
-        """For each row the symbol that is said, or 0."""
-        self.clear: list[float] = []
-        """And how likely the model finds it. It takes most of the rest for nothing."""
-        self.loud: list[bool] = []
-        self.said: list[Word] = []
-        """The words with the times at which they are said."""
-
-    @property
-    def now(self) -> float:
-        return len(self.symbols) * ROW
-
-    def words(self, numbers: Iterable[int], clear: float = 0.95) -> "Voice":
-        for number in numbers:
-            start = self.now
-            for symbol in self.tables.writing.written(number).tolist():
-                self._sound([symbol, 0, 0, 0, 0], clear)
-            self.said.append(Word(number, start, self.now))
-            self._sound([self.tables.writing.gap, 0, 0, 0, 0], clear)
-        return self
-
-    def verse(self, surah: int, ayah: int, first: int = 1, last: int | None = None, clear: float = 0.95) -> "Voice":
-        return self.words(self.tables.quran.numbers((surah, ayah))[first - 1 : last], clear)
-
-    def formula(self, name: str) -> "Voice":
-        return self.words(self.tables.quran.formulas[name])
-
-    def talk(self, text: str) -> "Voice":
-        """What is not from the Quran."""
-        for word in text.split():
-            for symbol in [*self.tables.writing.letters_in(word).tolist(), self.tables.writing.gap]:
-                self._sound([symbol, 0, 0, 0, 0])
-        return self
-
-    def hold(self, seconds: float) -> "Voice":
-        """A sound in which no letter is heard."""
-        return self._sound([0] * round(seconds / ROW))
-
-    def pause(self, seconds: float) -> "Voice":
-        self._sound([0] * round(seconds / ROW))
-        self.loud[-round(seconds / ROW) :] = [False] * round(seconds / ROW)
-        return self
-
-    def _sound(self, symbols: list[int], clear: float = 0.95) -> "Voice":
-        self.symbols += symbols
-        self.clear += [clear] * len(symbols)
-        self.loud += [True] * len(symbols)
-        return self
-
-    @property
-    def numbers(self) -> Numbers:
-        clear = np.array(self.clear, np.float32)
-        likely = np.random.default_rng(1).uniform(1e-4, 1e-3, (len(clear), len(self.tables.writing.symbols)))
-        likely[:, 0] = 1 - clear
-        likely[np.arange(len(clear)), self.symbols] = np.where(
-            clear > 0, clear, likely[range(len(clear)), self.symbols]
-        )
-        return np.log(likely).astype(np.float32)
-
-    @property
-    def sound(self) -> Samples:
-        """As long as it should be, and otherwise only noise."""
-        return np.random.default_rng(1).normal(0, 0.1, len(self.symbols) * 320 + 400).astype(np.float32)
-
-    @property
-    def flow(self) -> Flow:
-        level = np.where(np.repeat(self.loud, 2), -20.0, -70.0).astype(np.float32)
-        return Flow(Measured(level, np.zeros_like(level), np.zeros_like(level)))
-
-
-def nobody(*_: Samples) -> Numbers:
-    raise AssertionError("this model is not needed here")
+from projectq_engine.listening.writing import Writing, read
+from projectq_engine.quran import Verse
+from voices import Answers, Voice, places
 
 
 def found(voice: Voice, second: Voice | None = None, copy: Voice | None = None) -> list[Word]:
     """second: as the second model hears it, if not in the same way. copy: a clearer copy, if one may be made."""
-    first = FirstWords(voice.tables, (lambda sound: copy.numbers) if copy else nobody)
-    return first.find(voice.sound, voice.numbers, voice.flow, lambda: (second or voice).numbers)
-
-
-def places(voice: Voice, words: Iterable[Word]) -> str:
-    """Their words, one after the other: "101:1:1-1 101:2:1-2"."""
-    parts: list[list[int]] = []
-    for word in sorted(words, key=lambda word: word.start):
-        if parts and word.number == parts[-1][-1] + 1 and _verse(voice, word.number) == _verse(voice, parts[-1][-1]):
-            parts[-1].append(word.number)
-        else:
-            parts.append([word.number])
-    of = voice.tables.quran.places
-    return " ".join(f"{of[p[0]].surah}:{of[p[0]].ayah}:{of[p[0]].word}-{of[p[-1]].word}" for p in parts)
-
-
-def _verse(voice: Voice, number: int) -> tuple[int, int]:
-    return voice.tables.quran.verse(number)
+    return first_words(voice.sound, voice.heard, Answers(voice, second, copy), voice.tables, Failures())
 
 
 def test_a_spelling_that_lacks_a_word_is_refused(tables: Tables, folder: Path) -> None:
@@ -401,14 +253,24 @@ def test_the_second_model_hears_a_recording_once_however_often_it_is_asked(
     voice = Voice(tables).verse(36, 12)
     for ayah in (13, 15, 17):  # each of them is asked about by itself
         voice.pause(1).verse(36, ayah, clear=0).pause(1).verse(36, ayah + 1)
-    heard = []
+    asked = Answers(voice, copy=voice)
+    first_words(voice.sound, voice.heard, asked, tables, Failures())
+    assert asked.times["second"] == 1
 
-    def second() -> Numbers:
-        heard.append(1)
-        return voice.numbers
 
-    FirstWords(tables, lambda copy: voice.numbers).find(voice.sound, voice.numbers, voice.flow, second)
-    assert len(heard) == 1
+def test_a_clearer_copy_that_fails_leaves_the_words_as_they_were(
+    tables: Tables, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def fails(_: Samples) -> Samples:
+        raise ValueError("no copy")
+
+    monkeypatch.setattr("projectq_engine.listening.decoding.first.enhanced", fails)
+    voice, failures = Voice(tables).verse(36, 12), Failures()
+    for ayah in range(13, 18):
+        voice.pause(0.5).verse(36, ayah, clear=0)
+    words = first_words(voice.sound, voice.heard, Answers(voice), tables, failures)
+    assert places(voice, words) == f"36:12:1-{tables.quran.length[(36, 12)]}"
+    assert failures.of == ["clearer copy"] and "clearer copy" in caplog.text
 
 
 def from_a_copy(voice: Voice, there: Iterable[int], verses: Iterable[Verse]) -> bool:

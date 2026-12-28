@@ -9,7 +9,7 @@ from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, 
 from projectq_engine.listening.likelihood.fit import likelihoods
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.words import Passage, Word, follow_each_other, in_time, one_after_the_other, without
-from projectq_engine.listening.writing import ROW, Writing
+from projectq_engine.listening.writing import Writing, rows
 from projectq_engine.quran import Quran, Verse
 
 _PHRASE = 3
@@ -117,7 +117,8 @@ class Comparison:
             self._writing.letters_of(w.number for w in in_time([*words, *around]))
             for words in (difference.free, difference.bound)
         )
-        stretch = self._evidence.numbers[max(0, int(start / ROW)) : int(end / ROW) + 1]
+        first, stop = rows(start, end)
+        stretch = self._evidence.numbers[first:stop]
         if min(len(ours), len(theirs)) < 2 or len(stretch) < max(len(ours), len(theirs)):
             return False
         if ours.tolist() == theirs.tolist():
@@ -136,10 +137,10 @@ class Comparison:
             return True
         if len(letters) < ENOUGH_LETTERS:
             return False
-        rows = max(0, int((start - _AROUND) / ROW)), int((end + _AROUND) / ROW) + 1
-        if self._evidence.stands_out(*rows, letters) < SURE:
+        inside = rows(start - _AROUND, end + _AROUND)
+        if self._evidence.stands_out(*inside, letters) < SURE:
             return False
-        only_by_second = self._evidence.has_second and self._evidence.by_main(*rows, letters) < SURE
+        only_by_second = self._evidence.has_second and self._evidence.by_main(*inside, letters) < SURE
         return not (only_by_second and out_of_place(words, ours, self._flow, self._quran, self._writing))
 
 

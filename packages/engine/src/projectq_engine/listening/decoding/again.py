@@ -7,7 +7,7 @@ from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, 
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import STEP
 from projectq_engine.listening.words import Passage, Word, in_time, one_after_the_other
-from projectq_engine.listening.writing import ROW, Writing, Written
+from projectq_engine.listening.writing import ROW, Writing, Written, rows
 from projectq_engine.quran import Quran, Verse
 
 _MUCH, _HALF = 12.0, 0.5
@@ -123,12 +123,11 @@ def added(
         if _against_the_text(run, before, after, flow, quran) or (not verses and len(run) < _ENOUGH):
             continue
         letters = writing.letters_of(word.number for word in run)
-        rows = max(0, int((start - 0.1) / ROW)), int((end + 0.1) / ROW) + 1
         if (
             not too_long(run, writing)
             and len(letters) >= ENOUGH_LETTERS
             and len(letters) / max(end - start, 0.05) <= FASTEST
-            and evidence.stands_out(*rows, letters) >= SURE
+            and evidence.stands_out(*rows(start - 0.1, end + 0.1), letters) >= SURE
         ):
             found.append(Passage(run))
     return sorted([*passages, *found], key=lambda passage: passage.start)

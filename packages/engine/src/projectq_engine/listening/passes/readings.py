@@ -1,20 +1,15 @@
-"""What the two models that write words made of a stretch of the recording, each stretch read once."""
+"""What the two models that write words made of parts of the recording, each part read once."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from functools import cache
 
-from projectq_engine.listening.models.reading import ReadingModel
-from projectq_engine.listening.models.second import SecondModel
-from projectq_engine.listening.sound import RATE, Samples
+from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.texts import alike
 from projectq_engine.listening.writing import Writing
 
-Read = Callable[[float, float, int], str]
-"""From, to, and how many ways the reading model follows (`ReadingModel.read`)."""
-ReadSecond = Callable[[float, float], str]
-
 AROUND = 0.3
-"""Seconds around a unit of sound that are read with it."""
+"""Seconds that are read on both sides of the part that is asked about."""
 _CAREFULLY, _QUICKLY = 5, 1
 _SHORT = 8.0
 """Seconds. The second model reads a unit that is shorter, if the search found a word in it: it reads that better. In
@@ -22,55 +17,65 @@ others (talk, a prayer that quotes a verse) the reading model is the one that th
 _A_WORD_IN_IT = 0.2
 _DENSE = 3.0
 """Letters in a second. If the second model writes fewer, it left out words, and the reading model reads the unit."""
-
-
-def of_sound(sound: Samples, reading: ReadingModel, second: SecondModel) -> tuple[Read, ReadSecond]:
-    def cut(start: float, end: float) -> Samples:
-        first = min(int(max(0, start) * RATE), len(sound))
-        return sound[first : max(first, min(int(end * RATE), len(sound)))]
-
-    return (
-        lambda start, end, ways: reading.read(cut(start, end), ways),
-        lambda start, end: second.read(cut(start, end)),
-    )
+_WRITTEN = 0.5
+"""The part of their letters that a model must write of words that are doubted. Of those that were never said it wrote
+none, or 0.23 at most, and all of a phrase to which the main model was deaf."""
+_IN_A_ROW = 2
+"""Letters. One alone is in nearly every text."""
 
 
 class Readings:
-    def __init__(self, read: Read, read_second: ReadSecond, first_words: Iterable[Interval], writing: Writing) -> None:
+    def __init__(self, asked: Asked, first_words: Iterable[Interval], writing: Writing) -> None:
         """first_words: when the words of the Quran are heard that were found before any pass."""
-        self._read, self._read_second = read, read_second
         self._first_words, self._writing = list(first_words), writing
-        self._of_stretch: dict[tuple[str, str], str] = {}
-        self._of_unit: dict[tuple[str, str], str] = {}
-        self.second = cache(read_second)
+        self._by_second = cache(asked.read_by_second)
+        self._quickly = cache(lambda start, end: asked.read(start, end, _QUICKLY))
+        self._asked = asked
+        self._parts: dict[tuple[str, str], str] = {}
 
-    def of_stretch(self, start: float, end: float) -> str:
+    def of_part(self, start: float, end: float) -> str:
         """By the reading model, with care."""
-        key = _named(start, end)
-        if key not in self._of_stretch:
-            self._of_stretch[key] = self._read(start, end, _CAREFULLY)
-        return self._of_stretch[key]
+        # Two parts that begin and end at the same hundredth of a second are one: the second is not read again.
+        name = f"{start:.2f}", f"{end:.2f}"
+        if name not in self._parts:
+            self._parts[name] = self._asked.read(start, end, _CAREFULLY)
+        return self._parts[name]
 
     def of_unit(self, unit: Interval) -> str:
         """By the one of the two models that is better at a unit of sound like this."""
         start, end = unit
         length = end - start
-        if length < _SHORT and any(
-            min(until, end) - max(since, start) >= _A_WORD_IN_IT for since, until in self._first_words
-        ):
-            text = self.second(start - AROUND, end + AROUND)
+        has_word = any(
+            min(until, end) - max(since, start) >= _A_WORD_IN_IT
+            for since, until in self._first_words
+            if since < end and until > start
+        )
+        if length < _SHORT and has_word:
+            text = self._by_second(start - AROUND, end + AROUND)
             if len(self._writing.letters_in(text)) >= _DENSE * length:
                 return text
         return self.of_unit_by_reading_model(unit)
 
     def of_unit_by_reading_model(self, unit: Interval) -> str:
-        key = _named(*unit)
-        if key not in self._of_unit:
-            start, end = unit
-            self._of_unit[key] = self._read(start - AROUND, end + AROUND, _QUICKLY)
-        return self._of_unit[key]
+        start, end = unit
+        return self._quickly(start - AROUND, end + AROUND)
 
+    def are_written(self, words: Sequence[int], doubted: Collection[int], start: float, end: float) -> bool:
+        """Do both models write the doubted ones among these words, which are heard here?"""
+        return all(share >= _WRITTEN for share in self.beyond_others(words, doubted, start, end))
 
-def _named(start: float, end: float) -> tuple[str, str]:
-    """Two stretches that begin and end at the same hundredth of a second are one: the second is not read again."""
-    return f"{start:.2f}", f"{end:.2f}"
+    def beyond_others(
+        self, words: Sequence[int], doubted: Collection[int], start: float, end: float
+    ) -> tuple[float, float]:
+        """For each of the two models: the part of the letters of the doubted words that it writes here beyond what the
+        other words explain. So a word is not found in what was read of the same word beside it."""
+        start, end = max(0.0, start - AROUND), end + AROUND
+        every = self._writing.letters_of(words)
+        others = self._writing.letters_of(word for word in words if word not in doubted)
+
+        def beyond(text: str) -> float:
+            written = self._writing.letters_in(text)
+            more = alike(every, written, _IN_A_ROW).count - alike(others, written, _IN_A_ROW).count
+            return more / max(1, len(every) - len(others))
+
+        return beyond(self._by_second(start, end)), beyond(self.of_part(start, end))

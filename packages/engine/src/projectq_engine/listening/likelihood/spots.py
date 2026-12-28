@@ -10,8 +10,8 @@ from dataclasses import dataclass
 import numpy as np
 from numba import njit
 
-from projectq_engine.listening.models.main import Numbers
-from projectq_engine.listening.writing import ROW, Symbols
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.writing import Symbols, rows
 
 _NEVER = -99.0
 
@@ -47,8 +47,8 @@ class Spots:
         self, numbers: Numbers, start: float, end: float, letters: Symbols, others: int = 40, least: int = 2
     ) -> Spot:
         """In these seconds of a recording. The rows are those of the recording."""
-        first = int(max(0, start) / ROW)
-        found = self.find(numbers[first : min(len(numbers), int(end / ROW) + 1)], letters, others, least)
+        first, stop = rows(start, end)
+        found = self.find(numbers[first:stop], letters, others, least)
         return Spot(found.likely, found.stands_out, [first + row for row in found.rows])
 
     def stands_out(self, numbers: Numbers, likely: float, count: int, others: int) -> float:

@@ -138,8 +138,9 @@ class Alike:
     """How many letters more the text has before the first ones that are the same."""
 
 
-def alike(letters: Symbols, text: Symbols) -> Alike:
+def alike(letters: Symbols, text: Symbols, shortest: int = 1) -> Alike:
+    """shortest: how many letters in a row count."""
     blocks = SequenceMatcher(None, letters.tolist(), text.tolist(), autojunk=False).get_matching_blocks()
-    same = [block for block in blocks if block.size]
+    same = [block for block in blocks if block.size >= shortest]
     count = sum(block.size for block in same)
     return Alike(count, count / max(1, len(letters)), same[0].b - same[0].a if same else 0)

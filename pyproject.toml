@@ -34,7 +34,7 @@ plugins = ["pydantic.mypy"]
 files = ["packages/contracts", "packages/engine", "workers", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["grpc", "numba", "onnxruntime", "scipy.*", "soundfile"] # they bring no types
+module = ["faster_whisper", "grpc", "numba", "onnxruntime", "scipy.*", "soundfile"] # they bring no types
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -66,6 +66,6 @@ forbidden_modules = ["projectq_workers", "projectq_engine", "hatchet_sdk"]
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "workers", "tests"]
-pythonpath = ["."] # for `tests.local`
+pythonpath = [".", "packages/engine/tests"] # for `tests.local` and `voices`
 addopts = ["--import-mode=importlib", "-q"]
 filterwarnings = ["error", "ignore::DeprecationWarning:hatchet_sdk"]

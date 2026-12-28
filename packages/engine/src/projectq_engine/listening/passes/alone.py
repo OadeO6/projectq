@@ -8,7 +8,7 @@ alone (`with_words_alone`).
 from collections.abc import Sequence
 
 from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording, first_after, last_before
-from projectq_engine.listening.passes.runs import joined
+from projectq_engine.listening.passes.runs import by_letters
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import Alike, alike
 from projectq_engine.listening.words import UNITS, Word, in_time
@@ -92,12 +92,8 @@ def with_words_alone(words: list[Word], recording: Recording) -> list[Word]:
             new = _best([quran.run(before.number + 1, n) for n in range(1, _MOST_WORDS + 1)], before, text, recording)
         if new is None or end - start < _LEAST_TIME * len(new):
             continue
-        counts = [len(recording.writing.letters(number)) for number in new]
-        now = start
-        for number, count in zip(new, counts, strict=True):
-            length = (end - start) * count / sum(counts)
-            found.append(Word(number, round(now, 3), round(now + length - 0.02, 3), UNITS))
-            now += length
+        for number, since, until in by_letters(new, start, end - start, recording.writing):
+            found.append(Word(number, round(since, 3), round(until - 0.02, 3), UNITS))
     return in_time(found)
 
 
@@ -108,7 +104,7 @@ def _best(candidates: Sequence[range | None], beside: Word, text: Symbols, recor
     for words in candidates:
         if words is None or not recording.quran.same_surah(words[0], beside.number):
             continue
-        same: Alike = alike(joined(recording.runs.letters(words)), text)
+        same: Alike = alike(recording.writing.letters_of(words), text)
         if same.share < _READ_WELL or same.count < _LETTERS or abs(same.count - len(text)) > max(2, 0.35 * len(text)):
             continue
         if best is None or (same.share, len(words)) > best:

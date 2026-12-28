@@ -8,7 +8,7 @@ from projectq_engine.listening.likelihood.aligned import aligned
 from projectq_engine.listening.likelihood.evidence import LESS_SURE, SURE, Evidence
 from projectq_engine.listening.likelihood.fit import NOT_THERE, Fit, likelihoods
 from projectq_engine.listening.likelihood.spots import NOWHERE, Spots, spotted
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 
 STREAM = np.random.default_rng(1).integers(1, 9, 4000).astype(np.int32)
 

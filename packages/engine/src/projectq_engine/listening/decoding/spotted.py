@@ -12,10 +12,10 @@ from projectq_engine.listening.decoding.plausible import FASTEST, SLOWEST, out_o
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, Evidence
 from projectq_engine.listening.likelihood.fit import likelihoods
 from projectq_engine.listening.likelihood.spots import spotted
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound.flow import Flow, Interval
-from projectq_engine.listening.words import Passage, Word, in_time, without
-from projectq_engine.listening.writing import ROW, Symbols, Writing
+from projectq_engine.listening.words import SEARCH, Passage, Word, as_words, in_time, times, without
+from projectq_engine.listening.writing import Symbols, Writing, rows
 from projectq_engine.quran import Quran, Verse
 
 _EXPLAINED = 0.3
@@ -29,8 +29,6 @@ _AHEAD_OF_NEXT = 1.0
 """By how much more than the next one a verse must stand out."""
 _AHEAD_OF_WORDS = 2.0
 """And, if the main model alone was not sure, than the words that it would replace."""
-_LAST_LETTER = 0.06
-"""Seconds that a word goes on after its last letter, and the shortest word."""
 
 
 @dataclass(frozen=True)
@@ -78,7 +76,7 @@ class Spotting:
 
     def _verse(self, start: float, end: float, inside: Sequence[Word], words: Sequence[Word]) -> list[Word] | None:
         """The words of the verse that is said here, if one clearly is."""
-        first, stop = max(0, int((start - 0.1) / ROW)), int((end + 0.1) / ROW) + 1
+        first, stop = rows(start - 0.1, end + 0.1)
         stretch = self._evidence.numbers[first:stop]
         length = end - start
         possible = {
@@ -106,8 +104,8 @@ class Spotting:
                 if best.stands_out < self._evidence.stands_out(first, stop, there) + _AHEAD_OF_WORDS:
                     return None
         heard_in = second if best.by_second and second is not None else stretch
-        _, rows = spotted(heard_in, possible[best.verse])
-        found = self._placed(best.verse, first, rows)
+        _, of_letters = spotted(heard_in, possible[best.verse])
+        found = self._placed(best.verse, first, of_letters)
         if too_long(found, self._writing):
             return None
         if second is not None and out_of_place(found, words, self._flow, self._quran, self._writing, inside):
@@ -142,15 +140,9 @@ class Spotting:
 
     def _placed(self, verse: Verse, first: int, rows: Sequence[int]) -> list[Word]:
         """The words of a verse whose letters stand in these rows."""
-        words = []
-        at = 0
-        for number in self._quran.numbers(verse):
-            count = len(self._writing.letters(number))
-            start = (first + rows[at]) * ROW
-            end = (first + rows[at + count - 1]) * ROW + _LAST_LETTER
-            words.append(Word(number, start, max(end, start + _LAST_LETTER)))
-            at += count
-        return words
+        words = self._quran.numbers(verse)
+        letters = [len(self._writing.letters(number)) for number in words]
+        return as_words(times(words, letters, [first + row for row in rows]), SEARCH)
 
 
 def _order(fit: _Fit) -> tuple[float, Verse]:

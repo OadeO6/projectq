@@ -25,6 +25,8 @@ def without_lone_fatiha(words: list[Word], recording: Recording) -> list[Word]:
         if after and after.number == al_hamdu + 1 and after.start - word.end <= _SOON:
             continue
         basmala = [w for w in recited[max(0, n - 5) : n] if quran.verse(w.number) == (1, 1)]
-        if any(0 <= word.start - w.end <= _AFTER_BASMALA for w in basmala) and not recording.is_read([word], {0}):
+        if any(0 <= word.start - w.end <= _AFTER_BASMALA for w in basmala) and not recording.readings.are_written(
+            [word.number], [word.number], word.start, word.end
+        ):
             wrong.add(word)
     return [word for word in in_time(words) if word not in wrong]

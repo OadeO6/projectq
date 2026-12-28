@@ -6,9 +6,7 @@ on, is held against the words that were leapt over.
 """
 
 from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
-from projectq_engine.listening.passes.runs import LAST_LETTER, joined
-from projectq_engine.listening.words import LEAPS, Word, as_passages, in_time
-from projectq_engine.listening.writing import ROW
+from projectq_engine.listening.words import LEAPS, Word, as_passages, as_words, in_time, times
 
 _SHORT = 3
 """Words of a passage that is doubted."""
@@ -41,19 +39,14 @@ def without_leaps(words: list[Word], recording: Recording) -> list[Word]:
         best, best_words = None, missed
         for count in range(1, len(missed) + 1):  # the words just before those that follow
             candidate = missed[-count:]
-            letters = joined(recording.runs.letters(candidate))
+            letters = recording.writing.letters_of(candidate)
             spot = recording.spots.between(numbers, start, end, letters, _OTHERS)
             if spot.likely >= _LIKELY and spot.stands_out >= _STANDS_OUT:
                 if best is None or spot.stands_out > best.stands_out:
                     best, best_words = spot, candidate
         if best:
-            at = 0
-            for number in best_words:
-                count = len(recording.writing.letters(number))
-                begins = best.rows[at] * ROW
-                ends = best.rows[at + count - 1] * ROW + LAST_LETTER
-                found.append(Word(number, begins, max(ends, begins + LAST_LETTER), LEAPS))
-                at += count
+            letters_of_each = [len(recording.writing.letters(number)) for number in best_words]
+            found += as_words(times(best_words, letters_of_each, best.rows), LEAPS)
             wrong |= {_named(word) for word in passage.words}
     # By number and time, as in engine1-fork. So a new word goes too if the old passage had it at the same moment
     # (docs/engine.md).

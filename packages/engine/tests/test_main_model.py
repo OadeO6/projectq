@@ -11,7 +11,8 @@ import numpy as np
 import pytest
 import soundfile
 import torch
-from projectq_engine.listening.models.main import MainModel, Numbers
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.main import MainModel
 from projectq_engine.listening.sound import RATE, Samples, read
 from torch._dynamo.exc import FailOnRecompileLimitHit
 from transformers import Wav2Vec2Config, Wav2Vec2ForCTC

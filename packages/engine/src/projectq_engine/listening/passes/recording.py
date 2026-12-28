@@ -2,20 +2,22 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from functools import cached_property
 
-from projectq_engine.listening.decoding.heard import Tables
+from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.likelihood.spots import Spots
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.passes.readings import Readings
 from projectq_engine.listening.passes.runs import Runs
-from projectq_engine.listening.sound.flow import Flow, Interval
-from projectq_engine.listening.texts import Texts
-from projectq_engine.listening.words import GAPS, SEARCH, Word
-from projectq_engine.listening.writing import ROW, Writing
-from projectq_engine.quran import Quran
+from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.words import GAPS, SEARCH, Word, in_time
+from projectq_engine.listening.writing import ROW
 
+_AROUND = 0.12
+"""Seconds on both sides of a word that are its own."""
+_MOST_FILLED = 4
 UNIT_PAUSE = 0.25
 """Seconds. Units of sound are what lies between pauses of at least this length."""
 BREATH = 0.2
@@ -26,36 +28,25 @@ HEARD_BY_MAIN = {SEARCH, GAPS}
 """Words that the main model heard clearly enough to stand on their own."""
 
 
-@dataclass
 class Recording:
-    tables: Tables
-    numbers: Numbers
-    """The main model's."""
-    beside_formulas: Numbers
-    """The same, with nothing in them where a formula is said."""
-    flow: Flow
-    second: Callable[[], Numbers]
-    """Gives what the second model says, for the same rows. It has to remember its answer."""
-    readings: Readings
-    fit: Fit = field(init=False)
-    spots: Spots = field(init=False)
-    runs: Runs = field(init=False)
-
-    def __post_init__(self) -> None:
+    def __init__(self, tables: Tables, heard: Heard, asked: Asked, first_words: Iterable[Word]) -> None:
+        self.quran, self.writing, self.texts = tables.quran, tables.writing, tables.texts
+        self.candidates = tables.candidates
+        self.flow = heard.flow
+        self.numbers: Numbers = heard.numbers
+        """The main model's."""
+        self.beside_formulas: Numbers = heard.beside_formulas
+        """The same, with nothing in them where a formula is said."""
         self.fit, self.spots = Fit(self.writing.stream), Spots(self.writing.stream)
         self.runs = Runs(self.quran, self.writing, self.spots)
+        times = [(word.start, word.end) for word in self.recited(first_words)]
+        self.readings = Readings(asked, times, self.writing)
+        self._asked = asked
 
-    @property
-    def texts(self) -> Texts:
-        return self.tables.texts
-
-    @property
-    def quran(self) -> Quran:
-        return self.tables.quran
-
-    @property
-    def writing(self) -> Writing:
-        return self.tables.writing
+    @cached_property
+    def second(self) -> Numbers:
+        """What the second model says, for the same rows."""
+        return self._asked.second()
 
     @property
     def length(self) -> float:
@@ -80,6 +71,21 @@ class Recording:
             found += [(start, end) for start, end in left if end - start >= shortest]
         return sorted(found)
 
+    def filled(self, words: Iterable[Word], shortest: float, find: "Find") -> list[Word]:
+        """The words, and those that are found in stretches without one. After each find it begins again, because what
+        is found shows where the next ones are. In 4 stretches at most, however long the recording is, as in
+        engine1-fork (docs/engine.md)."""
+        words = in_time(words)
+        for _ in range(_MOST_FILLED):
+            for stretch in self.without_word(words, _AROUND, _AROUND, shortest):
+                new = find(stretch, words, self)
+                if new:
+                    words = in_time([*words, *new])
+                    break
+            else:
+                break
+        return words
+
     def goes_on(self, start: float, end: float) -> bool:
         """Is there no breath from shortly before this time to shortly after that one? Then a word that stands on both
         sides was said once."""
@@ -96,6 +102,10 @@ class Recording:
             if starts and not self.flow.pauses_in(end - 0.25, min(starts) + 0.1, BREATH):
                 return True
         return False
+
+
+Find = Callable[[Interval, Sequence[Word], Recording], list[Word]]
+"""Words in a stretch of sound without one, given those around it."""
 
 
 def last_before(words: Iterable[Word], time: float) -> Word | None:

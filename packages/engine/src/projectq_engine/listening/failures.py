@@ -1,0 +1,28 @@
+"""A part of `listen` that only improves the words may fail without the recording being lost."""
+
+import logging
+from collections.abc import Callable
+
+log = logging.getLogger(__name__)
+
+
+class Failures:
+    """For one recording: what failed, by name. Its captions then need a look."""
+
+    def __init__(self) -> None:
+        self.of: list[str] = []
+
+    def unless_it_fails[T](self, name: str, before: T, part: Callable[[], T]) -> T:
+        """What the part gives, or what there was before it.
+
+        Trouble of the machine is another matter: another try may give the right words, and the same sound should not
+        have others because memory was short. So that ends the attempt.
+        """
+        try:
+            return part()
+        except (MemoryError, OSError):
+            raise
+        except Exception:
+            log.exception("a part of listening failed, and the words stay as they were before it: %s", name)
+            self.of.append(name)
+            return before
