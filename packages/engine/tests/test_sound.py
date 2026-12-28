@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from projectq_engine.listening.sound import RATE, Samples
+from projectq_engine.listening.sound import RATE, Samples, part
 from projectq_engine.listening.sound.enhanced import enhanced
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured, measured
@@ -92,6 +92,15 @@ def test_what_the_words_explain_of_the_sound() -> None:
 def test_a_dead_line_is_no_sound() -> None:
     sound, _ = flow((-80, 5)).explained([])
     assert not sound.any()
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "samples"),
+    [(-0.3, 0.5, (0, 8000)), (0.5, 9, (8000, 16000)), (2, 3, (0, 0)), (0.5, 0.2, (0, 0))],
+)
+def test_a_part_of_a_sound_ends_where_the_sound_does(start: float, end: float, samples: tuple[int, int]) -> None:
+    sound = noise(1, 0.1)
+    assert np.array_equal(part(sound, start, end), sound[slice(*samples)])
 
 
 def test_the_clearer_copy_has_less_of_what_is_always_there() -> None:

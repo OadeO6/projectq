@@ -37,6 +37,7 @@ def test_signs_are_no_words(quran: Quran) -> None:
 def test_the_formulas_come_after_the_last_word(quran: Quran) -> None:
     assert quran.formulas == {"istiadha": range(77429, 77434), "basmala": range(77434, 77438)}
     assert quran.places[77434] == Place(0, 1, 1) and quran.is_formula(77429) and not quran.is_formula(77428)
+    assert [quran.formula_of(word) for word in (77428, 77433, 77434)] == ["", "istiadha", "basmala"]
 
 
 @pytest.mark.parametrize(

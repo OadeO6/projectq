@@ -60,8 +60,8 @@ def _between(last: Word, first: Word, recording: Recording) -> list[Word]:
         return []
     if not quran.same_surah(last.number, first.number):
         return []
-    if {last.by, first.by} & {READ, EDGES}:
-        return []  # what was put in is no ground to build on
+    if READ in (last.by, first.by):
+        return []  # what the reading model put in is no ground to build on
     count = first.number - last.number - 1
     start, end = last.end + 0.02, first.start - 0.02
     if not 1 <= count <= _MOST_MISSING or not _ROOM * count <= end - start <= _FURTHEST:

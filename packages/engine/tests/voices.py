@@ -113,7 +113,7 @@ class Voice:
 
     def _sound(self, symbols: list[int], clear: float = 0.95) -> "Voice":
         self.symbols += symbols
-        self.clear += [clear] * len(symbols)
+        self.clear += [clear if symbol else 0.95 for symbol in symbols]
         self.loud += [True] * len(symbols)
         return self
 
