@@ -151,34 +151,72 @@ Seen, and kept as it is:
 
 | Call | What | State |
 |---|---|---|
-| `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | a forerunner of the script, which was not kept, found no difference in 9,500 cases. The script itself has not been run yet |
-| `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | the same, 1,600 cases |
-| `first-round` | the first words of the 21 recordings with a second round, the samples of all 12 clearer copies, and all that is measured of the sound | not run yet. The review did the same by hand for `clip-cut-out` and the first 80 s of `fatir-b4`: the same, with words from the copy |
+| `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | no difference in 5,000 cases, each of the six rules with 306 to 3,931 of them to change (12-28) |
+| `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | no difference in 1,427 to 1,440 cases for each of the four, 226 to 1,186 of them changed (12-28) |
+| `passes` | each pass, on such readings and made-up answers of the models that write words | not run yet |
+| `rounds` | whole recordings from what the reference kept, up to the first words and through each pass: for the 21 recordings with a second round and all with a clearer copy. Also the samples of the copy, and all that is measured of the sound | not run yet in this form. Its forerunner was ended in the eleventh of 23 recordings, because the server was short of memory: in the ten before it the first words and the measures of the sound were the same, and the copy in two of four (below) |
 
-**Less sure until `first-round` has run:**
+`readings` ran on a tree with changes that were not committed yet, `words` on build 2f50962.
 
-- **The clearer copy.** The same 12 recordings need one in both engines, but ten of them are among the 21. So only two compared recordings went through that part. The copy was the same to the sample for four recordings and three made sounds.
-- **Pitch and steadiness.** They are measured and used by nothing yet, so no comparison of words covers them. They were the same in every frame of 15 recordings, by a script that was not kept.
+**The clearer copy differed in the sign of zeros [found and mended 12-28].** For `video-1624e6bb` and `video-4b2a04d8` it had other bytes than engine1-fork's. No sample had another value: where a recording is silent, the copy has zeros, and some of ours were `-0.0` (890 of 42,937, and 206 of 51,887). engine1-fork writes the copy to a file of 16 bits and reads it again, and there is no `-0.0` there. With the sign gone both are the same to the byte. No word can have depended on it.
 
 Each threshold stands beside its reason where engine1-fork's code or documents give one, and where nobody knows it, that is said.
 
 Otherwise than in engine1-fork, on purpose:
 
-- **What fails, fails.** There, an error in the second model or while the clearer copy is made was written to the log, and the recording went on without it. Here it ends the attempt: the same sound must give the same words, whether memory was short or not. For the clearer copy this is for now: it gets what row 2 of "What changes" says for a pass (the words stay, a note asks for a review), together with the passes, so that a sound on which it always fails still has its captions.
+- **What fails is known.** There, an error in the second model or while the clearer copy is made was written to the log, and the recording went on without it. Here trouble of the machine (no memory, no file) ends the attempt: the same sound must give the same words, whether memory was short or not. Any other error in the clearer copy or in a pass leaves the words as they were before it, is written to the log, and is kept by its name (`failures.py`), so that a sound on which it always fails still has its captions. The note that asks for a review comes with the notes. In a comparison it is an error.
 - **The second model is a part of the engine,** not an option that is off when a file is missing.
 - **The tables are made from the text when the engine starts** (3 s), not read from pickles. They were the same, entry by entry.
 - **The Arabic is Tanzil's** (decision 0012), in the folder of models as `quran.txt`, so that its checksum is part of the set's name. All 77,429 words have the letters that engine1-fork's text gave them, and all verses the same twins.
 
 **What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, 23 s) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model.
 
+### The passes, as they are now [written 2026-12-28, not yet compared on recordings]
+
+`listening/passes`; `order.py` says which there are and in which order they run. Ten of them so far, each with one kind of mistake to look for:
+
+| Pass | In engine1-fork | What it is for | Recordings of the fast set it changes |
+|---|---|---|---|
+| `without_leaps` | D | a short leap back without a breath: the words that were missed there | 3 |
+| `with_words_in_gaps` | B | sound without a word: a repetition, a new beginning, words that were lost | 77 |
+| `with_read_words` | W | sung sound without a word: what the reading model writes of it | 47 |
+| `with_whole_units` | U | the first or last word of what is said in one breath | 62 |
+| `with_joined_words_split` | S | one long word through a pause that is two | 8 |
+| `with_words_alone` | O | one to three words alone between two breaths | 3 |
+| `with_half_read_words` | R | a word that is half read, where there is room for it | 11 |
+| `with_sung_words` | G | a long sung stretch, by how far the right words stand out | 17 |
+| `without_lone_fatiha` | LF | `al-hamdu` after a basmala that was the name of letters | 2 |
+| `with_edges_complete` | E | words between two passages and beyond their edges | 24 |
+
+What they share is written once: `recording.py` (what is known of the recording and what several passes ask of its words), `runs.py` (which words, one after the other, stand in a stretch), `readings.py` (what the two models that write words made of a part, each part read once), `texts.py` (a written text among the words of the Quran), `likelihood/spots.py` and `likelihood/fit.py` (how well letters fit a stretch).
+
+**How they are compared.** `steps` follows each of them in `passes.json` over the 149 recordings without a second round. `run_package --kept REFERENCE` puts what the models said for the reference in the place of the models, so it needs none of them but in one case: what the second model reads for a doubt (LF, and E from three missing words on) was never kept. With `--without-models` such a recording counts as failed, and does not ask. `side_by_side.py passes` and `rounds` give each pass of both engines the words that engine1-fork's pass before it left.
+
+**Which ways occur in the fast set**, by engine1-fork's own diagnostics, so that it is known what a comparison over it says: D 3; B 154; W by the main model's times 46, spread over the sound 25, with the word before 2, named from anywhere 8; U 104; S 8; O 3; R 13; G 40; LF 2; E beyond the end 3, beyond the beginning 2, between two passages heard 29, spread 43. The rare ones are for `side_by_side.py passes`.
+
+**Less to go by** [from the reference, 688 recordings]. Four passes that are still to come changed one recording each:
+
+| Pass | The recording | What it did |
+|---|---|---|
+| `V` (a leap on and back) | `dev__s_abdul_basit_murattal_051__talk_bg`, 146.0 to 147.6 s | three words of 51:25 became the one that was missed there |
+| `J` (words read, laid anew over a held stretch) | `fresh__mujawwad_dev_01`, 47.4 to 55.1 s | the same three words, up to 3.4 s later |
+| `Z` | `taraweeh-mid4`, 150.8 to 155.2 s | three words of the first surah went |
+| `surah-open` (a surah that begins without its beginning) | `prayer-baqarah-yasin`, 245.5 to 260.1 s | six words that G had put in went |
+
+Each gets made-up words that give it more to do, as the others. And three functions that never ran in the fast set:
+
+- `skel_ambiguous` is called from nowhere in engine1-fork, only from a script for a trial. It does not move.
+- `held_ends` runs only when a pass of `complete.py` has refused the copies of a verse that is said many times. It moves with a test on made-up words.
+- `rescue_keeps` runs only when the search has found next to nothing and a whole verse is laid over the sound. The same.
+
 ### Before the first comparison
 
 - **The runner** [built], `tests/parity/run_package.py`: the package over a list of recordings, one process, resuming like the reference's. For each it keeps what `results.py` reads. The engine's commit is the last one that changed the engine or its libraries; a tree in which they are changed and not committed is refused, and so are a folder with results of another commit or other models, an engine imported from elsewhere, and libraries in other versions than `uv.lock` names. Switches for the libraries in somebody's shell do not reach them, but for the one that says where numba keeps its compiled code. A failure of the engine is no result: the others go on, and it is tried again at the next start.
 - **The first half of `listen`** [built], from the sound to the main model's numbers: above, "The main model, as it is now".
-- **The models are a folder** [built] with names of our own, `models.json` with the checksum of each file, and that file's own checksum as the name of the set (`made_by.models`). The name is given only after every file was read and is the one listed (5 s for the main model): a damaged one is loaded without a word. `tests/parity/make_models.py` makes it from the frozen engine1-fork; here it is `/home/ubuntu/projectq-engine-models`, with links to engine1-fork's files. It grows with each part that is moved.
+- **The models are a folder** [built] with names of our own, `models.json` with the checksum of each file, and that file's own checksum as the name of the set (`made_by.models`). The name is given only after every file was read and is the one listed (5 s for the main model): a damaged one is loaded without a word. `tests/parity/make_models.py` makes it from the frozen engine1-fork; here it is `/home/ubuntu/projectq-engine-models`, with links to engine1-fork's files. It grows with each part that is moved. The reading model needs a list of tokens that engine1-fork does not have beside it: its library takes the one of openai/whisper-tiny, from the network the first time. Here it is a file of the folder, and without it the engine does not start.
 - **Two facts about each word of the Quran instead of the translations inside `listen`** [made]: which punctuation of the inner English reference follows it, and whether it has English of its own. They are `words.json` in that folder, 285 KB, made by the same script. Not in git: it comes from Saheeh International, which is in copyright (`licences.md`), and is made anew when that one is replaced. Tried on the frozen engine1-fork: thirteen recordings, 272 captions, with nothing but this table in the place of the inner reference and with another translation on show, gave the same words, cuts, times, doubts and notes as the reference (tested 12-27). So `listen` takes nothing else from a translation.
-- **The way in for saved output** [built]. The second half of `listen` takes the sound and the main model's numbers. The runner's `--numbers REFERENCE` gives it those that the reference kept, also for the clearer copy, and `steps` then says that the main model was not compared, nor the samples of the copy; only that both engines made one, and that it is as long. Without it the numbers for the copy are kept beside the main ones, and are a step of their own. Results with and without it do not go into one folder.
-- **What each pass did** [built as far as the engine goes]. The runner writes `passes.json` in the reference's form: the words after each step, for `steps`. The one file that says in which order the passes run will keep this when it is asked to; the public `listen` does not ask.
+- **The way in for saved output** [built]. The second half of `listen` takes the sound and the main model's numbers. The runner's `--kept REFERENCE` gives it those that the reference kept, also for the clearer copy, with what the other models said, and `steps` then says that the models were not compared, nor the samples of the copy; only that both engines made one, and that it is as long. Without it the numbers for the copy are kept beside the main ones, and are a step of their own. Results with and without it do not go into one folder.
+- **What each pass did** [built as far as the engine goes]. The runner writes `passes.json` in the reference's form: the words after each step, for `steps`. `corrected` in `passes/order.py` shows them to whoever watches; the public `listen` does not.
 
 ### What moves, and where [proposed]
 
@@ -220,6 +258,10 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 12 | The search may leave out the gap after a verse and be in the next verse of its list, for 0.7, also when that is not the next one in the Quran. Any other jump costs 5.5 | only where the text goes on | read in the code. 24:5 with 36:20 right behind it, among these two verses only, came out as one passage (made up). In the 170 recordings of the fast set no way went through there |
 | 13 | The clearer copy is rounded as in a file of 16 bits, and the second model's numbers to half precision | not rounded | engine1-fork passed them on in files. Kept only to be the same |
 | 14 | 16:98 holds the isti'adha, so it is a candidate only where seven of its words are heard, but only of passages that begin and end inside it are the words counted | counted in any passage | recited without a pause before and after it, all eight of its words are missing from the first words (made up, 16:96 to 16:100, in both engines). With pauses they are found as a whole verse, as in `r28_formula_16_1` |
+| 15 | B and G put words into four stretches of a recording at most, however long it is, the earliest first | as many as there are | after the fourth, no repetition is found any more. In 36 of the 688 recordings B stopped there, in 5 of them G: in `luhaidan-fatir` (18 minutes) B's four lie before 4:04 |
+| 16 | D takes the words of a wrong passage out by number and time. If a word that it puts in has the same number and begins in the same thousandth of a second, it goes too | the passage's own words | read in the code; no recording is known |
+| 17 | What D put in is forgotten by the next pass, and counts as heard by the search | it is remembered | read in the code. Later passes doubt a word by what found it |
+| 18 | A word that is cut at the edge of a stretch gets at least 0.06 s: in B and E from the edge on, in G and W from where it was heard, up to 0.02 s earlier | from the edge on | read in the code; it is seen only by who compares both |
 
 Rows 1 and 2 come with the move, before the first comparison. The reference has neither trouble: a result of it counts only when the third model was there and nothing failed.
 
