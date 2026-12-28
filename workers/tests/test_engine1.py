@@ -90,7 +90,8 @@ def starts(engine: Engine1) -> int:
     return len(file.read_text().splitlines()) if file.exists() else 0
 
 
-def soon(true: Callable[[], bool], seconds: float = 10) -> None:
+def soon(true: Callable[[], bool], seconds: float = 60) -> None:
+    """The limit is for what never comes: on a busy machine a program may need 10 s to start."""
     end = time.monotonic() + seconds
     while not true():
         assert time.monotonic() < end, "not in time"
@@ -138,20 +139,21 @@ def test_too_little_memory_is_said_loudly(engine: Engine1, tmp_path: Path, caplo
 def test_a_stop_kills_it_and_the_next_recording_finds_a_new_one(engine: Engine1, tmp_path: Path) -> None:
     listener, stop = Listener(engine), Event()
     soon(listener.loaded)
+    listener._process._pause = 300  # what one that never came would wait; this one is loaded again at once
     Timer(0.3, stop.set).start()
     begin = time.monotonic()
     with pytest.raises(Stopped):
         listener.listen(tmp_path / "slow.flac", stop)
-    assert time.monotonic() - begin < 1.5
-    begin = time.monotonic()
+    assert time.monotonic() - begin < 20, "it would have taken 60 s"
+    soon(lambda: starts(engine) == 2)
     assert listener.listen(tmp_path / "one.flac", Event()).duration == 7000
-    assert starts(engine) == 2 and time.monotonic() - begin < 1, "it is loaded again at once"
+    assert starts(engine) == 2
 
 
 def alive(pid: int) -> bool:
     try:
         return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):  # it was gone before, or went while this was read
         return False
 
 
@@ -188,7 +190,7 @@ def test_a_stop_reaches_one_that_waits_for_its_turn(engine: Engine1, tmp_path: P
     begin = time.monotonic()
     with pytest.raises(Stopped):
         listener.listen(tmp_path / "one.flac", second)
-    assert time.monotonic() - begin < 1
+    assert time.monotonic() - begin < 20, "its turn would have come after 60 s"
     first.set()
 
 
@@ -204,7 +206,7 @@ def test_what_the_engine_started_ends_with_it(engine: Engine1, tmp_path: Path) -
     with pytest.raises(Stopped):
         listener.listen(tmp_path / "child.flac", stop)
     child = int((tmp_path / "child").read_text())
-    soon(lambda: not alive(child), 2)
+    soon(lambda: not alive(child), 20)  # by itself it ends after 60 s
 
 
 def test_an_engine_does_not_outlive_its_node(engine: Engine1, tmp_path: Path) -> None:
@@ -217,12 +219,14 @@ def test_an_engine_does_not_outlive_its_node(engine: Engine1, tmp_path: Path) ->
         "here = Path(sys.argv[1]); Listener(Engine1(here, sys.executable, here)); time.sleep(60)"
     )
     process = subprocess.Popen([sys.executable, "-c", node, str(tmp_path)])
-    soon(lambda: starts(engine) == 1 and (tmp_path / "starts").read_text().endswith("\n"))
-    pid = int((tmp_path / "starts").read_text())
-    assert alive(pid)
-    process.kill()
-    process.wait()
-    soon(lambda: not alive(pid), 2)
+    try:
+        soon(lambda: starts(engine) == 1 and (tmp_path / "starts").read_text().endswith("\n"))
+        pid = int((tmp_path / "starts").read_text())
+        assert alive(pid)
+    finally:
+        process.kill()
+        process.wait()
+    soon(lambda: not alive(pid), 20)  # by itself it ends after 60 s
 
 
 def test_it_is_started_again_whatever_went_wrong(

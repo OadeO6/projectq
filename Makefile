@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 # It could send the `cd` of a recipe into another worktree.
 unexport CDPATH
-.PHONY: help up down reset check go go-lint generated python python-lint imports generate
+.PHONY: help up down reset check go go-lint generated python python-engine python-parity python-rest python-lint imports generate
 
 help: ## this list
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -16,7 +16,7 @@ reset: ## stop it and delete its data and secrets
 
 # The parts of the check do not depend on each other and run side by side; every one is run even when another fails.
 check: ## every test and lint, against the local setup
-	@$(MAKE) --no-print-directory --jobs=3 --keep-going --output-sync=target go go-lint generated python python-lint imports
+	@$(MAKE) --no-print-directory --jobs=3 --keep-going --output-sync=target go go-lint generated python-engine python-parity python-rest python-lint imports
 	@echo "check: everything passed"
 
 # The tests use the dev Postgres, in databases of their own, and the dev Hatchet.
@@ -30,8 +30,14 @@ DEV = test -s dev/.env || { echo "no local setup: run 'make up' first"; exit 1; 
 # -timeout: about 15 s are enough on a quiet machine, but this one is shared.
 go:
 	@$(DEV) cd backend && go test -race -count=1 -timeout 5m ./...
-python: .venv
-	@$(DEV) uv run --quiet pytest
+python: python-engine python-parity python-rest
+python-engine: .venv
+	@$(DEV) uv run --quiet pytest packages/engine
+python-parity: .venv
+	@$(DEV) uv run --quiet pytest tests/parity
+# Whatever is new and in neither of the two is run here.
+python-rest: .venv
+	@$(DEV) uv run --quiet pytest --ignore=packages/engine --ignore=tests/parity
 
 GO_MODULES = backend packages/contracts
 go-lint: .tools/golangci-lint

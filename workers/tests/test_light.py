@@ -188,16 +188,22 @@ def test_a_stop_ends_a_tool_that_hangs(tmp_path: Path, monkeypatch: pytest.Monke
     stop = Event()
 
     def when_it_hangs() -> None:
-        while not (tmp_path / "pid").exists():
+        while not (tmp_path / "pid").exists() or not (tmp_path / "pid").read_text().endswith("\n"):
             time.sleep(0.05)
         stop.set()
 
+    began = time.monotonic()
     Thread(target=when_it_hangs, daemon=True).start()
     with pytest.raises(Stopped):
         preparing.prepare(tmp_path / "in.mp3", tmp_path / "sound", tmp_path / "track", 60_000, stop)
-    process = Path("/proc") / (tmp_path / "pid").read_text().strip()
-    for _ in range(40):
-        if not process.exists() or ") Z " in (process / "stat").read_text():
+    assert time.monotonic() - began < 40, "it was left to end by itself, after 60 s"
+    status = Path("/proc") / (tmp_path / "pid").read_text().strip() / "stat"
+    end = time.monotonic() + 20  # by itself it ends after 60 s
+    while time.monotonic() < end:
+        try:
+            if ") Z " in status.read_text():
+                return
+        except (FileNotFoundError, ProcessLookupError):  # it was gone before, or went while this was read
             return
         time.sleep(0.05)
     pytest.fail("it goes on")

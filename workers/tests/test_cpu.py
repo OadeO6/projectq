@@ -115,7 +115,7 @@ def test_a_cancel_reaches_one_that_still_waits_for_an_engine(plane: Plane) -> No
     begin = time.monotonic()
     with pytest.raises(RuntimeError, match="^cancelled$"):
         hear(plane, Ears([]), task)
-    assert time.monotonic() - begin < 2
+    assert time.monotonic() - begin < 20, "an engine would never have come"
 
 
 def test_the_time_allowed_grows_with_the_recording(plane: Plane) -> None:
