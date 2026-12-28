@@ -6,6 +6,7 @@ MODELS then holds, by the names the package gives them:
 
     main/          the main model (a link to engine1-fork's file, as for every model)
     second/        the second one, with the bands of pitch that it listens to
+    reading/       the reading model, and the tokens that it writes in
     quran.txt      the text of the Quran, a copy of projectq's
     spelling.json  a link too: each word of it in the everyday spelling that the main model writes
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
@@ -38,8 +39,16 @@ LINKED = {
     "second/model.onnx": "models/fc-quran-ctc/onnx/model_int8.onnx",
     "second/bands.bin": "models/fc-quran-ctc/onnx/fb.bin",
     "second/vocab.json": "models/fc-quran-ctc/vocab.json",
+    "reading/config.json": "models/fw-base-quran/config.json",
+    "reading/model.bin": "models/fw-base-quran/model.bin",
+    "reading/vocabulary.json": "models/fw-base-quran/vocabulary.json",
+    "reading/preprocessor_config.json": "models/fw-base-quran/preprocessor_config.json",
     "spelling.json": "ctc_text.json",
 }
+TOKENS = "reading/tokenizer.json"
+TOKENS_KEPT = Path.home() / ".cache/huggingface/hub/models--openai--whisper-tiny/snapshots"
+"""engine1-fork has no such file beside this model. Its library then takes the one of openai/whisper-tiny, from the
+network the first time, and from here since. All many-language Whispers have the same tokens."""
 QURAN = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
 
 
@@ -68,10 +77,12 @@ def main() -> None:
         link.parent.mkdir(parents=True, exist_ok=True)
         link.unlink(missing_ok=True)
         link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
+    (tokens,) = TOKENS_KEPT.glob("*/tokenizer.json")
+    shutil.copyfile(tokens, models / TOKENS)
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
     shutil.copyfile(QURAN, models / "quran.txt")
     sums = {}
-    for name in sorted([*LINKED, "quran.txt", "words.json"]):
+    for name in sorted([*LINKED, TOKENS, "quran.txt", "words.json"]):
         with (models / name).open("rb") as file:
             sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
     (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")

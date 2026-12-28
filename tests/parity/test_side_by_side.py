@@ -17,13 +17,15 @@ from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
-from projectq_engine.listening.words import Passage, Word
+from projectq_engine.listening.words import GAPS, LEAPS, SEARCH, Passage, Word
 from projectq_engine.quran import Quran
 
 from tests.parity import side_by_side
+from tests.parity.frozen import Round, StoodIn, Theirs
+from tests.parity.kept import NotKept
 from tests.parity.made_up import MadeUp
 from tests.parity.quran import TEXT
-from tests.parity.side_by_side import Beside, Tally, Theirs, words
+from tests.parity.side_by_side import Beside, Tally, words
 
 ALL = {
     "the times of words",
@@ -141,6 +143,51 @@ def test_a_part_that_never_did_anything_is_no_pass() -> None:
     assert tally.answer() == 3
     tally.hold("b", [1], [2], [1])
     assert tally.answer() == 1
+
+
+def test_each_pass_gets_the_words_that_the_one_before_left_in_engine1_fork(
+    beside: Beside, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """So the second pass here is not called wrong because the first one is. And an answer that nobody kept is no
+    difference, on whichever side it is missing."""
+
+    def with_leaps(words: list[Word], _: Any) -> list[Word]:
+        return [*words, Word(7, 5, 6, LEAPS)]
+
+    def with_gaps(words: list[Word], _: Any) -> list[Word]:
+        assert [(word.number, word.by) for word in words] == [(1, SEARCH), (8, LEAPS)]
+        return [*words, Word(9, 7, 8, GAPS)]
+
+    def with_read(words: list[Word], _: Any) -> list[Word]:
+        raise NotKept("4-5 s")
+
+    def noted(*_: Any) -> Theirs:
+        models.failed.append(NotKept("5-6 s"))
+        return []
+
+    monkeypatch.setattr(side_by_side, "PASSES", [with_leaps, with_gaps, with_read, with_read])
+    monkeypatch.setattr(side_by_side, "STEPS", {"with_leaps": "D", "with_gaps": "B", "with_read": "W"})
+    theirs = {
+        "D": lambda r, an, lp, words, k: [*words, {"g": 8, "start": 5, "end": 6, "src": "D"}],
+        "B": lambda r, an, lp, words, k: [*words, {"g": 9, "start": 7, "end": 8, "src": "B"}],
+        "W": noted,
+    }
+    monkeypatch.setattr(side_by_side, "THEIR_PASSES", theirs)
+    models, nothing = StoodIn(), np.zeros((1, 1), np.float32)
+    beside.frozen.repair = None
+    round = Round("key", {"lpq": nothing}, [{"g": 1, "start": 0, "end": 1}])
+    side_by_side._through_passes(beside, round, models, SimpleNamespace(), "a recording")  # type: ignore[arg-type]
+    tally = beside.tally
+    assert (tally.tried, tally.differ, tally.not_tried) == ({"D": 1, "B": 1}, {"D": 1}, {"W": 1})
+    assert "W is not compared: a recording: 5-6 s" in capsys.readouterr().out and not models.failed
+
+
+def test_a_made_up_reader_writes_what_is_said_there_and_always_the_same(beside: Beside) -> None:
+    said = [(number, float(number), number + 0.9) for number in range(40)]
+    texts = [(reader(10, 20, "a"), reader(10, 20, "a")) for reader in (beside.made_up.reader(said) for _ in range(40))]
+    assert all(one == again for one, again in texts) and len({one for one, _ in texts}) > 5
+    exactly = " ".join("".join(beside.writing.signs[s] for s in beside.writing.letters(n)) for n in range(10, 20))
+    assert exactly in {one for one, _ in texts}
 
 
 def test_the_same_seed_makes_up_the_same(beside: Beside) -> None:

@@ -143,7 +143,7 @@ def together(reference: Way, new: Way) -> Together:
                 one.pop(COPY)
             one, other = ({k: made for k, made in way.items() if k in BEFORE_WORDS} for way in (one, other))
         if new.numbers_kept:
-            not_compared.append("the main model, whose numbers were taken from the reference")
+            not_compared.append("what the models said, which was taken from the reference")
             one.pop(MAIN, None)
             other.pop(MAIN, None)
             if COPY in one and COPY in other:  # that both made one is compared

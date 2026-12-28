@@ -180,7 +180,7 @@ def test_numbers_that_were_taken_from_the_reference_do_not_count_as_compared(tmp
     package(tmp_path, TRACE[:1], numbers=None, numbers_of=KEPT)
     found = on_one(tmp_path)
     assert (found.steps, found.until, found.parts_at) == (2, "decode", "")
-    assert found.not_compared[1:] == ("the main model, whose numbers were taken from the reference",)
+    assert found.not_compared[1:] == ("what the models said, which was taken from the reference",)
     assert "(1 up to decode)" in followed(tmp_path).answer
 
 

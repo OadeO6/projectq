@@ -7,17 +7,20 @@
     words        made-up words and pauses, through the rules for times and places, the passages, and the likely surah
     readings     two readings of a real recording with words lost and exchanged at random, through what makes one of
                  them, looks for whole verses, and takes words from a clearer copy
-    first-round  whole recordings from the numbers that the reference kept, up to the first words, where `steps` cannot
-                 compare all: engine1-fork listened twice and kept the second round, or made a clearer copy, of which
-                 the samples are compared here; and all that is measured of the sound. The recordings of --only, or
-                 else all 23 of the fast set
+    passes       such words, real numbers, and made-up answers of the models that write words, through each pass
+    rounds       whole recordings from what the reference kept, up to the first words and then through each pass, for
+                 what `steps` cannot compare: engine1-fork may have listened twice and kept the second round only. All
+                 that is measured of the sound is compared too, and the samples of a clearer copy. The recordings of
+                 --only, or else those 21 of the fast set and two more with a clearer copy
+
+Each pass of both engines gets the words that engine1-fork's pass before it left. So one that differs says nothing about
+those after it.
 
 No model runs. REFERENCE is the folder of the reference and MODELS the one that make_models.py makes. Nothing is written
 into either. Ends with 1 when something differs, and with 3 when a part was tried and never changed anything: then its
 input was no test of it. The same seed gives the same input.
 
-To add a pass: give what engine1-fork's function and the package's own make of the same words to `Tally.hold`, in one of
-the checks below or in a new one, together with the words before it.
+To add a pass: its call goes into `frozen.PASSES`, and its name into `names.STEPS`.
 """
 
 import argparse
@@ -33,61 +36,51 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
-import numba
 import numpy as np
-import soundfile
 from projectq_engine import prepare
 from projectq_engine.listening.decoding.again import Understood, added
 from projectq_engine.listening.decoding.compared import Comparison
-from projectq_engine.listening.decoding.first import FirstWords
-from projectq_engine.listening.decoding.heard import Tables
+from projectq_engine.listening.decoding.first import first_words
+from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
 from projectq_engine.listening.decoding.prior import likely_verses
 from projectq_engine.listening.decoding.search import Said, Stretch
 from projectq_engine.listening.decoding.spotted import Spotting
 from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
+from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import Evidence
 from projectq_engine.listening.likelihood.fit import Fit
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.passes.order import PASSES
+from projectq_engine.listening.passes.recording import Recording as PassesRecording
 from projectq_engine.listening.sound import Samples, read
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured, measured
-from projectq_engine.listening.words import Passage, Word
+from projectq_engine.listening.spelling import everyday
+from projectq_engine.listening.words import Passage, Word, in_time
 from projectq_engine.listening.writing import ROW, Writing
-from projectq_engine.quran import Quran
+from projectq_engine.quran import Quran, Verse
 
+from tests.parity.frozen import PASSES as THEIR_PASSES
+from tests.parity.frozen import Frozen, Round, StoodIn, Theirs, before_passes, first_round, stand_in, words_of
+from tests.parity.kept import Kept, NotKept
 from tests.parity.made_up import MadeUp, Timed
+from tests.parity.names import FOUND_BY, STEPS, Traced, traced
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, fast_set
 from tests.parity.results import COPY_NUMBERS, MAIN_NUMBERS
-from tests.parity.run_engine1 import NOT_DONE, load
-from tests.parity.run_package import kept_numbers, start_clean, traced
-
-Theirs = list[dict[str, Any]]
-"""Words as engine1-fork has them."""
-
-
-class Frozen:
-    """The modules of engine1-fork that are used here."""
-
-    def __init__(self, tree: Path) -> None:
-        self.tree = tree
-        sys.dont_write_bytecode = True
-        config: Any = numba.config
-        if not config.CACHE_DIR:  # or its compiled code would be written beside its source
-            config.CACHE_DIR = str(Path(tempfile.gettempdir()) / "projectq-side-by-side")
-        sys.path[:0] = [str(tree), str(tree / "tools")]
-
-    def __getattr__(self, module: str) -> Any:
-        return load(module)
+from tests.parity.run_engine1 import NOT_DONE
+from tests.parity.switches import start_clean
 
 
 class Tally:
     def __init__(self) -> None:
         self.tried, self.changed, self.differ = Counter[str](), Counter[str](), Counter[str]()
+        self.not_tried = Counter[str]()
 
     def hold(self, what: str, theirs: Any, ours: Any, before: Any, given: Any = "") -> None:
         """Compares what the two made of the same. before: what it was before, to see whether they did anything."""
@@ -99,6 +92,11 @@ class Tally:
                 shown = {"given": given, "engine1-fork": theirs, "here": ours}
                 print(f"{what} DIFFERS", *(f"  {name}: {str(it)[:900]}" for name, it in shown.items()), sep="\n")
 
+    def left_out(self, what: str, why: str) -> None:
+        """It could not be compared, which is no difference. It is said, so that nobody takes it for the same."""
+        self.not_tried[what] += 1
+        print(f"{what} is not compared: {why}", flush=True)
+
     def failed(self, what: str) -> None:
         """One of the two did not come to an end."""
         self.tried[what] += 1
@@ -107,6 +105,8 @@ class Tally:
     def answer(self) -> int:
         for what, tried in self.tried.items():
             print(f"{what}: {tried} tried, {self.changed[what]} of them changed by it, {self.differ[what]} differ")
+        for what, times in self.not_tried.items():
+            print(f"{what}: {times} times not compared, see above")
         if self.differ or not self.tried:
             return 1
         return NOT_DONE if len(+self.changed) < len(self.tried) else 0
@@ -221,30 +221,51 @@ _LENGTH = 60.0
 """Seconds of a recording that are used."""
 
 
-def readings(b: Beside) -> None:
-    frozen, quran, made_up, tally = b.frozen, b.quran, b.made_up, b.tally
-    name = made_up.random.choice(b.heard)
-    numbers: Numbers = np.load(b.reference / "results" / name / MAIN_NUMBERS, mmap_mode="r")
-    row = made_up.random.randrange(max(1, len(numbers) - round(_LENGTH / ROW)))
-    since = row * ROW
-    numbers = np.array(numbers[row : row + round(_LENGTH / ROW)])
-    recited = [(n, start - since, end - since) for n, start, end in b.first_words(name)]
-    recited = [word for word in recited if word[1] >= 0 and word[2] <= _LENGTH]
-    surahs = Counter(quran.verse(number)[0] for number, _, _ in recited if not quran.is_formula(number))
-    if len(recited) < 6 or not surahs:
-        return
+@dataclass
+class _Scene:
+    """A minute of a real recording, heard a little worse, with pauses that are made up."""
+
+    where: str
+    recited: list[Timed]
+    verses: list[Verse]
+    """Of the surah that most of it is from."""
+    numbers: Numbers
+    second: Numbers
+    their_flow: Any
+    our_flow: Flow
+
+
+def _scene(b: Beside) -> _Scene:
+    """One in which enough is recited."""
+    quran, made_up = b.quran, b.made_up
+    while True:
+        name = made_up.random.choice(b.heard)
+        numbers: Numbers = np.load(b.reference / "results" / name / MAIN_NUMBERS, mmap_mode="r")
+        row = made_up.random.randrange(max(1, len(numbers) - round(_LENGTH / ROW)))
+        since = row * ROW
+        numbers = np.array(numbers[row : row + round(_LENGTH / ROW)])
+        recited = [(n, start - since, end - since) for n, start, end in b.first_words(name)]
+        recited = [word for word in recited if word[1] >= 0 and word[2] <= _LENGTH]
+        surahs = Counter(quran.verse(number)[0] for number, _, _ in recited if not quran.is_formula(number))
+        if len(recited) >= 6 and surahs:
+            break
     surah = surahs.most_common(1)[0][0]
     ayahs = [quran.verse(number)[1] for number, _, _ in recited if quran.verse(number)[0] == surah]
     first, last = min(ayahs) - made_up.random.randrange(4), max(ayahs) + made_up.random.randrange(4)
     verses = [(surah, ayah) for ayah in range(first, last + 1) if (surah, ayah) in quran.start]
-    their_flow, our_flow = b.flows(len(numbers) * ROW)
-
-    of_second = made_up.disturbed(numbers)
-    with_or_without: list[Callable[[], Numbers] | None] = [None, lambda: of_second]
-    second = made_up.random.choice(with_or_without)
-    numbers = made_up.dull(numbers)
-    evidence = Evidence(b.fit, numbers, second)
+    second = made_up.disturbed(numbers)
     where = f"{name} from {since:.2f} s"
+    return _Scene(where, recited, verses, made_up.dull(numbers), second, *b.flows(len(numbers) * ROW))
+
+
+def readings(b: Beside) -> None:
+    frozen, quran, made_up, tally = b.frozen, b.quran, b.made_up, b.tally
+    scene = _scene(b)
+    where, recited, verses, numbers = scene.where, scene.recited, scene.verses, scene.numbers
+    their_flow, our_flow = scene.their_flow, scene.our_flow
+    with_or_without: list[Callable[[], Numbers] | None] = [None, lambda: scene.second]
+    second = made_up.random.choice(with_or_without)
+    evidence = Evidence(b.fit, numbers, second)
 
     def misheard(how_much: Sequence[float]) -> list[list[Timed]]:
         parts = made_up.passages(made_up.misheard(recited, made_up.random.choice(how_much)))
@@ -275,7 +296,7 @@ def readings(b: Beside) -> None:
         copy = {"spans": [{"words": b.theirs(part)} for part in clearer]}
         state = {"talk": False, "enh": (numbers, copy)}
         with contextlib.redirect_stderr(io.StringIO()):  # it says each time what it did
-            frozen.analysis2._enhance_fill(theirs, name, numbers, None, None, known, state)
+            frozen.analysis2._enhance_fill(theirs, where, numbers, None, None, known, state)
         ours = _passages(few)
         too_little = Understood(ours, known, [], our_flow, quran).too_little()
         tally.hold("was it understood", theirs["failing"], too_little, False, where)
@@ -296,7 +317,79 @@ def _of_spans(analysis: dict[str, Any]) -> list[list[Timed]]:
     return [_timed(span["words"]) for span in analysis["spans"]]
 
 
-# Whole recordings, up to the first words of the first round
+# Each pass
+
+
+_FINDERS = {theirs: ours for ours, theirs in FOUND_BY.items()}
+
+
+def _through_passes(b: Beside, round: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
+    ours_by_name = {STEPS[one.__name__]: one for one in PASSES}
+    theirs = round.words
+    for name, their_pass in THEIR_PASSES.items():
+        before = words_of(theirs)
+        given = [Word(n, start, end, _FINDERS.get(by, by)) for n, start, end, by in before]
+        try:
+            numbers = np.asarray(round.analysis["lpq"])
+            theirs = their_pass(b.frozen.repair, round.analysis, numbers, theirs, round.key)
+            if models.failed:
+                raise models.failed[0]
+            ours = ours_by_name[name](in_time(given), recording)
+        except NotKept as e:
+            b.tally.left_out(name, f"{where}: {e}")
+            models.failed.clear()
+            continue
+        found = sorted((word.number, word.start, word.end, FOUND_BY.get(word.by, word.by)) for word in ours)
+        b.tally.hold(name, words_of(theirs), found, before, where)
+
+
+@dataclass(frozen=True)
+class _MadeUpModels:
+    text: Callable[[float, float, str], str]
+    numbers: Numbers
+
+    def of_copy(self, copy: Samples) -> Numbers:
+        raise AssertionError("no pass asks for a clearer copy")
+
+    def second(self) -> Numbers:
+        return self.numbers
+
+    def read(self, start: float, end: float, ways: int) -> str:
+        return self.text(start, end, f"reading with {ways}")
+
+    def read_by_second(self, start: float, end: float) -> str:
+        return everyday(self.text(start, end, "second"))
+
+
+def passes(b: Beside) -> None:
+    scene, made_up = _scene(b), b.made_up
+    beside = scene.numbers.copy()
+    for number, start, end in scene.recited:
+        if b.quran.is_formula(number):
+            beside[int(start / ROW) : int(end / ROW) + 1] = -30.0
+            beside[int(start / ROW) : int(end / ROW) + 1, 0] = 0.0
+    said = sorted(made_up.misheard(scene.recited, made_up.random.choice([0, 0.1, 0.3, 0.6, 0.9])), key=_start)
+    asked = _MadeUpModels(made_up.reader(scene.recited), scene.second)
+    models = stand_in(b.frozen, asked, scene.where)
+    words = [word | {"src": b.quran.formula_of(word["g"]) or "q"} for word in b.theirs(said)]
+    analysis = {
+        "vf": scene.their_flow,
+        "dur": len(beside) * ROW,
+        "lpq": beside,
+        "lpraw": scene.numbers,
+        "ear": lambda: scene.second,
+    }
+    before_passes(b.frozen, scene.where, words)
+    heard: Any = SimpleNamespace(numbers=scene.numbers, beside_formulas=beside, flow=scene.our_flow)
+    recording = PassesRecording(b.tables, heard, asked, _words(said))
+    _through_passes(b, Round(scene.where, analysis, words), models, recording, scene.where)
+
+
+def _start(word: Timed) -> float:
+    return word[1]
+
+
+# Whole recordings: the first round, and then each pass
 
 
 def not_in_steps(b: Beside) -> list[str]:
@@ -311,103 +404,78 @@ def _key(b: Beside, name: str) -> str:
     return str(result["about"]["key"])
 
 
-@dataclass(frozen=True)
-class _Round:
-    """What an engine makes of a recording up to its first words."""
+class _KeptWithCopies(Kept):
+    """The reference's answers. It keeps the clearer copies that it is asked about."""
 
-    words: list[tuple[int, float, float, str]]
     copies: list[Samples]
-    """The clearer copy, if one was made."""
-    measured: list[Samples]
-    """How loud the sound is, how high its voice, and how steady."""
+
+    def of_copy(self, copy: Samples) -> Numbers:
+        self.copies = [copy]
+        return super().of_copy(copy)
 
 
-def first_round(b: Beside, recording: Recording) -> None:
-    kept, key = b.reference / "results" / recording.name, _key(b, recording.name)
-    of_second = b.reference / "tree/work/ear2p" / f"{key}.npy"
-    asked = []
-
-    def second(*_: Any) -> Numbers:
-        asked.append(of_second)  # noted, because engine1-fork goes on without its second model when that fails
-        return np.asarray(np.load(of_second), np.float32)
-
+def rounds(b: Beside, recording: Recording) -> None:
+    name, key = recording.name, _key(b, recording.name)
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "sound"
         prepare(recording.file, file, Path(folder) / "track", LONGEST)
         sound = read(file)
-        numbers = kept_numbers(kept / MAIN_NUMBERS, sound)
-        theirs = _their_first_round(b, key, file, numbers, kept / COPY_NUMBERS, second)
-    if asked and not of_second.exists():
-        raise RuntimeError(f"the reference never asked its second model for this: {of_second} is not there")
-
-    copies: list[Samples] = []
-
-    def hear_copy(copy: Samples) -> Numbers:
-        copies.append(copy)
-        return kept_numbers(kept / COPY_NUMBERS, copy)
+        asked = _KeptWithCopies(b.reference / "results", name, sound, None)
+        asked.copies = []
+        numbers = asked.main()
+        features = b.frozen.analyze_video.audio_feats(key, str(file))
+        round, models = first_round(b.frozen, asked, key, file, features, numbers)
+    if models.failed:
+        raise models.failed[0]
 
     found = measured(sound)
-    words = traced(FirstWords(b.tables, hear_copy).find(sound, numbers, Flow(found), second))
-    ours = _Round(words, copies, [found.level, found.pitch, found.steadiness])
-    b.tally.hold("the first words", theirs.words, ours.words, [], recording.name)
-    b.tally.hold("the samples of a clearer copy", _sums(theirs.copies), _sums(ours.copies), [], recording.name)
-    b.tally.hold("what is measured of the sound", _sums(theirs.measured), _sums(ours.measured), [], recording.name)
+    measures = _sums([found.level, found.pitch, found.steadiness])
+    b.tally.hold("what is measured of the sound", _sums(features[k] for k in ("db", "f0", "per")), measures, [], name)
+    heard = Heard(b.tables, numbers, Flow(found))
+    failures = Failures()
+    asked.copies = []
+    words = first_words(sound, heard, asked, b.tables, failures)
+    if failures.of:
+        raise RuntimeError(f"failed: {failures.of}")
+    b.tally.hold("the first words", _rounded(words_of(round.words)), traced(words), [], name)
+    b.tally.hold("the samples of a clearer copy", _sums(models.copies), _sums(asked.copies), [], name)
+    _through_passes(b, round, models, PassesRecording(b.tables, heard, asked, words), name)
+
+
+def _rounded(words: Iterable[Traced]) -> list[Traced]:
+    return sorted((n, round(start, 2), round(end, 2), by) for n, start, end, by in words)
 
 
 def _sums(values: Iterable[Samples]) -> list[str]:
     return [f"{len(v)} values, {hashlib.sha256(np.asarray(v, np.float32).tobytes()).hexdigest()[:16]}" for v in values]
 
 
-def _their_first_round(
-    b: Beside, key: str, sound: Path, numbers: Numbers, of_copy: Path, second: Callable[..., Numbers]
-) -> _Round:
-    """What `analysis2.analyze_full` and the beginning of `repair.repair` do, up to the step `decode`, with the numbers
-    that were kept in the place of the two models. (Both are run to the end there, so they cannot be called.)"""
-    analysis, repair = b.frozen.analysis2, b.frozen.repair
-    copies: list[Samples] = []
-
-    def hear_copy(wav: str, *_: Any) -> Numbers:
-        copies.append(soundfile.read(wav, dtype="float32")[0])
-        return kept_numbers(of_copy, copies[-1])
-
-    b.frozen.quran_timeline.ctc_logprobs, b.frozen.ear2.logprobs = hear_copy, second
-    features = b.frozen.analyze_video.audio_feats(key, str(sound))
-    found, verses = analysis.decode_pass(key, numbers, str(sound), features)
-    state: dict[str, Any] = {}
-    found = analysis.enhance_fill(found, key, numbers, str(sound), features, verses, state)
-    if state.get("failed"):
-        raise RuntimeError("engine1-fork failed on the clearer copy, and went on without it: see above")
-    theirs = repair.cap_holds(repair.clamp_pauses(repair.flat(found), found["vf"]))
-    b.frozen.twins.relabel(sorted(theirs, key=lambda word: float(word["start"])))
-    repair.relabel_orphans(theirs)
-    repair.relabel_chains(theirs)
-    words = sorted((w["g"], round(w["start"], 2), round(w["end"], 2), w.get("src", "q")) for w in theirs)
-    return _Round(words, copies, [features["db"], features["f0"], features["per"]])
-
-
 def main() -> int:
     args = argparse.ArgumentParser(prog="python -m tests.parity.side_by_side")
     args.add_argument("reference", type=Path)
     args.add_argument("models", type=Path)
-    args.add_argument("what", choices=["words", "readings", "first-round"])
+    args.add_argument("what", choices=["words", "readings", "passes", "rounds"])
     args.add_argument("--times", type=int, default=1000)
     args.add_argument("--seed", type=int, default=1)
     args.add_argument("--only", action="append", default=[], metavar="NAME")
     a = args.parse_args()
     b = Beside(a.reference, a.models, a.seed)
-    if a.what == "first-round":
+    if a.what == "rounds":
         names = a.only or not_in_steps(b)
-        for recording in fast_set():
-            if recording.name in names:
-                print(recording.name, flush=True)
-                try:
-                    first_round(b, recording)
-                except Exception:  # the others are compared all the same
-                    b.tally.failed("the first words")
-                    print(traceback.format_exc(), flush=True)
+        recordings = [recording for recording in fast_set() if recording.name in names]
+        if unknown := set(names) - {recording.name for recording in recordings}:
+            args.error(f"not in the fast set: {', '.join(sorted(unknown))}")
+        for recording in recordings:
+            print(recording.name, flush=True)
+            try:
+                rounds(b, recording)
+            except Exception:  # the others are compared all the same
+                b.tally.failed("the first words")
+                print(traceback.format_exc(), flush=True)
     else:
+        check = {"words": words, "readings": readings, "passes": passes}[a.what]
         for _ in range(a.times):
-            (words if a.what == "words" else readings)(b)
+            check(b)
     return b.tally.answer()
 
 

@@ -1,0 +1,155 @@
+"""Parts of engine1-fork, to run them beside those of the package."""
+
+import sys
+import tempfile
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import numba
+import soundfile
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.together import Asked
+from projectq_engine.listening.sound import RATE, Samples
+
+from tests.parity.names import Traced
+from tests.parity.run_engine1 import load
+
+Theirs = list[dict[str, Any]]
+"""Words as engine1-fork has them."""
+
+
+class Frozen:
+    """Its modules, by their names."""
+
+    def __init__(self, tree: Path) -> None:
+        self.tree = tree
+        sys.dont_write_bytecode = True
+        config: Any = numba.config
+        if not config.CACHE_DIR:  # or its compiled code would be written beside its source
+            config.CACHE_DIR = str(Path(tempfile.gettempdir()) / "projectq-side-by-side")
+        sys.path[:0] = [str(tree), str(tree / "tools")]
+
+    def __getattr__(self, module: str) -> Any:
+        return load(module)
+
+
+def words_of(theirs: Iterable[dict[str, Any]]) -> list[Traced]:
+    return sorted((int(w["g"]), float(w["start"]), float(w["end"]), w.get("src", "q")) for w in theirs)
+
+
+@dataclass
+class Window:
+    """Part of a recording, in the place of its samples, for the stand-ins of the models."""
+
+    start: float
+    end: float
+
+    def __len__(self) -> int:
+        return int(max(0.0, self.end - max(0.0, self.start)) * RATE)
+
+
+@dataclass
+class StoodIn:
+    """engine1-fork's models with the answers of `Asked` in their place. It goes on without a model that fails, so what
+    failed is noted here."""
+
+    copies: list[Samples] = field(default_factory=list)
+    failed: list[Exception] = field(default_factory=list)
+
+    def noting[**P, T](self, answer: Callable[P, T]) -> Callable[P, T]:
+        def noted(*args: P.args, **more: P.kwargs) -> T:
+            try:
+                return answer(*args, **more)
+            except Exception as e:
+                self.failed.append(e)
+                raise
+
+        return noted
+
+
+def stand_in(frozen: Frozen, asked: Asked, key: str) -> StoodIn:
+    """From now on the models say what `asked` says. Nothing is read from what the reference kept, nor written there."""
+    made = StoodIn()
+
+    def of_copy(wav: str, *_: Any) -> Numbers:
+        made.copies.append(soundfile.read(wav, dtype="float32")[0])
+        return asked.of_copy(made.copies[-1])
+
+    def transcribe(window: Window, beam_size: int, **_: Any) -> tuple[list[Any], None]:
+        return [SimpleNamespace(text=asked.read(window.start, window.end, beam_size))], None
+
+    def by_second(window: Window, *_: Any) -> str:
+        return asked.read_by_second(window.start, window.end)
+
+    frozen.quran_timeline.ctc_logprobs = made.noting(of_copy)
+    frozen.ear2.available = lambda: True
+    frozen.ear2.logprobs = made.noting(lambda *_: asked.second())
+    frozen.ear2.read_text = made.noting(by_second)
+    frozen.analyze_video.second_read = made.noting(by_second)
+    frozen.analyze_video.read_window = lambda wav, start, end, mono=False: (Window(start, end), RATE)
+    frozen.analyze_video.whisper_model = lambda: SimpleNamespace(transcribe=made.noting(transcribe))
+    repair = frozen.repair
+    repair._CROOT = str(Path(tempfile.gettempdir()) / "projectq-side-by-side")
+    repair._dump_unit_cache = lambda *_: None
+    repair._UCACHE.clear()
+    repair._WCACHE.clear()
+    repair._UCACHE[key], repair._WCACHE[key] = {}, {}
+    return made
+
+
+@dataclass
+class Round:
+    """One recording as the passes of engine1-fork know it."""
+
+    key: str
+    analysis: dict[str, Any]
+    words: Theirs
+
+
+Pass = Callable[[Any, dict[str, Any], Numbers, Theirs, str], Theirs]
+"""The module `repair`, the analysis, the numbers beside the formulas, the words, and the key of the sound."""
+
+_WAV = "the sound"  # it is not opened: see `stand_in`
+PASSES: dict[str, Pass] = {
+    "D": lambda r, an, lp, words, k: r.pass_D(an, lp, words, []),
+    "B": lambda r, an, lp, words, k: r.pass_B(dict(an, spans=r.regroup(words)), lp, []),
+    "W": lambda r, an, lp, words, k: r.pass_W(an, lp, words, [], k, _WAV),
+    "U": lambda r, an, lp, words, k: r.pass_U(an, lp, words, [], k, _WAV),
+    "S": lambda r, an, lp, words, k: r.pass_S(an, words, [], k, _WAV),
+    "O": lambda r, an, lp, words, k: r.pass_O(an, words, [], k, _WAV),
+    "R": lambda r, an, lp, words, k: r.pass_R(an, lp, words, [], k, _WAV),
+    "G": lambda r, an, lp, words, k: r.pass_G(an, lp, words, [], k),
+    "LF": lambda r, an, lp, words, k: r.pass_lone_fatiha(an, lp, words, [], k, _WAV),
+    "E": lambda r, an, lp, words, k: r.pass_E(an, lp, words, [], k=k, wav=_WAV),
+}
+"""As `repair.repair` calls them, in its order. The empty list is for its diagnostics."""
+
+
+def before_passes(frozen: Frozen, key: str, words: Theirs) -> None:
+    """engine1-fork asks its second model only about units in which one of these words was found."""
+    formulas = {-1, 0}
+    recited = [w for w in words if frozen.qtext.WORDS[w["g"]][0] not in formulas]
+    frozen.repair._DECODED[key] = sorted((w["start"], w["end"]) for w in recited)
+
+
+def first_round(
+    frozen: Frozen, asked: Asked, key: str, sound: Path, features: dict[str, Any], numbers: Numbers
+) -> tuple[Round, StoodIn]:
+    """What `analysis2.analyze_full` and the beginning of `repair.repair` do, up to the step `decode`. (Both are run to
+    the end there, so they cannot be called.) features: what `analyze_video.audio_feats` measures of the sound."""
+    analysis, repair = frozen.analysis2, frozen.repair
+    models = stand_in(frozen, asked, key)
+    found, verses = analysis.decode_pass(key, numbers, str(sound), features)
+    state: dict[str, Any] = {}
+    found = analysis.enhance_fill(found, key, numbers, str(sound), features, verses, state)
+    if state.get("failed"):
+        models.failed.append(RuntimeError("the clearer copy: see above"))
+    words: Theirs = repair.cap_holds(repair.clamp_pauses(repair.flat(found), found["vf"]))
+    before_passes(frozen, key, words)
+    frozen.twins.relabel(sorted(words, key=lambda word: float(word["start"])))
+    repair.relabel_orphans(words)
+    repair.relabel_chains(words)
+    return Round(key, found, words), models

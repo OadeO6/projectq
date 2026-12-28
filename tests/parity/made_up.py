@@ -6,11 +6,11 @@ anything to do. So half of the recitations are from such places, beside words th
 
 import random
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 import numpy as np
 from numpy.typing import NDArray
-from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.words import CONTINUES
 from projectq_engine.listening.writing import Writing
 from projectq_engine.quran import Quran, Verse
@@ -185,6 +185,35 @@ class MadeUp:
             return at + self.random.uniform(-0.05, 0.05)
 
         return [moved(start) for _, start, _ in words], [moved(end) for _, _, end in words]
+
+    def reader(self, words: Sequence[Timed]) -> Callable[[float, float, str], str]:
+        """A model that writes these words, and garbles some: it gives its text for some seconds. Asked again for the
+        same ones, and by the same name, it writes the same. Now and then it goes on where nobody recites, as the
+        reading model does."""
+        garbled, seed = self.random.choice([0, 0.05, 0.2, 0.4]), self.random.random()
+        usual = self._quran.numbers(self.random.choice(self._quran.verses))
+
+        def text(start: float, end: float, by: str) -> str:
+            chance = random.Random(f"{seed} {by} {start:.2f} {end:.2f}")
+            said = [number for number, since, until in words if start <= (since + until) / 2 <= end]
+            if chance.random() < 0.15:
+                said += usual[: chance.randrange(1, 9)]
+            if said and chance.random() < 0.15:
+                said += [n for n in range(said[-1] + 1, said[-1] + 1 + chance.randrange(1, 5)) if n < self._quran.count]
+            written = (
+                "".join(
+                    self._writing.signs[symbol if chance.random() < 0.7 else chance.choice(said_letters)]
+                    for symbol in letters.tolist()
+                    if chance.random() >= garbled / 2
+                )
+                if chance.random() < garbled
+                else "".join(self._writing.signs[symbol] for symbol in letters.tolist())
+                for letters in (self._writing.letters(number) for number in said if chance.random() >= garbled / 4)
+                for said_letters in (letters.tolist(),)
+            )
+            return " ".join(written)
+
+        return text
 
     def dull(self, numbers: Numbers) -> Numbers:
         """As a model that hears worse: half of the time not at all worse."""
