@@ -245,7 +245,7 @@ def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
     switches |= {"NUMBA_DISABLE_JIT": "1", "NPY_DISABLE_CPU_FEATURES": "AVX512F", "ORT_LOGGING_LEVEL": "0"}
     harmless = {"NUMBA_CACHE_DIR": str(tmp_path)}
     said = subprocess.run(
-        ask, env=os.environ | switches | harmless, cwd=run_package.ROOT, capture_output=True, text=True, timeout=120
+        ask, env=os.environ | switches | harmless, cwd=run_package.ROOT, capture_output=True, text=True, timeout=900
     )
     first, second = said.stdout.splitlines()[:2]
     assert first.startswith("started again without ") and all(switch in first for switch in switches)

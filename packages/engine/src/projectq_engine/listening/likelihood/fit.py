@@ -24,22 +24,44 @@ class Fit:
     def __init__(self, stream: Symbols) -> None:
         """stream: all letters of the Quran."""
         self._stream = stream
-        self._chance: dict[tuple[bytes, int], tuple[float, float]] = {}
+        self._chance: dict[tuple[bytes, int, int], tuple[float, float]] = {}
 
     def stands_out(self, numbers: Numbers, letters: Letters) -> float:
         """By how many standard deviations the letters fit better than others would. 4 is as good as sure."""
         count = len(letters)
         if count < 3:
             return NOT_THERE
-        mean, deviation = self._by_chance(numbers, count)
+        mean, deviation = self._by_chance(numbers, count, 40)
         return float((likelihoods(numbers, [letters])[0] / count - mean) / max(deviation, 0.05))
 
-    def _by_chance(self, numbers: Numbers, count: int) -> tuple[float, float]:
-        """For each letter, of 40 stretches of the Quran that are always the same for a number of letters."""
+    def of_many(self, numbers: Numbers, candidates: Sequence[Letters]) -> list[float]:
+        """The same for many, a little less exactly: chance is reckoned from 32 stretches, for an even number of letters
+        only, and for four at least."""
+        found = []
+        for letters, likelihood in zip(candidates, likelihoods(numbers, candidates), strict=True):
+            mean, deviation = self._by_chance(numbers, max(4, round(len(letters) / 2) * 2), 32)
+            found.append(float((likelihood / len(letters) - mean) / max(deviation, 0.05)))
+        return found
+
+    def of_more(self, numbers: Numbers, letters: Letters, more: Letters, at_end: bool) -> float:
+        """How much better these letters go on with more ones, at their end or before their beginning, than with others
+        from anywhere in the Quran."""
+        count = len(more)
+        if count < 2 or len(letters) < 2 or len(numbers) < len(letters) + count:
+            return NOT_THERE
+        starts = np.random.RandomState(11 + count).randint(0, len(self._stream) - count - 1, size=40)
+        others = [self._stream[start : start + count] for start in starts]
+        longer = [np.concatenate([letters, o] if at_end else [o, letters]) for o in (more, *others)]
+        alone, wanted, *by_chance = likelihoods(numbers, [letters, *longer])
+        gained = (np.array(by_chance, np.float32) - alone) / count
+        return float(((wanted - alone) / count - float(gained.mean())) / max(float(gained.std()), 0.3))
+
+    def _by_chance(self, numbers: Numbers, count: int, others: int) -> tuple[float, float]:
+        """For each letter, of so many stretches of the Quran, which are always the same for a number of letters."""
         rows = np.ascontiguousarray(numbers, dtype=np.float32)
-        key = hashlib.blake2b(rows.data, digest_size=16).digest(), count
+        key = hashlib.blake2b(rows.data, digest_size=16).digest(), count, others
         if key not in self._chance:
-            starts = np.random.RandomState(7 + count).randint(0, len(self._stream) - count - 1, size=40)
+            starts = np.random.RandomState(7 + count).randint(0, len(self._stream) - count - 1, size=others)
             fits = likelihoods(rows, [self._stream[start : start + count] for start in starts]) / count
             self._chance[key] = float(fits.mean()), float(fits.std())
         return self._chance[key]
@@ -107,40 +129,3 @@ def _forward(chances, symbols, lengths, found):  # type: ignore[no-untyped-def]
             continue
         last = now[count - 1] + (now[count - 2] if count > 1 else 0.0)
         found[n] = total + np.log(last) if last > 0.0 else -np.inf
-
-
-def spotted(numbers: Numbers, letters: Symbols) -> list[int]:
-    """The row of each letter, where all of them are most likely in their order. Letters that are held or weak are found
-    too, because nothing is asked of what lies between them. Empty when there is no room."""
-    if len(numbers) < len(letters):
-        return []
-    rows = _spot(np.ascontiguousarray(numbers, dtype=np.float32), np.asarray(letters, np.int32))
-    return [int(row) for row in rows]
-
-
-@njit(cache=True)
-def _spot(numbers, letters):  # type: ignore[no-untyped-def]
-    rows, count = numbers.shape[0], letters.shape[0]
-    never = np.float32(-1e9)
-    best = np.full((count + 1, rows + 1), never, np.float32)
-    taken = np.zeros((count + 1, rows + 1), np.int8)  # does the best way so far end with this letter in this row?
-    best[0, :] = 0.0
-    for n in range(1, count + 1):
-        for row in range(1, rows + 1):
-            without = best[n, row - 1]
-            before = best[n - 1, row - 1]
-            here = before + numbers[row - 1, letters[n - 1]] if before > never / 2 else never
-            if here >= without:
-                best[n, row] = here
-                taken[n, row] = 1
-            else:
-                best[n, row] = without
-    found = np.empty(count, np.int64)
-    n, row, first = count, rows, count
-    while n > 0 and row > 0:
-        if taken[n, row] == 1:
-            first -= 1
-            found[first] = row - 1
-            n -= 1
-        row -= 1
-    return found[first:]

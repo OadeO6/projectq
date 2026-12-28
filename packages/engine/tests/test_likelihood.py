@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 from projectq_engine.listening.likelihood.aligned import aligned
 from projectq_engine.listening.likelihood.evidence import LESS_SURE, SURE, Evidence
-from projectq_engine.listening.likelihood.fit import NOT_THERE, Fit, likelihoods, spotted
+from projectq_engine.listening.likelihood.fit import NOT_THERE, Fit, likelihoods
+from projectq_engine.listening.likelihood.spots import NOWHERE, Spots, spotted
 from projectq_engine.listening.models.main import Numbers
 
 STREAM = np.random.default_rng(1).integers(1, 9, 4000).astype(np.int32)
@@ -71,5 +72,40 @@ def test_the_second_model_counts_where_the_main_one_is_not_sure() -> None:
 
 
 def test_letters_are_spotted_in_their_order() -> None:
-    assert spotted(said([0, 4, 0, 3, 0, 4, 2]), np.array([3, 4, 2], np.int32)) == [3, 5, 6]
-    assert spotted(said([3, 4]), np.array([3, 4, 2], np.int32)) == []
+    numbers = said([0, 4, 0, 3, 0, 4, 2])
+    likely, rows = spotted(numbers, np.array([3, 4, 2], np.int32))
+    assert rows == [3, 5, 6] and likely == pytest.approx(numbers[rows, [3, 4, 2]].mean())
+    assert spotted(said([3, 4]), np.array([3, 4, 2], np.int32)) == (-99, [])
+
+
+def test_letters_that_are_spotted_stand_out_against_others() -> None:
+    letters = np.array([3, 5, 2, 8, 1, 4, 7, 2], np.int32)
+    numbers = said([0] * 10 + [symbol for letter in letters for symbol in (letter, 0)])
+    spots = Spots(STREAM)
+    there, not_there = spots.find(numbers, letters), spots.find(numbers, letters[::-1])
+    assert there.stands_out > 3.5 > 2 > not_there.stands_out and there.rows == list(range(10, 26, 2))
+    assert spots.between(numbers, 0.1, 9, letters).rows == there.rows, "the rows of the recording"
+    assert spots.find(numbers, letters[:1]) == spots.find(numbers[:7], letters) == NOWHERE
+
+
+def test_what_others_reach_is_the_same_as_spotting_each_of_them() -> None:
+    numbers, spots = said([0, 4, 0, 3, 0, 4, 2, 0, 0, 7]), Spots(STREAM)
+    starts = np.random.RandomState(12345).randint(0, len(STREAM) - 100, size=4000)[:24]
+    likely = [spotted(numbers, STREAM[start : start + 4])[0] for start in starts]
+    assert spots.by_chance(numbers, 4, 24) == pytest.approx((np.mean(likely), np.std(likely)))
+
+
+def test_the_right_next_letters_go_on_better_than_others() -> None:
+    letters, more = [3, 5, 2, 8], [1, 4, 7]
+    numbers = said([symbol for letter in [*letters, *more] for symbol in (letter, 0, 0)])
+    fit = Fit(STREAM)
+    assert fit.of_more(numbers, letters, more, at_end=True) > 3 > 0 > fit.of_more(numbers, letters, [6, 6, 6], True)
+    assert fit.of_more(numbers, more, letters, at_end=False) > 3
+    assert fit.of_more(numbers, letters, [1], at_end=True) == NOT_THERE == fit.of_more(numbers[:6], letters, more, True)
+
+
+def test_many_are_judged_about_as_one_by_one() -> None:
+    letters = [3, 5, 2, 8, 1, 4, 7, 2]
+    numbers, fit = said([symbol for letter in letters for symbol in (letter, 0, 0)]), Fit(STREAM)
+    both = fit.of_many(numbers, [letters, letters[::-1]])
+    assert both == pytest.approx([fit.stands_out(numbers, letters), fit.stands_out(numbers, letters[::-1])], abs=1.5)

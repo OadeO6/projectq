@@ -64,6 +64,17 @@ class Flow:
         """Those that lie in this stretch, or reach into it."""
         return [p for p in self.pauses if p.end > start and p.start < end and p.length >= shortest]
 
+    def pause_at(self, time: float) -> Pause | None:
+        return next((p for p in self.pauses if p.start <= time <= p.end), None)
+
+    def pause_after(self, time: float, shortest: float) -> Pause | None:
+        """The first one that begins then or later."""
+        return next((p for p in self.pauses if p.start >= time and p.length >= shortest), None)
+
+    def pause_before(self, time: float, shortest: float) -> Pause | None:
+        """The last one that has ended by then."""
+        return next((p for p in reversed(self.pauses) if p.end <= time and p.length >= shortest), None)
+
     def units(self, shortest_pause: float) -> list[Interval]:
         """The sound between the pauses that are as long as this."""
         units, since = [], 0.0

@@ -1,0 +1,145 @@
+"""Finds a text that one of the models wrote among the words of a part of the Quran.
+
+The text is garbled here and there, and may hold a repetition. So it is not laid along the words as a whole: three
+letters in a row that both have are a hit, and hits that go on in both at about the same distance are one run.
+"""
+
+from collections import Counter, defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from functools import cached_property
+
+import numpy as np
+
+from projectq_engine.listening.writing import Symbols, Writing
+from projectq_engine.quran import Quran
+
+_SEED = 3
+_BAND = 6
+"""Letters by which the distance may change from one hit to the next."""
+_FURTHEST = 10
+"""Letters of the text from one hit to the next."""
+_HALF = 0.5
+"""The part of its letters that must be hit of a word at the edge of a run, or it would reach into the next word."""
+
+
+@dataclass(frozen=True)
+class InText:
+    """Words that a part of the text is."""
+
+    first: int
+    last: int
+    hits: int
+    covered: dict[int, float]
+    """For each word the part of its letters that was hit."""
+
+    def share(self, text: Symbols) -> float:
+        """The part of the text that it explains."""
+        return self.hits / max(1, len(text) - (_SEED - 1))
+
+
+class Texts:
+    def __init__(self, quran: Quran, writing: Writing) -> None:
+        self._quran, self._writing = quran, writing
+
+    @cached_property
+    def _word(self) -> np.ndarray[tuple[int], np.dtype[np.int64]]:
+        """For each letter of the Quran, the number of its word."""
+        count = self._quran.count
+        return np.repeat(np.arange(count), [len(self._writing.letters(number)) for number in range(count)])
+
+    @cached_property
+    def _of_three(self) -> dict[tuple[bytes, ...], list[int]]:
+        """Where each three words in a row stand that are written so."""
+        places = defaultdict(list)
+        letters = [self._writing.letters(number).tobytes() for number in range(self._quran.count)]
+        for first in range(self._quran.count - 2):
+            if self._quran.run(first, 3):
+                places[tuple(letters[first : first + 3])].append(first)
+        return places
+
+    def elsewhere(self, words: Sequence[int]) -> list[int]:
+        """All words of the Quran from which the same first three words are written, also this one."""
+        return self._of_three.get(tuple(self._writing.letters(number).tobytes() for number in words[:3]), [])
+
+    def runs(self, text: Symbols, first: int, last: int, least: int) -> list[InText]:
+        """The runs of at least so many hits among these words, in the order of the Quran. Words that are said twice are
+        found twice."""
+        first, last = max(0, first), min(len(self._quran.words) - 1, last)
+        if len(text) < _SEED + 3 or last <= first:
+            return []
+        begin = int(np.searchsorted(self._word, first, side="left"))
+        end = int(np.searchsorted(self._word, last, side="right"))
+        letters, word = self._writing.stream[begin:end], self._word[begin:end]
+        places: defaultdict[bytes, list[int]] = defaultdict(list)
+        for at in range(len(letters) - _SEED + 1):
+            places[letters[at : at + _SEED].tobytes()].append(at)
+        hits = [
+            (at, place)
+            for at in range(len(text) - _SEED + 1)
+            for place in places.get(np.ascontiguousarray(text[at : at + _SEED], letters.dtype).tobytes(), ())
+        ]
+        found, used = [], [False] * len(hits)
+        for n in range(len(hits)):
+            if used[n]:
+                continue
+            chain = _chain(hits, used, n)
+            if len(chain) < least:
+                continue
+            for m in chain:
+                used[m] = True
+            run = self._covering([hits[m][1] for m in chain], word)
+            if run:
+                found.append(run)
+        return sorted(found, key=lambda run: (run.first, run.last, run.hits))
+
+    def _covering(self, hits: list[int], word: np.ndarray[tuple[int], np.dtype[np.int64]]) -> InText | None:
+        """The words that these hits, by their places among the letters, are in."""
+        hit = {at + n for at in hits for n in range(_SEED)}
+        letters, letters_hit = Counter(word.tolist()), Counter(word[at] for at in hit if at < len(word))
+        first, last = int(word[min(hits)]), int(word[min(len(word) - 1, max(hits) + _SEED - 1)])
+        covered = {number: letters_hit[number] / max(1, letters[number]) for number in range(first, last + 1)}
+        while first <= last and covered[first] < _HALF:
+            first += 1
+        while last >= first and covered[last] < _HALF:
+            last -= 1
+        if last < first:
+            return None
+        return InText(first, last, len(hits), {n: round(covered[n], 2) for n in range(first, last + 1)})
+
+
+def _chain(hits: list[tuple[int, int]], used: list[bool], first: int) -> list[int]:
+    """The hits that go on from this one, by their numbers."""
+    chain = [first]
+    at, place = hits[first]
+    for n in range(first + 1, len(hits)):
+        next_at, next_place = hits[n]
+        if used[n]:
+            continue
+        if next_at - at > _FURTHEST:
+            break
+        # One hit for each letter of the text, or a word would be followed in two places where the Quran repeats it.
+        if next_at == at or next_place < place or abs((next_place - next_at) - (place - at)) > _BAND:
+            continue
+        chain.append(n)
+        at, place = next_at, next_place
+    return chain
+
+
+@dataclass(frozen=True)
+class Alike:
+    """What of some letters stands in a text, in the same order."""
+
+    count: int
+    share: float
+    """Of the letters."""
+    before: int
+    """How many letters more the text has before the first ones that are the same."""
+
+
+def alike(letters: Symbols, text: Symbols) -> Alike:
+    blocks = SequenceMatcher(None, letters.tolist(), text.tolist(), autojunk=False).get_matching_blocks()
+    same = [block for block in blocks if block.size]
+    count = sum(block.size for block in same)
+    return Alike(count, count / max(1, len(letters)), same[0].b - same[0].a if same else 0)

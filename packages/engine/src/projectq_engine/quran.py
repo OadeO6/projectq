@@ -56,6 +56,7 @@ class Quran:
                 self._add((int(surah), int(ayah)), _words_of((int(surah), int(ayah)), verse))
         self.verses = list(self.start)
         """In their order."""
+        self._last_verse = dict(self.verses)
         self.count = len(self.words)
         """How many words there are, without the formulas."""
         self.formulas: dict[str, range] = {}
@@ -81,6 +82,21 @@ class Quran:
 
     def numbers(self, verse: Verse) -> range:
         return range(self.start[verse], self.start[verse] + self.length[verse])
+
+    def surah(self, number: int) -> range:
+        """All words of the surah in which this word stands."""
+        surah = self.places[number].surah
+        last = self._last_verse[surah]
+        return range(self.start[(surah, 1)], self.start[(surah, last)] + self.length[(surah, last)])
+
+    def run(self, first: int, count: int) -> range | None:
+        """So many words from this one on, if they are all in one surah."""
+        if first < 0 or first + count > self.count or self.places[first].surah != self.places[first + count - 1].surah:
+            return None
+        return range(first, first + count)
+
+    def same_surah(self, one: int, other: int) -> bool:
+        return self.places[one].surah == self.places[other].surah
 
 
 def _words_of(verse: Verse, text: str) -> list[str]:

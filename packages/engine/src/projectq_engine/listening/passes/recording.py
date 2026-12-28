@@ -1,0 +1,115 @@
+"""What the passes know of a recording, and what several of them ask of its words."""
+
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+
+from projectq_engine.listening.decoding.heard import Tables
+from projectq_engine.listening.likelihood.fit import Fit
+from projectq_engine.listening.likelihood.spots import Spots
+from projectq_engine.listening.models.main import Numbers
+from projectq_engine.listening.passes.readings import Readings
+from projectq_engine.listening.passes.runs import Runs
+from projectq_engine.listening.sound.flow import Flow, Interval
+from projectq_engine.listening.texts import Texts
+from projectq_engine.listening.words import GAPS, SEARCH, Word
+from projectq_engine.listening.writing import ROW, Writing
+from projectq_engine.quran import Quran
+
+UNIT_PAUSE = 0.25
+"""Seconds. Units of sound are what lies between pauses of at least this length."""
+BREATH = 0.2
+"""Seconds. The shortest pause after which a reciter may say again what was just said."""
+_SOON = 8.0
+"""Seconds. No reason is known for the number."""
+HEARD_BY_MAIN = {SEARCH, GAPS}
+"""Words that the main model heard clearly enough to stand on their own."""
+
+
+@dataclass
+class Recording:
+    tables: Tables
+    numbers: Numbers
+    """The main model's."""
+    beside_formulas: Numbers
+    """The same, with nothing in them where a formula is said."""
+    flow: Flow
+    second: Callable[[], Numbers]
+    """Gives what the second model says, for the same rows. It has to remember its answer."""
+    readings: Readings
+    fit: Fit = field(init=False)
+    spots: Spots = field(init=False)
+    runs: Runs = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.fit, self.spots = Fit(self.writing.stream), Spots(self.writing.stream)
+        self.runs = Runs(self.quran, self.writing, self.spots)
+
+    @property
+    def texts(self) -> Texts:
+        return self.tables.texts
+
+    @property
+    def quran(self) -> Quran:
+        return self.tables.quran
+
+    @property
+    def writing(self) -> Writing:
+        return self.tables.writing
+
+    @property
+    def length(self) -> float:
+        return len(self.numbers) * ROW
+
+    def recited(self, words: Iterable[Word]) -> list[Word]:
+        """Those that are of the Quran, and not of a formula."""
+        return [word for word in words if not self.quran.is_formula(word.number)]
+
+    def surah_of(self, words: Sequence[Word]) -> int:
+        """The one that most of them are of."""
+        return Counter(self.quran.verse(word.number)[0] for word in words).most_common(1)[0][0]
+
+    def without_word(self, words: Iterable[Word], before: float, after: float, shortest: float) -> list[Interval]:
+        """The stretches of sound without a word, in time. before, after: what belongs to a word around its times."""
+        taken = [(word.start - before, word.end + after) for word in words]
+        found = []
+        for unit in self.flow.units(UNIT_PAUSE):
+            left = [unit]
+            for since, until in taken:
+                left = [part for piece in left for part in _outside(piece, since, until)]
+            found += [(start, end) for start, end in left if end - start >= shortest]
+        return sorted(found)
+
+    def goes_on(self, start: float, end: float) -> bool:
+        """Is there no breath from shortly before this time to shortly after that one? Then a word that stands on both
+        sides was said once."""
+        return not self.flow.pauses_in(start - 0.1, end + 0.25, BREATH)
+
+    def said_beside(self, numbers: Iterable[int], words: Sequence[Word], start: float, end: float) -> bool:
+        """Is one of these words among the others less than 8 s before or after this stretch, and no breath between? A
+        reciter who repeats takes one."""
+        for number in numbers:
+            ends = [w.end for w in words if w.number == number and w.end <= start + 0.2 and start - w.end < _SOON]
+            if ends and self.goes_on(max(ends), start):
+                return True
+            starts = [w.start for w in words if w.number == number and w.start >= end - 0.2 and w.start - end < _SOON]
+            if starts and not self.flow.pauses_in(end - 0.25, min(starts) + 0.1, BREATH):
+                return True
+        return False
+
+
+def last_before(words: Iterable[Word], time: float) -> Word | None:
+    """Of the words that have ended by then, the one that ended last."""
+    ended = sorted((word for word in words if word.end <= time), key=lambda word: word.end)
+    return ended[-1] if ended else None
+
+
+def first_after(words: Iterable[Word], time: float) -> Word | None:
+    return min((word for word in words if word.start >= time), key=lambda word: word.start, default=None)
+
+
+def _outside(piece: Interval, since: float, until: float) -> list[Interval]:
+    start, end = piece
+    if until <= start or since >= end:
+        return [piece]
+    return ([(start, since)] if since > start else []) + ([(until, end)] if until < end else [])

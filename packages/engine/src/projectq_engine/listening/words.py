@@ -3,9 +3,12 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from projectq_engine.quran import Quran
+
 CONTINUES = 6.0
 """Seconds. Two words that follow each other in the Quran belong together if there is no more time between them."""
-SEARCH = "search"
+SEARCH, LEAPS, GAPS, READ, UNITS, SUNG, EDGES = "search", "leaps", "gaps", "read", "units", "sung", "edges"
+"""What finds words: the search, and the passes after it that put words in (`passes/order.py`)."""
 
 
 @dataclass(eq=False, slots=True)
@@ -17,7 +20,7 @@ class Word:
     end: float
     """Seconds."""
     by: str = SEARCH
-    """What found it: the search, one of the passes after it, or the name of the formula that it is a word of."""
+    """What found it, or the name of the formula that it is a word of."""
 
     @property
     def middle(self) -> float:
@@ -51,6 +54,23 @@ class Passage:
 
 def in_time(words: Iterable[Word]) -> list[Word]:
     return sorted(words, key=lambda word: word.start)
+
+
+def as_passages(words: Iterable[Word], quran: Quran) -> list[Passage]:
+    """The words, which are in time, as passages of words that belong together. A formula is one however slowly it is
+    said, and the isti'adha and a basmala that follows it at once are one."""
+    passages: list[Passage] = []
+    for word in words:
+        last = passages[-1].words[-1] if passages else None
+        if last and word.number == last.number + 1:
+            of_formula, last_of_formula = quran.is_formula(word.number), quran.is_formula(last.number)
+            soon = word.start - last.end <= CONTINUES
+            if (soon and of_formula == last_of_formula) or (of_formula and quran.same_surah(word.number, last.number)):
+                passages[-1].words.append(word)
+                continue
+        formula = next((name for name, its in quran.formulas.items() if word.number in its), "")
+        passages.append(Passage([word], formula))
+    return passages
 
 
 def one_after_the_other(words: Iterable[Word]) -> list[list[Word]]:

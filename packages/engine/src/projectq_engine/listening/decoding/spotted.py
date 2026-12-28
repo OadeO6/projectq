@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from projectq_engine.listening.decoding.compared import BETTER
 from projectq_engine.listening.decoding.plausible import FASTEST, SLOWEST, out_of_place, too_long
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, Evidence
-from projectq_engine.listening.likelihood.fit import likelihoods, spotted
+from projectq_engine.listening.likelihood.fit import likelihoods
+from projectq_engine.listening.likelihood.spots import spotted
 from projectq_engine.listening.models.main import Numbers
 from projectq_engine.listening.sound.flow import Flow, Interval
 from projectq_engine.listening.words import Passage, Word, in_time, without
@@ -105,7 +106,8 @@ class Spotting:
                 if best.stands_out < self._evidence.stands_out(first, stop, there) + _AHEAD_OF_WORDS:
                     return None
         heard_in = second if best.by_second and second is not None else stretch
-        found = self._placed(best.verse, first, spotted(heard_in, possible[best.verse]))
+        _, rows = spotted(heard_in, possible[best.verse])
+        found = self._placed(best.verse, first, rows)
         if too_long(found, self._writing):
             return None
         if second is not None and out_of_place(found, words, self._flow, self._quran, self._writing, inside):

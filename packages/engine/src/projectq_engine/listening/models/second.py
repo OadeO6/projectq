@@ -3,6 +3,7 @@ is hard of hearing in other places. It is asked only where the main model is not
 """
 
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -25,6 +26,9 @@ _ROW = 0.04
 _LATE = 3
 """Rows of 20 ms by which the model writes a letter later than the main one (measured on 58 beginnings of words)."""
 _ALMOST_NEVER = -30.0
+_SHORTEST_READ, _READ_AT_ONCE, _CUT_WITHIN = int(0.4 * RATE), 28 * RATE, 4 * RATE
+_SHORTEST_PART = int(0.2 * RATE)
+"""Samples. A longer sound than 28 s is read in parts, each cut at the quietest place of 8 s."""
 
 
 class SecondModel:
@@ -40,8 +44,8 @@ class SecondModel:
         self._session = onnxruntime.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
         bands = np.fromfile(folder / "bands.bin", dtype=np.float32).reshape(80, 257)
         self._bands = torch.from_numpy(bands)
-        own = json.loads((folder / "vocab.json").read_text(encoding="utf-8"))
-        self._columns = _columns(symbols, own)
+        self._own: list[str] = json.loads((folder / "vocab.json").read_text(encoding="utf-8"))
+        self._columns = _columns(symbols, self._own)
 
     def hear(self, sound: Samples, rows: int) -> Numbers:
         """As the main model does: the logarithm of how likely each of the main model's symbols is, for each 20 ms.
@@ -51,6 +55,23 @@ class SecondModel:
         if len(found) < rows:
             found = np.concatenate([found, np.repeat(found[-1:], rows - len(found), axis=0)])
         return found[:rows].astype(np.float16).astype(np.float32)  # what engine1-fork kept, and so used, was rounded
+
+    def read(self, sound: Samples) -> str:
+        """The words that it writes by itself, in the everyday spelling. Of any length, but it writes none for less than
+        0.4 s. It can leave out words of a longer sound."""
+        cuts = [0]
+        if len(sound) < _SHORTEST_READ:
+            return ""
+        while len(sound) - cuts[-1] > _READ_AT_ONCE:
+            cuts.append(_quiet_place(sound, cuts[-1] + _READ_AT_ONCE - _CUT_WITHIN, _CUT_WITHIN))
+        parts = [sound[first:end] for first, end in zip(cuts, [*cuts[1:], len(sound)], strict=True)]
+        return everyday(" ".join(self._written(part) for part in parts if len(part) >= _SHORTEST_PART))
+
+    def _written(self, sound: Samples) -> str:
+        best = self._hear(sound).argmax(1).tolist()
+        nothing = len(self._own)
+        signs = [self._own[b] for before, b in zip([-1, *best], best, strict=False) if b not in (before, nothing)]
+        return " ".join("".join(signs).split())
 
     def _windows(self, sound: Samples) -> Numbers:
         starts = [0]
@@ -89,6 +110,41 @@ class SecondModel:
         energy = torch.log(self._bands @ spectrum.abs().pow(2) + 2.0**-24)
         level, spread = energy.mean(1, keepdim=True), energy.std(1, keepdim=True)
         return np.asarray(((energy - level) / (spread + 1e-5)).numpy(), np.float32)
+
+
+def _quiet_place(sound: Samples, at: int, within: int) -> int:
+    """The sample in the middle of the quietest 0.1 s, near this one."""
+    step = int(0.02 * RATE)
+    first, end = max(0, at - within), min(len(sound), at + within)
+    loud = np.array([float(np.mean(sound[n : n + step] ** 2)) for n in range(first, max(first, end - step), step)])
+    if len(loud) < 6:
+        return at
+    around = np.convolve(loud, np.ones(5) / 5, mode="same")[2:-2]
+    return first + (int(np.argmin(around)) + 2) * step + step // 2
+
+
+_KASRA_YA = re.compile("(\u0650\u0651?|\u0651\u0650)\u0649")
+_LAST_ALEF = re.compile("\u0649([\u064b-\u065f]*)\u0670[\u064b-\u065f]*$")
+_ALEF_WITHIN = re.compile("\u0649([\u064b-\u065f]*)\u0670(?=[^\u064b-\u065f])")
+_ALEF, _MAQSURA, _YA = "\u0627", "\u0649", "\u064a"
+_FIRST_TO_ALEF = str.maketrans({"\u0671": _ALEF, "\u0640": None, "\u06e5": None, "\u06e6": None})
+"""An alef that joins words (wasla) is an alef. The line that joins letters, and small signs for a long vowel, go."""
+
+
+def everyday(text: str) -> str:
+    """Words in the Uthmani spelling, which this model writes, in the everyday one, which the main model and the reading
+    model write. Of the Quran's words 96 in 100 then have the same letters, instead of 82."""
+    return " ".join(_everyday(word.translate(_FIRST_TO_ALEF)) for word in text.split())
+
+
+def _everyday(word: str) -> str:
+    word = _KASRA_YA.sub(lambda m: m[0][:-1] + _YA, word)  # a ya without dots after an i is a ya
+    word = _LAST_ALEF.sub(
+        lambda m: _MAQSURA + m[1], word
+    )  # with a small alef it is a long a: at the end written so ...
+    word = _ALEF_WITHIN.sub(lambda m: _ALEF + m[1], word)  # ... and within a word as an alef
+    word = word.replace("\u0648\u0670", _ALEF).replace("\u0670", _ALEF)  # so is a waw with one, and one alone
+    return word.replace("\u0621\u064e" + _ALEF, "\u0622")  # a hamza, a and an alef are one letter
 
 
 def _columns(symbols: dict[str, int], own: list[str]) -> list[int | None]:

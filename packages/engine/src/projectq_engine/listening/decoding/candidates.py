@@ -101,10 +101,11 @@ class Candidates:
         for n in range(int(text[-1].first * ROW // _SPAN_STEP) + 1 if text else 0):
             since = n * _SPAN_STEP
             here = [word.text for word in text if since <= word.first * ROW < since + _SPAN]
-            found |= set(self._best_places("".join(here))[:3])
+            found |= {verse for verse, _ in self.places_of("".join(here))[:3]}
         return found
 
-    def _best_places(self, text: str) -> list[Verse]:
+    def places_of(self, text: str) -> list[tuple[Verse, int]]:
+        """The verses with the most votes that a text could be from, eight at most, and how many votes they have."""
         letters = self._writing.letters_in(text)
         if len(letters) < _SEED + 4:
             return []
@@ -112,9 +113,9 @@ class Candidates:
         for at in range(len(letters) - _SEED + 1):
             for place in self._places.get(letters[at : at + _SEED].tobytes(), ()):
                 votes[(place - at) // _BAND] += 1
-        verses = []
+        verses: dict[Verse, int] = {}
         for band, count in votes.most_common(_BEST_PLACES):
             if count >= _LEAST_LETTER_VOTES:
                 middle = min(len(self._word) - 1, max(0, band * _BAND + len(letters) // 2))
-                verses.append(self._quran.verse(int(self._word[middle])))
-        return list(dict.fromkeys(verses))
+                verses.setdefault(self._quran.verse(int(self._word[middle])), count)
+        return list(verses.items())[:8]

@@ -11,6 +11,7 @@ from projectq_engine.listening.decoding.stretches import passages, with_edges
 from projectq_engine.listening.likelihood.aligned import aligned
 from projectq_engine.listening.models.main import Numbers
 from projectq_engine.listening.sound.flow import Flow
+from projectq_engine.listening.texts import Texts
 from projectq_engine.listening.words import Passage, Word
 from projectq_engine.listening.writing import NOTHING, ROW, Writing, read
 from projectq_engine.quran import Quran, Verse
@@ -35,6 +36,7 @@ class Tables:
         self.quran, self.writing = quran, writing
         self.retrieval = Retrieval(quran)
         self.candidates = Candidates(quran, writing, self.retrieval)
+        self.texts = Texts(quran, writing)
 
 
 class Heard:
