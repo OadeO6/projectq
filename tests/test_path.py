@@ -37,10 +37,11 @@ HEARD: dict[str, Any] = {
 }
 
 
-def node(name: str, folder: Path, **more: Any) -> Node:
-    """One that the running backend knows, by the name and the token that `make up` made for it."""
+def node(name: str, folder: Path, plane: str | None = None, **more: Any) -> Node:
+    """One that the running backend knows, by the name and the token that `make up` made for it. plane: another way to
+    that backend, host:port."""
     who = {"NODE_NAME": name, "NODE_TOKEN_FILE": str(SECRETS / f"node_{name}")}
-    where = {"CONTROL_PLANE": f"http://{dev_settings()['LISTEN_INTERNAL']}"}
+    where = {"CONTROL_PLANE": f"http://{plane or dev_settings()['LISTEN_INTERNAL']}"}
     return Node(name.partition("-")[0], folder / name, who | where, found=HEARD, **more)
 
 
