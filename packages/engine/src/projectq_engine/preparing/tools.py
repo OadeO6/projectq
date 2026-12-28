@@ -17,8 +17,10 @@ from pathlib import Path
 from threading import Thread
 from typing import IO, Any
 
+import numpy as np
+from numpy.typing import NDArray
+
 from projectq_engine.failure import EngineError, refused, trouble
-from projectq_engine.preparing.clock import Packet
 
 RATE = 16_000
 """The engine hears 16,000 samples a second, of 16 bits, in one channel."""
@@ -61,10 +63,14 @@ _FILES_FOR = {
     "vorbis": ("ogg", "audio/ogg"),
 }
 _FILES_FOR_ANY = (("matroska", "audio/x-matroska"), ("mov", "audio/quicktime"))
-_SAYS_LATE = ("ipod", "mp4", "mov")
 """The file that a copied track is put into, and that file's type: by its codec, then whatever holds it. Each can say
 that its sound begins late, as a plain MP3 or FLAC file cannot: without that the captions would not fit it. Vorbis has
 comments in a header of its own, and of these only Ogg writes that anew."""
+_SAYS_LATE = ("ipod", "mp4", "mov")
+"""Those that can say, before their first piece, that the sound begins late."""
+_BLOCKS = 500
+"""So many blocks a second at the most: 400 of the shortest that Opus has."""
+_TIMES = re.compile(rb"(?:(?:-?\d+\.\d+|N/A)\n\d+\n)+")
 
 
 @dataclass(frozen=True)
@@ -95,7 +101,7 @@ def probe(file: Path) -> tuple[dict[str, Any] | None, str]:
     it gave up, as it does at the first stream that it cannot open, be it the pictures."""
     show = [
         "-show_entries",
-        "stream=index,codec_type,duration:stream_disposition=attached_pic:format=duration,format_name",
+        "stream=index,codec_type,duration:stream_disposition=attached_pic:format=duration,format_name,start_time",
         "-of",
         "json",
     ]
@@ -149,27 +155,19 @@ def _kinds_in_words(said: str) -> dict[int, str]:
     return {int(number): kind.lower() for number, kind in lines}
 
 
-def packets(file: Path, stream: int) -> list[Packet]:
-    """When each packet of a sound is played, counted from where the file begins. Those that a file holds and does not
-    play are left out. Empty: the file is too damaged for ffprobe to say."""
-    show = ["-show_entries", "packet=pts_time,duration_time,flags:format=start_time", "-of", "csv"]
-    ended = _run(["ffprobe", "-v", "error", *_LISTED, "-select_streams", str(stream), *show, _name(file)], most=1 << 27)
-    begins, found = None, []
-    try:
-        for line in ended.out.decode(errors="replace").splitlines():
-            match line.split(","):
-                case ["packet", at, length, flags, *_]:
-                    if at != "N/A" and "D" not in flags:
-                        found.append(Packet(float(at), None if length == "N/A" else float(length)))
-                case ["format", at, *_]:  # the last line
-                    begins = 0.0 if at == "N/A" else float(at)
-    except ValueError:
-        raise trouble("ffprobe does not say when the sound is played") from None
-    if begins is None:
-        if ended.well:
-            raise trouble("ffprobe says nothing of when the sound is played")
-        return []
-    return [Packet(p.at - begins, p.length) for p in found]
+def blocks(file: Path, stream: int, seconds: float) -> NDArray[np.float64] | None:
+    """The blocks that a sound is decoded in: for each, when it is played (nan: the file does not say) and how many
+    samples it holds. None: they are so many that the file was made for it.
+
+    seconds: how long the sound is."""
+    show = ["-show_entries", "frame=pts_time,nb_samples", "-of", "default=noprint_wrappers=1:nokey=1"]
+    most = int(seconds + 1) * _BLOCKS * len("12345.123456\n1024\n")
+    ended = _run(["ffprobe", "-v", "error", *_LISTED, "-select_streams", str(stream), *show, _name(file)], most=most)
+    if len(ended.out) == most:
+        return None
+    if not ended.well or not _TIMES.fullmatch(ended.out):  # it has opened this very file before
+        raise trouble(f"ffprobe does not say when the sound is played: {ended.why}")
+    return np.fromstring(bytes(ended.out).replace(b"N/A", b"nan"), np.float64, sep=" ").reshape(-1, 2)
 
 
 def decode(file: Path, stream: int, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytearray:

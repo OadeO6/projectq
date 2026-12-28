@@ -1,27 +1,27 @@
 """When a sound is played, by the clock of its file.
 
-Each packet of a video says when it is played. Where nothing is, before a sound that begins late or where a recorder
+Each piece of a video says when it is played. Where nothing is, before a sound that begins late or where a recorder
 was interrupted, ffmpeg goes on without a pause, and every word after it would come too early. So the clock is read
 here, and the silence is put in afterwards: the decoding itself is not touched.
 
-A clock is only believed when it stays with what it says. One damaged byte can set a single packet hours ahead.
+What is looked at are the blocks that come out of the decoder. How many samples each holds is exact, while the lengths
+that a file gives of its packets are rounded, or made up: added over an hour they are off by most of a minute.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from statistics import median
+from itertools import pairwise
 
-LEAST = 0.05
-"""Seconds from which on a silence counts. A block of HE-AAC is 46 ms, and the clock of a browser trembles."""
-_STAYS = 8
-"""So many packets after a jump must follow on from it, at the pace of the sound."""
+import numpy as np
+from numpy.typing import NDArray
 
+SLACK = 0.05
+"""Seconds from which on a difference counts. A block of HE-AAC is 46 ms, and the clock of a browser trembles."""
+_FEW = 3
+"""Blocks: fewer in a row do not make a clock. One damaged byte can set a single one hours ahead."""
+_DRIFT = 0.05
+"""So much faster or slower than the sound a clock may run. One that stands still or races is none."""
 
-@dataclass(frozen=True)
-class Packet:
-    at: float
-    length: float | None
-    """Seconds. None: the file does not say."""
+Seconds = NDArray[np.float64]
 
 
 @dataclass(frozen=True)
@@ -31,41 +31,43 @@ class Silence:
     seconds: float
 
 
-def silences(packets: Sequence[Packet]) -> list[Silence]:
-    """Where the clock runs on and there is no sound. It begins at 0."""
-    found: list[Silence] = []
-    lengths = _lengths(packets)
-    if not any(lengths):  # it never moves
-        return []
-    due, held = 0.0, 0.0  # when the next packet should come, and how much sound there was before it
-    for n, packet in enumerate(packets):
-        ahead = packet.at - due
-        if abs(ahead) <= LEAST:
-            due = packet.at  # a clock may go a little slower or faster than the sound: that is followed, and is no gap
-        elif _stays(packets, lengths, n):
-            if ahead > 0:
-                found.append(Silence(held, ahead))
-            due = packet.at  # set back: nothing is taken away
-        due += lengths[n]
-        held += lengths[n]
-    return found
+@dataclass(frozen=True)
+class _Stretch:
+    """Blocks in a row between which the clock does not jump. How far it is ahead of the sound, at both ends: it may run
+    a little faster or slower, which is followed and is no silence."""
+
+    after: float
+    begins: float
+    ends: float
 
 
-def _lengths(packets: Sequence[Packet]) -> list[float]:
-    """How much sound is in each. An MP4 makes the last packet before a gap as long as the gap."""
-    said = [p.length for p in packets if p.length]
-    if not said:
-        said = [after.at - p.at for p, after in zip(packets, packets[1:], strict=False) if after.at > p.at] or [0.0]
-    usual = median(said)
-    return [p.length if p.length and p.length <= 3 * usual else usual for p in packets]
+def silences(at: Seconds, lengths: Seconds) -> list[Silence]:
+    """Where the clock runs on and there is no sound. at: when each block is played, from where the file begins; nan
+    where it does not say. A clock that is set back takes nothing away, and a jump that is taken back was none: the time
+    of a whole piece of the file was wrong."""
+    after = np.concatenate([[0.0], np.cumsum(lengths)[:-1]])
+    ahead = _filled(at - after)
+    jumps = np.flatnonzero(np.abs(np.diff(ahead)) > SLACK) + 1
+    clock = [_Stretch(0.0, 0.0, 0.0)]
+    for first, end in pairwise([0, *jumps.tolist(), len(at)]):
+        one = _Stretch(float(after[first]), float(ahead[first]), float(ahead[end - 1]))
+        if end - first < _FEW or abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - one.after):
+            continue
+        if len(clock) > 1 and _same(clock[-2].ends, one.begins):
+            clock.pop()
+        if _same(clock[-1].ends, one.begins):
+            clock[-1] = _Stretch(clock[-1].after, clock[-1].begins, one.ends)
+        else:
+            clock.append(one)
+    found = [Silence(now.after, now.begins - before.ends) for before, now in pairwise(clock)]
+    return [silence for silence in found if silence.seconds > 0]
 
 
-def _stays(packets: Sequence[Packet], lengths: Sequence[float], n: int) -> bool:
-    if n + _STAYS >= len(packets):  # too few are left to tell, and too little sound to matter
-        return False
-    due = packets[n].at
-    for m in range(n + 1, n + 1 + _STAYS):
-        due += lengths[m - 1]
-        if abs(packets[m].at - due) > LEAST:  # it went back, or stands still
-            return False
-    return True
+def _same(one: float, other: float) -> bool:
+    return abs(one - other) <= SLACK
+
+
+def _filled(ahead: Seconds) -> Seconds:
+    """A block without a time follows on from the one before it."""
+    known = np.where(np.isnan(ahead), 0, np.arange(len(ahead)))
+    return np.nan_to_num(ahead[np.maximum.accumulate(known)])

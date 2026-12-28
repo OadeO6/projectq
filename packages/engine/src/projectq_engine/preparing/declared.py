@@ -18,11 +18,12 @@ class Declared:
     reliable: bool
     """The file states this length, and of this very sound: it is no guess, nor the length of a video around it."""
     edit: Edit | None
-    clocked: bool
-    """Each packet says when it is played. An MP3, or AAC by itself, has no clock."""
+    begins: float | None
+    """When the file begins, by its own clock. None: its sound has none that can be followed. An MP3, or AAC by itself,
+    says nothing of when it is played; an Ogg file may hold several recordings, each with a clock of its own."""
 
 
-_CLOCKED = ("mp4", "matroska", "ogg")
+_CLOCKED = ("mp4", "matroska")
 
 
 def look(file: Path) -> Declared:
@@ -42,8 +43,9 @@ def look(file: Path) -> Declared:
         seconds = edit.seconds
     elif track and not track.edits:
         seconds = track.seconds or seconds
-    form = (found or {}).get("format", {}).get("format_name", "")
-    return Declared(sound, seconds, reliable, edit, clocked=any(own in form.split(",") for own in _CLOCKED))
+    whole = (found or {}).get("format", {})
+    clocked = any(form in _CLOCKED for form in whole.get("format_name", "").split(","))
+    return Declared(sound, seconds, reliable, edit, begins=float(whole.get("start_time", 0)) if clocked else None)
 
 
 def _length(
