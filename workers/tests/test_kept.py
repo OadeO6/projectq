@@ -88,7 +88,9 @@ sys.stdin.readline()
 """
 
 
-def said_of_one_that_is_stopped(keep: Keep, does: str, when: Callable[[], bool], log: Any) -> dict[str, Any]:
+def said_of_one_that_is_stopped(
+    keep: Keep, does: str, when: Callable[[], bool], log: pytest.LogCaptureFixture
+) -> dict[str, Any]:
     log.set_level(logging.INFO, "projectq_workers")
     one, stop = keep(LOADS + does + "\ntime.sleep(600)", 600), Event()
     until(one.loaded)
@@ -98,8 +100,8 @@ def said_of_one_that_is_stopped(keep: Keep, does: str, when: Callable[[], bool],
         stop.set()
         with pytest.raises(Stopped):
             asked.result(60)
-    [said] = [r.__dict__ for r in log.records if r.message == "an engine is stopped"]
-    return said
+    [said] = [r for r in log.records if r.message == "an engine is stopped"]
+    return said.__dict__
 
 
 def test_the_log_shows_that_an_engine_was_at_work(keep: Keep, caplog: pytest.LogCaptureFixture, tmp_path: Path) -> None:

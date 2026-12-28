@@ -283,7 +283,8 @@ def test_a_node_whose_engine_is_gone_gives_up_what_waits_for_it_and_ends(
         node.end()
         for run in runs:  # or the node of the next test is given that last try
             control.runs.cancel(run)
-            eventually("its run has ended", lambda run=run: status(control, run) in ("CANCELLED", "FAILED"))
+        over = ("CANCELLED", "FAILED")
+        eventually("its run has ended", lambda: all(status(control, run) in over for run in runs))
 
 
 def test_a_node_that_is_stopped_finishes_and_delivers(plane: Plane, cpu: Node, control: Hatchet) -> None:
