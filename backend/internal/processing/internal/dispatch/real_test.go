@@ -296,8 +296,9 @@ func (r real) copy(pool *pgxpool.Pool, c *Client) (stop func()) {
 	j := jobs.New(own, true)
 	ctx, cancel := context.WithCancel(r.Context())
 	var loops sync.WaitGroup
-	for _, l := range []db.Loop{NewSender(own, j, c, logging.Discard()).Loop(), NewReconciler(own, j, c, logging.Discard(), prometheus.NewRegistry()).Loop()} {
-		loops.Go(func() { l.Run(ctx, own, logging.Discard()) })
+	log := logging.New(r.Output(), "backend") // shown when the test fails: why something was not sent
+	for _, l := range []db.Loop{NewSender(own, j, c, log).Loop(), NewReconciler(own, j, c, log, prometheus.NewRegistry()).Loop()} {
+		loops.Go(func() { l.Run(ctx, own, log) })
 	}
 	once := sync.OnceFunc(func() { cancel(); loops.Wait(); own.Close() })
 	r.Cleanup(once)
@@ -360,10 +361,11 @@ func number(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) (n int) {
 }
 
 // within waits until something is so, and says how long that took. The limit is what a quiet server needs at the most; a
-// busy one gets ten times as much, because it must be right there too, and may be slow.
+// busy one gets ten times as much and at least 5 minutes, because it must be right there too, and may be slow: a start that
+// Hatchet does not answer takes 10 s, and four in a row were too many for 50 s at a load of 160.
 func within(t *testing.T, limit time.Duration, what string, is func() bool) time.Duration {
 	t.Helper()
-	limit *= 10
+	limit = max(10*limit, 5*time.Minute)
 	begin := time.Now()
 	for !is() {
 		if time.Since(begin) > limit {
