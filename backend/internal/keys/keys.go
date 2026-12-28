@@ -3,7 +3,7 @@
 // Each list is a file, one line for each key: a name, a space, and the SHA-256 of the key in hex. So the file gives no key
 // away. A name may have several keys: that is how one is replaced while the other still works. The file is read at every
 // use, so a line that is added or taken out counts at once. Replace it by a whole new one (mv), and never edit it in place:
-// a worker whose line is missing for a moment is told that it is unknown, and throws away what it was about to deliver.
+// a worker whose line is missing is told that it is unknown. It keeps what it has finished and takes on nothing new.
 package keys
 
 import (

@@ -74,6 +74,8 @@ def _keep_trying(step: str, once: Callable[[Address], int], address: Fresh, stop
         else:
             if status in (200, 201):
                 return
+            if status == 412:  # the address asks for the content that was told of, and another is there now
+                raise Fault(step, "upload_replaced", False, "the upload was replaced after it was told of")
             # 403: its time is over, or the signature is wrong. Once more with a new one, and then it is the signature.
             if refused or (status < 500 and status not in (403, 408, 429)):
                 raise Fault(step, "storage_failed", True, f"storage answers {status}")

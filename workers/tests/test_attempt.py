@@ -387,6 +387,20 @@ def test_an_address_that_ran_out_is_renewed_with_the_same_key(plane: Plane, tmp_
     assert len(starts) == 3 and len({s["key"] for s in starts}) == 1
 
 
+def test_an_upload_that_was_replaced_is_not_tried_again(plane: Plane) -> None:
+    """Storage answers 412: the address asks for the content that we were told of, and that is gone."""
+
+    def work(a: Attempt) -> RenderResult:
+        plane.fail_files = [412, 412]
+        files.fetch(a.address(lambda order: order.read), Path("/dev/null"), a.stop)
+        return result()
+
+    with pytest.raises(NonRetryableError, match="^upload_replaced$"):
+        run(plane, work)
+    (failure,) = plane.said("failure")
+    assert (failure["code"], failure["retryable"]) == ("upload_replaced", False) and plane.fail_files == [412]
+
+
 def test_a_signed_address_never_leaves_the_worker(plane: Plane, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, "projectq_workers")
 

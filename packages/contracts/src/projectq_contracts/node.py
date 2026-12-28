@@ -173,6 +173,7 @@ NodeCode = Literal[
     "provider_failed",
     "provider_budget",
     "storage_failed",
+    "upload_replaced",
     "render_failed",
     "cancelled",
     "internal",
