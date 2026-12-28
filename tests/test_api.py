@@ -1,5 +1,5 @@
-"""The API of the running backend with the real storage: what no test inside one part shows. A few bytes go to the bucket
-projectq-dev. The way through the workers: tests/test_path.py."""
+"""The API of the running backend with the real storage: what no test inside one part shows. A few bytes go to the
+bucket projectq-dev. The way through the workers: tests/test_path.py."""
 
 import json
 import urllib.error
@@ -14,7 +14,9 @@ BODY = b"no recording, and nobody prepares it"
 
 def ask(method: str, url: str, body: bytes | None = None, headers: dict[str, str] | None = None) -> tuple[int, bytes]:
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, body, headers or {}, method=method), timeout=30) as answer:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, body, headers or {}, method=method), timeout=30
+        ) as answer:
             return answer.status, answer.read()
     except urllib.error.HTTPError as error:
         return error.code, error.read()
