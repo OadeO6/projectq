@@ -240,7 +240,7 @@ func (j *Jobs) Prepared(ctx context.Context, attempt uuid.UUID, m contract.Prepa
 		if err := stop(ctx, q, s.thing, &d.ID); err != nil {
 			return "", err
 		}
-		return out, admit(ctx, q, s.job, audio)
+		return out, j.admit(ctx, q, s.job, audio)
 	})
 }
 
@@ -291,7 +291,7 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 			return "", err
 		}
 		if err := q.InsertRecognition(ctx, queries.InsertRecognitionParams{ID: id, Audio: s.audio.ID, Work: cmp.Or(closes, s.thing.work),
-			Build: &a.Build, Mode: s.dispatch.Mode, Node: &a.Node, Key: recognitionKey(id)}); err != nil {
+			Build: &a.Build, Mode: s.dispatch.Mode, Node: &a.Node, Key: RecognitionKey(id), Captions: int32(len(r.Captions))}); err != nil {
 			return "", err
 		}
 		if out == kept {
@@ -342,6 +342,42 @@ func render(ctx context.Context, q *queries.Queries, recognition uuid.UUID, want
 		}
 	}
 	return complete(ctx, q, recognition)
+}
+
+// Captions is the key of a Recognition's caption file in a Source. "": it is being made, from now on if nobody had asked
+// for it yet (R14). One that could not be made is tried again a minute later, not at every question.
+func (j *Jobs) Captions(ctx context.Context, recognition uuid.UUID, source string) (key string, err error) {
+	q := queries.New(j.pool)
+	which := queries.UsableRenderingParams{Recognition: recognition, Source: source}
+	if have, err := maybe(q.UsableRendering(ctx, which)); err != nil || have != nil && have.Key != nil {
+		return text(orNil(have)), err // nearly always: nothing to lock
+	}
+	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
+		rec, err := found(q.Recognition(ctx, recognition))
+		if err != nil {
+			return "", err
+		}
+		if _, err := q.LockAudio(ctx, rec.Audio); err != nil {
+			return "", err
+		}
+		have, err := maybe(q.UsableRendering(ctx, which))
+		if err != nil || have != nil && have.Key != nil {
+			return text(orNil(have)), err
+		}
+		if have == nil {
+			if failed, err := q.RenderingJustFailed(ctx, queries.RenderingJustFailedParams(which)); err != nil || failed {
+				return "", cmp.Or(err, ErrRender)
+			}
+		}
+		return "", render(ctx, q, recognition, wants{source: Waiting})
+	})
+}
+
+func orNil(r *queries.UsableRenderingRow) *string {
+	if r == nil {
+		return nil
+	}
+	return r.Key
 }
 
 func complete(ctx context.Context, q *queries.Queries, recognition uuid.UUID) error {
@@ -479,6 +515,30 @@ func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, ag
 // atWork: is a node working on it? deaf: no report could reach us, so any node that has not ended counts.
 func (s subject) atWork(ctx context.Context, q *queries.Queries, deaf bool) (bool, error) {
 	return q.AtWork(ctx, queries.AtWorkParams{ID: s.dispatch.ID, Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Deaf: deaf})
+}
+
+// Doing is what an Attempt does.
+type Doing struct {
+	Step string // prepare, recognize, render
+	Over bool   // it has ended, with an answer
+}
+
+// Whose says what an Attempt does, and that it is this node's. Another node's is unknown to it.
+func (j *Jobs) Whose(ctx context.Context, attempt uuid.UUID, node string) (Doing, error) {
+	a, err := found(queries.New(j.pool).AttemptAbout(ctx, attempt))
+	if err != nil {
+		return Doing{}, err
+	}
+	d := Doing{Step: "render", Over: a.Over}
+	switch {
+	case a.Node != node:
+		return Doing{}, ErrUnknown
+	case a.Job != nil:
+		d.Step = "prepare"
+	case a.Work != nil:
+		d.Step = "recognize"
+	}
+	return d, nil
 }
 
 func attemptOf(ctx context.Context, q *queries.Queries, attempt uuid.UUID) (a queries.Attempt, d queries.Dispatch, err error) {

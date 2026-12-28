@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"projectq/backend/internal/config"
 )
 
 // bucket answers like R2 to a HEAD of the bucket: 200 to the key that counts now, 403 to any other.
@@ -41,7 +43,7 @@ func TestCheckFollowsARotation(t *testing.T) {
 	now := "key-1"
 	srv := bucket(t, &now)
 	path := filepath.Join(t.TempDir(), "r2")
-	s := New(path, "dev")
+	s := New(config.Storage{CredentialsFile: path, Bucket: "dev"})
 
 	rotate := map[string]func(b []byte) error{
 		"written in place": func(b []byte) error { return os.WriteFile(path, b, 0o600) },
@@ -110,10 +112,44 @@ func TestCheckSaysWhatIsWrong(t *testing.T) {
 			if err := os.WriteFile(path, []byte(c.file), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			err := New(path, c.bucket).Check(context.Background())
+			err := New(config.Storage{CredentialsFile: path, Bucket: c.bucket}).Check(context.Background())
 			if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "0123456789abcdef") {
 				t.Errorf("got %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+func TestAddresses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r2")
+	if err := os.WriteFile(path, credentialsFile("https://r2.example.com", "key-1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := New(config.Storage{CredentialsFile: path, Bucket: "dev"})
+	in, err := s.Writing(t.Context(), "uploads/7", About{Type: "audio/mp4", Bytes: 10}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Size and type are part of the signature, and nothing else is: a checksum of the empty body, which the SDK would add,
+	// refuses every real file.
+	if !strings.HasPrefix(in.URL, "https://r2.example.com/dev/uploads/7?") || !strings.Contains(in.URL, "X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost") ||
+		!strings.Contains(in.URL, "X-Amz-Expires=3600") || strings.Contains(strings.ToLower(in.URL), "checksum") || strings.Contains(in.URL, "the-secret") {
+		t.Error(in.URL)
+	}
+	if len(in.Headers) != 1 || in.Headers["content-type"] != "audio/mp4" {
+		t.Errorf("headers: %v", in.Headers)
+	}
+	if left := time.Until(in.Expires); left > time.Hour || left < 59*time.Minute {
+		t.Errorf("expires in %v", left)
+	}
+	if at, err := s.Open(t.Context(), "captions/7.json", time.Minute); err != nil || !strings.Contains(at, "/dev/captions/7.json?") {
+		t.Errorf("%s, %v", at, err)
+	}
+	cdn := New(config.Storage{Public: "https://files.example.com/"})
+	if at, err := cdn.Open(t.Context(), "captions/7.json", time.Minute); err != nil || at != "https://files.example.com/captions/7.json" {
+		t.Errorf("behind a CDN: %s, %v", at, err)
+	}
+	if _, err := New(config.Storage{CredentialsFile: path + "x"}).Reading(t.Context(), "x", time.Minute); err == nil {
+		t.Error("signed without credentials")
 	}
 }

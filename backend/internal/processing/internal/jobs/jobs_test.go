@@ -45,7 +45,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Parallel()
 	pool := dbtest.New(t)
-	return &world{T: t, j: New(pool), pool: pool}
+	return &world{T: t, j: New(pool, true), pool: pool}
 }
 
 func (w *world) ok(err error) {
@@ -314,7 +314,7 @@ func TestAKnownSoundIsNotProcessedAgain(t *testing.T) {
 	w.exec(`update processing.engine_builds set status = 'replaced' where build = 'b2'`)
 	uses(made, "that build was replaced")
 	person := uuid.New()
-	w.exec(`insert into processing.recognitions (id, audio, made_by, key, created) select $1, audio, 'person', 'x', '2020-01-01' from processing.recognitions where id = $2`, person, made)
+	w.exec(`insert into processing.recognitions (id, audio, made_by, key, captions, created) select $1, audio, 'person', 'x', 1, '2020-01-01' from processing.recognitions where id = $2`, person, made)
 	uses(person, "a person corrected it")
 }
 
@@ -768,7 +768,7 @@ func TestAnAudioThatWeHave(t *testing.T) {
 	w.exec(`update processing.works set state = 'cancelled', ended = now() where state = 'open'`)
 
 	newest := w.job("a", nil) // the same sound from another file: that is the one to go back to, today's decoder gives this sound of it
-	w.exec(`update processing.audios set sound_made = now() - interval '2 days'`)
+	w.exec(`update processing.audios set sound_made = now() - interval '7 days'`)
 	ask := w.ask(named)
 	made, err := w.j.Create(t.Context(), ask)
 	w.ok(err)
@@ -787,7 +787,7 @@ func TestAnAudioThatWeHave(t *testing.T) {
 	}
 
 	// Another decoder gives another sound for the same file. Both can be asked for again, also when their copies are gone.
-	old := func() { w.exec(`update processing.audios set sound_made = now() - interval '2 days'`) }
+	old := func() { w.exec(`update processing.audios set sound_made = now() - interval '7 days'`) }
 	w.exec(`update processing.works set state = 'cancelled', ended = now() where state = 'open'`)
 	old()
 	moved := w.create(named)

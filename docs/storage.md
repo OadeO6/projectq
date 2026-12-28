@@ -8,19 +8,21 @@ Where every file lives, who may touch it, and what it costs. Read before writing
 |---|---|---|---|---|---|
 | Upload, as received (audio or video) | `uploads/{upload id}` | the caller, through a one-time address | the prepare step; again only when reprocessing | for good (R25); after 30 days in the cheaper class | no |
 | Sound of a video | `sound/{upload id}` (its type is stored with it) | the prepare step: the video's audio track copied out unchanged, no re-encoding | reprocessing, and any product that wants the sound alone | for good, like the upload (R29) | no |
-| Normalised sound | `work/{attempt id}.flac`; the Audio's row holds the key of the one in use | the prepare step | a node or provider, through a short-lived address | 1 day; it can be made again from the upload | no |
+| Normalised sound | `work/{attempt id}.flac`; the Audio's row holds the key of the one in use | the prepare step | a node or provider, through a short-lived address | 7 days; it can be made again from the upload | no |
 | Recognition | `recognitions/{recognition id}.json.gz` | the control plane, from what a node reports | the renderer | for good | no |
-| Caption file | `captions/{recognition id}/{source}-{renderer version}.json` | the renderer | anyone, through the CDN | until replaced by a newer renderer version | yes |
+| Caption file | `captions/{recognition id}/{source}-{renderer version}.json` | the renderer | anyone, through the CDN; until there is one, whoever has the signed address a job gives | until replaced by a newer renderer version | yes, behind the CDN |
 
 - **A key is known when the address is signed**, which is before the prepare step has looked at the file. That is why the normalised sound is named by the Attempt, not by the Audio, and a video's sound has no ending.
 - **The database holds keys, never addresses.** The provider and its domain are configuration, so moving provider never means rewriting rows.
+- **The normalised sound is kept for 7 days** (decided 2026-12-28; it was one). Work that waits longer for a node is handed a sound that is gone, and its job fails. At 1 000 uploads a day the copies of a week cost about $0.20 a month, at the social platform's 100 000 about $13: shorten it then, when nodes are never away for days. New Work relies on a copy for 6 days, so it can wait for a day at least (`jobs.SoundLife`).
+- **The bucket's rules are code**: `server bucket` sets them (`backend/internal/store/rules.go`), so that another bucket gets the same ones. It replaces all lifecycle rules of the bucket, and needs credentials that may.
 - **Uploads are named by id, not by file name.** File names stay in the database.
 - **Public addresses use the Recognition's id, never the sound's hash.** A hash in a public address would let anyone check whether a given recording has been uploaded.
 - **Caption files never change.** They are served with `Cache-Control: public, max-age=31536000, immutable`, so the CDN keeps them and readers never ask us twice. S3 takes that header from whoever writes the file: it is part of the signed address, and the worker's order says to send it (`headers`).
 - **A video is stored once.** A product can show it from our storage (through the CDN, with an address we sign), so the social platform need not keep a copy of its own. [proposed]
 - An upload refused before any processing (not audio, too big, never finished) is not a user's recitation and is removed after 7 days. Our reading of R25; the owner may say otherwise.
 
-## Provider: Cloudflare R2 [proposed; nothing created yet]
+## Provider: Cloudflare R2 [built: `backend/internal/store`; the bucket `projectq-dev`]
 
 One provider, reached only through the S3 API, so that another one is a configuration change.
 
@@ -44,9 +46,11 @@ Storage then grows by about $25 a month every month. The point at which a second
 
 ## Who may do what
 
-- **Callers and their apps** get one address per job to put one file: valid for an hour, for that key and content type only.
-- **Workers and providers**, the prepare step and the renderer included, get addresses for exactly the files of the task they are doing. They hold no storage key at all. Only the control plane has one.
-- **Deleting** needs an administrator's key. On top of that, R2 bucket locks refuse deletion and overwriting: `uploads/` for 30 days (mistakes), `recognitions/` without end. They can be lifted by the account owner when a deletion is really wanted (an account removed on request).
+- **Callers and their apps** get one address per job to put one file: valid for an hour from the job's creation, for that key, size and content type only. It may be used twice within the hour: a client whose answer was lost sends the file again and is not refused. Allowing one write only (`If-None-Match`) was left out for that; whoever puts another file of the same size and type there has only confused themselves, because an Audio is known by what was decoded.
+- **Whoever reads captions** gets a signed address that works for a day, made anew each time a job is read. With `STORAGE_PUBLIC` set to the CDN's address they get that one, which never changes. A CDN's domain opens a whole bucket, so the caption files need a bucket of their own by then, or a rule that opens `captions/` only.
+- **Workers and providers**, the prepare step and the renderer included, get addresses for exactly the files of the task they are doing, for 30 minutes; a worker asks for new ones by itself. They hold no storage key at all. Only the control plane has one.
+- **Rotating the credentials** (R33) ends every address that was signed with the old ones, at once. Whoever holds one gets a new one by asking again: the job, or `start`.
+- **Deleting** needs an administrator's key: no code of ours deletes a file. On top of that, R2 bucket locks [not set yet] refuse deletion and overwriting: `uploads/` for 30 days (mistakes), `recognitions/` without end. They can be lifted by the account owner when a deletion is really wanted (an account removed on request).
 
 ## Second copy [proposed]
 
@@ -54,7 +58,12 @@ Every night the Recognitions and a dump of both databases are copied to a second
 
 ## Checked
 
-- **R2 refuses an upload that differs from its address** (tested 12-23): an address signed for 10 bytes of `audio/mp4` took exactly that (200) and refused 1 000 bytes (403) and another type (403).
+**Asked of R2 itself, on 2026-12-28**, and again whenever somebody runs `go test ./internal/store -run TestR2 -r2` in `backend/` (a few requests to `projectq-dev`):
+- An address signed for 10 bytes of `audio/mp4` takes exactly that, also a second time. It refuses one byte more or less, another type, no type, and reading (403 each).
+- A type that was not signed may be sent all the same, and is stored: that is how a video's sound gets its own.
+- A `Cache-Control` that was signed must be sent, and the file is then served with it.
+- An address stops working when its time is over, and works for no other key.
+- The AWS SDK must be told to leave its checksum out (`RequestChecksumCalculation`): by default it signs one of the empty body into every address for writing.
 
 ## Not checked yet
 

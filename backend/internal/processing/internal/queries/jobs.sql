@@ -72,13 +72,14 @@ with ended as (
 )
 insert into processing.events (job, stage, info) select e.id, 'failed', @info from ended e;
 
--- name: JobCancelled :exec
+-- name: JobStopped :exec
+-- Cancelled or expired.
 with ended as (
-  update processing.jobs j set state = 'cancelled', since = statement_timestamp(), ended = statement_timestamp()
-  where j.id = $1 and j.ended is null
+  update processing.jobs j set state = @state::text, since = statement_timestamp(), ended = statement_timestamp()
+  where j.id = @id and j.ended is null
   returning j.id
 )
-insert into processing.events (job, stage) select e.id, 'cancelled' from ended e;
+insert into processing.events (job, stage) select e.id, @state::text from ended e;
 
 -- name: OutputWaits :exec
 update processing.job_outputs set state = 'waiting', work = $2 where job = $1 and state = 'pending';
@@ -117,3 +118,37 @@ select exists (select from processing.job_outputs where work = $1 and state = 'w
 -- name: InsertEvent :exec
 insert into processing.events (job, attempt, stage, at, info)
 values (sqlc.narg(job), sqlc.narg(attempt), @stage, coalesce(sqlc.narg(at)::timestamptz, statement_timestamp()), sqlc.narg(info));
+
+-- name: JobView :one
+-- A job as its caller sees it.
+select sqlc.embed(j), o.state as output, o.sources, o.work, o.recognition,
+  u.key as upload_key, u.bytes as upload_bytes, u.type as upload_type, coalesce(u.warnings, '{}')::text[] as warnings,
+  r.build, r.mode as made_on, r.captions, b.engine
+from processing.jobs j
+join processing.job_outputs o on o.job = j.id and o.kind = 'captions'
+left join processing.uploads u on u.id = j.upload
+left join processing.recognitions r on r.id = o.recognition
+left join processing.engine_builds b on b.build = r.build
+where j.id = $1 and j.product = $2;
+
+-- name: JobState :one
+select state, since from processing.jobs where id = $1;
+
+-- name: JobsWithoutFile :many
+-- Those that wait for their file. The oldest first: they are the next to expire.
+select j.id, u.key, u.bytes, u.type, extract(epoch from statement_timestamp() - j.created)::float8 as age
+from processing.jobs j join processing.uploads u on u.id = j.upload
+where j.ended is null and j.state = 'waiting_for_upload' and j.created < statement_timestamp() - make_interval(secs => @older_than::float8)
+  and j.id > @after
+order by j.id
+limit @most;
+
+-- name: EventsAfter :many
+-- How a caller's jobs ended, in the order of the transactions that ended them. One that is still open may store an event
+-- with a lower number than those we see: nothing is shown until all before it are over, or a reader would pass it by.
+select e.id, e.stage, e.at, e.job, j.reference, e.tx::text as tx
+from processing.events e join processing.jobs j on j.id = e.job
+where e.stage in ('completed', 'failed', 'cancelled', 'expired') and j.product = @product
+  and (e.tx, e.id) > (@tx::text::xid8, @id::uuid) and e.tx < pg_snapshot_xmin(pg_current_snapshot())
+order by e.tx, e.id
+limit @most;

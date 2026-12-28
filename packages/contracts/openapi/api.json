@@ -684,7 +684,7 @@
             "$ref": "#/components/schemas/Mode"
           },
           "allow_other_mode": {
-            "description": "Run it on the other mode when the chosen one cannot serve.",
+            "description": "Run it on the other mode when the chosen one cannot serve. Without it, a mode that nobody serves is refused (mode_unavailable).",
             "type": "boolean",
             "default": false
           },
@@ -856,7 +856,7 @@
         }
       },
       "UploadAddress": {
-        "description": "Where the file goes. Present while the job waits for it.",
+        "description": "Where the file goes. Present while the job waits for it and the address still works: an hour from its creation. Putting the file twice is harmless.",
         "type": "object",
         "required": [
           "method",
@@ -954,7 +954,7 @@
             "$ref": "#/components/schemas/Id"
           },
           "files": {
-            "description": "The caption file of each Source, by its id. A file never changes under its address.",
+            "description": "The address of each Source's caption file, by its id. The file never changes. Until a CDN stands in front of the files the address works for a day: read the job again, or get the captions, for a new one.",
             "type": "object",
             "additionalProperties": {
               "type": "string",

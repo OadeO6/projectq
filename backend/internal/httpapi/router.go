@@ -29,8 +29,9 @@ import (
 	"projectq/backend/internal/tracing"
 )
 
-// maxBody is far above any request we take: files go straight to storage, never through the API.
-const maxBody = 1 << 20
+// The limits are far above any request we take: files go straight to storage, never through here. The largest is a worker's
+// Recognition, about 2.6 kB for a minute of recording.
+var maxBody = map[Side]int64{Public: 1 << 20, Internal: 16 << 20}
 
 // Side is who a router serves.
 type Side string
@@ -53,7 +54,7 @@ func NewRouter(side Side, log *slog.Logger, metrics prometheus.Registerer) *chi.
 	metrics.MustRegister(requests)
 
 	r := chi.NewRouter()
-	r.Use(requestID, middleware.ClientIPFromRemoteAddr, record(side, log, requests), middleware.RequestSize(maxBody), middleware.GetHead)
+	r.Use(requestID, middleware.ClientIPFromRemoteAddr, record(side, log, requests), middleware.RequestSize(maxBody[side]), middleware.GetHead)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		refuse(w, http.StatusNotFound, Error{Code: "not_found", Message: "there is nothing at this address"})
 	})
@@ -104,7 +105,9 @@ func record(side Side, log *slog.Logger, requests *prometheus.HistogramVec) func
 				log.LogAttrs(ctx, level(r.URL.Path, status), "request", append(about,
 					slog.String("route", route), // groups lines that differ only in an id
 					slog.Int("status", status), slog.Int("bytes", ww.BytesWritten()), slog.Int64("took", logging.Since(start)))...)
-				requests.WithLabelValues(known(r.Method), route, strconv.Itoa(status)).Observe(time.Since(start).Seconds())
+				if ww.Header().Get("Content-Type") != "text/event-stream" { // a stream lasts for as long as somebody listens
+					requests.WithLabelValues(known(r.Method), route, strconv.Itoa(status)).Observe(time.Since(start).Seconds())
+				}
 				span.SetName(known(r.Method) + " " + route)
 				span.SetAttributes(semconv.HTTPRoute(route), semconv.HTTPResponseStatusCode(status))
 				if status >= 500 || v != nil {

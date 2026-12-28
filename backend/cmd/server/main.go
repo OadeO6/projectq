@@ -3,6 +3,7 @@
 //
 //	server            serve, until SIGTERM or Ctrl-C
 //	server migrate    bring the database to this build's migrations, then stop
+//	server bucket     give the bucket the rules of this build (docs/storage.md), then stop
 package main
 
 import (
@@ -28,6 +29,7 @@ import (
 	"projectq/backend/internal/httpapi"
 	"projectq/backend/internal/logging"
 	"projectq/backend/internal/metrics"
+	"projectq/backend/internal/nodeapi"
 	"projectq/backend/internal/processing"
 	"projectq/backend/internal/store"
 	"projectq/backend/internal/tracing"
@@ -56,8 +58,14 @@ func run(ctx context.Context, args, environ []string, log *slog.Logger, out io.W
 		return serve(ctx, s, log, out)
 	case len(args) == 1 && args[0] == "migrate":
 		return migrate(ctx, s, log)
+	case len(args) == 1 && args[0] == "bucket":
+		if err := store.New(s.Storage).SetRules(ctx); err != nil {
+			return err
+		}
+		log.Info("the bucket has its rules", "bucket", s.Storage.Bucket)
+		return nil
 	}
-	return fmt.Errorf("unknown command %q: only migrate, or nothing to serve", args)
+	return fmt.Errorf("unknown command %q: migrate, bucket, or nothing to serve", args)
 }
 
 func migrate(ctx context.Context, s config.Settings, log *slog.Logger) error {
@@ -93,11 +101,14 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 	}
 	defer closePool(pool, log)
 	registry := metrics.New(s.Build)
-	proc, err := processing.New(pool, s.Hatchet, out, log, registry)
+	files := store.New(s.Storage)
+	proc, err := processing.New(pool, files, s.Processing, s.Hatchet, out, log, registry)
 	if err != nil {
 		return err
 	}
-	files := store.New(s.Storage.CredentialsFile, s.Storage.Bucket)
+	if err := errors.Join(s.Keys.Callers.Check(), s.Keys.Nodes.Check()); err != nil {
+		return err
+	}
 	ready := health.New(log,
 		health.Check{Name: "database", Run: func(ctx context.Context) error { return db.Check(ctx, pool) }},
 		health.Check{Name: "hatchet-engine", Run: proc.CheckHatchetEngine},
@@ -113,6 +124,10 @@ func serve(ctx context.Context, s config.Settings, log *slog.Logger, out io.Writ
 	// Never on the public side: they describe our insides.
 	internal.Method(http.MethodGet, "/readyz", ready)
 	internal.Method(http.MethodGet, "/metrics", metrics.Handler(registry, log))
+	nodeapi.Mount(internal, proc, s.Keys.Nodes, log)
+	if err := httpapi.MountProcessing(public, proc, s.Keys.Callers, log, ctx); err != nil {
+		return err
+	}
 	docs, err := apidocs.New(s.Build, contracts.API, public, internal) // last: it shows the routes above
 	if err != nil {
 		return err
@@ -148,6 +163,9 @@ type side struct {
 // default, and dev/down.sh) before killing, and the database and the traces get a second each after the requests.
 var grace = 7 * time.Second
 
+// reading is how long a request may take to come in: it is small, because files never come through here.
+var reading = 30 * time.Second
+
 // listen serves both sides until ctx ends, then lets the open requests finish, and cuts off those that do not.
 func listen(ctx context.Context, log *slog.Logger, sides ...side) error {
 	var servers []*http.Server
@@ -160,7 +178,7 @@ func listen(ctx context.Context, log *slog.Logger, sides ...side) error {
 		srv := &http.Server{
 			Handler:           s.handler,
 			ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout:       30 * time.Second, // for a request's body, which is small: files never come through here
+			ReadTimeout:       reading,
 			IdleTimeout:       2 * time.Minute,
 			MaxHeaderBytes:    64 << 10,
 			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),

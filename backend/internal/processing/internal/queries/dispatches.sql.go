@@ -37,6 +37,33 @@ func (q *Queries) Attempt(ctx context.Context, id uuid.UUID) (Attempt, error) {
 	return i, err
 }
 
+const attemptAbout = `-- name: AttemptAbout :one
+select a.node, (a.ended is not null)::boolean as over, d.job, d.work, d.rendering
+from processing.attempts a join processing.dispatches d on d.id = a.dispatch where a.id = $1
+`
+
+type AttemptAboutRow struct {
+	Node      string
+	Over      bool
+	Job       *uuid.UUID
+	Work      *uuid.UUID
+	Rendering *uuid.UUID
+}
+
+// Whose it is and what it is for.
+func (q *Queries) AttemptAbout(ctx context.Context, id uuid.UUID) (AttemptAboutRow, error) {
+	row := q.db.QueryRow(ctx, attemptAbout, id)
+	var i AttemptAboutRow
+	err := row.Scan(
+		&i.Node,
+		&i.Over,
+		&i.Job,
+		&i.Work,
+		&i.Rendering,
+	)
+	return i, err
+}
+
 const attemptByKey = `-- name: AttemptByKey :one
 select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable from processing.attempts where dispatch = $1 and key = $2
 `

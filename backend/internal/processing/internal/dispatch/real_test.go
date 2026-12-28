@@ -293,7 +293,7 @@ func (r real) copy(pool *pgxpool.Pool, c *Client) (stop func()) {
 	if err != nil {
 		r.Fatal(err)
 	}
-	j := jobs.New(own)
+	j := jobs.New(own, true)
 	ctx, cancel := context.WithCancel(r.Context())
 	var loops sync.WaitGroup
 	for _, l := range []db.Loop{NewSender(own, j, c, logging.Discard()).Loop(), NewReconciler(own, j, c, logging.Discard(), prometheus.NewRegistry()).Loop()} {
@@ -372,7 +372,7 @@ const (
 func TestTwoCopiesSendAtOnce(t *testing.T) {
 	r := realHatchet(t)
 	pool := dbtest.New(t)
-	r.worker(node(jobs.New(pool), nothing), "input.dispatch", tasks...)
+	r.worker(node(jobs.New(pool, true), nothing), "input.dispatch", tasks...)
 	for range 2 {
 		r.copy(pool, r.client(""))
 	}
@@ -380,7 +380,7 @@ func TestTwoCopiesSendAtOnce(t *testing.T) {
 		return number(t, pool, `select count(*) from pg_locks l join pg_database b on b.oid = l.database where b.datname = current_database() and l.locktype = 'advisory' and l.granted`) == 2
 	})
 	time.Sleep(200 * time.Millisecond) // the leader's first round, which looks without a signal
-	j := jobs.New(pool)                // stores, and does not send
+	j := jobs.New(pool, true)          // stores, and does not send
 	limit := 5 * time.Second
 	if *slow {
 		limit = time.Second
@@ -434,10 +434,10 @@ func TestAnEngineThatIsSlowIsNotLost(t *testing.T) {
 func TestHatchetIsAwayForAWhile(t *testing.T) {
 	r := realHatchet(t)
 	pool, l := dbtest.New(t), newLine(t)
-	r.worker(node(jobs.New(pool), nothing), "input.dispatch", tasks...)
+	r.worker(node(jobs.New(pool, true), nothing), "input.dispatch", tasks...)
 	c := r.client(l.address)
 	r.copy(pool, c)
-	j := jobs.New(pool)
+	j := jobs.New(pool, true)
 	newJob(t, j, jobs.Normal, "cpu")
 	within(t, 30*time.Second, "all is well before", func() bool { return number(t, pool, notDone) == 0 })
 	l.cut()
@@ -480,7 +480,7 @@ func TestHatchetIsAwayForAWhile(t *testing.T) {
 func TestARunOfWhichWeNeverHeard(t *testing.T) {
 	r := realHatchet(t)
 	pool, l := dbtest.New(t), newLine(t)
-	j := jobs.New(pool)
+	j := jobs.New(pool, true)
 	noted := make(chan struct{}) // the node must not be done before the sender comes by: then there is nothing left to note
 	r.worker(node(j, func(jobs.Order) { <-noted }), "input.dispatch", tasks...)
 
@@ -547,7 +547,7 @@ func TestARunOfWhichWeNeverHeard(t *testing.T) {
 func TestARunThatHatchetForgets(t *testing.T) {
 	r := realHatchet(t)
 	pool := dbtest.New(t)
-	j, c := jobs.New(pool), r.client("")
+	j, c := jobs.New(pool, true), r.client("")
 	s, rec := NewSender(pool, j, c, logging.Discard()), NewReconciler(pool, j, c, logging.Discard(), prometheus.NewRegistry())
 	newJob(t, j, jobs.Normal, "cpu")
 	if next := s.round(t.Context()); next.Deaf || number(t, pool, notSent) != 0 {
@@ -576,7 +576,7 @@ func TestHatchetLosesItsDatabase(t *testing.T) {
 	}
 	r := realHatchet(t)
 	pool := dbtest.New(t)
-	j := jobs.New(pool)
+	j := jobs.New(pool, true)
 	token := func() string {
 		b, _ := os.ReadFile(os.Getenv("TEST_HATCHET_TOKEN_FILE"))
 		return string(b)

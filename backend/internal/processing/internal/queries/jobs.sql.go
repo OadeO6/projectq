@@ -27,6 +27,65 @@ func (q *Queries) CheckAgain(ctx context.Context, arg CheckAgainParams) error {
 	return err
 }
 
+const eventsAfter = `-- name: EventsAfter :many
+select e.id, e.stage, e.at, e.job, j.reference, e.tx::text as tx
+from processing.events e join processing.jobs j on j.id = e.job
+where e.stage in ('completed', 'failed', 'cancelled', 'expired') and j.product = $1
+  and (e.tx, e.id) > ($2::text::xid8, $3::uuid) and e.tx < pg_snapshot_xmin(pg_current_snapshot())
+order by e.tx, e.id
+limit $4
+`
+
+type EventsAfterParams struct {
+	Product string
+	Tx      string
+	ID      uuid.UUID
+	Most    int32
+}
+
+type EventsAfterRow struct {
+	ID        uuid.UUID
+	Stage     string
+	At        time.Time
+	Job       *uuid.UUID
+	Reference *string
+	Tx        string
+}
+
+// How a caller's jobs ended, in the order of the transactions that ended them. One that is still open may store an event
+// with a lower number than those we see: nothing is shown until all before it are over, or a reader would pass it by.
+func (q *Queries) EventsAfter(ctx context.Context, arg EventsAfterParams) ([]EventsAfterRow, error) {
+	rows, err := q.db.Query(ctx, eventsAfter,
+		arg.Product,
+		arg.Tx,
+		arg.ID,
+		arg.Most,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EventsAfterRow
+	for rows.Next() {
+		var i EventsAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Stage,
+			&i.At,
+			&i.Job,
+			&i.Reference,
+			&i.Tx,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertEvent = `-- name: InsertEvent :exec
 insert into processing.events (job, attempt, stage, at, info)
 values ($1, $2, $3, coalesce($4::timestamptz, statement_timestamp()), $5)
@@ -214,20 +273,6 @@ func (q *Queries) JobByKey(ctx context.Context, arg JobByKeyParams) (JobByKeyRow
 	return i, err
 }
 
-const jobCancelled = `-- name: JobCancelled :exec
-with ended as (
-  update processing.jobs j set state = 'cancelled', since = statement_timestamp(), ended = statement_timestamp()
-  where j.id = $1 and j.ended is null
-  returning j.id
-)
-insert into processing.events (job, stage) select e.id, 'cancelled' from ended e
-`
-
-func (q *Queries) JobCancelled(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, jobCancelled, id)
-	return err
-}
-
 const jobKnows = `-- name: JobKnows :exec
 update processing.jobs set audio = $2 where id = $1
 `
@@ -259,6 +304,42 @@ func (q *Queries) JobQueued(ctx context.Context, arg JobQueuedParams) error {
 	return err
 }
 
+const jobState = `-- name: JobState :one
+select state, since from processing.jobs where id = $1
+`
+
+type JobStateRow struct {
+	State string
+	Since time.Time
+}
+
+func (q *Queries) JobState(ctx context.Context, id uuid.UUID) (JobStateRow, error) {
+	row := q.db.QueryRow(ctx, jobState, id)
+	var i JobStateRow
+	err := row.Scan(&i.State, &i.Since)
+	return i, err
+}
+
+const jobStopped = `-- name: JobStopped :exec
+with ended as (
+  update processing.jobs j set state = $1::text, since = statement_timestamp(), ended = statement_timestamp()
+  where j.id = $2 and j.ended is null
+  returning j.id
+)
+insert into processing.events (job, stage) select e.id, $1::text from ended e
+`
+
+type JobStoppedParams struct {
+	State string
+	ID    uuid.UUID
+}
+
+// Cancelled or expired.
+func (q *Queries) JobStopped(ctx context.Context, arg JobStoppedParams) error {
+	_, err := q.db.Exec(ctx, jobStopped, arg.State, arg.ID)
+	return err
+}
+
 const jobUpload = `-- name: JobUpload :one
 select upload from processing.jobs where id = $1
 `
@@ -277,6 +358,81 @@ update processing.jobs set state = 'checking', since = statement_timestamp(), up
 func (q *Queries) JobUploaded(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, jobUploaded, id)
 	return err
+}
+
+const jobView = `-- name: JobView :one
+select j.id, j.product, j.idempotency_key, j.reference, j.on_behalf_of, j.mode, j.allow_other_mode, j.priority, j.force, j.asked_audio, j.upload, j.audio, j.state, j.since, j.error, j.retryable, j.created, j.uploaded, j.queued, j.started, j.ended, o.state as output, o.sources, o.work, o.recognition,
+  u.key as upload_key, u.bytes as upload_bytes, u.type as upload_type, coalesce(u.warnings, '{}')::text[] as warnings,
+  r.build, r.mode as made_on, r.captions, b.engine
+from processing.jobs j
+join processing.job_outputs o on o.job = j.id and o.kind = 'captions'
+left join processing.uploads u on u.id = j.upload
+left join processing.recognitions r on r.id = o.recognition
+left join processing.engine_builds b on b.build = r.build
+where j.id = $1 and j.product = $2
+`
+
+type JobViewParams struct {
+	ID      uuid.UUID
+	Product string
+}
+
+type JobViewRow struct {
+	Job         Job
+	Output      string
+	Sources     []string
+	Work        *uuid.UUID
+	Recognition *uuid.UUID
+	UploadKey   *string
+	UploadBytes *int64
+	UploadType  *string
+	Warnings    []string
+	Build       *string
+	MadeOn      *string
+	Captions    *int32
+	Engine      *string
+}
+
+// A job as its caller sees it.
+func (q *Queries) JobView(ctx context.Context, arg JobViewParams) (JobViewRow, error) {
+	row := q.db.QueryRow(ctx, jobView, arg.ID, arg.Product)
+	var i JobViewRow
+	err := row.Scan(
+		&i.Job.ID,
+		&i.Job.Product,
+		&i.Job.IdempotencyKey,
+		&i.Job.Reference,
+		&i.Job.OnBehalfOf,
+		&i.Job.Mode,
+		&i.Job.AllowOtherMode,
+		&i.Job.Priority,
+		&i.Job.Force,
+		&i.Job.AskedAudio,
+		&i.Job.Upload,
+		&i.Job.Audio,
+		&i.Job.State,
+		&i.Job.Since,
+		&i.Job.Error,
+		&i.Job.Retryable,
+		&i.Job.Created,
+		&i.Job.Uploaded,
+		&i.Job.Queued,
+		&i.Job.Started,
+		&i.Job.Ended,
+		&i.Output,
+		&i.Sources,
+		&i.Work,
+		&i.Recognition,
+		&i.UploadKey,
+		&i.UploadBytes,
+		&i.UploadType,
+		&i.Warnings,
+		&i.Build,
+		&i.MadeOn,
+		&i.Captions,
+		&i.Engine,
+	)
+	return i, err
 }
 
 const jobsCompleted = `-- name: JobsCompleted :exec
@@ -339,6 +495,56 @@ where o.work = $1 and o.state = 'waiting' and j.id = o.job and j.state = 'queued
 func (q *Queries) JobsStarted(ctx context.Context, work *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, jobsStarted, work)
 	return err
+}
+
+const jobsWithoutFile = `-- name: JobsWithoutFile :many
+select j.id, u.key, u.bytes, u.type, extract(epoch from statement_timestamp() - j.created)::float8 as age
+from processing.jobs j join processing.uploads u on u.id = j.upload
+where j.ended is null and j.state = 'waiting_for_upload' and j.created < statement_timestamp() - make_interval(secs => $1::float8)
+  and j.id > $2
+order by j.id
+limit $3
+`
+
+type JobsWithoutFileParams struct {
+	OlderThan float64
+	After     uuid.UUID
+	Most      int32
+}
+
+type JobsWithoutFileRow struct {
+	ID    uuid.UUID
+	Key   string
+	Bytes int64
+	Type  string
+	Age   float64
+}
+
+// Those that wait for their file. The oldest first: they are the next to expire.
+func (q *Queries) JobsWithoutFile(ctx context.Context, arg JobsWithoutFileParams) ([]JobsWithoutFileRow, error) {
+	rows, err := q.db.Query(ctx, jobsWithoutFile, arg.OlderThan, arg.After, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []JobsWithoutFileRow
+	for rows.Next() {
+		var i JobsWithoutFileRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Bytes,
+			&i.Type,
+			&i.Age,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockJob = `-- name: LockJob :one

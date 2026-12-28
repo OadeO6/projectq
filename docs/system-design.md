@@ -59,7 +59,7 @@ The control plane starts each step when the one before it is recorded; there is 
 
 `data-model.md`. In one sentence: a Job waits on Work, Work is done once per Audio, its result is a Recognition, and Renderings are made from that. Large content lives in object storage and the database holds its keys (`storage.md`); Hatchet's inputs carry ids only.
 
-## Tasks and reports [contract tested on examples; the exchange itself is M1]
+## Tasks and reports [built on both sides; `call` comes with M2]
 
 What the control plane and a worker say to each other, step by step. The exact fields are in `../packages/contracts/schemas/` (`tasks`, `node`), with examples beside them.
 
@@ -97,7 +97,7 @@ control plane                 Hatchet                    worker
 - **Warnings about the file belong to the Upload**, not to the Recognition: two uploads with the same sound share one Recognition, and only one of them may be cut short.
 - **A render's result repeats what a job shows** (percent, surahs, review), so the control plane needs neither the file nor the Quran text.
 
-Both sides check every document against its schema and its rules. A result is kept for years, so the control plane does not rely on the worker having checked it. What it also has to compare, because no single document shows it (M1): `node` is the name its token was made for; the Recognition's `build` and `mode` are those of the `start` and the order (R12); its `duration` is the Audio's.
+Both sides check every document against its schema and its rules. A result is kept for years, so the control plane does not rely on the worker having checked it. What it also compares, because no single document shows it: `node` is the name its token was made for, and the Attempt is that node's; the Recognition's `build` and `mode` are those of the `start` and the order (R12); its `duration` is the Audio's.
 
 ## Nodes [tested, decided 0006]
 

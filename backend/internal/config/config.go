@@ -13,8 +13,11 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/caarlos0/env/v11"
+
+	"projectq/backend/internal/keys"
 )
 
 // Settings is everything the backend can be told.
@@ -25,6 +28,9 @@ type Settings struct {
 	Hatchet  Hatchet  `envPrefix:"HATCHET_"`
 	Storage  Storage  `envPrefix:"STORAGE_"`
 	Traces   Traces   `envPrefix:"TRACES_"`
+
+	Processing Processing `envPrefix:"PROCESSING_"`
+	Keys       Keys       `envPrefix:"KEYS_"`
 }
 
 // Listen has two addresses because /readyz, and later the workers' endpoints, are never reachable from outside
@@ -60,6 +66,20 @@ type Hatchet struct {
 type Storage struct {
 	CredentialsFile string `env:"CREDENTIALS_FILE,required,notEmpty"`
 	Bucket          string `env:"BUCKET,required,notEmpty"`
+	Public          string `env:"PUBLIC"` // the address of the CDN in front of the caption files; without it they are read at signed addresses
+}
+
+// Processing is what we accept, and what we can do.
+type Processing struct {
+	Longest time.Duration `env:"LONGEST" envDefault:"60m"`        // the longest recording (R26): node memory decides (docs/api.md, "Limits")
+	Largest int64         `env:"LARGEST" envDefault:"1000000000"` // the largest file, in bytes: an hour of video at 14 MB a minute, and some
+	GPU     bool          `env:"GPU" envDefault:"false"`          // is there an adapter that takes GPU work? With M2
+}
+
+// Keys are the lists of who may call us, each line a name and the SHA-256 of its key (internal/keys).
+type Keys struct {
+	Callers keys.List `env:"CALLERS_FILE,required,notEmpty"` // of the API: the name is the product
+	Nodes   keys.List `env:"NODES_FILE,required,notEmpty"`   // the workers: the name is the node
 }
 
 // Traces are sent nowhere unless an endpoint is set.
@@ -106,6 +126,12 @@ func Load(environ []string) (Settings, error) {
 	}
 	if host, _, err := net.SplitHostPort(s.Listen.Internal); err != nil || host == "" { // ":18101" is every interface
 		return Settings{}, fmt.Errorf("settings: LISTEN_INTERNAL is %q: it needs a host and a port", s.Listen.Internal)
+	}
+	if p := s.Processing; p.Longest < time.Second || p.Largest < 1 {
+		return Settings{}, errors.New("settings: PROCESSING_LONGEST and PROCESSING_LARGEST must allow something")
+	}
+	if p := s.Storage.Public; p != "" && !strings.HasPrefix(p, "https://") {
+		return Settings{}, fmt.Errorf("settings: STORAGE_PUBLIC is %q: it needs to begin with https://", p)
 	}
 	return s, nil
 }

@@ -71,6 +71,52 @@ func (q *Queries) EndWork(ctx context.Context, arg EndWorkParams) error {
 	return err
 }
 
+const files = `-- name: Files :many
+select distinct on (source) source, key, recitation_percent, surahs, review from processing.renderings
+where recognition = $1 and source = any($2::text[]) and state = 'done'
+order by source, created desc
+`
+
+type FilesParams struct {
+	Recognition uuid.UUID
+	Sources     []string
+}
+
+type FilesRow struct {
+	Source            string
+	Key               *string
+	RecitationPercent *float64
+	Surahs            []byte
+	Review            []byte
+}
+
+// The newest file of each Source, with what a job shows of it.
+func (q *Queries) Files(ctx context.Context, arg FilesParams) ([]FilesRow, error) {
+	rows, err := q.db.Query(ctx, files, arg.Recognition, arg.Sources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FilesRow
+	for rows.Next() {
+		var i FilesRow
+		if err := rows.Scan(
+			&i.Source,
+			&i.Key,
+			&i.RecitationPercent,
+			&i.Surahs,
+			&i.Review,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hasRecognition = `-- name: HasRecognition :one
 select exists (select from processing.recognitions where audio = $1 and build = $2)
 `
@@ -88,17 +134,18 @@ func (q *Queries) HasRecognition(ctx context.Context, arg HasRecognitionParams) 
 }
 
 const insertRecognition = `-- name: InsertRecognition :exec
-insert into processing.recognitions (id, audio, work, build, mode, node, key) values ($1, $2, $3, $4, $5, $6, $7)
+insert into processing.recognitions (id, audio, work, build, mode, node, key, captions) values ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertRecognitionParams struct {
-	ID    uuid.UUID
-	Audio uuid.UUID
-	Work  *uuid.UUID
-	Build *string
-	Mode  *string
-	Node  *string
-	Key   string
+	ID       uuid.UUID
+	Audio    uuid.UUID
+	Work     *uuid.UUID
+	Build    *string
+	Mode     *string
+	Node     *string
+	Key      string
+	Captions int32
 }
 
 func (q *Queries) InsertRecognition(ctx context.Context, arg InsertRecognitionParams) error {
@@ -110,6 +157,7 @@ func (q *Queries) InsertRecognition(ctx context.Context, arg InsertRecognitionPa
 		arg.Mode,
 		arg.Node,
 		arg.Key,
+		arg.Captions,
 	)
 	return err
 }
@@ -229,7 +277,7 @@ func (q *Queries) PreparedAudio(ctx context.Context, arg PreparedAudioParams) (A
 }
 
 const recognition = `-- name: Recognition :one
-select id, audio, made_by, work, build, mode, node, key, created from processing.recognitions where id = $1
+select id, audio, made_by, work, build, mode, node, key, created, captions from processing.recognitions where id = $1
 `
 
 func (q *Queries) Recognition(ctx context.Context, id uuid.UUID) (Recognition, error) {
@@ -245,6 +293,7 @@ func (q *Queries) Recognition(ctx context.Context, id uuid.UUID) (Recognition, e
 		&i.Node,
 		&i.Key,
 		&i.Created,
+		&i.Captions,
 	)
 	return i, err
 }
@@ -320,6 +369,23 @@ func (q *Queries) RenderingFailed(ctx context.Context, arg RenderingFailedParams
 	return err
 }
 
+const renderingJustFailed = `-- name: RenderingJustFailed :one
+select exists (select from processing.renderings
+  where recognition = $1 and source = $2 and state = 'failed' and ended > statement_timestamp() - interval '1 minute')
+`
+
+type RenderingJustFailedParams struct {
+	Recognition uuid.UUID
+	Source      string
+}
+
+func (q *Queries) RenderingJustFailed(ctx context.Context, arg RenderingJustFailedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, renderingJustFailed, arg.Recognition, arg.Source)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const reusableRecognition = `-- name: ReusableRecognition :one
 select r.id from processing.recognitions r
 left join processing.engine_builds b on b.build = r.build
@@ -385,7 +451,7 @@ func (q *Queries) UploadPrepared(ctx context.Context, arg UploadPreparedParams) 
 }
 
 const usableRendering = `-- name: UsableRendering :one
-select id, state from processing.renderings where recognition = $1 and source = $2 and state in ('done', 'open')
+select id, state, key from processing.renderings where recognition = $1 and source = $2 and state in ('done', 'open')
 order by (state = 'done') desc, created desc
 limit 1
 `
@@ -398,13 +464,14 @@ type UsableRenderingParams struct {
 type UsableRenderingRow struct {
 	ID    uuid.UUID
 	State string
+	Key   *string
 }
 
 // The file there is, or the one on its way.
 func (q *Queries) UsableRendering(ctx context.Context, arg UsableRenderingParams) (UsableRenderingRow, error) {
 	row := q.db.QueryRow(ctx, usableRendering, arg.Recognition, arg.Source)
 	var i UsableRenderingRow
-	err := row.Scan(&i.ID, &i.State)
+	err := row.Scan(&i.ID, &i.State, &i.Key)
 	return i, err
 }
 

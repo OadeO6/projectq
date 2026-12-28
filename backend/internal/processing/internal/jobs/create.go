@@ -58,6 +58,9 @@ func (j *Jobs) Create(ctx context.Context, r Request) (Created, error) {
 			return again, nil
 		}
 
+		if runsOn(r.Mode, r.AllowOtherMode, j.gpu) == "gpu" && !j.gpu {
+			return Created{}, ErrMode
+		}
 		var audio queries.Audio
 		var upload *uuid.UUID
 		state := "waiting_for_upload"
@@ -93,7 +96,7 @@ func (j *Jobs) Create(ctx context.Context, r Request) (Created, error) {
 			return Created{}, err
 		}
 		if r.Audio != nil {
-			err = admit(ctx, q, job, audio)
+			err = j.admit(ctx, q, job, audio)
 		}
 		return Created{Job: job.ID, Upload: upload, New: true}, err
 	})
@@ -153,7 +156,7 @@ func (j *Jobs) Cancel(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return struct{}{}, err
 		}
-		if err := q.JobCancelled(ctx, id); err != nil {
+		if err := q.JobStopped(ctx, queries.JobStoppedParams{ID: id, State: "cancelled"}); err != nil {
 			return struct{}{}, err
 		}
 		if err := stop(ctx, q, thing{job: &id}, nil); err != nil {
@@ -173,11 +176,28 @@ func (j *Jobs) Cancel(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-// soundLife: storage removes a normalised copy a day after it was made (docs/storage.md). One this old is not relied on.
-const soundLife = 20 * time.Hour
+// Expire ends a job whose file never came. One that has moved on stays as it is.
+func (j *Jobs) Expire(ctx context.Context, id uuid.UUID) error {
+	_, err := inTx(ctx, j, func(q *queries.Queries) (struct{}, error) {
+		job, err := found(q.LockJob(ctx, id))
+		if err != nil || job.State != "waiting_for_upload" {
+			return struct{}{}, err
+		}
+		if _, err := q.OutputEnds(ctx, queries.OutputEndsParams{Job: id, State: "cancelled"}); err != nil {
+			return struct{}{}, err
+		}
+		return struct{}{}, q.JobStopped(ctx, queries.JobStoppedParams{ID: id, State: "expired"})
+	})
+	return err
+}
+
+// SoundLife is how long after it was made a normalised copy is relied on. Storage removes it a day later (docs/storage.md):
+// for so long at least, new Work may wait for a node.
+const SoundLife = 6 * 24 * time.Hour
 
 // admit moves a job on whose Audio is known and locked: by the rules of docs/data-model.md, "A job arrives".
-func admit(ctx context.Context, q *queries.Queries, job queries.Job, audio queries.Audio) error {
+func (j *Jobs) admit(ctx context.Context, q *queries.Queries, job queries.Job, audio queries.Audio) error {
+	mode := runsOn(job.Mode, job.AllowOtherMode, j.gpu)
 	var k known
 	var err error
 	if k.recognition, err = maybe(q.ReusableRecognition(ctx, audio.ID)); err != nil {
@@ -190,7 +210,7 @@ func admit(ctx context.Context, q *queries.Queries, job queries.Job, audio queri
 		return err
 	}
 	to := decide(job.Force, k)
-	if to == begin && time.Since(audio.SoundMade) > soundLife { // it named an Audio, and nothing was uploaded for it
+	if to == begin && time.Since(audio.SoundMade) > SoundLife { // it named an Audio, and nothing was uploaded for it
 		if err := q.CheckAgain(ctx, queries.CheckAgainParams{ID: job.ID, Upload: &audio.Upload}); err != nil {
 			return err
 		}
@@ -229,12 +249,12 @@ func admit(ctx context.Context, q *queries.Queries, job queries.Job, audio queri
 			return err
 		}
 		k.work = &id
-		if err := send(ctx, q, thing{work: k.work}, job.Mode, Priority(job.Priority)); err != nil {
+		if err := send(ctx, q, thing{work: k.work}, mode, Priority(job.Priority)); err != nil {
 			return err
 		}
 	} else {
 		var sent bool
-		if sent, atWork, err = better(ctx, q, thing{work: k.work}, job.Mode, Priority(job.Priority)); err != nil {
+		if sent, atWork, err = better(ctx, q, thing{work: k.work}, mode, Priority(job.Priority)); err != nil {
 			return err
 		}
 		if how = "joined"; sent {

@@ -26,10 +26,13 @@ import (
 )
 
 // Jobs makes the moves.
-type Jobs struct{ pool *pgxpool.Pool }
+type Jobs struct {
+	pool *pgxpool.Pool
+	gpu  bool // is there an adapter that takes GPU work?
+}
 
 // New keeps the pool; it does not use it yet.
-func New(pool *pgxpool.Pool) *Jobs { return &Jobs{pool} }
+func New(pool *pgxpool.Pool, gpu bool) *Jobs { return &Jobs{pool, gpu} }
 
 var (
 	// ErrUnknown: no such job, Audio, Dispatch or Attempt.
@@ -40,6 +43,10 @@ var (
 	ErrMismatch = errors.New("not what was ordered")
 	// ErrEnded: the Attempt ended with a failure, and now brings a result.
 	ErrEnded = errors.New("this attempt has ended with a failure")
+	// ErrMode: nothing serves the mode that was asked for, and the request does not allow the other one.
+	ErrMode = errors.New("nothing serves this mode now")
+	// ErrRender: this caption file could not be made a moment ago.
+	ErrRender = errors.New("the caption file could not be made")
 )
 
 // NewID makes an id for something that is stored before its row: the file of a Recognition.
@@ -138,7 +145,9 @@ func attemptEvent(ctx context.Context, q *queries.Queries, attempt uuid.UUID, st
 func uploadKey(upload uuid.UUID) string { return "uploads/" + upload.String() }
 func trackKey(upload uuid.UUID) string  { return "sound/" + upload.String() }
 func soundKey(attempt uuid.UUID) string { return "work/" + attempt.String() + ".flac" }
-func recognitionKey(recognition uuid.UUID) string {
+
+// RecognitionKey is where the file of a Recognition is. It is stored before its row.
+func RecognitionKey(recognition uuid.UUID) string {
 	return "recognitions/" + recognition.String() + ".json.gz"
 }
 func captionsKey(recognition uuid.UUID, source, renderer string) string {

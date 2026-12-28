@@ -39,15 +39,19 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 3. Open Work for it: join. If that places it better, the Work is **sent again**:
    - the newcomer wants `gpu` and the Work is only on `cpu`: a copy for the GPU goes out beside the one there is. Whichever finishes first counts, and the other is stopped;
    - the newcomer is more urgent, and no node has begun: a more urgent copy takes the place of the one there is. When a node is at work already, nothing is sent: a second copy would do the same work beside the first and end later.
-4. Otherwise: new Work.
+4. Otherwise: new Work, on the mode the job asked for. While nothing serves the GPU (`PROCESSING_GPU`, until M2) a job that allows the other mode runs on the CPU, and one that does not is refused when it is made.
 
 `force` skips 1 and 2. Renderings go by the same rules: one there is is used, one under way is waited for.
 
-**A job names an Audio instead of a file.** The same, except that nothing was uploaded for it just now, and storage removes the normalised copy after a day. If that copy is older than 20 hours and new Work is needed, the upload the Audio came from is prepared once more first. A newer decoder may then give another sound, and the job goes on with that one.
+**A job names an Audio instead of a file.** The same, except that nothing was uploaded for it just now, and storage removes the normalised copy after 7 days. If that copy is older than 6 days and new Work is needed, the upload the Audio came from is prepared once more first. A newer decoder may then give another sound, and the job goes on with that one.
 
 **A result arrives.** The first closes the Work and moves every job on that waits for it, all in one transaction: their Sources are rendered, and a job whose files are all there is complete, with its notice. Later copies are refused (`late`). When its Work was cancelled or has failed meanwhile, the result has still been paid for: it closes new Work that was begun for the same sound, if there is any (`accepted`: somebody cancelled and asked again) and its build was not replaced meanwhile; otherwise it is kept as a Recognition for the next job, unless we have one of the same build (`kept`). For a prepare it is the same: the upload's Audio is noted although its job was cancelled. The answer is stored with the Attempt, so a result that is sent again is told the same.
 
 **What a result must be** is checked before it counts: the build that was started, the mode that was ordered, the length of the Audio to within 0.1 s (engines round). Anything else is refused, and the Attempt stays open.
+
+**A file never comes.** The address of a job works for an hour. A loop looks every 30 s for files that nobody has told us about, and after 90 minutes the job expires: a large file that began to come at the last moment has half an hour left. While storage does not answer nothing expires. [tested: `internal/uploads`]
+
+**Somebody asks for captions in another Source.** One question makes the Rendering, and the others find it under way. One that could not be made is tried again a minute later at the earliest, not at every question.
 
 **A job is cancelled.** It stops waiting. The Work stops only if nobody waits for it any more. A Rendering goes on: it takes a moment, and the next who asks for that Source has its file.
 
@@ -110,9 +114,9 @@ Measured on four recordings:
 | Our normalised copy (FLAC, 16 kHz) | 1.0–1.3 MB |
 | Recognition | 0.003 MB |
 
-- The normalised copy is **bigger than the original track** and can be remade from it, so it is a working file, removed after a day. What users uploaded is kept (R25).
+- The normalised copy is **bigger than the original track** and can be remade from it, so it is a working file, removed after 7 days (`storage.md`). What users uploaded is kept (R25).
 - Video costs 10–20 times as much to keep as sound. Both are kept all the same (R29); `storage.md` has the bill.
-- **Reading events in order** (`GET /v1/events?after=`, M1 step 5) cannot go by their id alone: one that is stored a moment later may have a lower id, and a reader who is past it never sees it (tried in the review of step 1). Then each event also gets its transaction (`xid8`), and only those are shown that are older than every transaction still open.
+- **Reading events in order** (`GET /v1/events?after=`) cannot go by their id alone: one that is stored a moment later may have a lower id, and a reader who is past it never sees it (tried in the review of step 1). So each event also has its transaction (`xid8`), and only those are shown that are older than every transaction still open [tested: `TestEnds`]. That holds an event back for as long as the longest open transaction in the whole Postgres server: 10 s at most for our own. A database restored from a dump counts its transactions anew: a caller's old place in the list then means nothing, and it reads from the beginning.
 - Events are the fastest-growing table: about 12 rows a job. They are one plain table for now. Splitting them by month from the start was the plan until 2026-12-27; it needs something that makes each month's table in time, or nothing can be stored, and it can be had later without a stop: rename this one, make a split one of its name, attach it as the first part. Do it when old months are to be summarised or moved.
 
 ## How it was tested

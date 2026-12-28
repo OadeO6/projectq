@@ -53,7 +53,8 @@ Counts and times, in the Prometheus format, which every monitoring stack reads: 
 | `build_info` by `build` | the commit that is running (`BUILD`, set by the image; `make up` sets it from git) |
 | `go_*`, `python_*`, `process_*` | the runtimes, memory, CPU |
 
-- **Still to come, added as each part is built:** time waiting per mode, time per stage, Hatchet's slots, the day's GPU spending. Hatchet's engine has metrics of its own. The live stream of a job stays out of the request times: it lasts for minutes.
+- **A live stream of a job is not counted** among the requests: it lasts for as long as somebody listens.
+- **Still to come, added as each part is built:** time waiting per mode, time per stage, Hatchet's slots, the day's GPU spending. Hatchet's engine has metrics of its own.
 - **Labels stay few and bounded:** a route pattern, a status, a mode, never an id or anything a caller chose. An id per label would grow without end.
 - **Each package registers its own** with the registry it is given: the router its requests, `db` its pool, `health` its checks.
 

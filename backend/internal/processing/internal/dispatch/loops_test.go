@@ -113,7 +113,7 @@ type bench struct {
 func newBench(t *testing.T) *bench {
 	t.Parallel()
 	pool := dbtest.New(t)
-	b := &bench{T: t, pool: pool, j: jobs.New(pool), h: &standIn{refuse: map[string]bool{}, says: map[string]state{}}}
+	b := &bench{T: t, pool: pool, j: jobs.New(pool, true), h: &standIn{refuse: map[string]bool{}, says: map[string]state{}}}
 	b.sender = NewSender(pool, b.j, nil, logging.Discard())
 	b.rec = NewReconciler(pool, b.j, nil, logging.Discard(), prometheus.NewRegistry())
 	b.sender.hatchet, b.rec.hatchet = b.h, b.h

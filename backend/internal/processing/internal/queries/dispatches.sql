@@ -55,3 +55,8 @@ left join processing.jobs j on j.id = d.job
 left join processing.works w on w.id = d.work
 left join processing.renderings r on r.id = d.rendering
 where d.id = $1;
+
+-- name: AttemptAbout :one
+-- Whose it is and what it is for.
+select a.node, (a.ended is not null)::boolean as over, d.job, d.work, d.rendering
+from processing.attempts a join processing.dispatches d on d.id = a.dispatch where a.id = $1;

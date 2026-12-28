@@ -28,7 +28,9 @@ Everything else may wait for its gate.
 | **Modal's own monthly spending limit** (the owner, on Modal's billing page) | **M2** (GPU) | our $10 a day is ours; Modal's limit is the net under it | `docs/security.md`; R30 |
 | **The setup per machine:** images with pinned ffmpeg and Go 1.26.10, HTTPS through Caddy, the caller's address taken from Caddy only, one Compose file per role | **the first deployment to a server** | today everything runs as processes on this one machine | `docs/deployment.md`; `docs/security.md` rule 4; decision 0016, "What M0 found" |
 | **The drills, once each:** a node stopped, a bad release rolled back, a database restored | **launch** | a procedure never tried does not work when it is needed | `docs/operations.md`, "First steps" |
-| **A key per outside caller**, and what each may do | **the first caller other than our own backend** | one shared key is enough while only we call (R31) | `docs/security.md`; `docs/status.md` |
+| **What each caller may do, and how much:** permission for `gpu` and `force`, requests a minute, jobs waiting at once, minutes a day, a brake on wrong keys. A key per caller is only a line in a file already | **the first caller other than our own backend** | one shared key without limits is enough while only we call (R31) | `docs/security.md`, "Limits"; `docs/status.md` |
+| **Telling callers**: signed events to an address of theirs, sent again for a day | **the first caller other than our own backend**, or the first product module that notifies its users | until then a caller asks the job, follows it, or reads `GET /v1/events` | `docs/api.md`, "Rules callers can rely on" |
+| **Bucket locks** on `uploads/` and `recognitions/` | **the first real user** | they refuse deleting and overwriting by mistake or with a stolen key; on a test bucket they would only keep rubbish. An upload that is sent twice is then refused the second time: decide with it how a client hears that its file is there | `docs/storage.md`, "Who may do what" |
 
 ## Later, when it is needed
 
@@ -37,7 +39,10 @@ Everything else may wait for its gate.
 | Where traces, metrics and logs are kept and seen: dashboards, alert rules, error tracking (R21) | around M4, or when one server is no longer enough to read by hand | `docs/operations.md` |
 | Telegram or Slack for alerts (R34) | with the above | `docs/operations.md` |
 | The private network and remote nodes, with TLS between them | when the second server comes | `docs/deployment.md`; `docs/status.md`, "Not known yet" |
-| The CDN domain for caption files | before the social platform, or when downloads cost more than a few dollars | `docs/storage.md` |
+| The CDN domain for caption files, and a bucket of their own or a rule that opens `captions/` only: a domain opens a whole bucket, uploads included. Then set `STORAGE_PUBLIC` | before the social platform, or when a caption's address must live longer than a day | `docs/storage.md` |
+| How long is left (`remaining`, `wait`), from the history of each mode and length | before an app shows a waiting screen | `docs/operations.md`, "What a waiting user is told" |
+| Removing uploads that led to nothing: refused files, and files that came after their job had expired | when they cost real money; nothing of ours deletes a file today | `docs/storage.md` |
+| Uploading from a browser: a CORS rule on the bucket | the first web client | `docs/storage.md` |
 | A second copy of the files with another provider | after launch, when there are files worth it | `docs/storage.md`, "Second copy" |
 | Checks on every push to GitHub (CI running `make check`) | after M1, when more than one agent merges into `main` every day | not designed yet |
 | Splitting the events table by month | when it passes a few million rows | `docs/data-model.md`, "Sizes, and what follows" |

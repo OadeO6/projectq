@@ -35,6 +35,15 @@ type known struct {
 	work        *uuid.UUID // the open one
 }
 
+// runsOn is the mode a job is processed in: the one it asked for, or the other one when that cannot serve and the job
+// allows it (R8).
+func runsOn(asked string, allowOther, gpu bool) string {
+	if asked == "gpu" && !gpu && allowOther {
+		return "cpu"
+	}
+	return asked
+}
+
 func decide(force bool, k known) verdict {
 	switch {
 	case k.recognition != nil && !force:

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -18,6 +19,8 @@ import (
 	"projectq/backend/internal/config"
 	"projectq/backend/internal/db"
 	"projectq/backend/internal/logging"
+	"projectq/backend/internal/processing/internal/jobs"
+	"projectq/backend/internal/store"
 )
 
 // connect makes a Service on a database that is away: these tests are about Hatchet.
@@ -28,7 +31,7 @@ func connect(t *testing.T, h config.Hatchet, sdkLog io.Writer) (*Service, error)
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return New(pool, h, sdkLog, logging.Discard(), prometheus.NewRegistry())
+	return New(pool, store.New(config.Storage{}), config.Processing{}, h, sdkLog, logging.Discard(), prometheus.NewRegistry())
 }
 
 func secret(t *testing.T, value string) config.SecretFile {
@@ -153,5 +156,46 @@ func TestNewRefusesWhatIsNoToken(t *testing.T) {
 		if _, err := connect(t, config.Hatchet{Token: secret(t, value)}, os.Stderr); err == nil {
 			t.Errorf("%q was taken", value)
 		}
+	}
+}
+
+// A row that says when a sound may still be relied on must be over before storage removes it, by a day at least: for so
+// long new Work may wait for a node.
+func TestASoundIsThereForAsLongAsItIsReliedOn(t *testing.T) {
+	if left := store.WorkDays*24*time.Hour - jobs.SoundLife; left < 24*time.Hour {
+		t.Errorf("only %v between the two", left)
+	}
+}
+
+// The renderer writes the same names and credits into every caption file: these examples come from it.
+func TestTheSourcesAreNamedAsTheRendererNamesThem(t *testing.T) {
+	if !enabled(sources.Main) {
+		t.Errorf("the main Source %s is not enabled", sources.Main)
+	}
+	files, err := filepath.Glob("../../../packages/contracts/examples/captions/good/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	compared := 0
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file struct{ Source Source }
+		if err := json.Unmarshal(b, &file); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range sources.Sources {
+			if s.ID == file.Source.ID {
+				compared++
+				if s != file.Source {
+					t.Errorf("%s: %+v, and here %+v", f, file.Source, s)
+				}
+			}
+		}
+	}
+	if compared == 0 {
+		t.Error("no example has a Source of ours")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -41,12 +42,20 @@ func settings(t *testing.T, address, name, user, password string) []string {
 		}
 		return p
 	}
+	var callers, nodes string // the key of "app" is "app-key"
+	for _, name := range []string{"app", "other"} {
+		callers += fmt.Sprintf("%s %x\n", name, sha256.Sum256([]byte(name+"-key")))
+	}
+	for _, name := range []string{"light-1", "cpu-1"} {
+		nodes += fmt.Sprintf("%s %x\n", name, sha256.Sum256([]byte(name+"-key")))
+	}
 	claims := fmt.Sprintf(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://127.0.0.1:2","grpc_broadcast_address":"127.0.0.1:2","exp":%d}`, time.Now().Add(time.Hour).Unix())
 	return []string{
 		"BUILD=1262c40", "LISTEN_PUBLIC=127.0.0.1:0", "LISTEN_INTERNAL=127.0.0.1:0",
 		"DATABASE_ADDRESS=" + address, "DATABASE_NAME=" + name, "DATABASE_USER=" + user, "DATABASE_PASSWORD_FILE=" + file("pw", password),
 		"HATCHET_TOKEN_FILE=" + file("token", "e30."+base64.RawURLEncoding.EncodeToString([]byte(claims))+".c2ln"), "HATCHET_TLS=false",
 		"STORAGE_CREDENTIALS_FILE=" + file("r2", "R2_ENDPOINT=http://127.0.0.1:3\nR2_ACCESS_KEY_ID=k\nR2_SECRET_ACCESS_KEY=r2-secret\n"), "STORAGE_BUCKET=b",
+		"KEYS_CALLERS_FILE=" + file("callers", callers), "KEYS_NODES_FILE=" + file("nodes", nodes),
 	}
 }
 
@@ -244,8 +253,8 @@ func TestStoppingSendsTheLastSpans(t *testing.T) {
 
 // program is a whole backend, and what it logged.
 type program struct {
-	internal string // where it answers
-	stop     func()
+	public, internal string // where it answers
+	stop             func()
 
 	mu  sync.Mutex
 	log []map[string]any
@@ -261,7 +270,7 @@ func start(t *testing.T, environ []string) *program {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
 	r, w := io.Pipe()
-	p, at, ended := &program{}, make(chan string, 1), make(chan error, 1)
+	p, at, ended := &program{}, make(chan [2]string, 2), make(chan error, 1)
 	go func() { ended <- run(ctx, nil, environ, logging.New(w, "backend"), w); _ = w.Close() }()
 	go func() {
 		for lines := bufio.NewScanner(r); lines.Scan(); {
@@ -272,8 +281,8 @@ func start(t *testing.T, environ []string) *program {
 			p.mu.Lock()
 			p.log = append(p.log, l)
 			p.mu.Unlock()
-			if l["msg"] == "listening" && l["side"] == "internal" {
-				at <- l["address"].(string)
+			if l["msg"] == "listening" {
+				at <- [2]string{l["side"].(string), l["address"].(string)}
 			}
 		}
 	}()
@@ -284,7 +293,13 @@ func start(t *testing.T, environ []string) *program {
 		}
 	})
 	t.Cleanup(p.stop)
-	p.internal = <-at
+	for range 2 {
+		if a := <-at; a[0] == "public" {
+			p.public = a[1]
+		} else {
+			p.internal = a[1]
+		}
+	}
 	return p
 }
 
@@ -314,7 +329,7 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 	}
 	const sender = "processing.sender"
 	soon(10*time.Second, "one copy leads each loop", func() bool {
-		for _, loop := range []string{sender, "processing.reconciler", "processing.checker"} {
+		for _, loop := range []string{sender, "processing.reconciler", "processing.checker", "processing.uploads"} {
 			if !copies[0].leads(loop) && !copies[1].leads(loop) {
 				return false
 			}
@@ -363,6 +378,10 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 func TestRunRefuses(t *testing.T) {
 	if err := run(context.Background(), nil, nil, logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "LISTEN_PUBLIC") {
 		t.Errorf("without settings: %v", err)
+	}
+	environ := settings(t, "127.0.0.1:1", "x", "x", "x")
+	if err := run(context.Background(), nil, append(environ, "KEYS_NODES_FILE=/nowhere"), logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "/nowhere") {
+		t.Errorf("without the nodes' keys: %v", err)
 	}
 	if err := run(context.Background(), []string{"migarte"}, settings(t, "127.0.0.1:1", "x", "x", "x"), logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "migarte") {
 		t.Errorf("a misspelled command: %v", err)

@@ -40,7 +40,7 @@ func TestManyAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	r.j, r.pool = New(pool), pool
+	r.j, r.pool = New(pool, true), pool
 
 	start := time.Now()
 	// When nothing has happened for 10 s something hangs. Then everybody is sent home, and the rules below say what it was.
