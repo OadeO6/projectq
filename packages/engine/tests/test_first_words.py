@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from projectq_engine.listening.decoding.again import added
 from projectq_engine.listening.decoding.first import FirstWords
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
@@ -16,13 +17,15 @@ from projectq_engine.listening.decoding.retrieval import consonants
 from projectq_engine.listening.decoding.search import Said, Stretch
 from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
+from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, Evidence
+from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.models.main import Numbers
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
-from projectq_engine.listening.words import Word
+from projectq_engine.listening.words import Passage, Word, one_after_the_other
 from projectq_engine.listening.writing import ROW, Writing, read
-from projectq_engine.quran import Quran
+from projectq_engine.quran import Quran, Verse
 
 TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
 SOME = [
@@ -83,6 +86,8 @@ class Voice:
         self.clear: list[float] = []
         """And how likely the model finds it. It takes most of the rest for nothing."""
         self.loud: list[bool] = []
+        self.said: list[Word] = []
+        """The words with the times at which they are said."""
 
     @property
     def now(self) -> float:
@@ -90,8 +95,11 @@ class Voice:
 
     def words(self, numbers: Iterable[int], clear: float = 0.95) -> "Voice":
         for number in numbers:
-            for symbol in [*self.tables.writing.written(number).tolist(), self.tables.writing.gap]:
+            start = self.now
+            for symbol in self.tables.writing.written(number).tolist():
                 self._sound([symbol, 0, 0, 0, 0], clear)
+            self.said.append(Word(number, start, self.now))
+            self._sound([self.tables.writing.gap, 0, 0, 0, 0], clear)
         return self
 
     def verse(self, surah: int, ayah: int, first: int = 1, last: int | None = None, clear: float = 0.95) -> "Voice":
@@ -133,6 +141,11 @@ class Voice:
         return np.log(likely).astype(np.float32)
 
     @property
+    def sound(self) -> Samples:
+        """As long as it should be, and otherwise only noise."""
+        return np.random.default_rng(1).normal(0, 0.1, len(self.symbols) * 320 + 400).astype(np.float32)
+
+    @property
     def flow(self) -> Flow:
         level = np.where(np.repeat(self.loud, 2), -20.0, -70.0).astype(np.float32)
         return Flow(Measured(level, np.zeros_like(level), np.zeros_like(level)))
@@ -145,8 +158,7 @@ def nobody(*_: Samples) -> Numbers:
 def found(voice: Voice, second: Voice | None = None, copy: Voice | None = None) -> list[Word]:
     """second: as the second model hears it, if not in the same way. copy: a clearer copy, if one may be made."""
     first = FirstWords(voice.tables, (lambda sound: copy.numbers) if copy else nobody)
-    sound = np.random.default_rng(1).normal(0, 0.1, len(voice.symbols) * 320 + 400).astype(np.float32)
-    return first.find(sound, voice.numbers, voice.flow, lambda: (second or voice).numbers)
+    return first.find(voice.sound, voice.numbers, voice.flow, lambda: (second or voice).numbers)
 
 
 def places(voice: Voice, words: Iterable[Word]) -> str:
@@ -380,6 +392,81 @@ def test_a_clearer_copy_is_heard_when_much_was_not_understood(tables: Tables, mo
     dull, sharp = recitation(0), recitation(0.9)
     assert places(dull, found(dull, copy=dull)) == f"36:12:1-{tables.quran.length[(36, 12)]}"
     assert places(dull, found(dull, copy=sharp)).endswith(f"36:17:1-{tables.quran.length[(36, 17)]}")
+
+
+def test_the_second_model_hears_a_recording_once_however_often_it_is_asked(
+    tables: Tables, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("projectq_engine.listening.decoding.first.enhanced", lambda sound: sound)
+    voice = Voice(tables).verse(36, 12)
+    for ayah in (13, 15, 17):  # each of them is asked about by itself
+        voice.pause(1).verse(36, ayah, clear=0).pause(1).verse(36, ayah + 1)
+    heard = []
+
+    def second() -> Numbers:
+        heard.append(1)
+        return voice.numbers
+
+    FirstWords(tables, lambda copy: voice.numbers).find(voice.sound, voice.numbers, voice.flow, second)
+    assert len(heard) == 1
+
+
+def from_a_copy(voice: Voice, there: Iterable[int], verses: Iterable[Verse]) -> bool:
+    """Is all taken that is said beside the words that were there? `there`: which of the words that are said."""
+    known = [voice.said[n] for n in there]
+    new = [word for word in voice.said if word not in known]
+    evidence = Evidence(Fit(voice.tables.writing.stream), voice.numbers, None)
+    tables = voice.tables
+    passages = [Passage(run) for run in one_after_the_other(known)]
+    found = added(passages, [Passage(new)], [*verses], evidence, voice.flow, tables.quran, tables.writing)
+    taken = [word for passage in found for word in passage.words if word in new]
+    assert taken in ([], new)
+    return bool(taken)
+
+
+@pytest.mark.parametrize(("away", "taken"), [(0.5, True), (3.5, False)])
+def test_a_word_of_a_copy_that_fills_a_hole_needs_no_other_evidence(tables: Tables, away: float, taken: bool) -> None:
+    """36:12 with one word missing. By itself, one word has too few letters to be believed."""
+    voice = Voice(tables).verse(36, 12, 1, 5).pause(away).verse(36, 12, 6, 6).pause(0.5).verse(36, 12, 7)
+    assert from_a_copy(voice, [n for n in range(len(voice.said)) if n != 5], [(36, 12)]) is taken
+
+
+@pytest.mark.parametrize("breath", [False, True])
+@pytest.mark.parametrize(
+    ("before", "new", "after"),
+    [
+        ((36, 20), (36, 12), None),  # an earlier verse than the one before
+        (None, (36, 20), (36, 12)),  # a later one than the one after
+        ((36, 12), (36, 20), (36, 13)),  # the same, but the breath is missing before it
+    ],
+)
+def test_words_of_a_copy_against_the_text_need_a_breath_between(
+    tables: Tables, before: Verse | None, new: Verse, after: Verse | None, breath: bool
+) -> None:
+    """Without one they are the end of a sung word, however well they fit."""
+
+    def between(voice: Voice, breath: bool) -> Voice:
+        return voice.pause(0.6) if breath else voice.hold(0.1)
+
+    voice = Voice(tables)
+    if before:
+        between(voice.verse(*before), breath)
+    first = len(voice.said)
+    voice.verse(*new)
+    last = len(voice.said)
+    if after:
+        between(voice, breath or before is not None).verse(*after)
+    known = [n for n in range(len(voice.said)) if not first <= n < last]
+    assert from_a_copy(voice, known, [(36, n) for n in range(10, 22)]) is breath
+
+
+@pytest.mark.parametrize(("words", "taken"), [(3, False), (4, True)])
+def test_without_a_known_surah_three_words_of_a_copy_are_not_enough(tables: Tables, words: int, taken: bool) -> None:
+    voice = Voice(tables).verse(112, 1).pause(1).verse(36, 20, 1, words)
+    letters = tables.writing.letters_of(word.number for word in voice.said[4:7])
+    assert len(letters) >= ENOUGH_LETTERS, "or they are refused for another reason"
+    assert from_a_copy(voice, range(4), []) is taken
+    assert from_a_copy(voice, range(4), [(36, 20)]), "with a known surah they are"
 
 
 def test_talk_that_the_main_model_follows_needs_no_clearer_copy(tables: Tables) -> None:

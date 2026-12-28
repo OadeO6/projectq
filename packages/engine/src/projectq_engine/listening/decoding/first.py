@@ -1,6 +1,7 @@
 """The first words: all that the sound itself says clearly. The passes that follow complete and correct them."""
 
 from collections.abc import Callable, Sequence
+from functools import cache
 
 from projectq_engine.listening.decoding.again import Understood, added
 from projectq_engine.listening.decoding.compared import Comparison
@@ -29,8 +30,10 @@ class FirstWords:
         self._tables, self._hear = tables, hear
 
     def find(self, sound: Samples, numbers: Numbers, flow: Flow, second: Second) -> list[Word]:
-        """numbers: what the main model says of the sound. second: gives what the second one says, for the same rows."""
+        """numbers: what the main model says of the sound. second: lets the second one hear it, for the same rows. That
+        takes long, and is done when its numbers are needed for the first time, once."""
         quran, writing = self._tables.quran, self._tables.writing
+        second = cache(second)
         fit = Fit(writing.stream)
         heard = Heard(self._tables, numbers, flow)
         passages, verses = self._read(heard, second, fit)
