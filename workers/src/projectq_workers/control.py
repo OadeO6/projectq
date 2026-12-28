@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -16,7 +17,9 @@ from projectq_workers.fault import Fault
 log = logging.getLogger(__name__)
 
 _AGAIN = {408, 429}  # and every 5xx: nobody has looked at the message
+_NOT_KNOWN = {401, 403}
 _ENOUGH = 5  # answers that break the contract
+_KNOWN_WITHIN = 60  # seconds: a key that is being replaced is known by then
 
 
 Meanwhile = Callable[[float], None]
@@ -31,6 +34,11 @@ class Broken(Away):
     """An answer in JSON that breaks the contract. It is not half of one, and may be the same the next time."""
 
 
+class Unknown(Away):
+    """Our token is not taken. That is about us and not about the message: the token may just be being replaced, and it
+    is read again each time."""
+
+
 class Refused(Fault):
     """A message that is not taken. The same again would be refused again."""
 
@@ -43,7 +51,8 @@ class Control:
     def start(self, dispatch: str, key: str, meanwhile: Meanwhile) -> Order:
         """The order for a Dispatch, or `unwanted`. The same key again: the same Attempt, with fresh addresses."""
         message = Start(dispatch=dispatch, key=key, node=self._node, build=self._build)
-        return self._until_answered("/node/v1/start", message, ORDER.validate_json, meanwhile)
+        # Nothing is lost yet: a node that is not known must not sit on work that another could do.
+        return self._until_answered("/node/v1/start", message, ORDER.validate_json, meanwhile, _KNOWN_WITHIN)
 
     def progress(self, attempt: str, said: Progress) -> bool:
         """Is the Attempt still wanted? Asked once: Away when nobody answers."""
@@ -56,16 +65,26 @@ class Control:
         return self._until_answered(f"/node/v1/attempts/{attempt}/failure", why, Receipt.model_validate_json)
 
     def _until_answered[T](
-        self, path: str, message: BaseModel, read: Callable[[bytes], T], meanwhile: Meanwhile = time.sleep
+        self,
+        path: str,
+        message: BaseModel,
+        read: Callable[[bytes], T],
+        meanwhile: Meanwhile = time.sleep,
+        known_within: float = math.inf,
     ) -> T:
-        """Keeps the message until somebody answers: that is how work survives a lost connection."""
-        wait, said, broken = 0.5, 0.0, 0
+        """Keeps the message until somebody answers: that is how work survives a lost connection, and a new key.
+
+        known_within: seconds after which it is given up when our token is not taken."""
+        wait, said, broken, unknown_since = 0.5, 0.0, 0, math.inf
         while True:
             try:
                 return self._ask(path, message, read)
             except Away as error:
                 broken += isinstance(error, Broken)
                 if broken == _ENOUGH:  # one of the two sides is wrong, and waiting does not mend it
+                    raise Refused(path.rsplit("/", 1)[-1], "internal", True, str(error)) from None
+                unknown_since = min(unknown_since, time.monotonic()) if isinstance(error, Unknown) else math.inf
+                if time.monotonic() > unknown_since + known_within:
                     raise Refused(path.rsplit("/", 1)[-1], "internal", True, str(error)) from None
                 if time.monotonic() > said + 60:
                     said = time.monotonic()
@@ -90,6 +109,8 @@ class Control:
             raise Away(type(error).__name__) from None
         if answer.status >= 500 or answer.status in _AGAIN:
             raise Away(f"status {answer.status}")
+        if answer.status in _NOT_KNOWN:
+            raise Unknown(f"status {answer.status}: our token is not taken")
         if answer.status != 200:
             raise _refused(path, answer.status, answer.data)
         try:

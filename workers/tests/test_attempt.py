@@ -20,6 +20,7 @@ from projectq_workers.attempt import Attempt, Stopped, carry_out
 from projectq_workers.fault import Fault
 from urllib3.exceptions import ProtocolError
 
+from tests.local import eventually
 from tests.plane import ATTEMPT, DISPATCH, LATER, SECRET, SOON, Plane, Task
 
 
@@ -85,7 +86,8 @@ def test_what_is_not_wanted_is_not_begun(plane: Plane) -> None:
     assert run(plane, lambda a: pytest.fail("worked")) == Output(outcome="unwanted")
 
 
-@pytest.mark.parametrize("statuses", [[503, 502, 429], [200], []])  # 200: with something that is no answer of ours
+# 200: with something that is no answer of ours. 401, 403: our key is being replaced, and what is finished is kept.
+@pytest.mark.parametrize("statuses", [[503, 502, 429], [200], [401, 403, 401], []])
 def test_a_result_waits_until_somebody_takes_it(plane: Plane, statuses: list[int], monkeypatch: Any) -> None:
     def work(a: Attempt) -> RenderResult:
         a.__exit__()  # its last stage is said; what fails from here on is the result
@@ -234,6 +236,26 @@ def test_a_report_that_hangs_does_not_hide_a_cancel(plane: Plane) -> None:
 
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
+
+
+def test_a_key_that_is_being_replaced_does_not_end_the_work(plane: Plane) -> None:
+    def work(a: Attempt) -> RenderResult:
+        plane.fail = [401]
+        a.stage("write")
+        eventually("the report is said again", lambda: "write" in [p["stage"] for p in plane.said("progress")])
+        a.check()
+        return result()
+
+    assert run(plane, work).outcome == "accepted"
+
+
+def test_a_node_that_nobody_knows_gives_its_run_back(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    """To be tried again, by a node that is known: the key says nothing about the work."""
+    monkeypatch.setattr("projectq_workers.control._KNOWN_WITHIN", 1)
+    plane.fail = [401] * 20
+    with pytest.raises(RuntimeError, match="^internal$"):
+        run(plane, lambda a: pytest.fail("worked"))
+    assert 0 < len(plane.fail) < 20
 
 
 def test_a_refused_report_ends_the_work_with_an_error(plane: Plane) -> None:
