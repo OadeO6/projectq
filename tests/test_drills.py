@@ -11,7 +11,8 @@ uv run pytest tests/test_drills.py --drill sounds -s   our prepare gives the ref
 On the whole path (tests/test_path.py), with the running backend and its storage:
 
 --drill path      the four recordings of `real`, sent as a caller does; it needs the same as that one
---drill frozen    a node of which nothing is heard for 12 s, and then for 2 minutes
+--drill frozen    a node of which nothing is heard for 12 s, and then for 2 minutes: its machine hangs
+--drill cut       the same, but only its network is away, and its engine goes on
 --drill restart   Hatchet, and then our backend, is started again with two jobs under way and two waiting
 
 --drill quarter   the control plane is away for 15 minutes while a node is handed a run: with the stand-in
@@ -22,18 +23,20 @@ import os
 import signal
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import suppress
 from pathlib import Path
 from threading import Event
 
 import pytest
+from hatchet_sdk.token import get_addresses_from_jwt
 from projectq_workers import preparing
 from projectq_workers.engine1.link import Engine1, Listener
 from projectq_workers.engine1.recognition import recognition
 from projectq_workers.fault import Fault
 
-from tests.local import ROOT, eventually
+from tests.line import Line
+from tests.local import ROOT, SECRETS, dev_settings, eventually
 from tests.plane import Plane
 from tests.test_path import Start, captions, ended, now, send, video
 from tests.test_workers import OURS, Node, new_id, of, recognize, sender, status, to_hear
@@ -238,26 +241,57 @@ def to_all(program: int, what: signal.Signals) -> None:
             os.kill(one, what)
 
 
-def test_a_node_that_freezes(drill: Callable[[str], None], start: Start, tmp_path: Path) -> None:
-    """As one whose machine hangs: nothing is heard of it, and then it goes on. A cut network is another thing: there
-    the engine goes on working."""
-    drill("frozen")
+@pytest.fixture
+def lines() -> Iterator[list[Line]]:
+    """From a node to our backend, to Hatchet's API and to its engine. Not to storage, which a node needs before the
+    engine works and not while it does."""
+    api, engine = get_addresses_from_jwt((SECRETS / "hatchet_worker_token").read_text().strip())
+    made = [Line(to) for to in (dev_settings()["LISTEN_INTERNAL"], api.removeprefix("http://"), engine)]
+    yield made
+    for line in made:
+        line.end()
+
+
+@pytest.mark.parametrize("what", ["frozen", "cut"])
+def test_a_node_of_which_nothing_is_heard(
+    drill: Callable[[str], None], start: Start, tmp_path: Path, request: pytest.FixtureRequest, what: str
+) -> None:
+    """frozen: as when its machine hangs, and the engine with it. cut: its network is away; the engine goes on, and is
+    done before anybody can be told."""
+    drill(what)
+    lines: list[Line] = request.getfixturevalue("lines")
+    plane, api, engine = (line.address for line in lines)
+    # Hatchet's addresses are written in the token, which is signed: so they are changed where the SDK has read them.
+    other = f"import hatchet_sdk.config as c; c.get_addresses_from_jwt = lambda _: ('http://{api}', '{engine}')"
     start("light-1", tmp_path)
-    first = start("cpu-1", tmp_path)
+    first = start("cpu-1", tmp_path, plane=plane, first=other)
+
+    def silence() -> None:
+        if what == "frozen":
+            to_all(first.process.pid, signal.SIGSTOP)
+        for line in lines if what == "cut" else []:
+            line.cut()
+        (first.root / "hold").unlink()  # a frozen engine only sees it when it goes on
+
+    def end_of_silence() -> None:
+        to_all(first.process.pid, signal.SIGCONT)
+        for line in lines:
+            line.mend()
+
     try:
         (first.root / "hold").touch()
         job = send(video(tmp_path / "video.mp4"), "yusuf_ali")
         eventually("the engine works", lambda: len(first.heard()) == 1, 120)
-        to_all(first.process.pid, signal.SIGSTOP)
+        silence()
         time.sleep(12)
-        to_all(first.process.pid, signal.SIGCONT)
-        (first.root / "hold").unlink()
+        assert "ended" not in now(job)["times"], "something was heard of it"
+        end_of_silence()
         assert ended(job)["state"] == "completed" and len(first.heard()) == 1, "it finished what it had"
 
         (first.root / "hold").touch()
         job = send(video(tmp_path / "video.mp4"), "yusuf_ali")
         eventually("the engine works", lambda: len(first.heard()) == 2, 120)
-        to_all(first.process.pid, signal.SIGSTOP)
+        silence()
         silent = time.monotonic()
         second = start("cpu-2", tmp_path)
         done = captions(ended(job, 240), "yusuf_ali")
@@ -265,8 +299,7 @@ def test_a_node_that_freezes(drill: Callable[[str], None], start: Start, tmp_pat
         print(f"done elsewhere {time.monotonic() - silent:.0f} s after the silence began")
         time.sleep(max(0, silent + 120 - time.monotonic()))
     finally:
-        to_all(first.process.pid, signal.SIGCONT)
-    (first.root / "hold").unlink()
+        end_of_silence()
     second.end()
 
     def back() -> bool:
