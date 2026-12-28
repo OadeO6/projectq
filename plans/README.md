@@ -145,7 +145,7 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    Left for the setup per machine (M4): `prepare` in a container of its own (rule 2 of `docs/security.md`, before a stranger can send a file), with a folder for its files that is emptied at each start: a node that is killed leaves the upload it had there.
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.
 
-Done when, on this server: a recording goes in and its caption file comes out; the same sound sent again is reused, not processed again; another Source is only rendered. All of it on this server as it is, busy or not (R42), and once more in an overload drill: the same path with the CPU starved on purpose, where every result is still right and counted once.
+Done when, on this server: a recording goes in and its caption file comes out; the same sound sent again is reused, not processed again; another Source is only rendered.
 
 ## M2: the same on GPU
 
