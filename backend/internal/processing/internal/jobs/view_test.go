@@ -92,6 +92,30 @@ func TestARecognitionWithCaptionsHasNoSuchWarning(t *testing.T) {
 	}
 }
 
+// Warnings are about a file. A job that names an Audio is prepared again from the file somebody else sent, and must not
+// show what was wrong with that one.
+func TestTheWarningsOfAnothersFileAreNotShown(t *testing.T) {
+	w := newWorld(t)
+	theirs := w.create(nil)
+	w.ok(w.j.Uploaded(t.Context(), theirs, "tag"))
+	found := sound("a", 30020)
+	found.Warnings = []string{"audio_very_short"}
+	w.says(accepted)(w.j.Prepared(t.Context(), w.start(w.only("job", theirs), "light").Attempt, found))
+	w.finish(theirs, "b1")
+	if v := w.view(theirs); !slices.Contains(v.Captions.Warnings, "audio_very_short") {
+		t.Fatalf("their own: %v", v.Captions.Warnings)
+	}
+	w.exec(`update processing.audios set sound_made = now() - interval '7 days'`)
+	audio := w.view(theirs).Audio
+	named := w.create(func(r *Request) { r.File, r.Audio, r.Force = nil, audio, true })
+	w.is(named, "checking") // from their file
+	w.says(accepted)(w.j.Prepared(t.Context(), w.start(w.only("job", named), "light").Attempt, found))
+	w.finish(named, "b1")
+	if v := w.view(named); slices.Contains(v.Captions.Warnings, "audio_very_short") {
+		t.Errorf("somebody else's: %v", v.Captions.Warnings)
+	}
+}
+
 func TestExpire(t *testing.T) {
 	w := newWorld(t)
 	never, there := w.create(nil), w.create(nil)

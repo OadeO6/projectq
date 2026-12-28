@@ -303,8 +303,9 @@ func TestARecordingGoesInAndItsCaptionsComeOut(t *testing.T) {
 	if job["state"] != "completed" || at(job, "outputs.captions.made_by.reused") != false || at(job, "outputs.captions.made_by.build") != build || job["reference"] != "post_8812" {
 		t.Errorf("%v", job)
 	}
-	if _, b, _ := s.send("GET", at(job, "outputs.captions.files.yusuf_ali").(string), "", nil, nil); string(b) != "captions in yusuf_ali" {
-		t.Errorf("the caption file: %q", b)
+	file := at(job, "outputs.captions.files.yusuf_ali").(string)
+	if _, b, _ := s.send("GET", file, "", nil, nil); string(b) != "captions in yusuf_ali" || !strings.Contains(file, "X-Amz-Expires=86400&") {
+		t.Errorf("the caption file, for a day: %q at %s", b, file)
 	}
 
 	same := s.uploaded(nil)

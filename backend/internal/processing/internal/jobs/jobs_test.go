@@ -202,7 +202,7 @@ func TestAJobFromItsUploadToItsCaptions(t *testing.T) {
 		t.Errorf("sent in the trace %q", got)
 	}
 	o := w.start(prepare, "light")
-	want := Order{Step: "prepare", Attempt: o.Attempt, Read: "uploads/" + made.Upload.String(), Write: "work/" + o.Attempt.String() + ".flac", Track: "sound/" + made.Upload.String()}
+	want := Order{Step: "prepare", Attempt: o.Attempt, Read: "uploads/" + made.Upload.String(), Tag: "tag", Write: "work/" + o.Attempt.String() + ".flac", Track: "sound/" + made.Upload.String()}
 	if d := cmp.Diff(want, o); d != "" {
 		t.Error(d)
 	}
