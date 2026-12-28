@@ -113,6 +113,14 @@ def captions(job: dict[str, Any], source: str) -> dict[str, Any]:
     return found
 
 
+def offered(source: str) -> dict[str, Any]:
+    """What the API says of a Source. A caption file names it with the same words, which are written elsewhere."""
+    code, said = api("GET", "/v1/sources")
+    assert code == 200, said
+    found: dict[str, Any] = next(one for one in said["sources"] if one["id"] == source)
+    return found
+
+
 class _Stays(urllib.request.HTTPRedirectHandler):
     def redirect_request(
         self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: Message, newurl: str
@@ -136,7 +144,7 @@ def test_from_a_recording_to_its_captions(cpu: Node, tmp_path: Path) -> None:
     first = ended(send(video(file), "yusuf_ali"))
     made = captions(first, "yusuf_ali")
     assert [(c["start"], c["end"]) for c in made["captions"]] == [(500, 2000), (2500, 5000)]
-    assert made["captions"][1]["text"] and made["source"]["id"] == "yusuf_ali"
+    assert made["captions"][1]["text"] and made["source"] == offered("yusuf_ali")
     about = first["outputs"]["captions"]
     assert about["surahs"][0]["surah"] == 112 and about["made_by"]["mode"] == "cpu" and not about["made_by"]["reused"]
     assert len(cpu.heard()) == 1
@@ -147,7 +155,7 @@ def test_from_a_recording_to_its_captions(cpu: Node, tmp_path: Path) -> None:
     assert captions(again, "yusuf_ali") == made
     other = captions(again, "pickthall")
     assert [c["start"] for c in other["captions"]] == [500, 2500]
-    assert other["captions"][1]["text"] != made["captions"][1]["text"]
+    assert other["captions"][1]["text"] != made["captions"][1]["text"] and other["source"] == offered("pickthall")
     assert len(cpu.heard()) == 1, "it was not listened to again"
 
     # A last report that arrives after the result is answered, and changes nothing.

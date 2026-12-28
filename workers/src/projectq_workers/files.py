@@ -23,8 +23,8 @@ log = logging.getLogger(__name__)
 _http = urllib3.PoolManager(maxsize=16, retries=False, timeout=urllib3.Timeout(connect=10, read=60))
 _PATIENCE = 600.0
 """Seconds in which storage is tried again, from the first failure on: a large file may take longer than this before its
-line breaks. While it is away no other work could be done either, and what is finished
-would have to be made once more. Then the Attempt fails, and Hatchet begins another."""
+line breaks. While storage is away no other work could be done either, and what is finished would have to be made once
+more. Then the Attempt fails, and Hatchet begins another."""
 _CHUNK = 1 << 20
 _PART = 1 << 16  # small, so that a stop is noticed on a slow line
 

@@ -8,10 +8,10 @@ from threading import Event, Thread, Timer
 import pytest
 from projectq_contracts.node import RecognizeOrder
 from projectq_contracts.recognition import Recognition
-from projectq_workers import cpu
+from projectq_workers import cpu, kept
 from projectq_workers.attempt import Stopped, carry_out
 from projectq_workers.cpu import Ears, limit
-from projectq_workers.engine1 import link
+from projectq_workers.engine1.link import LOADING
 from projectq_workers.fault import Fault
 
 from tests.plane import ATTEMPT, DISPATCH, Plane, Task
@@ -88,8 +88,8 @@ def test_an_idle_engine_is_not_passed_over(plane: Plane) -> None:
 
 
 def test_one_that_still_loads_is_waited_for(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(link, "GONE", 0.1)
-    monkeypatch.setattr(link, "LONGER", 0)
+    monkeypatch.setattr(kept, "GONE", 0.1)
+    monkeypatch.setattr(kept, "LONGER", 0)
     slow = Engine()
     slow.is_loaded = False
     Timer(1, setattr, (slow, "is_loaded", True)).start()
@@ -97,8 +97,8 @@ def test_one_that_still_loads_is_waited_for(plane: Plane, monkeypatch: pytest.Mo
 
 
 def test_nobody_waits_for_ever_for_an_engine(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(link, "GONE", 0.5)
-    monkeypatch.setattr(link, "LONGER", 0)
+    monkeypatch.setattr(kept, "GONE", 0.5)
+    monkeypatch.setattr(kept, "LONGER", 0)
     gone = Engine()
     gone.is_loaded, gone.is_gone = False, True
     with pytest.raises(RuntimeError, match="^engine_failed$"):
@@ -135,9 +135,7 @@ def test_a_cancel_reaches_one_that_still_waits_for_an_engine(plane: Plane) -> No
 def test_the_time_allowed_grows_with_the_recording(plane: Plane) -> None:
     order = RecognizeOrder.model_validate(plane.order | {"duration": 3_600_000})
     assert cpu.listening(order) == 300 + 6 * 3600
-    assert limit(order) - cpu.listening(order) == link.LOADING + link.GONE + link.LONGER, (
-        "the wait takes nothing from it"
-    )
+    assert limit(order) - cpu.listening(order) == LOADING + kept.GONE + kept.LONGER, "the wait takes nothing from it"
 
 
 def test_an_engine_that_hangs_is_noticed_without_the_time_for_loading(

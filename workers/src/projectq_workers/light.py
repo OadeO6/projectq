@@ -27,15 +27,15 @@ from projectq_workers import files, logs, node, preparing
 from projectq_workers.about import about
 from projectq_workers.attempt import Attempt, Given, carry_out
 from projectq_workers.control import Control
-from projectq_workers.engine1.link import Engine1, Renderer
+from projectq_workers.engine1.link import Engine1Settings, Renderer
 from projectq_workers.fault import Fault
 from projectq_workers.tasks import ONE_RUN, WAITING, task
 
 RENDERING = 600.0
-"""Seconds. Longer than a run is held for a renderer that does not load (link.RENDERER_LOADING)."""
+"""Seconds. Longer than a run is held for a renderer that does not load (engine1/link.py, RENDERER_LOADING)."""
 
 
-class LightSettings(node.NodeSettings):
+class LightSettings(node.NodeSettings, Engine1Settings):
     slots: int = 4
     renderer: str = "0"
     """The version of what renders. It is in the name of every caption file (docs/storage.md)."""
@@ -156,8 +156,7 @@ def _file(name: str) -> Callable[[Given], Address]:
 
 def main() -> None:
     settings = LightSettings()
-    engine = Engine1(settings.engine1_root, settings.engine1_python, settings.quran)
-    renderer = Renderer(engine)
+    renderer = Renderer(settings.engine1())
     light = Light(preparing.prepare, renderer.render, settings.renderer)
     preparer, rendering = settings.control(settings.build), settings.control(settings.renderer)
     controls = [preparer, rendering]
