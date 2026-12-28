@@ -16,8 +16,9 @@ import (
 	"projectq/backend/internal/db"
 )
 
-// patient: opening a connection took longer than the program's 5 s on a starved machine, with nothing broken. Tests are
-// about what comes after it.
+// patient: on a starved machine opening a connection took longer than the program's 5 s, and transactions longer than its
+// 10 s, with nothing broken. Then callers and workers say the same again; most tests say it once, and are about what comes
+// after it. What the program's own limits do is in internal/db's tests, and cmd/server's run the program with them.
 const patient = 2 * time.Minute
 
 // Empty is a new database without any migration.
@@ -61,7 +62,7 @@ func empty(t *testing.T) (pool *pgxpool.Pool, open func(db.Limits) *pgxpool.Pool
 		}
 		return pool
 	}
-	pool = open(db.Limits{Connections: 20, Transaction: db.Serving, Connect: patient})
+	pool = open(db.Limits{Connections: 20, Transaction: patient, Connect: patient})
 	t.Cleanup(func() {
 		pool.Close()
 		if _, err := admin.Exec(ctx, "drop database "+pgx.Identifier{name}.Sanitize()+" with (force)"); err != nil {

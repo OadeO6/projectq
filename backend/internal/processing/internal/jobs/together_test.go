@@ -46,12 +46,12 @@ func TestManyAtOnce(t *testing.T) {
 	r.j, r.pool = New(pool, true), pool
 
 	start := time.Now()
-	// When nothing has happened for 30 s, longer than any transaction may last, something hangs. Then everybody is sent home, and the rules below say what it was.
+	// When nothing has happened for 3 minutes, longer than any transaction may last here, something hangs. Then everybody is sent home, and the rules below say what it was.
 	working, stop := context.WithCancel(t.Context())
 	go func() {
 		defer stop()
 		var unanswered error // its own question may fail on a busy machine: that alone sends nobody home
-		for events, moved := -1, time.Now(); time.Since(moved) < 30*time.Second; time.Sleep(100 * time.Millisecond) {
+		for events, moved := -1, time.Now(); time.Since(moved) < 3*time.Minute; time.Sleep(100 * time.Millisecond) {
 			var now int
 			if unanswered = pool.QueryRow(working, `select count(*) from processing.events`).Scan(&now); working.Err() != nil {
 				return
@@ -60,7 +60,7 @@ func TestManyAtOnce(t *testing.T) {
 				events, moved = now, time.Now()
 			}
 		}
-		t.Errorf("nothing has happened for 30 s (the last question: %v)", unanswered)
+		t.Errorf("nothing has happened for 3 minutes (the last question: %v)", unanswered)
 	}()
 	var atWork, asking sync.WaitGroup
 	for i := range nodes {

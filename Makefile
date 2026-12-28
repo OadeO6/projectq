@@ -28,8 +28,9 @@ DEV = test -s dev/.env || { echo "no local setup: run 'make up' first"; exit 1; 
 # -count=1: Go would reuse a result when only an example, the database or Hatchet changed, all outside its module.
 # -race: Hatchet's SDK makes parts of its client at first use, without a lock.
 # -timeout: only for a test that hangs. About 15 s are enough on a quiet machine, and many minutes on a server that is short of processor time.
+# -p: packages at once. Each has many tests side by side, and all of them the one Postgres and the one Hatchet.
 go:
-	@$(DEV) cd backend && go test -race -count=1 -timeout 30m ./...
+	@$(DEV) cd backend && go test -race -count=1 -p 2 -timeout 30m ./...
 python: python-engine python-parity python-rest
 python-engine: .venv
 	@$(DEV) uv run --quiet pytest packages/engine

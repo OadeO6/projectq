@@ -19,6 +19,7 @@ services:
     # when Docker cuts it off; pg_isready then ends with 2, and Postgres takes that for a crash of its own: it throws out
     # every connection and recovers (seen on 2026-12-28 on a busy machine, and shown in a container of its own).
     init: true
+    command: postgres -c max_connections=300 # the tests of several packages at once, each with pools of its own
     environment: { POSTGRES_USER: projectq, POSTGRES_PASSWORD: "${DATABASE_PASSWORD}", POSTGRES_DB: projectq }
     ports: ["127.0.0.1:${PG_PORT}:5432"]
     volumes: [pg:/var/lib/postgresql]

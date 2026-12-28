@@ -339,8 +339,13 @@ func TestATransactionLeftOpenIsEnded(t *testing.T) {
 	if _, err := short.Exec(ctx, `select pg_sleep(5)`); err == nil {
 		t.Error("a statement ran for longer than the limit")
 	}
-	if ms := one(t, dbtest.New(t), `select setting::int from pg_settings where name = 'transaction_timeout'`); ms != 10000 {
-		t.Errorf("tests run with a limit of %d ms, and the backend with 10 s", ms)
+	serving, err := db.Open(ctx, shared.Config().ConnString(), func() (string, error) { return dbtest.Password(t), nil }, db.Limits{Transaction: db.Serving, Connect: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serving.Close()
+	if ms := one(t, serving, `select setting::int from pg_settings where name = 'transaction_timeout'`); ms != 10000 {
+		t.Errorf("the backend serves with a limit of %d ms, and the documents say 10 s", ms)
 	}
 	// Nobody sees a limit that fires unless it is counted: on a starved machine it fires with nothing broken.
 	nobody, err := db.Open(ctx, "postgres://x@127.0.0.1:1/x", func() (string, error) { return "", nil }, db.Limits{})
