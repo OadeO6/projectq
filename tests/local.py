@@ -31,7 +31,12 @@ def log_lines(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text().splitlines() if line.startswith("{")]
 
 
+PATIENCE = float(os.environ.get("PATIENCE", "1"))
+"""How many times longer than usual to wait. More than 1 on a server that is short of processor time."""
+
+
 def eventually(what: str, check: Callable[[], bool], seconds: float = 40) -> None:
+    seconds *= PATIENCE
     end = time.monotonic() + seconds
     while not check():
         assert time.monotonic() < end, f"not within {seconds:.0f} s: {what}"
