@@ -346,8 +346,8 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 		t.Helper()
 		start := time.Now()
 		for !is() {
-			if time.Since(start) > 20*within {
-				t.Fatalf("not within %v: %s", 20*within, what)
+			if time.Since(start) > 5*time.Minute { // 39 s were seen for a sending that usually takes one, at a load of 180
+				t.Fatalf("not within 5 minutes: %s", what)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
@@ -384,8 +384,14 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 	store()
 	soon(2*time.Second, "it was sent", sent)
 	for _, p := range copies { // both show the same, whichever leads
-		if _, body := get(t, p.internal+"/metrics"); !strings.Contains(body, `jobs_open{state="checking"} 1`) || !strings.Contains(body, "dispatch_oldest_due_seconds 0\n") {
-			t.Errorf("/metrics does not show the job")
+		var body string
+		// When the database takes longer than 2 s these lines are left out (docs/operations.md). A wrong one never is right.
+		soon(2*time.Second, "/metrics had its answer from the database", func() bool {
+			_, body = get(t, p.internal+"/metrics")
+			return strings.Contains(body, "\njobs_open{") && strings.Contains(body, "\ndispatch_oldest_due_seconds ")
+		})
+		if !strings.Contains(body, `jobs_open{state="checking"} 1`) || !strings.Contains(body, "\ndispatch_oldest_due_seconds 0\n") {
+			t.Errorf("/metrics does not show the job: %s", regexp.MustCompile(`(?m)^(jobs_open|dispatch_oldest).*$`).FindAllString(body, -1))
 		}
 	}
 	first, second := copies[0], copies[1]
