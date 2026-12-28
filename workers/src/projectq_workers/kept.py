@@ -4,7 +4,6 @@ one is waited for. Whatever engine it is."""
 import itertools
 import json
 import logging
-import math
 import queue
 import subprocess
 import time
@@ -15,15 +14,15 @@ from typing import Any
 
 from projectq_workers.attempt import Stopped
 from projectq_workers.fault import Fault
-from projectq_workers.processes import Process, kill
+from projectq_workers.processes import Process, kill, worked
 
 log = logging.getLogger(__name__)
 
 _POLL = 0.1  # how soon a stop is noticed
 GONE = 300.0
-"""Seconds without an engine that is loaded or loads (Kept.gone): then the worker ends itself, to be started again."""
+"""Seconds after an engine has gone (Kept.gone_since): then the worker ends itself, to be started again."""
 LONGER = 60.0
-"""So much later what waits for the engine is given back (Patience)."""
+"""So much later what waits for the engine is given back (given_up)."""
 FAILED = 3
 """Loads in a row that came to nothing, after which no engine is expected any more. One can fail for want of memory."""
 Said = dict[str, Any]
@@ -42,16 +41,11 @@ class Died(Exception):
     """The process ended in the middle of a question."""
 
 
-class Patience:
-    """How long a run waits for an engine: as long as one is to be expected, and once it is gone for longer than its
-    worker needs to stop taking work (node.py). Given back earlier, the run would be handed to the same worker again."""
-
-    def __init__(self, gone: Callable[[], bool]) -> None:
-        self._gone, self._since = gone, math.inf
-
-    def is_over(self) -> bool:
-        self._since = min(self._since, time.monotonic()) if self._gone() else math.inf
-        return time.monotonic() > self._since + GONE + LONGER
+def given_up(gone_since: float | None) -> bool:
+    """May what waits for an engine be given back? As long as one is to be expected it waits, and once it is gone, for
+    longer than its worker needs to stop taking work (node.py): given back earlier, a run would be handed to the same
+    worker again. It counts from when the engine went, so a run that comes late does not hold up the worker's end."""
+    return gone_since is not None and time.monotonic() > gone_since + GONE + LONGER
 
 
 class Kept:
@@ -69,27 +63,30 @@ class Kept:
         self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
         self._began: float | None = None  # when the one that is there was started
         self._failed = 0  # so many in a row ended before they were loaded
+        self._failed_since: float | None = None  # when they were too many
         self._pause = 1.0  # before the next start, when the last one came to nothing
         Thread(target=self._keep, name=name, daemon=True).start()
 
     def loaded(self) -> bool:
         return self._ready.is_set()
 
-    def gone(self) -> bool:
-        """It is not loaded, and one that loads is not to be expected. On a server without processor time to spare an
-        engine takes twenty times as long to load as on a quiet one (measured), and that is no reason to give it up."""
-        began = self._began
-        hangs = began is not None and time.monotonic() > began + self._loading
-        return not self.loaded() and (hangs or self._failed >= FAILED)
+    def gone_since(self) -> float | None:
+        """Since when it is not loaded and one that loads is not to be expected; None: it is, or it may still come. On a
+        server without processor time to spare an engine takes twenty times as long to load as on a quiet one
+        (measured), and that is no reason to give it up."""
+        began, failed = self._began, self._failed_since
+        if self.loaded():
+            return None
+        hangs = began + self._loading if began is not None and time.monotonic() > began + self._loading else None
+        return min((since for since in (hangs, failed) if since is not None), default=None)
 
     def ask(self, question: Said, stop: Event) -> Said:
         """What it answers. A stop kills it, and it is loaded again at once, for whoever comes next."""
-        waiting = Patience(self.gone)  # one for both waits: of several that wait for their turn none begins anew
 
         def look() -> None:
             if stop.is_set():
                 raise Stopped
-            if waiting.is_over():
+            if given_up(self.gone_since()):
                 raise Fault("load", "internal", True, f"{self.name} does not load")
 
         while not self._asking.acquire(timeout=_POLL):
@@ -106,6 +103,13 @@ class Kept:
         assert process is not None and process.stdin is not None
         while not self._said.empty():  # what an earlier question left behind
             self._said.get_nowait()
+        asked, before = time.monotonic(), worked(process)
+
+        def note(what: str) -> None:
+            """Without its processor time nobody can say of one that took long whether it was slow or hung."""
+            took, busy = time.monotonic() - asked, worked(process) - before
+            log.info(what, extra={"engine": self.name, "took": round(took * 1000), "worked": round(busy * 1000)})
+
         try:
             process.stdin.write(json.dumps(question) + "\n")
             process.stdin.flush()
@@ -113,6 +117,7 @@ class Kept:
             raise Died from None
         while True:
             if stop.is_set():
+                note("an engine is stopped")
                 self._ready.clear()
                 kill(process)
                 raise Stopped
@@ -123,6 +128,7 @@ class Kept:
             if said is None:
                 raise Died
             if said.get("id") == question["id"]:
+                note("an engine has answered")
                 return said
 
     def _keep(self) -> None:
@@ -133,6 +139,8 @@ class Kept:
                 log.exception("an engine could not be kept", extra={"engine": self.name})
                 loaded = False
             self._began, self._failed = None, 0 if loaded else self._failed + 1
+            if self._failed == FAILED:
+                self._failed_since = time.monotonic()
             self._ready.clear()
             self._said.put(None)
             if loaded:
@@ -160,7 +168,7 @@ class Kept:
                 elif self._is_ready(said):
                     took = round((time.monotonic() - began) * 1000)
                     log.info("an engine is loaded", extra={"engine": self.name, "took": took})
-                    loaded, self._failed = True, 0
+                    loaded, self._failed, self._failed_since = True, 0, None
                     self._ready.set()
         finally:
             self._ready.clear()

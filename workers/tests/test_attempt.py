@@ -171,6 +171,11 @@ def test_a_refused_result_ends_the_task_with_a_code(plane: Plane) -> None:
     assert str(ended.value) == "internal", "every node can read what a task raises"
 
 
+def test_reports_come_as_often_as_the_control_plane_counts_on() -> None:
+    """It takes 2 minutes of silence for a sign that nobody works any more: four reports."""
+    assert attempt.HEARTBEAT <= 30
+
+
 def test_it_is_heard_of_while_nothing_new_happens(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(attempt, "HEARTBEAT", 0.3)
 

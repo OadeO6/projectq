@@ -59,8 +59,8 @@ def test_a_worker_whose_key_is_gone_ends_and_one_whose_key_is_back_does_not(tmp_
         def loaded(self) -> bool:
             return True
 
-        def gone(self) -> bool:
-            return False
+        def gone_since(self) -> float | None:
+            return None
 
     plane = Plane(tmp_path)
     try:

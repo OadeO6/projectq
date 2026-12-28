@@ -315,7 +315,7 @@ def test_one_that_is_slow_to_load_is_waited_for(
     monkeypatch.setattr(kept, "LONGER", 0)
     (tmp_path / "quran_worker.py").write_text("import time; time.sleep(3)" + FAKE)
     listener = Listener(engine)
-    assert not listener.gone() and listener.listen(tmp_path / "one.flac", Event()).duration == 7000
+    assert listener.gone_since() is None and listener.listen(tmp_path / "one.flac", Event()).duration == 7000
 
     monkeypatch.setattr(link, "LOADING", 1)
     (tmp_path / "quran_worker.py").write_text("import time; time.sleep(600)")
