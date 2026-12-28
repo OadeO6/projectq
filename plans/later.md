@@ -49,4 +49,4 @@ Everything else may wait for its gate.
 | Fingerprints that know a re-encoded copy of a recording | when duplicates cost real money | decision 0008 |
 | Links as input (a new kind of Upload) | when a product asks for it | `docs/system-design.md`, "Left for later" |
 | Billing, Kubernetes, anything about users (R21, R31) | when the owner asks | `docs/requirements.md` |
-| **Cleanup on this server:** the untested draft in `/home/ubuntu/projectq-draft`, its images `projectq-engine` (3.4 GB, twice) and `projectq-adapter`, the stopped `projectq-spike-*` containers, the merged branches | when M2 and M3 have images of their own; earlier if the disk passes 90 % | `docs/status.md`, "Running now" |
+| **Cleanup on this server:** the untested draft in `/home/ubuntu/projectq-draft` (its images were deleted on 2026-12-28, with the owner's yes), the stopped `projectq-spike-*` containers, the merged branches | when M2 and M3 have images of their own; earlier if the disk passes 90 % | `docs/status.md`, "Running now" |
