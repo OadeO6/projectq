@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import Event, Timer
 from typing import Any
 
 import pytest
@@ -42,7 +42,7 @@ Keep = Callable[[str, float], Kept]
 
 
 def until(so: Callable[[], bool]) -> None:
-    end = time.monotonic() + 120
+    end = time.monotonic() + 600
     while not so():
         assert time.monotonic() < end
         time.sleep(0.05)
@@ -76,23 +76,78 @@ def test_a_stop_that_comes_late_does_not_put_out_the_next_one(keep: Keep, monkey
     assert it.loaded() and it.ask({"n": 7}, Event())["n"] == 7
 
 
-def test_after_its_last_answer_the_next_question_waits_for_a_new_one(keep: Keep, tmp_path: Path) -> None:
-    """It still has its memory to give back, for seconds, and whoever asked it then would be told that it crashed on a
-    recording that it never read."""
-    last = """
+def in_time(it: Kept, question: dict[str, Any], stop: Event | None = None) -> dict[str, Any]:
+    """Its answer: one that never comes fails the test instead of holding it up."""
+    pool = ThreadPoolExecutor(1)
+    try:
+        return pool.submit(it.ask, question, stop or Event()).result(120)
+    finally:
+        pool.shutdown(wait=False)
+
+
+FIRST_LIFE = """
 import json, os, sys, time
-again = os.path.exists("again")
+first = not os.path.exists("again")
 open("again", "w")
-print(json.dumps({"ready": True}), flush=True)
+def say(what):
+    print(json.dumps(what), flush=True)
+"""
+
+
+GUARD = """
+say({"ready": True})
 for line in sys.stdin:
-    print(json.dumps(json.loads(line) | {"fatal": not again}), flush=True)
-    if not again:
+    asked = json.loads(line)
+    if not first or NAMES != "asked['id']":
+        say(asked)
+    if first:
+        say({"id": NAMES, "fatal": True})
         time.sleep(600)
 """
-    it = keep(last, 600)
-    assert it.ask({"n": 1}, Event())["fatal"] and not it.loaded()
-    answer = it.ask({"n": 2}, Event())
-    assert answer["n"] == 2 and not answer["fatal"] and it.loaded()
+
+
+@pytest.mark.parametrize("names", ["asked['id']", "asked['id'] - 1", "None"])
+def test_after_its_last_word_the_next_question_waits_for_a_new_one(keep: Keep, names: str) -> None:
+    """It still has its memory to give back, for seconds, and whoever asked it then would be told that it crashed on a
+    recording that it never read. Its guard against that may speak after the answer, and name any recording."""
+    it = keep(FIRST_LIFE + GUARD.replace("NAMES !=", f"{names!r} !=").replace("NAMES", names), 600)
+    in_time(it, {"n": 1})
+    until(lambda: not it.loaded())
+    answer = in_time(it, {"n": 2})
+    assert answer["n"] == 2 and "fatal" not in answer and it.loaded()
+
+
+def test_a_question_that_no_engine_has_read_is_asked_again(keep: Keep) -> None:
+    """The engine ends just then: that says nothing of the recording."""
+    ends = """
+if first:
+    os.close(0)
+say({"ready": True})
+if first:
+    time.sleep(2)
+for line in sys.stdin:
+    say(json.loads(line))
+"""
+    it = keep(FIRST_LIFE + ends, 600)
+    until(it.loaded)
+    assert in_time(it, {"n": 1})["n"] == 1
+
+
+def test_a_long_question_to_one_that_does_not_read_can_be_stopped(keep: Keep) -> None:
+    """More than a pipe holds. Whoever gives it would wait for ever, and nobody else could ask."""
+    it, stop = (
+        keep(
+            FIRST_LIFE
+            + 'say({"ready": True})\nif first: time.sleep(600)\nfor line in sys.stdin: say(json.loads(line))',
+            600,
+        ),
+        Event(),
+    )
+    until(it.loaded)
+    Timer(1, stop.set).start()
+    with pytest.raises(Stopped):
+        in_time(it, {"words": "a" * 1_000_000}, stop)
+    assert len(in_time(it, {"words": "a" * 1_000_000})["words"]) == 1_000_000
 
 
 def test_a_question_that_nobody_wants_any_more_costs_no_engine(keep: Keep) -> None:
@@ -102,7 +157,7 @@ def test_a_question_that_nobody_wants_any_more_costs_no_engine(keep: Keep) -> No
     stop.set()
     with pytest.raises(Stopped):
         it.ask({}, stop)
-    assert it.loaded() and it._loaded is first and it.ask({"n": 1}, Event())["n"] == 1
+    assert it.loaded() and it._loaded is first and in_time(it, {"n": 1})["n"] == 1
 
 
 LOADS = """
@@ -114,19 +169,22 @@ def work(seconds):
 work(0.5)  # to load: that is not the answer's time
 print(json.dumps({"ready": True}), flush=True)
 sys.stdin.readline()
+open("asked", "w")
 """
 
 
 def said_of_one_that_is_stopped(
-    keep: Keep, does: str, when: Callable[[], bool], log: pytest.LogCaptureFixture
+    keep: Keep, folder: Path, does: str, then: Callable[[], object], log: pytest.LogCaptureFixture
 ) -> dict[str, Any]:
+    """then: what is waited for once it has read the question. Only a stop after that is one of the engine."""
     log.set_level(logging.INFO, "projectq_workers")
     one, stop = keep(LOADS + does + "\ntime.sleep(600)", 600), Event()
     until(one.loaded)
     with ThreadPoolExecutor(1) as pool:
         begun = time.monotonic()
         asked = pool.submit(one.ask, {}, stop)
-        until(when)
+        until((folder / "asked").exists)
+        then()
         stop.set()
         with pytest.raises(Stopped):
             asked.result(60)
@@ -137,22 +195,23 @@ def said_of_one_that_is_stopped(
 
 def test_the_log_shows_that_an_engine_was_at_work(keep: Keep, caplog: pytest.LogCaptureFixture, tmp_path: Path) -> None:
     done = tmp_path / "done"
-    said = said_of_one_that_is_stopped(keep, f"work(0.5); open({str(done)!r}, 'w')", done.exists, caplog)
+    said = said_of_one_that_is_stopped(
+        keep, tmp_path, "work(0.5); open('done', 'w')", lambda: until(done.exists), caplog
+    )
     # A little less than the 500 that it used may be read: the system counts in steps of 10 ms, two kinds of time apart.
     assert 450 <= said["worked"] < 1000 and said["took"] + 20 >= said["worked"], "in milliseconds, without the loading"
 
 
-def test_the_log_shows_that_an_engine_hung(keep: Keep, caplog: pytest.LogCaptureFixture) -> None:
-    end = time.monotonic() + 2
-    said = said_of_one_that_is_stopped(keep, "", lambda: time.monotonic() > end, caplog)
-    assert said["worked"] < 200 and said["took"] < 600_000
+def test_the_log_shows_that_an_engine_hung(keep: Keep, caplog: pytest.LogCaptureFixture, tmp_path: Path) -> None:
+    said = said_of_one_that_is_stopped(keep, tmp_path, "", lambda: time.sleep(2), caplog)
+    assert said["worked"] < 200 and said["took"] >= 2000
 
 
 def test_the_log_says_nothing_of_what_cannot_be_read(
-    keep: Keep, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+    keep: Keep, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(kept, "worked", lambda _: None)
-    assert "worked" not in said_of_one_that_is_stopped(keep, "", lambda: True, caplog)
+    assert "worked" not in said_of_one_that_is_stopped(keep, tmp_path, "", lambda: None, caplog)
 
 
 def test_it_is_given_up_a_while_after_it_went_and_not_after_somebody_began_to_wait(

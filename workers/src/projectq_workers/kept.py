@@ -53,14 +53,14 @@ class Kept:
     lives: it starts it, reads it, and starts it again when it has ended or was killed.
 
     Each question has a number, and only what carries that number is its answer: an engine also prints other things, and
-    the answer to one question must never be taken for that to the next. An answer with `fatal` is its last one."""
+    the answer to one question must never be taken for that to the next. What it says with `fatal` is its last word."""
 
     def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool], loading: float) -> None:
         """loading: seconds that it may take to load."""
         self.name, self._begin, self._is_ready, self._loading = name, begin, ready, loading
         # Each is written by one thread at a time, and names its process: whoever is held up speaks of no other one.
         self._loaded: Process | None = None  # by the thread that keeps it
-        self._stopped: Process | None = None  # by the one that asks: it is not to be asked any more
+        self._stopped: Process | None = None  # by the one that asks
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
         self._asking, self._numbers = Lock(), itertools.count(1)
         self._began: float | None = None  # when the one that loads was started
@@ -100,19 +100,25 @@ class Kept:
         while not self._asking.acquire(timeout=_POLL):
             look()
         try:
-            while (process := self._there()) is None:
+            while True:
                 look()
-                stop.wait(_POLL)
-            look()
-            return self._ask(process, question | {"id": next(self._numbers)}, stop)
+                process = self._there()
+                if process is None:
+                    stop.wait(_POLL)
+                elif (answer := self._ask(process, question | {"id": next(self._numbers)}, stop)) is not None:
+                    return answer
         finally:
             self._asking.release()
 
-    def _ask(self, process: Process, question: Said, stop: Event) -> Said:
-        assert process.stdin is not None
+    def _ask(self, process: Process, question: Said, stop: Event) -> Said | None:
+        """None: it ended before it had the whole question. That says nothing about the question, and the next one may
+        be asked."""
         while not self._said.empty():  # what an earlier question left behind
             self._said.get_nowait()
-        asked, before = time.monotonic(), worked(process)
+        asked, before, given = time.monotonic(), worked(process), Event()
+        # Not from this thread: a long question to an engine that does not read would hold up its stop for ever.
+        giver = Thread(target=_give, args=(process, question, given), name=f"{self.name} is asked", daemon=True)
+        giver.start()
 
         def note(what: str) -> None:
             """Without its processor time nobody can say of one that took long whether it was slow or hung."""
@@ -121,32 +127,26 @@ class Kept:
                 more["worked"] = round((now - before) * 1000)
             log.info(what, extra=more)
 
-        try:
-            process.stdin.write(json.dumps(question) + "\n")
-            process.stdin.flush()
-        except (OSError, ValueError):  # it ended just now, and its pipe is closed
-            self._put_out(process)
-            raise Died from None
         while True:
             if stop.is_set():
                 note("an engine is stopped")
-                self._put_out(process)
+                self._stopped = process
+                kill(process)
                 raise Stopped
             try:
                 said = self._said.get(timeout=_POLL)
             except queue.Empty:
-                continue
+                if giver.is_alive() or given.is_set():
+                    continue
+                return None
             if said is None:
-                raise Died
+                giver.join(_POLL)
+                if given.is_set():
+                    raise Died
+                return None
             if said.get("id") == question["id"]:
                 note("an engine has answered")
-                if said.get("fatal"):  # it can take seconds to end, and the next question would die with it
-                    self._put_out(process)
                 return said
-
-    def _put_out(self, process: Process) -> None:
-        self._stopped = process
-        kill(process)
 
     def _keep(self) -> None:
         while True:
@@ -180,7 +180,11 @@ class Kept:
                 if said is None:
                     continue
                 if loaded:
+                    if last_one := said.get("fatal"):  # it may take seconds to end: nobody is to ask it meanwhile
+                        self._loaded = None
                     self._said.put(said)
+                    if last_one:
+                        break
                 elif self._is_ready(said):
                     took = round((time.monotonic() - began) * 1000)
                     log.info("an engine is loaded", extra={"engine": self.name, "took": took})
@@ -197,6 +201,16 @@ class Kept:
         more = {"engine": self.name, "status": status, "loaded": loaded, "said": [line.strip()[:300] for line in last]}
         log.warning("an engine ended", extra=more)
         return loaded
+
+
+def _give(process: Process, question: Said, given: Event) -> None:
+    assert process.stdin is not None
+    try:
+        process.stdin.write(json.dumps(question) + "\n")
+        process.stdin.flush()
+    except (OSError, ValueError):  # it ended meanwhile, and its pipe is closed
+        return
+    given.set()
 
 
 def _answer(line: str) -> Said | None:
