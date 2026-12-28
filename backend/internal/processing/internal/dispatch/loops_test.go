@@ -317,7 +317,14 @@ func TestAStartThatOnlyTakesTooLongNeverFailsAJob(t *testing.T) {
 			t.Fatalf("after %d times: %s", n+1, got)
 		}
 	}
-	b.h.slow = nil
+	b.h.slow, b.h.refuse[b.last(slow)] = nil, true
+	b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	if got := b.state(slow); got != "checking" {
+		t.Fatalf("a single refusal after them: %s", got)
+	}
+	b.h.refuse = map[string]bool{}
+	b.exec(`update processing.dispatches set due = now() where job = $1`, slow)
 	b.sender.round(t.Context())
 	if n := b.text(`select count(*)::text from processing.dispatches where job = $1 and run is not null`, slow); n != "1" {
 		t.Errorf("when Hatchet has time again: %s runs", n)

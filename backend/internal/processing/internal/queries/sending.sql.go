@@ -178,18 +178,19 @@ func (q *Queries) Sent(ctx context.Context, arg SentParams) (int64, error) {
 const startFailed = `-- name: StartFailed :one
 update processing.dispatches set last_failed = statement_timestamp(),
   failed_starts = failed_starts + case when $1::boolean then 1 else 0 end,
-  due = case when $1::boolean then statement_timestamp() + interval '1 minute' else due end
-where id = $2
+  due = case when $2::boolean then statement_timestamp() + interval '1 minute' else due end
+where id = $3
 returning failed_starts
 `
 
 type StartFailedParams struct {
+	Refused     bool
 	ItsOwnFault bool
 	ID          uuid.UUID
 }
 
 func (q *Queries) StartFailed(ctx context.Context, arg StartFailedParams) (int32, error) {
-	row := q.db.QueryRow(ctx, startFailed, arg.ItsOwnFault, arg.ID)
+	row := q.db.QueryRow(ctx, startFailed, arg.Refused, arg.ItsOwnFault, arg.ID)
 	var failed_starts int32
 	err := row.Scan(&failed_starts)
 	return failed_starts, err
