@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -78,6 +79,31 @@ func TestArrived(t *testing.T) {
 	w.is(job, "checking")
 }
 
+// Storage takes the question and never answers. The loop must not wait for ever: it holds the lock, so no other copy of the
+// backend would look either.
+func TestStorageThatHangs(t *testing.T) {
+	was := answer
+	answer = 200 * time.Millisecond
+	defer func() { answer = was }()
+	w := newWorld(t)
+	never, _ := w.job("91 minutes")
+	untold, want := w.job("1 minute")
+	w.bucket.Put(want.Key, want.Type, "0123456789")
+	stop := w.bucket.Hang()
+	defer stop()
+	begin := time.Now()
+	if w.u.round(context.Background()); !w.u.away || time.Since(begin) > 20*time.Second {
+		t.Errorf("away: %v, after %v", w.u.away, time.Since(begin))
+	}
+	w.is(never, "waiting_for_upload")
+	stop()
+	w.u.round(context.Background()) // behind the one that brought the error
+	w.is(untold, "checking")
+	w.is(never, "waiting_for_upload")
+	w.u.round(context.Background()) // and then from the beginning
+	w.is(never, "expired")
+}
+
 func TestRound(t *testing.T) {
 	w := newWorld(t)
 	just, a := w.job("0")
@@ -98,6 +124,7 @@ func TestRound(t *testing.T) {
 	w.is(never, "waiting_for_upload") // the file may be there: nobody could look
 	w.is(untold, "waiting_for_upload")
 	w.bucket.Away(false)
+	w.u.round(context.Background()) // behind the one that brought the error
 	w.u.round(context.Background())
 	if w.u.away {
 		t.Error("storage is back")

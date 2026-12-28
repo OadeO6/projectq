@@ -39,7 +39,7 @@ func TestViewAtEachState(t *testing.T) {
 		}
 	}
 	changed(false)
-	w.ok(w.j.Uploaded(t.Context(), id))
+	w.ok(w.j.Uploaded(t.Context(), id, "tag"))
 	changed(true)
 	if v = w.view(id); v.State != "checking" || v.File != nil || v.Uploaded == nil {
 		t.Errorf("%+v", v)
@@ -67,7 +67,7 @@ func TestViewAtEachState(t *testing.T) {
 	}
 
 	bad := w.create(nil)
-	w.ok(w.j.Uploaded(t.Context(), bad))
+	w.ok(w.j.Uploaded(t.Context(), bad, "tag"))
 	w.says(accepted)(w.j.Failed(t.Context(), w.start(w.only("job", bad), "light").Attempt, contract.Failure{At: now(), Code: "not_audio"}))
 	if v = w.view(bad); v.State != "failed" || v.Error != "not_audio" || v.Retryable || v.Captions.State != "failed" {
 		t.Errorf("%+v", v)
@@ -95,7 +95,7 @@ func TestARecognitionWithCaptionsHasNoSuchWarning(t *testing.T) {
 func TestExpire(t *testing.T) {
 	w := newWorld(t)
 	never, there := w.create(nil), w.create(nil)
-	w.ok(w.j.Uploaded(t.Context(), there))
+	w.ok(w.j.Uploaded(t.Context(), there, "tag"))
 	for _, id := range []uuid.UUID{never, never, there} {
 		w.ok(w.j.Expire(t.Context(), id))
 	}
@@ -104,7 +104,7 @@ func TestExpire(t *testing.T) {
 	if v := w.view(never); v.Captions.State != "cancelled" || v.Ended == nil || v.File != nil {
 		t.Errorf("%+v", v)
 	}
-	w.ok(w.j.Uploaded(t.Context(), never)) // too late
+	w.ok(w.j.Uploaded(t.Context(), never, "tag")) // too late
 	w.is(never, "expired")
 	if n := w.text(`select count(*)::text from processing.events where job = $1 and stage = 'expired'`, never); n != "1" {
 		t.Errorf("%s events", n)
@@ -184,7 +184,7 @@ func TestWithoutAGPU(t *testing.T) {
 func TestWhose(t *testing.T) {
 	w := newWorld(t)
 	id := w.create(nil)
-	w.ok(w.j.Uploaded(t.Context(), id))
+	w.ok(w.j.Uploaded(t.Context(), id, "tag"))
 	step := func(attempt uuid.UUID, want Doing) {
 		t.Helper()
 		if d, err := w.j.Whose(t.Context(), attempt, "n1"); err != nil || d != want {

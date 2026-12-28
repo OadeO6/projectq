@@ -16,7 +16,7 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 
 | Record | One per | Holds | Notes |
 |---|---|---|---|
-| Upload | file received | its key, bytes, type, its Audio, warnings about the file (it was cut short, ...); for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
+| Upload | file received | its key, bytes, type, what storage calls its content (only that is read from then on: `storage.md`), its Audio, warnings about the file (it was cut short, ...); for a video also where its sound is | Kept, and a video's sound beside it (R25, R29) |
 | Audio | distinct sound | hash of the decoded sound, length, what decoded it, the upload it was last prepared from, key of the normalised copy | Unique on the hash. Shared by all products |
 | Work | piece of processing | Audio, kind (`recognition`, later classifiers), state; if it failed, the code and the build it failed on | At most **one open** per Audio and kind, enforced by the database. Its mode and priority are those of its Dispatches under way: kept once, they cannot disagree |
 | Dispatch | time we sent a step to Hatchet | the step and what it is for, exactly one of: a job's Upload (`prepare`), a Work with its mode (`recognize`), a Rendering (`render`); priority, Hatchet's run id, when it was sent, whether it was stopped and whether its run is still to be cancelled, how often its start failed, how many Dispatches for the same thing came before it, when it is due, the trace it was caused in (`traceparent`, `operations.md`) | Several per Upload, Work or Rendering: sent again, or sent better placed. A prepare belongs to one job, because the Audio, and so any sharing, is only known after it |

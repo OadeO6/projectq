@@ -403,7 +403,7 @@ func (q *Queries) ReusableRecognition(ctx context.Context, audio uuid.UUID) (uui
 }
 
 const upload = `-- name: Upload :one
-select id, key, bytes, type, name, audio, warnings, track_key, track_type, track_bytes, created from processing.uploads where id = $1
+select id, key, bytes, type, name, audio, warnings, track_key, track_type, track_bytes, created, tag from processing.uploads where id = $1
 `
 
 func (q *Queries) Upload(ctx context.Context, id uuid.UUID) (Upload, error) {
@@ -421,6 +421,7 @@ func (q *Queries) Upload(ctx context.Context, id uuid.UUID) (Upload, error) {
 		&i.TrackType,
 		&i.TrackBytes,
 		&i.Created,
+		&i.Tag,
 	)
 	return i, err
 }

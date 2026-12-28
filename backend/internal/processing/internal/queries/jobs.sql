@@ -30,6 +30,9 @@ select upload from processing.jobs where id = $1;
 -- name: LockJob :one
 select * from processing.jobs where id = $1 for no key update;
 
+-- name: UploadArrived :exec
+update processing.uploads set tag = @tag::text where id = @id;
+
 -- name: JobUploaded :exec
 update processing.jobs set state = 'checking', since = statement_timestamp(), uploaded = statement_timestamp() where id = $1;
 
@@ -122,7 +125,7 @@ values (sqlc.narg(job), sqlc.narg(attempt), @stage, coalesce(sqlc.narg(at)::time
 -- name: JobView :one
 -- A job as its caller sees it.
 select sqlc.embed(j), o.state as output, o.sources, o.work, o.recognition,
-  u.key as upload_key, u.bytes as upload_bytes, u.type as upload_type, coalesce(u.warnings, '{}')::text[] as warnings,
+  u.key as upload_key, u.bytes as upload_bytes, u.type as upload_type, coalesce(case when j.asked_audio is null then u.warnings end, '{}')::text[] as warnings, -- else the file was another's
   r.build, r.mode as made_on, r.captions, b.engine
 from processing.jobs j
 join processing.job_outputs o on o.job = j.id and o.kind = 'captions'

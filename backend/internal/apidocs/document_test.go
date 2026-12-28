@@ -85,7 +85,7 @@ func TestABuiltCallIsShownWithWhatItNeeds(t *testing.T) {
 			t.Errorf("%s: %v, in %v", name, !want, schemas)
 		}
 	}
-	if string(doc.Security) != `[{"key":[]}]` || len(doc.Components["securitySchemes"]) != 1 {
+	if string(doc.Security) != `[{"key":[]}]` || !slices.Contains(names(doc.Components["securitySchemes"]), "key") {
 		t.Errorf("the key is not asked for: %s", doc.Security)
 	}
 }

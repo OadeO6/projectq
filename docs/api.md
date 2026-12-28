@@ -150,9 +150,9 @@ A request itself can be refused with:
 
 ## Limits and keeping
 
-- **Longest recording:** one setting for both modes, `PROCESSING_LONGEST`, 60 minutes to begin with, changed without a release (R26). A setting per mode comes when the GPU can take longer ones than a node.
-- **Largest file:** `PROCESSING_LARGEST`, 1 GB: an hour of video at 14 MB a minute, and some. Longer ones fail with `too_long` before any engine time is spent. Raising it is a question of node memory: a 58-minute recording peaked at 6 GB, and nothing longer has been measured.
-- **Nothing is deleted for now** (R25): uploads, normalised audio and results all stay. The data model still records where every file of a job is, so that deleting on request can be added without a search. App stores require an account to be deletable, so that request will come.
+- **Longest recording:** one setting for both modes, `PROCESSING_LONGEST`, 60 minutes to begin with, changed without a release (R26). Longer ones fail with `too_long` before any engine time is spent. Raising it is a question of node memory: a 58-minute recording peaked at 6 GB, and nothing longer has been measured. A setting per mode comes when the GPU can take longer ones than a node.
+- **Largest file:** `PROCESSING_LARGEST`, 1 GB: an hour of video at 14 MB a minute, and some. A larger one is refused when the job is made (`too_big`).
+- **Nothing is deleted for now** (R25): uploads, the sound of videos, and results all stay. Only our normalised copy of a sound goes after 7 days; it can be made again. The data model still records where every file of a job is, so that deleting on request can be added without a search. App stores require an account to be deletable, so that request will come.
 
 ## The caption file
 

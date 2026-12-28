@@ -79,7 +79,7 @@ backend/
   (later) internal/accounts/, internal/videos/, internal/feed/, ...: each shaped like processing/
 ```
 
-The exact folders follow the code; these are the expected ones. Uploads and Renderings were planned as packages of their own; they are not, because one move changes several of them in one transaction: a finished Rendering completes jobs, a prepared upload starts Work.
+The exact folders follow the code; these are the expected ones. The rules of Uploads and Renderings were planned as packages of their own; they are in `jobs/`, because one move changes several of them in one transaction: a finished Rendering completes jobs, a prepared upload starts Work. `uploads/` only looks into storage, and then calls `jobs/`.
 
 **Modules.**
 - A module exports one service; its insides sit in its own `internal/`, which Go forbids other modules to import.

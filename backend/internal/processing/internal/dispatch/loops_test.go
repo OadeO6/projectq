@@ -144,7 +144,7 @@ func newJob(t *testing.T, j *jobs.Jobs, p jobs.Priority, mode string) uuid.UUID 
 	made, err := j.Create(t.Context(), jobs.Request{Product: "app", IdempotencyKey: uuid.NewString(), Mode: mode, Priority: p,
 		File: &jobs.File{Bytes: 1, Type: "audio/mp4"}, Sources: []string{"yusuf_ali"}})
 	if err == nil {
-		err = j.Uploaded(t.Context(), made.Job)
+		err = j.Uploaded(t.Context(), made.Job, "tag")
 	}
 	if err != nil {
 		t.Fatal(err)

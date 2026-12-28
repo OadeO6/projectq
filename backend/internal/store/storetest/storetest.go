@@ -3,6 +3,8 @@
 package storetest
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +25,7 @@ type Bucket struct {
 	mu    sync.Mutex
 	files map[string]File
 	away  bool
+	hangs chan struct{}
 }
 
 // File is one file, as it was written.
@@ -52,6 +55,19 @@ func (b *Bucket) Away(away bool) {
 	b.away = away
 }
 
+// Hang makes it take requests and never answer, until the returned function is called.
+func (b *Bucket) Hang() (stop func()) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.hangs = make(chan struct{})
+	return sync.OnceFunc(func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		close(b.hangs)
+		b.hangs = nil
+	})
+}
+
 // Put stores a file.
 func (b *Bucket) Put(key, kind, body string) {
 	b.mu.Lock()
@@ -78,7 +94,15 @@ func (b *Bucket) File(key string) File {
 	return b.files[key]
 }
 
+func tag(body string) string { return fmt.Sprintf(`"%x"`, sha256.Sum256([]byte(body))) }
+
 func (b *Bucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	b.mu.Lock()
+	hangs := b.hangs
+	b.mu.Unlock()
+	if hangs != nil {
+		<-hangs
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	key, ok := strings.CutPrefix(r.URL.Path, "/b/")
@@ -101,6 +125,11 @@ func (b *Bucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		if want := r.Header.Get("If-Match"); want != "" && want != tag(f.Body) {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			return
+		}
+		w.Header().Set("ETag", tag(f.Body))
 		for _, name := range []string{"Content-Type", "Cache-Control"} {
 			if v := f.Header.Get(name); v != "" {
 				w.Header().Set(name, v)
