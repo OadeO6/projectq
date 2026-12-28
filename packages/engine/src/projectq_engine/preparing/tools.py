@@ -151,16 +151,24 @@ def _kinds_in_words(said: str) -> dict[int, str]:
 
 def packets(file: Path, stream: int) -> list[Packet]:
     """When each packet of a sound is played, counted from where the file begins. Those that a file holds and does not
-    play are left out. Empty: ffprobe cannot say."""
+    play are left out. Empty: the file is too damaged for ffprobe to say."""
     show = ["-show_entries", "packet=pts_time,duration_time,flags:format=start_time", "-of", "csv"]
     ended = _run(["ffprobe", "-v", "error", *_LISTED, "-select_streams", str(stream), *show, _name(file)], most=1 << 27)
-    begins, found = 0.0, []
-    for line in ended.out.decode(errors="replace").splitlines():
-        what, *said = line.split(",")
-        if what == "packet" and len(said) >= 3 and said[0] != "N/A" and "D" not in said[2]:
-            found.append(Packet(float(said[0]), float(said[1]) if said[1] != "N/A" else None))
-        elif what == "format" and said and said[0] != "N/A":
-            begins = float(said[0])
+    begins, found = None, []
+    try:
+        for line in ended.out.decode(errors="replace").splitlines():
+            match line.split(","):
+                case ["packet", at, length, flags, *_]:
+                    if at != "N/A" and "D" not in flags:
+                        found.append(Packet(float(at), None if length == "N/A" else float(length)))
+                case ["format", at, *_]:  # the last line
+                    begins = 0.0 if at == "N/A" else float(at)
+    except ValueError:
+        raise trouble("ffprobe does not say when the sound is played") from None
+    if begins is None:
+        if ended.well:
+            raise trouble("ffprobe says nothing of when the sound is played")
+        return []
     return [Packet(p.at - begins, p.length) for p in found]
 
 

@@ -619,6 +619,7 @@ CALLS = (
     "which sound",
     "both channels",
     "decode",
+    "read the clock",
     "decode by the edit list",
     "store",
     "copy the track",
@@ -632,7 +633,7 @@ def test_every_look_into_an_upload_has_the_list(most_calls: Path, wrapped: Wrapp
     assert abs(prepared(most_calls).duration - 3000) < 2
     calls = wrapped()
     looks = [call for call in calls if most_calls.name in call]
-    assert (len(calls), len(looks)) == (len(CALLS), 6), calls
+    assert (len(calls), len(looks)) == (len(CALLS), 7), calls
     for call in looks:
         before = call.split(" -i ")[0]  # ffprobe has no -i
         assert "-protocol_whitelist file -format_whitelist mov,mp4," in before, call
@@ -716,6 +717,9 @@ def test_a_disk_that_fails_halfway_does_not_give_half_the_sound(tmp_path: Path) 
         ("probe", "echo '[]'"),
         ("probe", """echo '{"streams": [{"codec_type": "audio"}]}'"""),
         ("decode", "head -c 9999 /dev/zero"),
+        ("read the clock", ":"),
+        ("read the clock", "echo packet,0.0"),
+        ("read the clock", "echo packet,soon,0.02,K_; echo format,0.0"),
         ("version", ":"),
     ],
 )
