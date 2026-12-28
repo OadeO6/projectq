@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parents[1]
+FOR_ANY_ENGINE = ("attempt", "control", "files", "kept", "node")
 
 
 @pytest.mark.parametrize(
@@ -19,7 +20,14 @@ ROOT = Path(__file__).parents[1]
         ("projectq_engine/preparing/x.py", "import hatchet_sdk", "knows nothing else"),
         ("projectq_engine/x.py", "from projectq_workers import logs", "knows nothing else"),
         ("projectq_contracts/x.py", "import projectq_engine", "depend on no part"),
-        ("projectq_workers/kept.py", "from projectq_workers.engine1 import link", "knows nothing of engine1-fork"),
+        *[
+            (
+                f"projectq_workers/{name}.py",
+                "from projectq_workers.engine1 import link",
+                "knows nothing of engine1-fork",
+            )
+            for name in FOR_ANY_ENGINE
+        ],
         ("projectq_workers/cpu.py", "from projectq_workers.engine1 import link", None),
     ],
 )
@@ -35,7 +43,7 @@ def test_rule(tmp_path: Path, file: str, line: str, broken: str | None) -> None:
         "projectq_workers/logs.py": "",
         "projectq_workers/engine1/__init__.py": "",
         "projectq_workers/engine1/link.py": "",
-        **{f"projectq_workers/{name}.py": "" for name in ("attempt", "control", "files", "kept", "node")},
+        **{f"projectq_workers/{name}.py": "" for name in FOR_ANY_ENGINE},
         file: line + "\n",
     }
     for name, text in sources.items():

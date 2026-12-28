@@ -25,6 +25,7 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event
 
@@ -36,7 +37,7 @@ from projectq_workers.engine1.recognition import recognition
 from projectq_workers.fault import Fault
 
 from tests.line import Line
-from tests.local import ROOT, SECRETS, dev_settings, eventually
+from tests.local import ROOT, SECRETS, dev_settings, eventually, log_lines
 from tests.plane import Plane
 from tests.test_path import Start, captions, ended, now, send, video
 from tests.test_workers import OURS, Node, new_id, of, recognize, sender, status, to_hear
@@ -266,6 +267,13 @@ def test_a_node_of_which_nothing_is_heard(
     start("light-1", tmp_path)
     first = start("cpu-1", tmp_path, plane=plane, first=other)
 
+    def too_late() -> int:
+        """So many results of the first node came after another's."""
+        said = [line for line in log_lines(ROOT / "dev/run/backend.log") if line["msg"] == "result"]
+        return sum((line["node"], line["outcome"]) == ("cpu-1", "late") for line in said)
+
+    already = too_late()
+
     def silence() -> None:
         if what == "frozen":
             to_all(first.process.pid, signal.SIGSTOP)
@@ -284,9 +292,10 @@ def test_a_node_of_which_nothing_is_heard(
         eventually("the engine works", lambda: len(first.heard()) == 1, 120)
         silence()
         time.sleep(12)
-        assert "ended" not in now(job)["times"], "something was heard of it"
+        mended = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         end_of_silence()
         assert ended(job)["state"] == "completed" and len(first.heard()) == 1, "it finished what it had"
+        assert now(job)["times"]["ended"] >= mended, "something was heard of it"
 
         (first.root / "hold").touch()
         job = send(video(tmp_path / "video.mp4"), "yusuf_ali")
@@ -303,10 +312,14 @@ def test_a_node_of_which_nothing_is_heard(
     second.end()
 
     def back() -> bool:
-        return first.process.poll() is not None or first.ask("/readyz")[0] == 200
+        try:
+            return first.process.poll() is not None or first.ask("/readyz")[0] == 200
+        except OSError:  # it has just ended, or takes its time
+            return False
 
     eventually("it finds back to Hatchet, or ends to be started again", back, 240)
-    assert captions(now(job), "yusuf_ali") == done, "one result counts"
+    if what == "cut":  # a frozen engine may be told to stop before it has a result
+        eventually("its own result comes, and is refused", lambda: too_late() > already, 120)
     if first.process.poll() is not None:
         assert first.process.returncode == 1
         print("it ended by itself, to be started again")
@@ -314,6 +327,9 @@ def test_a_node_of_which_nothing_is_heard(
     before = len(first.heard())
     assert ended(send(video(tmp_path / "video.mp4"), "yusuf_ali"))["state"] == "completed", "it works again"
     assert len(first.heard()) == before + 1
+    # Asked last: the first node takes one run at a time, so whatever it still had to say of the other job is said.
+    assert captions(now(job), "yusuf_ali") == done, "one result counts"
+    print(f"{too_late() - already} results came too late")
 
 
 @pytest.mark.parametrize("what", ["hatchet", "backend"])
