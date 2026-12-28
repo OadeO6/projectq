@@ -187,15 +187,16 @@ def copy_track(file: Path, sound: Sound, track: Path, late: bool) -> str | None:
     """Copies the sound of a video into a file of its own, as it is (R29), and nothing else that the video tells: no
     title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it.
 
-    late: it begins after the video does. Then only a file will do that says so, or the captions would not fit it."""
+    late: it begins after the video does. Then a file is better that says so before its first packet (_SAYS_LATE): a
+    player that hears another one alone may begin with that packet, and the captions would not fit it."""
     with track.open("wb"):  # a place that cannot be written is our trouble, and no reason to go without
         most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats
     bare = ["-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
     files = [_FILES_FOR[sound.codec]] if sound.codec in _FILES_FOR else []
     others = _FILES_FOR_ANY[::-1] if sound.codec.startswith("pcm_") else _FILES_FOR_ANY  # plain samples: as cameras do
-    wanted = [f for f in (*files, *others) if not late or f[0] in _SAYS_LATE]
-    if late and sound.codec == "opus":
-        wanted = [("mp4", "audio/mp4"), *wanted]
+    wanted = [*files, *others]
+    if late and sound.codec != "vorbis":
+        wanted = [("mp4", "audio/mp4")] * (sound.codec == "opus") + sorted(wanted, key=lambda f: f[0] not in _SAYS_LATE)
     for form, kind in wanted:
         copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, "-i", _name(file), *bare, "-f", form, _name(track)]
         if _run(copy, most_written=most).well and _can_be_heard(track):

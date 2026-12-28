@@ -100,11 +100,11 @@ def test_a_video_gives_the_sound_that_is_heard_and_its_own_untouched(tmp_path: P
         ("video.mp4", "aac", "audio/mp4"),
         ("video.mp4", "libmp3lame", "audio/mp4"),
         ("video.mkv", "flac", "audio/mp4"),
-        ("video.webm", "libopus", "audio/webm"),
+        ("video.webm", "libopus", "audio/mp4"),  # a WebM by itself would not say that it begins late
         ("video.mkv", "libvorbis", "audio/ogg"),
         ("video.mov", "pcm_s16le", "audio/quicktime"),
         ("video.mov", "pcm_s8", "audio/quicktime"),  # Matroska cannot hold it
-        ("video.mp4", "ac3", "audio/x-matroska"),
+        ("video.mp4", "ac3", "audio/quicktime"),
         ("video.mkv", "wavpack", "audio/x-matroska"),  # nothing else can
     ],
 )
@@ -142,6 +142,16 @@ def test_the_sound_of_a_video_is_copied_and_nothing_else(tmp_path: Path, name: s
     [stream] = held["streams"]
     assert stream["codec_type"] == "audio" and abs(float(stream["start_time"]) - 1.5) < 0.03
     assert not held["chapters"]
+
+
+@pytest.mark.parametrize(
+    ("name", "codec", "kind"), [("v.webm", "libopus", "audio/webm"), ("v.mp4", "ac3", "audio/x-matroska")]
+)
+def test_a_sound_that_begins_with_its_video_goes_into_a_file_of_its_own_kind(
+    tmp_path: Path, name: str, codec: str, kind: str
+) -> None:
+    pictures = "libvpx" if name.endswith("webm") else "mpeg4"
+    assert prepared(make(tmp_path / name, *PICTURE, "-c:v", pictures, "-c:a", codec)).track == kind
 
 
 def test_the_comments_inside_a_vorbis_header_are_not_copied(tmp_path: Path) -> None:
