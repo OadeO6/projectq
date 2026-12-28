@@ -21,7 +21,7 @@ from hatchet_sdk.clients.rest.exceptions import NotFoundError
 from hatchet_sdk.exceptions import IdempotencyCollisionError
 from projectq_workers.settings import Settings
 
-from tests.local import ROOT, SECRETS, eventually, log_lines, worker_settings
+from tests.local import PATIENCE, ROOT, SECRETS, eventually, log_lines, worker_settings
 from tests.plane import ATTEMPT, Plane
 
 ENGINE = """
@@ -95,9 +95,10 @@ class Node:
     def end(self) -> None:
         self.process.terminate()
         try:
-            self.process.wait(20)
+            self.process.wait(20 * PATIENCE)
         except subprocess.TimeoutExpired:
             self.process.kill()
+            self.process.wait()
         print(self.log.read_text())  # pytest shows it when a test failed
 
 

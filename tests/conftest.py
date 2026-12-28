@@ -8,7 +8,7 @@ from typing import TextIO
 
 import pytest
 
-from tests.local import ROOT, WORKER, eventually, worker_settings
+from tests.local import PATIENCE, ROOT, WORKER, eventually, worker_settings
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -46,7 +46,8 @@ def worker(alone: TextIO, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
     finally:
         process.terminate()
         try:
-            process.wait(20)
+            process.wait(20 * PATIENCE)
         except subprocess.TimeoutExpired:
             process.kill()
+            process.wait()
         print(log.read_text())  # pytest shows it when a test failed
