@@ -6,13 +6,16 @@ import (
 	"flag"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"projectq/backend/internal/contract"
@@ -43,20 +46,21 @@ func TestManyAtOnce(t *testing.T) {
 	r.j, r.pool = New(pool, true), pool
 
 	start := time.Now()
-	// When nothing has happened for 10 s something hangs. Then everybody is sent home, and the rules below say what it was.
+	// When nothing has happened for 30 s, longer than any transaction may last, something hangs. Then everybody is sent home, and the rules below say what it was.
 	working, stop := context.WithCancel(t.Context())
 	go func() {
 		defer stop()
-		for events, moved := -1, time.Now(); time.Since(moved) < 10*time.Second; time.Sleep(100 * time.Millisecond) {
+		var unanswered error // its own question may fail on a busy machine: that alone sends nobody home
+		for events, moved := -1, time.Now(); time.Since(moved) < 30*time.Second; time.Sleep(100 * time.Millisecond) {
 			var now int
-			if err := pool.QueryRow(working, `select count(*) from processing.events`).Scan(&now); err != nil {
+			if unanswered = pool.QueryRow(working, `select count(*) from processing.events`).Scan(&now); working.Err() != nil {
 				return
 			}
-			if now != events {
+			if unanswered == nil && now != events {
 				events, moved = now, time.Now()
 			}
 		}
-		t.Error("nothing has happened for 10 s")
+		t.Errorf("nothing has happened for 30 s (the last question: %v)", unanswered)
 	}()
 	var atWork, asking sync.WaitGroup
 	for i := range nodes {
@@ -79,6 +83,12 @@ func TestManyAtOnce(t *testing.T) {
 	for _, how := range []string{"accepted", "late", "kept", "none", "crashed", "cancelled", "conflict"} {
 		if *trial && r.told[how] == 0 { // the small one may miss a rare one
 			t.Errorf("%q never happened: this run proves less than it says", how)
+		}
+	}
+	if n := r.told["cut"]; n > 0 {
+		t.Logf("Postgres cut %d connections off, and what was said was said again", n)
+		if *trial { // one that waits for a lock for ever is cut off too, and would not be seen
+			t.Error("this run proves less than it says: the machine is too busy for the trial")
 		}
 	}
 	r.rules()
@@ -107,10 +117,33 @@ func (r *rush) note(what string) {
 
 func (r *rush) count(sql string) (n int) {
 	r.t.Helper()
-	if err := r.pool.QueryRow(context.Background(), sql).Scan(&n); err != nil {
+	if _, err := r.untilAnswered(context.Background(), func() error { return r.pool.QueryRow(context.Background(), sql).Scan(&n) }); err != nil {
 		r.t.Fatalf("%s: %v", sql, err)
 	}
 	return n
+}
+
+// untilAnswered says the same again when the connection was cut, as real callers and workers do: every move may be made
+// twice (docs/system-design.md, "Everything can be repeated"). On a busy machine a transaction runs into its time limit,
+// and whoever gave up then would leave a job behind that looks as if it hung.
+func (r *rush) untilAnswered(ctx context.Context, say func() error) (repeated bool, err error) {
+	for {
+		if err = say(); !cut(err) || ctx.Err() != nil {
+			return repeated, err
+		}
+		repeated = true
+		r.note("cut")
+	}
+}
+
+// cut: there was no answer, so nobody knows whether it was done.
+func cut(err error) bool {
+	var said *pgconn.PgError
+	if errors.As(err, &said) {
+		return said.Code == "25P04" || strings.HasPrefix(said.Code, "57P") // transaction_timeout; the server ends or begins
+	}
+	var never *pgconn.ConnectError
+	return errors.As(err, &never) || errors.Is(err, io.ErrUnexpectedEOF) || pgconn.Timeout(err)
 }
 
 func pick[T any](g *rand.Rand, from ...T) T { return from[g.IntN(len(from))] }
@@ -130,29 +163,31 @@ func (r *rush) caller(ctx context.Context, i int, g *rand.Rand) {
 			}
 		}
 		made := make([]Created, 1+g.IntN(2)) // now and then twice at once
+		repeated := make([]bool, len(made))
 		var both sync.WaitGroup
 		for k := range made {
 			both.Go(func() {
 				var err error
-				if made[k], err = r.j.Create(ctx, ask); err != nil && ctx.Err() == nil {
+				if repeated[k], err = r.untilAnswered(ctx, func() (err error) { made[k], err = r.j.Create(ctx, ask); return err }); err != nil && ctx.Err() == nil {
 					r.t.Errorf("create: %v", err)
 				}
 			})
 		}
 		both.Wait()
 		job := made[0].Job
-		if ctx.Err() == nil && len(made) == 2 && (made[1].Job != job || made[0].New == made[1].New) {
+		// Which of the two made it is known only when neither had to ask again.
+		if ctx.Err() == nil && len(made) == 2 && (made[1].Job != job || made[0].New == made[1].New && !repeated[0] && !repeated[1]) {
 			r.t.Errorf("one key made two jobs: %+v", made)
 		}
 		if g.Float64() < .05 {
 			other := ask
 			other.Sources = []string{"another"}
-			if _, err := r.j.Create(ctx, other); !errors.Is(err, ErrConflict) && ctx.Err() == nil {
+			if _, err := r.untilAnswered(ctx, func() error { _, err := r.j.Create(ctx, other); return err }); !errors.Is(err, ErrConflict) && ctx.Err() == nil {
 				r.t.Errorf("another request with the same key: %v", err)
 			}
 			r.note("conflict")
 		}
-		if err := r.j.Uploaded(ctx, job, "tag"); err != nil && ctx.Err() == nil {
+		if _, err := r.untilAnswered(ctx, func() error { return r.j.Uploaded(ctx, job, "tag") }); err != nil && ctx.Err() == nil {
 			r.t.Errorf("uploaded: %v", err)
 		}
 		r.stay(ctx, job, g.Float64() < .25, g)
@@ -166,15 +201,17 @@ func (r *rush) stay(ctx context.Context, job uuid.UUID, cancel bool, g *rand.Ran
 	for ctx.Err() == nil {
 		var ended bool
 		var attempts int
-		if err := r.pool.QueryRow(ctx, `select ended is not null, (select count(*) from processing.dispatches d join processing.attempts a on a.dispatch = d.id
-			where d.job = j.id or d.work = (select work from processing.job_outputs where job = j.id)) from processing.jobs j where id = $1`, job).Scan(&ended, &attempts); err != nil {
+		if _, err := r.untilAnswered(ctx, func() error {
+			return r.pool.QueryRow(ctx, `select ended is not null, (select count(*) from processing.dispatches d join processing.attempts a on a.dispatch = d.id
+			where d.job = j.id or d.work = (select work from processing.job_outputs where job = j.id)) from processing.jobs j where id = $1`, job).Scan(&ended, &attempts)
+		}); err != nil {
 			if ctx.Err() == nil {
 				r.t.Errorf("reading the job: %v", err)
 			}
 			return
 		}
 		if cancel && attempts >= begun {
-			if err := r.j.Cancel(ctx, job); err != nil && ctx.Err() == nil {
+			if _, err := r.untilAnswered(ctx, func() error { return r.j.Cancel(ctx, job) }); err != nil && ctx.Err() == nil {
 				r.t.Errorf("cancel: %v", err)
 			}
 			return
@@ -196,6 +233,10 @@ func (r *rush) node(ctx context.Context, name string, g *rand.Rand) {
 			time.Sleep(2 * time.Millisecond)
 			continue
 		}
+		if cut(err) {
+			r.note("cut")
+			continue
+		}
 		if err == nil {
 			err = r.work(ctx, name, dispatch, g)
 		}
@@ -207,7 +248,8 @@ func (r *rush) node(ctx context.Context, name string, g *rand.Rand) {
 
 func (r *rush) work(ctx context.Context, name string, dispatch uuid.UUID, g *rand.Rand) error {
 	start := contract.Start{Dispatch: dispatch.String(), Key: uuid.NewString(), Node: name, Build: "b1"}
-	order, err := r.j.Start(ctx, start)
+	var order Order
+	_, err := r.untilAnswered(ctx, func() (err error) { order, err = r.j.Start(ctx, start); return err })
 	if err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
@@ -216,38 +258,51 @@ func (r *rush) work(ctx context.Context, name string, dispatch uuid.UUID, g *ran
 		return nil
 	}
 	time.Sleep(time.Duration(g.IntN(10)) * time.Millisecond)
-	wanted, err := r.j.Progress(ctx, order.Attempt, contract.Progress{N: 1, At: now(), Stage: "read"})
+	var wanted bool
+	_, err = r.untilAnswered(ctx, func() (err error) {
+		wanted, err = r.j.Progress(ctx, order.Attempt, contract.Progress{N: 1, At: now(), Stage: "read"})
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("progress: %w", err)
 	}
+	// deliver says how it ended, until it is answered.
+	deliver := func(say func() (string, error)) (out string, err error) {
+		_, err = r.untilAnswered(ctx, func() (err error) { out, err = say(); return err })
+		return out, err
+	}
 	if !wanted && g.IntN(2) == 0 { // the other half did not hear it in time, and delivers
 		r.note("cancelled")
-		return r.said(r.j.Failed(ctx, order.Attempt, contract.Failure{At: now(), Code: "cancelled"}))
+		return r.said(deliver(func() (string, error) {
+			return r.j.Failed(ctx, order.Attempt, contract.Failure{At: now(), Code: "cancelled"})
+		}))
 	}
-	deliver := func() (string, error) { return r.j.Rendered(ctx, order.Attempt, rendered) }
+	result := func() (string, error) { return r.j.Rendered(ctx, order.Attempt, rendered) }
 	switch order.Step {
 	case "prepare":
 		h := fnv.New32()
 		_, _ = h.Write([]byte(order.Read)) // the same upload always has the same sound
 		n := h.Sum32() % r.sounds
-		deliver = func() (string, error) { return r.j.Prepared(ctx, order.Attempt, sound(fmt.Sprint(n), length(n))) }
+		result = func() (string, error) { return r.j.Prepared(ctx, order.Attempt, sound(fmt.Sprint(n), length(n))) }
 	case "recognize":
 		if order.Duration < length(r.crashing) {
 			r.note("crashed")
-			return r.said(r.j.Failed(ctx, order.Attempt, contract.Failure{At: now(), Code: "engine_crashed"}))
+			return r.said(deliver(func() (string, error) {
+				return r.j.Failed(ctx, order.Attempt, contract.Failure{At: now(), Code: "engine_crashed"})
+			}))
 		}
-		file, err := r.j.NewID(ctx)
-		if err != nil {
+		var file uuid.UUID
+		if _, err := r.untilAnswered(ctx, func() (err error) { file, err = r.j.NewID(ctx); return err }); err != nil {
 			return err
 		}
-		deliver = func() (string, error) {
+		result = func() (string, error) {
 			return r.j.Recognized(ctx, order.Attempt, file, now(), heard("b1", order.Mode, order.Duration))
 		}
 	}
-	first, err := deliver()
+	first, err := deliver(result)
 	if err == nil && g.IntN(20) == 0 { // the answer was lost: once more
 		var again string
-		if again, err = deliver(); err == nil && again != first {
+		if again, err = deliver(result); err == nil && again != first {
 			r.t.Errorf("%s: %q, then %q", order.Step, first, again)
 		}
 	}
