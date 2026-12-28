@@ -21,6 +21,15 @@ def too_long(words: Sequence[Word], writing: Writing) -> bool:
     return any(w.length > max(_SHORT_WORD, _LONGEST_LETTER * len(writing.letters(w.number))) for w in words)
 
 
+def too_fast(words: Sequence[Word], writing: Writing) -> bool:
+    """Are three words after one another faster than anybody recites? Then a long text was squeezed over a held note."""
+    counts = [len(writing.letters(word.number)) for word in words]
+    return any(
+        sum(counts[n : n + 3]) / max(words[n + 2].end - words[n].start, 0.05) > _FASTEST_THREE_WORDS
+        for n in range(len(words) - 2)
+    )
+
+
 def out_of_place(
     found: Sequence[Word],
     words: Sequence[Word],
@@ -31,10 +40,8 @@ def out_of_place(
 ) -> bool:
     """Would these words, which only the second model hears, be too fast, or begin two verses or more further on right
     after a word of the same surah, without a breath? `words` are those that were there, `replaced` some that go."""
-    counts = [len(writing.letters(word.number)) for word in found]
-    for n in range(len(found) - 2):
-        if sum(counts[n : n + 3]) / max(found[n + 2].end - found[n].start, 0.05) > _FASTEST_THREE_WORDS:
-            return True
+    if too_fast(found, writing):
+        return True
     start = found[0].start
     earlier = [w for w in words if not quran.is_formula(w.number) and w.end <= start + 0.05 and w not in replaced]
     if not earlier:
