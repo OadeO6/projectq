@@ -4,19 +4,22 @@ import logging
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event, Timer
+from threading import Event
 from typing import Any
 
 import pytest
 from projectq_workers import kept, node
 from projectq_workers.attempt import Stopped
 from projectq_workers.fault import Fault
-from projectq_workers.kept import Kept, given_up
+from projectq_workers.kept import Died, Kept, given_up
 from projectq_workers.processes import begin
+
+from tests.local import beside
 
 HANGS = "import time; time.sleep(600)"
 ECHO = """
@@ -60,14 +63,14 @@ def test_a_stop_that_comes_late_does_not_put_out_the_next_one(keep: Keep, monkey
     again and never be gone, and its worker would take work for ever and do none."""
     it, stop, says = keep(ECHO, 600), Event(), kept.log.info
     until(it.loaded)
-    first = it._loaded
+    first = it._life
     assert first is not None
 
     def held_up(what: str, **more: Any) -> None:
         says(what, **more)
         if what == "an engine is stopped":
-            os.kill(first.pid, signal.SIGKILL)
-            until(lambda: it.loaded() and it._loaded is not first)
+            os.kill(first.process.pid, signal.SIGKILL)
+            until(lambda: it.loaded() and it._life is not first)
 
     monkeypatch.setattr(kept.log, "info", held_up)
     stop.set()
@@ -78,11 +81,7 @@ def test_a_stop_that_comes_late_does_not_put_out_the_next_one(keep: Keep, monkey
 
 def in_time(it: Kept, question: dict[str, Any], stop: Event | None = None) -> dict[str, Any]:
     """Its answer: one that never comes fails the test instead of holding it up."""
-    pool = ThreadPoolExecutor(1)
-    try:
-        return pool.submit(it.ask, question, stop or Event()).result(120)
-    finally:
-        pool.shutdown(wait=False)
+    return beside(lambda: it.ask(question, stop or Event())).result(600)
 
 
 FIRST_LIFE = """
@@ -102,6 +101,7 @@ for line in sys.stdin:
         say(asked)
     if first:
         say({"id": NAMES, "fatal": True})
+        sys.stdin.readline()
         time.sleep(600)
 """
 
@@ -117,20 +117,60 @@ def test_after_its_last_word_the_next_question_waits_for_a_new_one(keep: Keep, n
     assert answer["n"] == 2 and "fatal" not in answer and it.loaded()
 
 
-def test_a_question_that_no_engine_has_read_is_asked_again(keep: Keep) -> None:
-    """The engine ends just then: that says nothing of the recording."""
-    ends = """
-if first:
-    os.close(0)
+@pytest.mark.parametrize("names", ["asked['id'] - 1", "None"])
+def test_a_question_that_comes_with_the_last_word_is_not_blamed(keep: Keep, names: str) -> None:
+    """The one that asks has looked, and then the engine says that it ends. It may even read the question still."""
+    it = keep(FIRST_LIFE + GUARD.replace("NAMES !=", f"{names!r} !=").replace("NAMES", names), 600)
+    until(it.loaded)
+    first = it._life
+    assert first is not None
+    in_time(it, {"n": 1})
+    until(first.over.is_set)
+    assert beside(lambda: it._ask(first, {"id": 99, "n": 2}, Event())).result(600) is None
+
+
+@pytest.mark.parametrize("before", ["", 'say({"ready": True})\nsys.stdin.readline()\n'], ids=["loading", "asked"])
+def test_its_last_word_is_in_the_log(keep: Keep, before: str, caplog: pytest.LogCaptureFixture) -> None:
+    """Nowhere else is it said why it ended, and it takes longer to go than anybody waits for it."""
+    word = 'say({"fatal": True, "error": "no memory for it"})\ntime.sleep(600)'
+    it = keep(FIRST_LIFE + "if first:\n    " + (before + word).replace("\n", "\n    ") + "\n" + ANSWERS, 600)
+    assert in_time(it, {"n": 1})["n"] == 1
+    ends = [r.__dict__ for r in caplog.records if r.message == "an engine ended"]  # also of the tests before
+    assert [end["loaded"] for end in ends if end["said"] == ["no memory for it"]] == [bool(before)]
+
+
+ANSWERS = """
 say({"ready": True})
-if first:
-    time.sleep(2)
 for line in sys.stdin:
     say(json.loads(line))
 """
-    it = keep(FIRST_LIFE + ends, 600)
+
+
+@pytest.mark.parametrize(
+    "then",
+    ["os.close(0); say({'ready': True}); time.sleep(600)", "say({'ready': True}); time.sleep(3); os._exit(3)"],
+    ids=["it takes none, and does not end", "it ends with the question in its pipe"],
+)
+def test_a_question_that_no_engine_has_read_is_asked_again(keep: Keep, then: str) -> None:
+    """That says nothing of the recording."""
+    it = keep(FIRST_LIFE + f"if first: {then}" + ANSWERS, 600)
     until(it.loaded)
     assert in_time(it, {"n": 1})["n"] == 1
+
+
+def test_one_that_ends_over_a_question_is_told(keep: Keep) -> None:
+    it = keep(FIRST_LIFE + "say({'ready': True})\nsys.stdin.readline()\nos._exit(3)", 600)
+    with pytest.raises(Died):
+        in_time(it, {"n": 1})
+
+
+def test_a_question_that_cannot_be_written_costs_no_engine(keep: Keep) -> None:
+    it = keep(ECHO, 600)
+    until(it.loaded)
+    first = it._life
+    with pytest.raises(TypeError):
+        in_time(it, {"n": object()})
+    assert it.loaded() and it._life is first
 
 
 def test_a_long_question_to_one_that_does_not_read_can_be_stopped(keep: Keep) -> None:
@@ -144,20 +184,22 @@ def test_a_long_question_to_one_that_does_not_read_can_be_stopped(keep: Keep) ->
         Event(),
     )
     until(it.loaded)
-    Timer(1, stop.set).start()
+    asked = beside(lambda: it.ask({"words": "a" * 1_000_000}, stop))
+    until(lambda: any(thread.name == "it is asked" for thread in threading.enumerate()))
+    stop.set()
     with pytest.raises(Stopped):
-        in_time(it, {"words": "a" * 1_000_000}, stop)
+        asked.result(600)
     assert len(in_time(it, {"words": "a" * 1_000_000})["words"]) == 1_000_000
 
 
 def test_a_question_that_nobody_wants_any_more_costs_no_engine(keep: Keep) -> None:
     it, stop = keep(ECHO, 600), Event()
     until(it.loaded)
-    first = it._loaded
+    first = it._life
     stop.set()
     with pytest.raises(Stopped):
         it.ask({}, stop)
-    assert it.loaded() and it._loaded is first and in_time(it, {"n": 1})["n"] == 1
+    assert it.loaded() and it._life is first and in_time(it, {"n": 1})["n"] == 1
 
 
 LOADS = """
@@ -180,14 +222,15 @@ def said_of_one_that_is_stopped(
     log.set_level(logging.INFO, "projectq_workers")
     one, stop = keep(LOADS + does + "\ntime.sleep(600)", 600), Event()
     until(one.loaded)
-    with ThreadPoolExecutor(1) as pool:
-        begun = time.monotonic()
-        asked = pool.submit(one.ask, {}, stop)
+    begun = time.monotonic()
+    asked = beside(lambda: one.ask({}, stop))
+    try:
         until((folder / "asked").exists)
         then()
+    finally:
         stop.set()
-        with pytest.raises(Stopped):
-            asked.result(60)
+    with pytest.raises(Stopped):
+        asked.result(600)
     [said] = [r.__dict__ for r in log.records if r.message == "an engine is stopped"]
     assert 0 <= said["took"] <= (time.monotonic() - begun) * 1000 + 1, "from the question on, and not the loading"
     return dict(said)
@@ -259,7 +302,8 @@ def test_one_that_was_loaded_is_not_gone_when_it_is_stopped(keep: Keep) -> None:
     long_ago = keep(ECHO, 1)
     until(long_ago.loaded)
     time.sleep(1.1)
-    long_ago._stopped = long_ago._loaded  # as after a cancel, before its thread has seen the end
+    assert long_ago._life is not None
+    long_ago._life.over.set()  # as after a cancel, before its thread has seen the end
     assert not long_ago.loaded()
     assert long_ago.gone_since() is None
 
@@ -270,7 +314,8 @@ def test_one_that_loads_in_the_end_is_not_gone_any_more(keep: Keep, tmp_path: Pa
     late = keep(fails + ECHO, 600)
     until(lambda: late.gone_since() is not None)
     until(late.loaded)
-    late._stopped = late._loaded
+    assert late._life is not None
+    late._life.over.set()
     assert late.gone_since() is None
 
 

@@ -18,6 +18,8 @@ from projectq_workers.engine1.link import Engine1, Listener, Renderer
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 
+from tests.local import beside
+
 # Says who it is at each start, and does what the name of the sound tells it to.
 FAKE = """
 import json, os, subprocess, sys, time
@@ -177,10 +179,14 @@ def test_a_stop_kills_it_and_the_next_recording_finds_a_new_one(engine: Engine1,
     listener, stop = Listener(engine), Event()
     soon(listener.loaded)
     listener._process._pause = 300  # what one that never came would wait; this one is loaded again at once
-    Thread(target=lambda: (soon((tmp_path / "asked").exists), stop.set())).start()
+    heard = beside(lambda: listener.listen(tmp_path / "slow.flac", stop))
+    try:
+        soon((tmp_path / "asked").exists)
+    finally:
+        stop.set()
     begin = time.monotonic()
     with pytest.raises(Stopped):
-        listener.listen(tmp_path / "slow.flac", stop)
+        heard.result(600)
     assert time.monotonic() - begin < 20, "it would have taken 60 s"
     soon(lambda: starts(engine) == 2)
     assert listener.listen(tmp_path / "one.flac", Event()).duration == 7000
@@ -190,9 +196,10 @@ def test_a_stop_kills_it_and_the_next_recording_finds_a_new_one(engine: Engine1,
 def test_one_that_ends_itself_is_blamed_on_its_recording_and_on_no_other(engine: Engine1, tmp_path: Path) -> None:
     listener = Listener(engine)
     with pytest.raises(Fault, match="memory") as crashed:
-        listener.listen(tmp_path / "guard.flac", Event())
+        beside(lambda: listener.listen(tmp_path / "guard.flac", Event())).result(600)
     assert crashed.value.code == "engine_crashed" and crashed.value.retryable
-    assert listener.listen(tmp_path / "one.flac", Event()).duration == 7000 and starts(engine) == 2
+    heard = beside(lambda: listener.listen(tmp_path / "one.flac", Event())).result(600)
+    assert heard.duration == 7000 and starts(engine) == 2
 
 
 def alive(pid: int) -> bool:

@@ -6,7 +6,9 @@ import sys
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
+from threading import Thread
 from typing import Any
 
 ROOT = Path(__file__).parents[1]
@@ -41,6 +43,21 @@ def eventually(what: str, check: Callable[[], bool], seconds: float = 40) -> Non
     while not check():
         assert time.monotonic() < end, f"not within {seconds:.0f} s: {what}"
         time.sleep(0.2)
+
+
+def beside[T](call: Callable[[], T]) -> Future[T]:
+    """Calls it in a thread that nobody waits for: what never comes back fails its test, and does not hold up the
+    others or the end of them all."""
+    made: Future[T] = Future()
+
+    def run() -> None:
+        try:
+            made.set_result(call())
+        except BaseException as error:  # it is raised where the result is asked for
+            made.set_exception(error)
+
+    Thread(target=run, daemon=True).start()
+    return made
 
 
 def worker_settings(token: str, **more: str) -> dict[str, str]:
