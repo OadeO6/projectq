@@ -53,14 +53,14 @@ class Kept:
     lives: it starts it, reads it, and starts it again when it has ended or was killed.
 
     Each question has a number, and only what carries that number is its answer: an engine also prints other things, and
-    the answer to one question must never be taken for that to the next."""
+    the answer to one question must never be taken for that to the next. An answer with `fatal` is its last one."""
 
     def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool], loading: float) -> None:
         """loading: seconds that it may take to load."""
         self.name, self._begin, self._is_ready, self._loading = name, begin, ready, loading
-        # Each is written by one thread only, and names its process: whoever is held up cannot speak of the next one.
+        # Each is written by one thread at a time, and names its process: whoever is held up speaks of no other one.
         self._loaded: Process | None = None  # by the thread that keeps it
-        self._stopped: Process | None = None  # by the one that asks
+        self._stopped: Process | None = None  # by the one that asks: it is not to be asked any more
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
         self._asking, self._numbers = Lock(), itertools.count(1)
         self._began: float | None = None  # when the one that loads was started
@@ -88,7 +88,8 @@ class Kept:
         return min((since for since in (hangs, failed) if since is not None), default=None)
 
     def ask(self, question: Said, stop: Event) -> Said:
-        """What it answers. A stop kills it, and it is loaded again at once, for whoever comes next."""
+        """What it answers. A stop kills it, and it is loaded again at once, for whoever comes next. One that comes
+        before the question is asked costs nobody an engine."""
 
         def look() -> None:
             if stop.is_set():
@@ -102,6 +103,7 @@ class Kept:
             while (process := self._there()) is None:
                 look()
                 stop.wait(_POLL)
+            look()
             return self._ask(process, question | {"id": next(self._numbers)}, stop)
         finally:
             self._asking.release()
@@ -123,12 +125,12 @@ class Kept:
             process.stdin.write(json.dumps(question) + "\n")
             process.stdin.flush()
         except (OSError, ValueError):  # it ended just now, and its pipe is closed
+            self._put_out(process)
             raise Died from None
         while True:
             if stop.is_set():
                 note("an engine is stopped")
-                self._stopped = process
-                kill(process)
+                self._put_out(process)
                 raise Stopped
             try:
                 said = self._said.get(timeout=_POLL)
@@ -138,7 +140,13 @@ class Kept:
                 raise Died
             if said.get("id") == question["id"]:
                 note("an engine has answered")
+                if said.get("fatal"):  # it can take seconds to end, and the next question would die with it
+                    self._put_out(process)
                 return said
+
+    def _put_out(self, process: Process) -> None:
+        self._stopped = process
+        kill(process)
 
     def _keep(self) -> None:
         while True:
