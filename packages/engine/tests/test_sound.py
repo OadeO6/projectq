@@ -107,6 +107,14 @@ def test_the_clearer_copy_has_less_of_what_is_always_there() -> None:
     assert beside(clear) < 0.5 * beside(voice + noise(4, 0.02))
 
 
+def test_silence_in_a_clearer_copy_is_zero_and_never_minus_zero() -> None:
+    """They are the same number, but not the same bytes, and copies are compared by these."""
+    sound = noise(2, 0.1)
+    sound[RATE // 2 : RATE] = 0
+    clear = enhanced(sound)
+    assert (clear == 0).any() and not np.signbit(clear[clear == 0]).any()
+
+
 @pytest.mark.parametrize("length", [1024, 2047, 2048, 40000])
 def test_a_clearer_copy_is_as_long_as_the_sound(length: int) -> None:
     assert len(enhanced(noise(length / RATE, 0.1))) == length

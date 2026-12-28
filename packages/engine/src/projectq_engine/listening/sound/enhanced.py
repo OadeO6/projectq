@@ -18,7 +18,7 @@ def enhanced(sound: Samples) -> Samples:
     clear = (clear / (np.abs(clear).max() + 1e-9) * _LOUDEST).astype(np.float32)
     # Rounded as libsndfile does it, first to 32 bits and then down to 16: engine1-fork wrote and read a file here.
     rounded: Samples = (np.floor(np.rint(clear * 2**31) / 2**16) / 2**15).astype(np.float32)
-    return rounded
+    return rounded + np.float32(0)  # a file knows no -0.0, which is the same number and other bytes
 
 
 _ECHO_AT_ONCE = 60 * RATE
@@ -38,25 +38,35 @@ def _without_echo(sound: Samples) -> Samples:
             clear[first : first + len(part)] = part
             continue
         heard = stft(part, RATE, nperseg=_WINDOW, noverlap=_OVERLAP)[2].astype(np.complex64)
-        pitches, frames = heard.shape
-        earlier = np.zeros((pitches, _EARLIER, frames), np.complex64)
-        for n in range(_EARLIER):
-            if _LATER + n < frames:
-                earlier[:, n, _LATER + n :] = heard[:, : frames - _LATER - n]
-        voice = heard
-        for _ in range(_ROUNDS):
-            power = np.abs(voice) ** 2
-            weight = 1.0 / np.maximum(power, 1e-10 * power.max(axis=1, keepdims=True) + 1e-30)
-            weighted = earlier * weight[:, None, :]
-            among = np.einsum("fkt,fjt->fkj", weighted, np.conj(earlier))
-            with_heard = np.einsum("fkt,ft->fk", weighted, np.conj(heard))
-            size = np.maximum(np.real(np.einsum("fkk->f", among)), 1e-12)[:, None, None]
-            among = among + 1e-8 * np.eye(_EARLIER, dtype=np.complex64)[None] * size
-            filters = np.linalg.solve(among, with_heard[..., None])[..., 0]
-            voice = heard - np.einsum("fk,fkt->ft", np.conj(filters), earlier)
+        # Each pitch by itself would give the same. All at once would take 600 MB.
+        voice = np.concatenate([_voice(heard[n : n + _PITCHES]) for n in range(0, len(heard), _PITCHES)])
         found = istft(voice, RATE, nperseg=_WINDOW, noverlap=_OVERLAP)[1][: len(part)]
         clear[first : first + len(found)] = found
     return clear
+
+
+_PITCHES = 32
+
+
+def _voice(heard: NDArray[np.complex64]) -> NDArray[np.complex64]:
+    """For some pitches, a row for each: what cannot be predicted from earlier frames."""
+    pitches, frames = heard.shape
+    earlier = np.zeros((pitches, _EARLIER, frames), np.complex64)
+    for n in range(_EARLIER):
+        if _LATER + n < frames:
+            earlier[:, n, _LATER + n :] = heard[:, : frames - _LATER - n]
+    voice = heard
+    for _ in range(_ROUNDS):
+        power = np.abs(voice) ** 2
+        weight = 1.0 / np.maximum(power, 1e-10 * power.max(axis=1, keepdims=True) + 1e-30)
+        weighted = earlier * weight[:, None, :]
+        among = np.einsum("fkt,fjt->fkj", weighted, np.conj(earlier))
+        with_heard = np.einsum("fkt,ft->fk", weighted, np.conj(heard))
+        size = np.maximum(np.real(np.einsum("fkk->f", among)), 1e-12)[:, None, None]
+        among = among + 1e-8 * np.eye(_EARLIER, dtype=np.complex64)[None] * size
+        filters = np.linalg.solve(among, with_heard[..., None])[..., 0]
+        voice = heard - np.einsum("fk,fkt->ft", np.conj(filters), earlier)
+    return voice
 
 
 _BACKGROUND_AT_ONCE, _MORE = 300 * RATE, 10 * RATE
