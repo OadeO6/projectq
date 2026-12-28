@@ -49,20 +49,22 @@ class Node:
         program: str,
         folder: Path,
         plane: dict[str, str],
-        engine: str = ENGINE,
+        engine: str | None = ENGINE,
         found: dict[str, Any] = FOUND,
         connects: bool = True,
         first: str = "",
     ) -> None:
-        """plane: where its control plane is, and who it is there. found: what the engine hears in every recording."""
+        """plane: where its control plane is, and who it is there. engine: a program in the place of engine1-fork; None:
+        the real one. found: what that program hears in every recording."""
         self.root = folder / "engine1"
         self.root.mkdir(parents=True)
-        (self.root / "COMMIT").write_text("6948987\n")
-        (self.root / "quran_worker.py").write_text(engine)
-        (self.root / "result").write_text(json.dumps(found))
+        if engine is not None:
+            (self.root / "COMMIT").write_text("6948987\n")
+            (self.root / "quran_worker.py").write_text(engine)
+            (self.root / "result").write_text(json.dumps(found))
         settings = worker_settings(  # nothing that has a default: the defaults are tried too
             "hatchet_worker_token",
-            ENGINE1_ROOT="dev/run/engine1" if program == "light" else str(self.root),
+            ENGINE1_ROOT="dev/run/engine1" if program == "light" or engine is None else str(self.root),
             HOME=os.environ["HOME"],  # where engine1-fork's Python finds its libraries on this server
             **plane,
         )
@@ -75,7 +77,7 @@ class Node:
             self.process = subprocess.Popen(command, cwd=ROOT, env=settings, stdout=out, stderr=out)
         try:
             sign = "waiting for tasks" if connects else '"listening"'
-            eventually("it has started", lambda: sign in self.log.read_text())
+            eventually("it has started", lambda: sign in self.log.read_text(), 40 if engine is not None else 300)
         except AssertionError:
             self.end()
             raise

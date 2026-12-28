@@ -18,7 +18,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **M1 steps 1 and 2 are done** (2026-12-27; evidence in `plans/README.md`): what is stored, the rules a job follows, and the sender, the reconciler and the checker, which run inside the backend. Nothing calls them yet: a job can be made only by a test, until steps 3 to 5.
 
-**M1 step 4, the workers, is in `main` as far as it goes without steps 3 and 5, and is not done.** The light worker and the CPU node run as real programs against the real Hatchet, with a stand-in for the control plane; engine1-fork does the listening. What is left is in the plan.
+**M1 step 4, the workers: they run on the whole path** with the real backend, storage and Hatchet (2026-12-28; `tests/test_path.py`), so far with a small program in place of the listening engine; engine1-fork renders. What is left, the real engine on that path above all, is in the plan. M1 is done when that has run.
 
 **Under way, with the owner's go of 2026-12-27:** the engine package (S3, M3), branch `engine-package` in `/home/ubuntu/projectq-engine`. The reference is complete over the fast set (174 recordings), and engine1-fork repeats itself exactly; the comparison was reviewed until its "PASSES" could be trusted. The census of 514 more recordings is there too, for the checkpoints (`/home/ubuntu/projectq-engine-reference/README.md`). The first of the three calls, `prepare`, is moved, and the light worker uses it. Of the second, `listen`, the first half is moved: the main model's numbers are the reference's to the bit on 21 recordings. Under way: its second half, up to the first words.
 
@@ -26,7 +26,6 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 
 ## Not known yet
 
-- The exchange between a worker and the control plane (`system-design.md`, "Tasks and reports"): each side is built and tested alone; they have not met yet.
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
 - `render` against direct runs over the whole corpus; one recording was checked.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
