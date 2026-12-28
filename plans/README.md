@@ -146,11 +146,12 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    - A worker whose key is not taken keeps what it has finished, and says it again when the key is known; one whose key is gone for good ends, and takes no work before it is known (each with a test against the stand-in). An upload that was replaced after it was told of fails its job for good: shown on each side alone, not on the whole path. A last report that arrives after the result is answered, and changes nothing.
    - The review by a subagent of these last changes found that a key taken away for good would have blocked a node for ever while it went on swallowing runs, and that two drills would have stopped the setup of another worktree. Both are changed.
 
+   - One check of steps 3, 4 and 5 together passed on 2026-12-28 at a load of about 100 on 4 cores, 60 % of them taken by the host: all of Go with `-race`, and 339 Python tests besides those of the engine and the comparison (118 and 216), the whole path among them. Before that it was red twice. Nothing of what failed was lost or done twice by the program: a stand-in for a worker gave up where the real one says it again, tests gave a slow server too little time, and four were slips. But it showed which of our own time limits did harm with nothing broken (`docs/operations.md`, "Our time limits").
+
    Left before it is done:
-   - the real listening engine on that path (`--drill path`: four recordings, their captions with the reference's words and times). It needs 5 GB of free memory and processor time that the server did not have on 2026-12-28;
+   - **the real listening engine on that path** (`--drill path`: four recordings, their captions with the reference's words and times). It needs 5 GB of free memory;
    - the drills that are written and have not run: a node of which nothing is heard for 12 s and for 2 minutes (`--drill frozen`), Hatchet and our backend started again with work under way (`--drill restart`), the control plane away for 15 minutes while a run is handed out (`--drill quarter`, with the stand-in);
-   - the trial's test 3 as it was, a network that is cut while the engine goes on working: a frozen node is not the same;
-   - the review of what is new since 2026-12-27, and one `make check` of all of it together.
+   - the trial's test 3 as it was, a network that is cut while the engine goes on working: a frozen node is not the same.
 
    Left for the setup per machine (M4): `prepare` in a container of its own (rule 2 of `docs/security.md`, before a stranger can send a file), with a folder for its files that is emptied at each start: a node that is killed leaves the upload it had there.
 5. The API: a thin layer over the tested services; its contract is already written (`docs/api.md`). If someone needs to build against it sooner, a stand-in server with that contract comes first.
@@ -162,6 +163,8 @@ The main focus (the owner, 2026-12-22: "laying a solid foundation for the whole 
    - What is not there yet stands in `plans/later.md` with its gate: telling callers by itself, what each caller may do and how much, how long is left.
 
 Done when, on this server: a recording goes in and its caption file comes out; the same sound sent again is reused, not processed again; another Source is only rendered.
+
+**On 2026-12-28 all of that happens, but for one thing:** in place of the listening engine stood a small program. M1 is done when `--drill path` has passed (step 4).
 
 ## M2: the same on GPU
 
