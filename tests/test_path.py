@@ -61,20 +61,7 @@ def cpu(light: Node, tmp_path: Path) -> Iterator[Node]:
 
 
 Start = Callable[..., Node]
-
-
-@pytest.fixture
-def start() -> Iterator[Start]:
-    """Starts nodes, and ends them whatever happens."""
-    made: list[Node] = []
-
-    def started(name: str, folder: Path, **more: Any) -> Node:
-        made.append(node(name, folder, **more))
-        return made[-1]
-
-    yield started
-    for one in reversed(made):
-        one.end()
+"""`start` of conftest.py: `node`, and it is ended whatever happens."""
 
 
 def video(file: Path) -> bytes:
@@ -164,7 +151,8 @@ def test_from_a_recording_to_its_captions(cpu: Node, tmp_path: Path) -> None:
     assert len(cpu.heard()) == 1, "it was not listened to again"
 
     # A last report that arrives after the result is answered, and changes nothing.
-    attempt = next(line["attempt"] for line in log_lines(cpu.log) if "attempt" in line)
+    begun = [line for line in log_lines(ROOT / "dev/run/backend.log") if line["msg"] == "started"]
+    attempt = next(line["attempt"] for line in reversed(begun) if line["step"] == "recognize")
     late = {"n": 999, "at": first["since"], "stage": "decode"}
     token = {"authorization": f"Bearer {(SECRETS / 'node_cpu-1').read_text()}", "content-type": "application/json"}
     address = f"http://{dev_settings()['LISTEN_INTERNAL']}/node/v1/attempts/{attempt}/progress"

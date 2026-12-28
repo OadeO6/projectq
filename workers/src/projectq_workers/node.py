@@ -7,11 +7,11 @@ import socket
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event, Thread
-from typing import Any
+from typing import Any, Protocol
 
 import grpc
 import urllib3
@@ -53,7 +53,12 @@ class NodeSettings(Settings):
         return Control(self.control_plane, self.node_token_file, self.node_name, build)
 
 
-Checks = dict[str, Callable[[], bool]]
+class Engine(Protocol):
+    """What a worker cannot work without."""
+
+    def loaded(self) -> bool: ...
+    def gone(self) -> bool:
+        """It is not to be expected that it comes back."""
 
 
 def run(
@@ -61,12 +66,12 @@ def run(
     settings: Settings,
     work: Callable[[Hatchet], list[BaseWorkflow[Any]]],
     slots: int,
-    loaded: Checks,
+    engines: Mapping[str, Engine],
     controls: list[Control],
 ) -> None:
     """Until SIGTERM: then the worker takes nothing new, finishes what it has and delivers it, and ends.
 
-    It connects to Hatchet once everything of `loaded` is there and the control plane knows it: before, it would be
+    It connects to Hatchet once each of `engines` is loaded and the control plane knows it: before, it would be
     handed work that it cannot do, and use up the tries of jobs that others could have done.
 
     controls: what the tasks of `work` speak through."""
@@ -78,9 +83,10 @@ def run(
 
     hatchet = settings.hatchet(health=port)
     introduced = Event()
-    checks = loaded | {"control plane": lambda: introduced.is_set() and not unknown()}
+    checks: dict[str, Callable[[], bool]] = {name: engine.loaded for name, engine in engines.items()}
+    checks |= {"control plane": lambda: introduced.is_set() and not unknown()}
     metrics.serve(settings.listen_internal, settings.build, checks | {"hatchet": lambda: connected(port)})
-    while not all(is_there() for is_there in loaded.values()):
+    while not all(engine.loaded() for engine in engines.values()):
         time.sleep(0.2)
     introduce(controls[0])
     introduced.set()
@@ -89,9 +95,7 @@ def run(
     ended = Event()
     troubles = [Trouble("Hatchet is well and does not know it", LOST, lambda: not connected(port) and knows(hatchet))]
     troubles.append(Trouble("the control plane does not know it any more", LOST, unknown))
-    troubles += [
-        Trouble(f"{name} does not load any more", link.GONE, _not(is_there)) for name, is_there in loaded.items()
-    ]
+    troubles += [Trouble(f"{name} does not load any more", link.GONE, engine.gone) for name, engine in engines.items()]
     Thread(target=end_in_trouble, args=(troubles, ended), name="trouble", daemon=True).start()
     worker.start()
     if ended.is_set():
@@ -109,10 +113,6 @@ def introduce(control: Control) -> None:
                 said = time.monotonic()
                 log.warning("no work is taken yet: the control plane", extra={"cause": str(error)})
         time.sleep(LOOK)
-
-
-def _not(is_there: Callable[[], bool]) -> Callable[[], bool]:
-    return lambda: not is_there()
 
 
 def connected(port: int) -> bool:

@@ -25,7 +25,9 @@ log = logging.getLogger(__name__)
 _INSIDE = str(Path(__file__).with_name("inside.py"))
 _POLL = 0.1  # how soon a stop is noticed
 GONE = 300.0
-"""Seconds after which an engine that is not loaded does not come back. It takes 70 to 90, also after every cancel."""
+"""Seconds without an engine that is loaded or loads (Kept.gone): then what waits for it is given back."""
+LOADING = 1800.0
+"""Seconds that an engine may take to load. It is 70 on a quiet server; one that hangs is given up after this."""
 Said = dict[str, Any]
 
 
@@ -73,18 +75,26 @@ class Kept:
         self._process: Process | None = None
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
         self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
+        self._began: float | None = None  # when the one that is there was started
+        self._failing = False  # the last one ended before it was loaded
         self._pause = 1.0  # before the next start, when the last one came to nothing
         Thread(target=self._keep, name=name, daemon=True).start()
 
     def loaded(self) -> bool:
         return self._ready.is_set()
 
+    def gone(self) -> bool:
+        """It is not loaded, and one that loads is not to be expected. On a server without processor time to spare an
+        engine takes twenty times as long to load as on a quiet one (measured), and that is no reason to give it up."""
+        began = self._began
+        return not self.loaded() and (self._failing or (began is not None and time.monotonic() > began + LOADING))
+
     def wait(self, stop: Event) -> None:
         end = time.monotonic() + GONE
         while not self._ready.wait(_POLL):
             if stop.is_set():
                 raise Stopped
-            if time.monotonic() > end:
+            if time.monotonic() > end and self.gone():
                 raise Fault("load", "internal", True, f"{self.name} does not load")
 
     def ask(self, question: Said, stop: Event) -> Said:
@@ -129,6 +139,7 @@ class Kept:
             except Exception:  # it could not even be started, for want of memory for example
                 log.exception("an engine could not be kept", extra={"engine": self.name})
                 loaded = False
+            self._began, self._failing = None, not loaded
             self._ready.clear()
             self._said.put(None)
             if loaded:
@@ -139,7 +150,8 @@ class Kept:
 
     def _one_life(self) -> bool:
         """From its start to its end. Was it ever loaded?"""
-        began, loaded = time.monotonic(), False
+        began = self._began = time.monotonic()
+        loaded = False
         process = self._process = self._begin()
         last: deque[str] = deque(maxlen=5)
         beside = Thread(target=lambda: last.extend(process.stderr or ()), daemon=True)
@@ -155,7 +167,7 @@ class Kept:
                 elif self._is_ready(said):
                     took = round((time.monotonic() - began) * 1000)
                     log.info("an engine is loaded", extra={"engine": self.name, "took": took})
-                    loaded = True
+                    loaded, self._failing = True, False
                     self._ready.set()
         finally:
             self._ready.clear()
@@ -192,7 +204,7 @@ class Renderer:
             raise FileNotFoundError(f"the text of the Quran is not at {engine.quran}")
         begin = lambda: engine.begin(_INSIDE, str(engine.root), str(engine.quran))  # noqa: E731
         self._process = Kept("render", begin, lambda said: "ready" in said)
-        self.loaded = self._process.loaded
+        self.loaded, self.gone = self._process.loaded, self._process.gone
 
     def render(self, recognised: Recognition, source: str, stop: Event) -> Said:
         if recognised.text.model_dump() != TEXT:  # its word numbers are those of another text
@@ -215,7 +227,7 @@ class Listener:
         self._engine = engine
         begin = lambda: engine.begin(str(engine.root / "quran_worker.py"))  # noqa: E731
         self._process = Kept(name, begin, lambda said: said.get("event") == "ready")
-        self.loaded = self._process.loaded
+        self.loaded, self.gone = self._process.loaded, self._process.gone
 
     def listen(self, sound: Path, stop: Event) -> Recognition:
         out = sound.with_suffix(".json")
