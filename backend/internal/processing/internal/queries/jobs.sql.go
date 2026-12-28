@@ -362,7 +362,7 @@ func (q *Queries) JobUploaded(ctx context.Context, id uuid.UUID) error {
 
 const jobView = `-- name: JobView :one
 select j.id, j.product, j.idempotency_key, j.reference, j.on_behalf_of, j.mode, j.allow_other_mode, j.priority, j.force, j.asked_audio, j.upload, j.audio, j.state, j.since, j.error, j.retryable, j.created, j.uploaded, j.queued, j.started, j.ended, o.state as output, o.sources, o.work, o.recognition,
-  u.key as upload_key, u.bytes as upload_bytes, u.type as upload_type, coalesce(u.warnings, '{}')::text[] as warnings,
+  u.key as upload_key, u.bytes as upload_bytes, u.type as upload_type, coalesce(case when j.asked_audio is null then u.warnings end, '{}')::text[] as warnings, -- else the file was another's
   r.build, r.mode as made_on, r.captions, b.engine
 from processing.jobs j
 join processing.job_outputs o on o.job = j.id and o.kind = 'captions'
@@ -770,4 +770,18 @@ func (q *Queries) SomebodyWaits(ctx context.Context, work *uuid.UUID) (bool, err
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const uploadArrived = `-- name: UploadArrived :exec
+update processing.uploads set tag = $1::text where id = $2
+`
+
+type UploadArrivedParams struct {
+	Tag string
+	ID  uuid.UUID
+}
+
+func (q *Queries) UploadArrived(ctx context.Context, arg UploadArrivedParams) error {
+	_, err := q.db.Exec(ctx, uploadArrived, arg.Tag, arg.ID)
+	return err
 }

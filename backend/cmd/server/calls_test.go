@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -171,14 +173,19 @@ func (s *stage) example(path string) []byte {
 
 func now() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000Z") }
 
-// put writes a file as an address says.
-func (s *stage) put(a contract.Address, body string) {
-	s.Helper()
+// sending are the headers that belong to an address.
+func sending(a contract.Address) http.Header {
 	h := http.Header{}
 	for name, value := range a.Headers {
 		h.Set(name, value)
 	}
-	if code, b, _ := s.send("PUT", a.URL, "", body, h); code != 200 {
+	return h
+}
+
+// put writes a file as an address says.
+func (s *stage) put(a contract.Address, body string) {
+	s.Helper()
+	if code, b, _ := s.send("PUT", a.URL, "", body, sending(a)); code != 200 {
 		s.Fatalf("storage answers %d %s", code, b)
 	}
 }
@@ -217,7 +224,7 @@ func (s *stage) prepared(id, sound string) {
 	if o.Longest != 3_600_000 || o.WriteSound.Headers["content-type"] != "audio/flac" || o.WriteTrack.Headers["content-type"] != "" {
 		s.Errorf("%+v", o)
 	}
-	if code, b, _ := s.send("GET", o.Read.URL, "", nil, nil); code != 200 || string(b) != upload {
+	if code, b, _ := s.send("GET", o.Read.URL, "", nil, sending(o.Read)); code != 200 || string(b) != upload {
 		s.Errorf("the upload: %d %q", code, b)
 	}
 	s.put(o.WriteSound, "fLaC of "+sound)
@@ -333,6 +340,7 @@ func TestARecordingGoesInAndItsCaptionsComeOut(t *testing.T) {
 	if err := s.contract.Components.Schemas["EventPage"].Value.VisitJSON(page); err != nil {
 		t.Error(err)
 	}
+	s.noSecretsInTheLog()
 	if events := page["events"].([]any); len(events) != 3 || at(events[0], "job") != id || at(events[0], "type") != "job.completed" || at(events[0], "reference") != "post_8812" {
 		t.Errorf("%s", b)
 	}
@@ -378,6 +386,8 @@ func TestWhatIsRefused(t *testing.T) {
 		{"too large a file", "app-key", "POST", "/v1/jobs", big, anyKey(), 413, "too_big", ""},
 		{"a mode that nobody serves", "app-key", "POST", "/v1/jobs", gpu, anyKey(), 400, "mode_unavailable", ""},
 		{"no JSON", "app-key", "POST", "/v1/jobs", "{", anyKey(), 400, "bad_request", ""},
+		{"a NUL", "app-key", "POST", "/v1/jobs", request(map[string]any{"reference": "a\x00b"}), anyKey(), 400, "bad_request", "cannot be stored"},
+		{"a key that is no text", "app-key", "POST", "/v1/jobs", request(nil), http.Header{"Idempotency-Key": {"\xff"}}, 400, "bad_request", "cannot be stored"},
 		{"far too much", "app-key", "POST", "/v1/jobs", `{"x":"` + strings.Repeat("x", 2<<20) + `"}`, anyKey(), 413, "too_big", ""},
 		{"no Recognition", "app-key", "GET", "/v1/recognitions/019b4a10-7c00-7a14-8000-000000000014/captions", nil, nil, 404, "not_found", ""},
 		{"captions in a Source that is not enabled", "app-key", "GET", "/v1/recognitions/019b4a10-7c00-7a14-8000-000000000014/captions?source=sahih", nil, nil, 400, "source_not_enabled", ""},
@@ -407,11 +417,75 @@ func TestWhatIsRefused(t *testing.T) {
 	if job := s.job(200, "POST", mine+"/uploaded", nil, nil); job["state"] != "cancelled" { // it stays as it is
 		t.Errorf("%v", job)
 	}
-	// Every address in an answer is a secret: none may be in the log.
+	s.noSecretsInTheLog()
+}
+
+// noSecretsInTheLog: every address in an answer or an order is a secret while it lasts, and so is a key.
+func (s *stage) noSecretsInTheLog() {
+	s.Helper()
 	s.p.mu.Lock()
 	defer s.p.mu.Unlock()
-	if all := fmt.Sprint(s.p.log); strings.Contains(all, "X-Amz-Signature") || strings.Contains(all, "app-key") {
-		t.Error("an address or a key is in the log")
+	all := fmt.Sprint(s.p.log)
+	for _, secret := range []string{"X-Amz-Signature", "app-key", "light-1-key", "cpu-1-key"} {
+		if strings.Contains(all, secret) {
+			s.Errorf("%s is in the log", secret)
+		}
+	}
+	if !strings.Contains(all, "request") {
+		s.Error("nothing was logged: this proves nothing")
+	}
+}
+
+// An upload's address may be written again within the hour. What was replaced after we were told of it is not read: the job
+// would show the captions of another recording (R4).
+func TestAnUploadThatWasReplacedIsNotRead(t *testing.T) {
+	s := newStage(t)
+	id := s.uploaded(nil)
+	s.bucket.Put(s.bucket.Keys("uploads/")[0], "audio/mp4", "ten other.")
+	o := order[contract.PrepareOrder](s, "light-1", s.dispatch(id), "b1")
+	if code, b, _ := s.send("GET", o.Read.URL, "", nil, sending(o.Read)); code != 412 {
+		t.Errorf("%d %q", code, b)
+	}
+}
+
+// The address of an upload ends with its hour, however often the job is read: a file must not come after its job expired.
+func TestHowLongAddressesLive(t *testing.T) {
+	s := newStage(t)
+	id := s.job(201, "POST", "/v1/jobs", request(nil), anyKey())["id"].(string)
+	life := func(address any) int {
+		t.Helper()
+		u, err := url.Parse(address.(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := strconv.Atoi(u.Query().Get("X-Amz-Expires"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	aged := func(age string) map[string]any {
+		t.Helper()
+		if _, err := s.pool.Exec(t.Context(), `update processing.jobs set created = clock_timestamp() - $1::text::interval where id = $2::text::uuid`, age, id); err != nil {
+			t.Fatal(err)
+		}
+		return s.job(200, "GET", "/v1/jobs/"+id, nil, nil)
+	}
+	if n := life(at(aged("0"), "upload.url")); n > 3600 || n < 3500 {
+		t.Errorf("a new one lives %d s", n)
+	}
+	if n := life(at(aged("50 minutes"), "upload.url")); n > 600 || n < 500 {
+		t.Errorf("after 50 minutes it lives %d s more", n)
+	}
+	if job := aged("61 minutes"); job["upload"] != nil || job["state"] != "waiting_for_upload" {
+		t.Errorf("after its hour: %v", job)
+	}
+	id = s.uploaded(nil)
+	o := order[contract.PrepareOrder](s, "light-1", s.dispatch(id), "b1")
+	for _, a := range []contract.Address{o.Read, o.WriteSound, o.WriteTrack} {
+		if n := life(a.URL); n != 1800 {
+			t.Errorf("a worker's address lives %d s", n)
+		}
 	}
 }
 
@@ -459,7 +533,7 @@ func TestWhatAWorkerIsRefused(t *testing.T) {
 	wanted(true)
 	s.job(200, "POST", "/v1/jobs/"+id+"/cancel", nil, nil)
 	wanted(false)
-	s.report(200, "light-1", of+"/failure", contract.Failure{At: now(), Code: "cancelled"})
+	s.report(200, "light-1", of+"/failure", contract.Failure{At: now(), Code: "cancelled", Detail: "a\x00b"})
 	s.report(409, "light-1", of+"/result", contract.PrepareResult{At: now(), SoundHash: strings.Repeat("a", 64), Duration: 1, Decoder: "x", Warnings: []string{}})
 	if u := order[contract.Unwanted](s, "light-1", dispatch, "b1"); u.Step != "none" {
 		t.Errorf("%+v", u)
@@ -518,7 +592,7 @@ func TestFollowingAJob(t *testing.T) {
 		}
 	}
 	next("waiting_for_upload")
-	time.Sleep(2 * reading) // the server's limit for reading a request must not end it
+	time.Sleep(2 * reading) // Go's server lifts its limit for reading a request once it is read: a stream may outlast it
 	s.job(200, "POST", "/v1/jobs/"+id+"/cancel", nil, nil)
 	next("cancelled")
 	next("") // it ends by itself

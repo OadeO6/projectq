@@ -106,6 +106,7 @@ var why = []struct {
 	{processing.ErrSource, http.StatusBadRequest, Error{Code: "source_not_enabled", Message: "this Source is not enabled: see GET /v1/sources"}},
 	{processing.ErrMode, http.StatusBadRequest, Error{Code: "mode_unavailable", Message: "nothing serves this mode now: see GET /v1/capacity, or allow_other_mode"}},
 	{processing.ErrTooBig, http.StatusRequestEntityTooLarge, Error{Code: "too_big", Message: "the file is larger than what is accepted: see GET /v1/capacity"}},
+	{processing.ErrText, http.StatusBadRequest, Error{Code: "bad_request", Message: "a text has a character that cannot be stored: a NUL, or bytes that are not UTF-8"}},
 	{processing.ErrPlace, http.StatusBadRequest, Error{Code: "bad_request", Message: "after: not the next of a page of ours"}},
 	{processing.ErrMissing, http.StatusConflict, Error{Code: "upload_missing", Message: "the file is not in storage yet: put it at the job's upload address first", Retryable: true}},
 	{processing.ErrOther, http.StatusConflict, Error{Code: "upload_mismatch", Message: "the file in storage has another size or type than the job says"}},
@@ -259,10 +260,6 @@ func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 		return nil
 	}
 	c := http.NewResponseController(w)
-	// The server's limit for reading a request would end the stream after 30 s.
-	if err := c.SetReadDeadline(time.Time{}); err != nil {
-		return nil //nolint:nilerr // half an answer went out: nothing can be said any more
-	}
 	ctx, stop := context.WithCancel(s.ctx)
 	defer stop()
 	go func() {
@@ -275,7 +272,7 @@ func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 	for {
 		b, err := json.Marshal(shown(s.job))
 		if err != nil {
-			return s.broken(err)
+			return s.broken(ctx, err)
 		}
 		if _, err := fmt.Fprintf(w, "event: job\ndata: %s\n\n", b); err != nil || c.Flush() != nil || s.job.Ended != nil {
 			return nil //nolint:nilerr // nobody listens any more, or there is nothing more to say
@@ -285,7 +282,7 @@ func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 			changed, err = s.a.service.Changed(waiting, s.job)
 			enough()
 			if err != nil {
-				return s.broken(err)
+				return s.broken(ctx, err)
 			}
 			if ctx.Err() != nil {
 				return nil
@@ -297,15 +294,15 @@ func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 			}
 		}
 		if s.job, err = s.a.service.Job(ctx, from(ctx).product, s.job.ID); err != nil {
-			return s.broken(err)
+			return s.broken(ctx, err)
 		}
 	}
 }
 
 // broken ends the stream: whoever follows connects again, and has missed nothing.
-func (s stream) broken(err error) error {
-	if s.ctx.Err() == nil {
-		s.a.log.ErrorContext(s.ctx, "a stream broke off", "error", err)
+func (s stream) broken(ctx context.Context, err error) error {
+	if ctx.Err() == nil { // otherwise nobody listens any more, or the program stops: whatever broke broke for that
+		s.a.log.ErrorContext(ctx, "a stream broke off", "error", err)
 	}
 	return nil
 }

@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -46,6 +48,7 @@ var (
 	ErrRender   = jobs.ErrRender
 	ErrSource   = errors.New("this Source is not enabled")
 	ErrTooBig   = errors.New("the file is larger than what is accepted")
+	ErrText     = errors.New("a text has a character that cannot be stored")
 )
 
 // Job is a job as its caller sees it, with the addresses it needs now. They are secrets while they last: never log one.
@@ -104,20 +107,41 @@ func (s *Service) Create(ctx context.Context, r Request) (job Job, made bool, er
 	if len(r.Sources) == 0 {
 		r.Sources = []string{sources.Main}
 	}
-	for _, id := range r.Sources {
-		if !enabled(id) {
-			return Job{}, false, fmt.Errorf("%w: %s", ErrSource, id)
+	if !storable(r) {
+		return Job{}, false, ErrText
+	}
+	c, err := s.jobs.Find(ctx, r) // first: a request that is repeated gets its job, whatever is accepted by now
+	if errors.Is(err, ErrUnknown) {
+		if err = s.accepted(r); err == nil {
+			c, err = s.jobs.Create(ctx, r)
 		}
 	}
-	if r.File != nil && r.File.Bytes > s.accepts.Largest {
-		return Job{}, false, ErrTooBig
-	}
-	c, err := s.jobs.Create(ctx, r)
 	if err != nil {
 		return Job{}, false, err
 	}
 	job, err = s.Job(logging.With(ctx, logging.About{Job: c.Job.String()}), r.Product, c.Job)
 	return job, c.New, err
+}
+
+func (s *Service) accepted(r Request) error {
+	for _, id := range r.Sources {
+		if !enabled(id) {
+			return fmt.Errorf("%w: %s", ErrSource, id)
+		}
+	}
+	if r.File != nil && r.File.Bytes > s.accepts.Largest {
+		return ErrTooBig
+	}
+	return nil
+}
+
+// storable: Postgres takes no NUL and nothing that is not UTF-8, and the contract cannot say so.
+func storable(r Request) bool {
+	texts := []string{r.IdempotencyKey, r.Reference, r.OnBehalfOf}
+	if r.File != nil {
+		texts = append(texts, r.File.Name)
+	}
+	return !slices.ContainsFunc(texts, func(s string) bool { return !utf8.ValidString(s) || strings.ContainsRune(s, 0) })
 }
 
 // captionLife is how long the address of a caption file works while no CDN stands in front of them.

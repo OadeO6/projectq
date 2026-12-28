@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,6 +76,7 @@ type Order struct {
 	Step        string // prepare, recognize, render; none: nothing
 	Attempt     uuid.UUID
 	Read        string    // the upload; the normalised sound; the Recognition
+	Tag         string    // prepare: the upload's content must still be this one
 	Write       string    // the normalised sound; the caption file
 	Track       string    // prepare: a video's own sound
 	Mode        string    // recognize
@@ -139,7 +141,7 @@ func (s subject) order(ctx context.Context, q *queries.Queries, a queries.Attemp
 	switch {
 	case s.thing.job != nil:
 		up, err := q.Upload(ctx, *s.job.Upload)
-		return Order{Step: "prepare", Attempt: a.ID, Read: up.Key, Write: soundKey(a.ID), Track: trackKey(up.ID)}, err
+		return Order{Step: "prepare", Attempt: a.ID, Read: up.Key, Tag: text(up.Tag), Write: soundKey(a.ID), Track: trackKey(up.ID)}, err
 	case s.thing.work != nil:
 		return Order{Step: "recognize", Attempt: a.ID, Read: s.audio.SoundKey, Mode: *s.dispatch.Mode, Duration: s.audio.Duration}, nil
 	}
@@ -452,7 +454,8 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 		if err := q.AttemptEnded(ctx, queries.AttemptEndedParams{ID: a.ID, Outcome: &out, Error: &m.Code, Retryable: &m.Retryable}); err != nil {
 			return "", err
 		}
-		if err := attemptEvent(ctx, q, a.ID, "failure", at, info{"code": m.Code, "retryable": m.Retryable, "in": m.Stage, "detail": m.Detail}); err != nil {
+		// Postgres takes no NUL, and the worker would say it again for ever.
+		if err := attemptEvent(ctx, q, a.ID, "failure", at, info{"code": m.Code, "retryable": m.Retryable, "in": m.Stage, "detail": strings.ReplaceAll(m.Detail, "\x00", "")}); err != nil {
 			return "", err
 		}
 		if !s.open || m.Retryable || m.Code == stopped {

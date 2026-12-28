@@ -152,6 +152,7 @@ type Upload struct {
 	TrackType  *string
 	TrackBytes *int64
 	Created    time.Time
+	Tag        *string
 }
 
 type Work struct {

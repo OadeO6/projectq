@@ -36,8 +36,8 @@ func TestR2(t *testing.T) {
 		}
 		return a
 	}
-	if there, err := s.Look(ctx, key); err != nil || there != nil {
-		t.Fatalf("before anything is written: %+v, %v", there, err)
+	if none, err := s.Look(ctx, key); err != nil || none != nil {
+		t.Fatalf("before anything is written: %+v, %v", none, err)
 	}
 
 	exact := address(s.Writing(ctx, key, About{Type: "audio/mp4", Bytes: 10}, time.Minute))
@@ -63,7 +63,7 @@ func TestR2(t *testing.T) {
 		t.Errorf("an address for writing reads: %d", got.status)
 	}
 
-	read := address(s.Reading(ctx, key, time.Minute))
+	read := address(s.Reading(ctx, key, "", time.Minute))
 	if got := send(t, "GET", read.URL, "", nil); got.status != 200 || got.body != "9876543210" {
 		t.Errorf("reading: %d %q", got.status, got.body)
 	}
@@ -72,6 +72,31 @@ func TestR2(t *testing.T) {
 	}
 	if got := send(t, "GET", strings.Replace(read.URL, key, key+"x", 1), "", nil); got.status != 403 {
 		t.Errorf("another file at the same signature: %d", got.status)
+	}
+
+	// The content we were told of, and no other: an upload may be written again within its hour.
+	there, err := s.Look(ctx, key)
+	if err != nil || there == nil || there.Tag == "" {
+		t.Fatalf("%+v, %v", there, err)
+	}
+	same := address(s.Reading(ctx, key, there.Tag, time.Minute))
+	if got := send(t, "GET", same.URL, "", same.Headers); got.status != 200 || got.body != "9876543210" {
+		t.Errorf("the same content: %d %q", got.status, got.body)
+	}
+	if got := send(t, "GET", same.URL, "", nil); got.status != 403 {
+		t.Errorf("without saying which content: %d", got.status)
+	}
+	if got := send(t, "PUT", exact.URL, "9876543210", map[string]string{"content-type": "audio/mp4"}); got.status != 200 {
+		t.Errorf("the same file once more: %d", got.status)
+	}
+	if got := send(t, "GET", same.URL, "", same.Headers); got.status != 200 {
+		t.Errorf("sent twice, the same content has another tag: %d", got.status)
+	}
+	if got := send(t, "PUT", exact.URL, "0000000000", map[string]string{"content-type": "audio/mp4"}); got.status != 200 {
+		t.Errorf("another content of the same size: %d", got.status)
+	}
+	if got := send(t, "GET", same.URL, "", same.Headers); got.status != 412 {
+		t.Errorf("a file that was replaced is read: %d %q", got.status, got.body)
 	}
 
 	open := address(s.Writing(ctx, key+"-open", About{}, time.Minute)) // a video's own sound: its type is known later
@@ -123,7 +148,7 @@ func TestR2(t *testing.T) {
 		t.Errorf("%d rules, and the normalised copies are kept for %d days", len(set.Rules), days)
 	}
 
-	short := address(s.Reading(ctx, key, time.Second))
+	short := address(s.Reading(ctx, key, "", time.Second))
 	time.Sleep(3 * time.Second)
 	if got := send(t, "GET", short.URL, "", nil); got.status != 403 {
 		t.Errorf("after its time: %d", got.status)

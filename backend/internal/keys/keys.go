@@ -2,7 +2,8 @@
 //
 // Each list is a file, one line for each key: a name, a space, and the SHA-256 of the key in hex. So the file gives no key
 // away. A name may have several keys: that is how one is replaced while the other still works. The file is read at every
-// use, so a line that is added or taken out counts at once.
+// use, so a line that is added or taken out counts at once. Replace it by a whole new one (mv), and never edit it in place:
+// a worker whose line is missing for a moment is told that it is unknown, and throws away what it was about to deliver.
 package keys
 
 import (
@@ -31,10 +32,7 @@ type entry struct {
 
 // Check reads the list, for the start of the program: a broken one is a mistake of whoever set it up.
 func (l List) Check() error {
-	all, err := l.read()
-	if err == nil && len(all) == 0 {
-		err = fmt.Errorf("keys: %s has none", string(l))
-	}
+	_, err := l.read()
 	return err
 }
 
@@ -80,7 +78,13 @@ func (l List) read() ([]entry, error) {
 		}
 		all = append(all, entry{parts[0], hash})
 	}
-	return all, lines.Err()
+	if err := lines.Err(); err != nil {
+		return nil, fmt.Errorf("keys: %w", err)
+	}
+	if len(all) == 0 { // it is being written, or somebody emptied it: that is no reason to call anybody unknown
+		return nil, fmt.Errorf("keys: %s has none", string(l))
+	}
+	return all, nil
 }
 
 // wrong does not quote the line: it may be a key that somebody put there by mistake.

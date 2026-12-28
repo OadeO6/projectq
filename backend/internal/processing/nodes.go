@@ -59,12 +59,12 @@ func (s *Service) Start(ctx context.Context, node string, body []byte) (any, err
 	attempt, sign := o.Attempt.String(), signer{ctx: ctx, files: s.files}
 	switch o.Step {
 	case "prepare":
-		return contract.PrepareOrder{Step: o.Step, Attempt: attempt, Longest: s.accepts.Longest.Milliseconds(), Read: sign.read(o.Read),
+		return contract.PrepareOrder{Step: o.Step, Attempt: attempt, Longest: s.accepts.Longest.Milliseconds(), Read: sign.read(o.Read, o.Tag),
 			WriteSound: sign.write(o.Write, store.About{Type: "audio/flac"}), WriteTrack: sign.write(o.Track, store.About{})}, sign.err
 	case "recognize":
-		return contract.RecognizeOrder{Step: o.Step, Attempt: attempt, Mode: o.Mode, Duration: o.Duration, Read: sign.read(o.Read)}, sign.err
+		return contract.RecognizeOrder{Step: o.Step, Attempt: attempt, Mode: o.Mode, Duration: o.Duration, Read: sign.read(o.Read, "")}, sign.err
 	}
-	return contract.RenderOrder{Step: o.Step, Attempt: attempt, Recognition: o.Recognition.String(), Source: o.Source, Read: sign.read(o.Read),
+	return contract.RenderOrder{Step: o.Step, Attempt: attempt, Recognition: o.Recognition.String(), Source: o.Source, Read: sign.read(o.Read, ""),
 		Write: sign.write(o.Write, store.About{Type: "application/json", Cache: forGood})}, sign.err
 }
 
@@ -75,8 +75,8 @@ type signer struct {
 	err   error
 }
 
-func (s *signer) read(key string) contract.Address {
-	return s.made(s.files.Reading(s.ctx, key, fileLife))
+func (s *signer) read(key, tag string) contract.Address {
+	return s.made(s.files.Reading(s.ctx, key, tag, fileLife))
 }
 
 func (s *signer) write(key string, a store.About) contract.Address {

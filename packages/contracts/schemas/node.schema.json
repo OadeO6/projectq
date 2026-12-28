@@ -10,7 +10,7 @@
       "properties": {
         "url": { "$ref": "common.schema.json#/$defs/url" },
         "expires": { "$ref": "common.schema.json#/$defs/time" },
-        "headers": { "description": "To be sent exactly so when writing: they are part of the signature. Names in lower case.", "type": "object", "patternProperties": { "^[a-z0-9-]+$": { "type": "string" } }, "additionalProperties": false }
+        "headers": { "description": "To be sent exactly so, when reading too: they are part of the signature. Names in lower case.", "type": "object", "patternProperties": { "^[a-z0-9-]+$": { "type": "string" } }, "additionalProperties": false }
       }
     },
     "start": {

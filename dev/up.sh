@@ -71,11 +71,14 @@ listed() { printf '%s %s\n' "$1" "$(printf '%s' "$2" | sha256sum | cut -d' ' -f1
 # The backend's settings, as environment variables; the secrets as files (backend/internal/config/config.go).
 (umask 077; mkdir -p "$RUN/secrets"
 printf '%s' "$API_KEY" > "$RUN/secrets/api_key"
-listed dev "$API_KEY" > "$RUN/secrets/callers"
+listed dev "$API_KEY" > "$RUN/secrets/callers.new"
 for node in $NODES; do
   [ -s "$RUN/secrets/node_$node" ] || openssl rand -hex 32 | tr -d '\n' > "$RUN/secrets/node_$node"
   listed "$node" "$(cat "$RUN/secrets/node_$node")"
-done > "$RUN/secrets/nodes"
+done > "$RUN/secrets/nodes.new"
+# In one step each: the backend that still runs reads them at every request, and must never see half a list.
+mv "$RUN/secrets/callers.new" "$RUN/secrets/callers"
+mv "$RUN/secrets/nodes.new" "$RUN/secrets/nodes"
 printf '%s' "$DATABASE_PASSWORD" > "$RUN/secrets/database_password"
 printf '%s' "$HATCHET_CONTROL_TOKEN" > "$RUN/secrets/hatchet_control_token"
 printf '%s' "$HATCHET_WORKER_TOKEN" > "$RUN/secrets/hatchet_worker_token")

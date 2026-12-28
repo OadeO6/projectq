@@ -28,6 +28,10 @@ const (
 	batch = 100
 )
 
+// answer is how long storage may take to say whether a file is there. Its client has no limit of its own, and a loop that
+// waited for ever would keep its lock and end nobody's waiting.
+var answer = 10 * time.Second
+
 var (
 	// ErrMissing: there is no file yet.
 	ErrMissing = errors.New("the file is not in storage")
@@ -41,7 +45,8 @@ type Uploads struct {
 	jobs  *jobs.Jobs
 	files *store.Store
 	log   *slog.Logger
-	away  bool // storage did not answer in the last round
+	away  bool      // storage did not answer in the last round
+	after uuid.UUID // the last job that was looked at
 }
 
 // New prepares it; it does not look yet.
@@ -51,7 +56,9 @@ func New(pool *pgxpool.Pool, j *jobs.Jobs, files *store.Store, log *slog.Logger)
 
 // Arrived looks for the file of a job, and has it prepared when it is there.
 func (u *Uploads) Arrived(ctx context.Context, job uuid.UUID, want jobs.Expected) error {
-	there, err := u.files.Look(ctx, want.Key)
+	limited, enough := context.WithTimeout(ctx, answer)
+	defer enough()
+	there, err := u.files.Look(limited, want.Key)
 	switch {
 	case err != nil:
 		return err
@@ -60,7 +67,7 @@ func (u *Uploads) Arrived(ctx context.Context, job uuid.UUID, want jobs.Expected
 	case there.Bytes != want.Bytes || there.Type != want.Type:
 		return ErrOther
 	}
-	return u.jobs.Uploaded(ctx, job)
+	return u.jobs.Uploaded(ctx, job, there.Tag)
 }
 
 // Loop looks for the files that nobody has told us about, and ends the jobs whose file never came.
@@ -75,16 +82,16 @@ func (u *Uploads) round(ctx context.Context) db.Next {
 	return db.Next{In: every}
 }
 
-// look goes through all of them once. While storage does not answer nothing expires: the file may be there.
+// look goes through all of them once. While storage does not answer nothing expires: the file may be there. An error ends
+// the round, and the next goes on behind what brought it, so that one job cannot keep the others waiting.
 func (u *Uploads) look(ctx context.Context) error {
-	var after uuid.UUID
 	for {
-		waiting, err := u.q.JobsWithoutFile(ctx, queries.JobsWithoutFileParams{OlderThan: early.Seconds(), After: after, Most: batch})
+		waiting, err := u.q.JobsWithoutFile(ctx, queries.JobsWithoutFileParams{OlderThan: early.Seconds(), After: u.after, Most: batch})
 		if err != nil {
 			return err
 		}
 		for _, w := range waiting {
-			after = w.ID
+			u.after = w.ID
 			err := u.Arrived(ctx, w.ID, jobs.Expected{Key: w.Key, Bytes: w.Bytes, Type: w.Type})
 			if errors.Is(err, ErrMissing) || errors.Is(err, ErrOther) {
 				if err = nil; w.Age > patience.Seconds() {
@@ -96,6 +103,7 @@ func (u *Uploads) look(ctx context.Context) error {
 			}
 		}
 		if len(waiting) < batch {
+			u.after = uuid.Nil
 			return nil
 		}
 	}

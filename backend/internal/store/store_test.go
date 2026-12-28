@@ -145,11 +145,15 @@ func TestAddresses(t *testing.T) {
 	if at, err := s.Open(t.Context(), "captions/7.json", time.Minute); err != nil || !strings.Contains(at, "/dev/captions/7.json?") {
 		t.Errorf("%s, %v", at, err)
 	}
+	same, err := s.Reading(t.Context(), "uploads/7", `"abc"`, time.Minute)
+	if err != nil || same.Headers["if-match"] != `"abc"` || len(same.Headers) != 1 || !strings.Contains(same.URL, "X-Amz-SignedHeaders=host%3Bif-match") {
+		t.Errorf("one content only: %+v, %v", same, err)
+	}
 	cdn := New(config.Storage{Public: "https://files.example.com/"})
 	if at, err := cdn.Open(t.Context(), "captions/7.json", time.Minute); err != nil || at != "https://files.example.com/captions/7.json" {
 		t.Errorf("behind a CDN: %s, %v", at, err)
 	}
-	if _, err := New(config.Storage{CredentialsFile: path + "x"}).Reading(t.Context(), "x", time.Minute); err == nil {
+	if _, err := New(config.Storage{CredentialsFile: path + "x"}).Reading(t.Context(), "x", "", time.Minute); err == nil {
 		t.Error("signed without credentials")
 	}
 }

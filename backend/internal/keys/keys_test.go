@@ -52,8 +52,9 @@ func TestWho(t *testing.T) {
 		if err := list.Check(); err == nil || strings.Contains(err.Error(), "by-mistake") {
 			t.Errorf("%q: %v", wrong, err)
 		}
-		if _, err := who("Bearer one"); err == nil {
-			t.Errorf("%q let somebody in", wrong)
+		// Our fault, and never "unknown": a worker that hears that throws away what it was about to deliver.
+		if _, err := who("Bearer one"); err == nil || errors.Is(err, ErrUnknown) {
+			t.Errorf("%q: %v", wrong, err)
 		}
 	}
 }

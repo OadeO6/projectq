@@ -58,7 +58,7 @@ The first version of this record chose plain `net/http`, with no framework, and 
 ## What M1 found (2026-12-28)
 
 - **The request check calls kin-openapi itself**, about 30 lines, instead of oapi-codegen's middleware: that one brings a second router to find what chi has found already, and its answers repeat the schema and what was sent. Ours names the place and the rule.
-- **The live stream is written by hand** behind the generated interface: the generated answer copies from a reader and knows nothing of signs of life, of a server that stops, or of a request that wants only the head. Go's `ReadTimeout` would also end it after 30 s, because it goes on counting while a handler answers: the stream lifts it for itself.
+- **The live stream is written by hand** behind the generated interface: the generated answer copies from a reader and knows nothing of signs of life, of a server that stops, or of a request that wants only the head. (Go's `ReadTimeout` does not end it: the server lifts that limit once a request is read. We first wrote here that it does; the review looked it up.)
 - **A stream looks at its job every half second** instead of waiting for a signal of Postgres: `NOTIFY` makes commits wait for one another (`../data-model.md`), and the question is a read by key.
 
 ## Python (the engine, the contracts, the workers)

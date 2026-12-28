@@ -152,7 +152,7 @@ func (r *rush) caller(ctx context.Context, i int, g *rand.Rand) {
 			}
 			r.note("conflict")
 		}
-		if err := r.j.Uploaded(ctx, job); err != nil && ctx.Err() == nil {
+		if err := r.j.Uploaded(ctx, job, "tag"); err != nil && ctx.Err() == nil {
 			r.t.Errorf("uploaded: %v", err)
 		}
 		r.stay(ctx, job, g.Float64() < .25, g)

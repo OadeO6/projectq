@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"time"
 
@@ -40,29 +41,38 @@ type Created struct {
 	New    bool
 }
 
+// Find is the job that this very request made before. ErrUnknown: none.
+func (j *Jobs) Find(ctx context.Context, r Request) (Created, error) {
+	return find(ctx, queries.New(j.pool), r)
+}
+
+func find(ctx context.Context, q *queries.Queries, r Request) (Created, error) {
+	old, err := found(q.JobByKey(ctx, queries.JobByKeyParams{Product: r.Product, IdempotencyKey: r.IdempotencyKey}))
+	if err != nil {
+		return Created{}, err
+	}
+	if !reflect.DeepEqual(asked(old), r) {
+		return Created{}, ErrConflict
+	}
+	again := Created{Job: old.Job.ID}
+	if r.File != nil { // otherwise the upload it may have by now is another job's
+		again.Upload = old.Job.Upload
+	}
+	return again, nil
+}
+
 // Create stores a job. The same key with the same request gives the same job; with another one, ErrConflict.
 func (j *Jobs) Create(ctx context.Context, r Request) (Created, error) {
 	return inTx(ctx, j, func(q *queries.Queries) (Created, error) {
-		old, err := maybe(q.JobByKey(ctx, queries.JobByKeyParams{Product: r.Product, IdempotencyKey: r.IdempotencyKey}))
-		if err != nil {
-			return Created{}, err
+		if old, err := find(ctx, q, r); !errors.Is(err, ErrUnknown) {
+			return old, err
 		}
-		if old != nil {
-			if !reflect.DeepEqual(asked(*old), r) {
-				return Created{}, ErrConflict
-			}
-			again := Created{Job: old.Job.ID}
-			if r.File != nil { // otherwise the upload it may have by now is another job's
-				again.Upload = old.Job.Upload
-			}
-			return again, nil
-		}
-
 		if runsOn(r.Mode, r.AllowOtherMode, j.gpu) == "gpu" && !j.gpu {
 			return Created{}, ErrMode
 		}
 		var audio queries.Audio
 		var upload *uuid.UUID
+		var err error
 		state := "waiting_for_upload"
 		if r.File != nil {
 			id, err := q.NewID(ctx)
@@ -114,11 +124,14 @@ func asked(s queries.JobByKeyRow) Request {
 }
 
 // Uploaded says that a job's file is in storage; whoever calls has looked. It is prepared next. Said twice, or for a job
-// that has ended meanwhile, it changes nothing.
-func (j *Jobs) Uploaded(ctx context.Context, id uuid.UUID) error {
+// that has ended meanwhile, it changes nothing. tag is what storage calls the file's content: only that is read from now on.
+func (j *Jobs) Uploaded(ctx context.Context, id uuid.UUID, tag string) error {
 	_, err := inTx(ctx, j, func(q *queries.Queries) (struct{}, error) {
 		job, err := found(q.LockJob(ctx, id))
 		if err != nil || job.State != "waiting_for_upload" {
+			return struct{}{}, err
+		}
+		if err := q.UploadArrived(ctx, queries.UploadArrivedParams{ID: *job.Upload, Tag: tag}); err != nil {
 			return struct{}{}, err
 		}
 		if err := q.JobUploaded(ctx, id); err != nil {

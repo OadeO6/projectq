@@ -177,7 +177,11 @@
         "operationId": "startAttempt",
         "summary": "Begin a Dispatch",
         "description": "Takes a `start`. The same key again gives the same Attempt, with new addresses.",
-        "security": [],
+        "security": [
+          {
+            "node": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -220,7 +224,11 @@
         "operationId": "reportProgress",
         "summary": "Say where it is",
         "description": "Takes a `progress`, at least every 30 s.",
-        "security": [],
+        "security": [
+          {
+            "node": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -274,7 +282,11 @@
         "operationId": "reportResult",
         "summary": "Deliver the result",
         "description": "Takes a `prepare_result`, `recognize_result` or `render_result`. Sent again, it gets the same answer.",
-        "security": [],
+        "security": [
+          {
+            "node": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -328,7 +340,11 @@
         "operationId": "reportFailure",
         "summary": "End without a result",
         "description": "Takes a `failure`.",
-        "security": [],
+        "security": [
+          {
+            "node": []
+          }
+        ],
         "parameters": [
           {
             "name": "id",
@@ -427,6 +443,13 @@
           }
         },
         "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "node": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The key of a node, not the API's."
       }
     }
   }
