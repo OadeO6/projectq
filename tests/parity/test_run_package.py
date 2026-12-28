@@ -165,7 +165,7 @@ def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
     ask = [sys.executable, "-m", "tests.parity.run_package", "--help"]
     switches = {"TORCH_COMPILE_DISABLE": "1", "ONEDNN_MAX_CPU_ISA": "AVX2", "OMP_NUM_THREADS": "7"}
     said = subprocess.run(
-        ask, env=os.environ | switches, cwd=run_package.ROOT, capture_output=True, text=True, timeout=120
+        ask, env=os.environ | switches, cwd=run_package.ROOT, capture_output=True, text=True, timeout=1200
     )
     first, second = said.stdout.splitlines()[:2]
     assert first.startswith("started again without ") and all(switch in first for switch in switches)

@@ -2,9 +2,9 @@
 
 import fcntl
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 import pytest
 
@@ -30,6 +30,22 @@ def alone() -> Iterator[TextIO]:
 
         eventually("no other test run, nor a worker it left behind, uses this setup", mine, 120)
         yield lock
+
+
+@pytest.fixture
+def start(alone: TextIO) -> Iterator[Callable[..., Any]]:
+    """Starts nodes that the running backend knows (tests/test_path.py, `node`), and ends them whatever happens."""
+    from tests.test_path import node  # not above: pytest looks into this file before it can explain that one's failures
+
+    made: list[Any] = []
+
+    def started(name: str, folder: Path, **more: Any) -> Any:
+        made.append(node(name, folder, **more))
+        return made[-1]
+
+    yield started
+    for one in reversed(made):
+        one.end()
 
 
 @pytest.fixture(scope="session")
