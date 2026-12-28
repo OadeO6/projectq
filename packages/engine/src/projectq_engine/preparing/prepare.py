@@ -15,7 +15,7 @@ from projectq_engine.preparing.tools import RATE
 Samples = NDArray[np.int16]
 
 _SLACK = 0.05
-"""Seconds by which a sound may miss the length of its edit: a block of HE-AAC is 46 ms."""
+"""Seconds by which a sound may miss the clock of its file, and the length of its edit: a block of HE-AAC is 46 ms."""
 _SECOND_CHANNEL_TURNED = "pan=mono|c0=0.5*c0-0.5*c1"
 
 
@@ -80,22 +80,37 @@ def _read_through(file: Path) -> int:
 
 
 def _decode(file: Path, declared: Declared, turned: bool, most: int) -> Samples:
-    mix = [_SECOND_CHANNEL_TURNED] if turned else []
-    samples = _samples(file, declared.sound.stream, most, mix)
-    silence, edit = 0, declared.edit
-    if edit and abs(len(samples) / RATE - edit.seconds) > _SLACK:  # ffmpeg has not followed the edit list
-        cut = f"atrim=start_sample={edit.start}:end_sample={edit.start + edit.length},asetpts=PTS-STARTPTS"
-        samples = _samples(file, declared.sound.stream, most, [cut, *mix], "-ignore_editlist", "1")
+    stream, edit, silence = declared.sound.stream, declared.edit, 0
+    how = [*([_SECOND_CHANNEL_TURNED] if turned else []), _by_the_clock(most)]
+    # We follow an edit list ourselves where ffmpeg does not, and always beside a silence: there it cuts whole blocks.
+    samples = np.empty(0, np.int16)
+    if not edit or edit.silence <= _SLACK:
+        samples = _samples(file, stream, most, how)
+    if edit and abs(len(samples) / RATE - edit.seconds) > _SLACK:
+        cut = f"atrim=start_pts={edit.start}:end_pts={edit.start + edit.length},asetpts=PTS-{edit.start}"
+        samples = _samples(file, stream, most, [cut, *how], "-ignore_editlist", "1")
         silence = round(edit.silence * RATE)
     if silence + len(samples) > most:  # asked before the silence is made: a small file may declare days of it
         raise refused("too_long")
     return np.concatenate([np.zeros(silence, samples.dtype), samples]) if silence else samples
 
 
+def _by_the_clock(most: int) -> str:
+    """ffmpeg's filters that keep each sample at its time in the file, as a player does. By itself ffmpeg leaves out the
+    silence before a sound that begins late, and that of a piece that is missing, and every word after it would come too
+    early.
+
+    The clock only goes forwards: where the file sets it back, nothing is cut away. And no jump is longer than `most`,
+    which is too long already: ffmpeg makes the silence in memory, and a small file may ask for days of it.
+    """
+    forwards = rf"asetpts=st(0\,min(max(PTS\,ld(0))\,ld(0)+{most})+NB_SAMPLES)-NB_SAMPLES"
+    filled = f"aresample=async=1:min_comp={_SLACK}:min_hard_comp={_SLACK}:first_pts=0"
+    return f"aresample={RATE},aformat=sample_fmts=s16:channel_layouts=mono,{forwards},{filled}"
+
+
 def _samples(file: Path, stream: int, most: int, filters: list[str], *before: str) -> Samples:
     """One more than `most` when there are more."""
-    how = ["-af", ",".join(filters)] if filters else []
-    samples = np.frombuffer(tools.decode(file, stream, most + 1, *how, before=before), "<i2")
+    samples = np.frombuffer(tools.decode(file, stream, most + 1, "-af", ",".join(filters), before=before), "<i2")
     if not len(samples):
         raise refused("no_audio_samples")
     if len(samples) < RATE // 10:

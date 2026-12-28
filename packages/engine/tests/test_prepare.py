@@ -37,9 +37,22 @@ def prepared(file: Path, longest: int = HOUR) -> Prepared:
     return prepare(file, file.with_name("sound"), file.with_name("track"), longest)
 
 
-def late_video(file: Path, seconds: str, voice: str = VOICE) -> Path:
+def late_video(file: Path, seconds: str, voice: str = VOICE, *how: str) -> Path:
     late = ("-itsoffset", seconds, "-f", "lavfi", "-i", f"aevalsrc={voice}:duration=2:sample_rate=44100")
-    return make(file, *PICTURE, *late, "-map", "1:v", "-map", "2:a", "-c:v", "mpeg4", "-c:a", "aac")
+    codecs = ("-c:v", "libvpx", "-c:a", "libopus") if file.suffix == ".webm" else ("-c:v", "mpeg4", "-c:a", "aac")
+    return make(file, *PICTURE, *late, "-map", "1:v", "-map", "2:a", *codecs, *how)
+
+
+def begins(file: Path) -> int:
+    """Where the voice in what the engine hears of a file begins, in samples."""
+    prepared(file)
+    return int(np.argmax(np.abs(samples(file.with_name("sound"))) > 1000))
+
+
+def with_its_clock(file: Path, time: str) -> Path:
+    """6 s of a voice in 300 packets, with another time on each: ffmpeg's formula for it, where N is the packet's number
+    and PTS its time by now."""
+    return make(file, "-c:a", "libopus", "-bsf:a", f"setts=pts='{time}':dts='{time}'", seconds=6)
 
 
 def refusal(file: Path, longest: int = HOUR) -> EngineError:
@@ -188,8 +201,10 @@ def test_of_several_sounds_the_one_that_ffmpeg_takes_is_heard(tmp_path: Path, so
     """And measured, and copied."""
     video = several(tmp_path / "video.mkv", sounds)
     made = prepared(video)
-    heard = samples(tmp_path / "sound")
-    assert np.array_equal(heard, samples(video)) and np.array_equal(heard, samples(tmp_path / "track"))
+    heard, by_itself = samples(tmp_path / "sound"), samples(video)
+    late = 160_000 if "for long" in sounds else 0  # ffmpeg by itself leaves out the silence before it
+    assert not heard[:late].any() and np.array_equal(heard[late:], by_itself)
+    assert np.array_equal(by_itself, samples(tmp_path / "track"))
     assert made.warnings == () and np.abs(heard).max() > 1000
 
 
@@ -296,14 +311,44 @@ def test_a_cover_makes_no_video(tmp_path: Path) -> None:
     assert prepared(song).track is None and not (tmp_path / "track").exists()
 
 
-def test_sound_that_begins_late_is_heard_when_it_is_played(tmp_path: Path) -> None:
-    """ffmpeg leaves the silence out, and each word would come too early."""
-    begins = []
+IN_PIECES = ("-movflags", "frag_keyframe+empty_moov")
+
+
+@pytest.mark.parametrize(("name", "how"), [("v.mp4", ()), ("v.mp4", IN_PIECES), ("v.mkv", ()), ("v.webm", ())])
+def test_sound_that_begins_late_is_heard_when_it_is_played(tmp_path: Path, name: str, how: tuple[str, ...]) -> None:
+    """ffmpeg leaves the silence out, and each word would come too early. Held against the first picture: some files
+    begin it a block of sound later, to have room for what the encoder puts before the sound."""
+    after_the_picture = []
     for late in ("0", "0.2", "1.5"):
-        assert prepared(late_video(tmp_path / "video.mp4", late)).warnings == ()
-        begins.append(int(np.argmax(np.abs(samples(tmp_path / "sound")) > 1000)))
-    at_once, soon, later = begins
-    assert abs(soon - at_once - 3_200) <= 16 and abs(later - at_once - 24_000) <= 16, "a video counts in milliseconds"
+        video = late_video(tmp_path / name, late, VOICE, *how)
+        ask = ["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=start_time", "-of", "csv=p=0"]
+        picture = float(subprocess.run([*ask, str(video)], check=True, capture_output=True, text=True).stdout)
+        after_the_picture.append(begins(video) - picture * 16_000)
+    at_once, soon, later = after_the_picture
+    assert abs(soon - at_once - 3_200) <= 32 and abs(later - at_once - 24_000) <= 32, "a video counts in milliseconds"
+
+
+def test_so_is_what_comes_after_a_piece_that_is_missing(tmp_path: Path) -> None:
+    """A recorder that was interrupted, or a line that was: the third and fourth second are not there."""
+    made = prepared(with_its_clock(tmp_path / "gap.webm", "if(gte(N,100),PTS+2/TB,PTS)"))
+    heard = np.abs(samples(tmp_path / "sound"))
+    assert abs(made.duration - 8000) <= 20 and made.warnings == ()
+    assert heard[16_000:32_000].max() > 1000 and heard[64_500:].max() > 1000
+    assert heard[33_000:63_500].max() < 10, "from 2 to 4 s"
+
+
+@pytest.mark.parametrize(
+    "time",
+    [
+        "PTS+mod(N,3)*0.004/TB",  # it trembles, as that of a browser's recorder does
+        "if(gte(N,150),PTS-2.5/TB,PTS)",  # it is set back in the middle
+        "PTS*0.9",  # it is slower than the sound
+    ],
+)
+def test_a_clock_that_is_wrong_takes_nothing_away(tmp_path: Path, time: str) -> None:
+    file = with_its_clock(tmp_path / "song.mkv", time)
+    assert prepared(file).duration == 6000
+    assert np.array_equal(samples(tmp_path / "sound"), samples(file)), "just what ffmpeg makes of it by itself"
 
 
 def test_so_it_is_in_a_file_that_broke_off_at_its_very_end(tmp_path: Path) -> None:
@@ -707,7 +752,13 @@ def test_a_short_file_asks_for_no_more_memory_than_its_sound(tmp_path: Path) -> 
     assert prepared(make(tmp_path / "song.wav"), longest=10**12).duration == 2000
 
 
-def test_silence_that_is_only_declared_is_never_made(tmp_path: Path) -> None:
-    video = late_video(tmp_path / "video.mp4", "4000000")
+@pytest.mark.parametrize("name", ["video.mp4", "video.mkv"])
+def test_silence_that_is_only_declared_is_never_made(tmp_path: Path, name: str) -> None:
+    video = late_video(tmp_path / name, "4000000")
     assert video.stat().st_size < 100_000, "and it asks for 128 GB of silence"
     assert refusal(video).code == "too_long"
+
+
+def test_nor_when_it_is_declared_again_and_again(tmp_path: Path) -> None:
+    file = with_its_clock(tmp_path / "song.mkv", "PTS+N*100/TB")
+    assert refusal(file, longest=600_000).code == "too_long"
