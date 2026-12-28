@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
@@ -90,5 +91,14 @@ func TestShown(t *testing.T) {
 		if public, retryable := shown(c.code, c.again); public != c.public || retryable != c.retryable {
 			t.Errorf("%s: %s %t, want %s %t", c.code, public, retryable, c.public, c.retryable)
 		}
+	}
+}
+
+// A worker reports at least every 30 s while a task runs (docs/system-design.md; its own tests hold it to that). Several may
+// come late on a slow server, and it is still at work.
+func TestANodeIsNotSilentBecauseAFewReportsAreLate(t *testing.T) {
+	const report = 30 * time.Second
+	if late := Silence / report; late < 4 {
+		t.Errorf("a node counts as silent after %d reports that did not come", late)
 	}
 }
