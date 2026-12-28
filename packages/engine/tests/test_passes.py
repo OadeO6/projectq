@@ -20,7 +20,7 @@ from projectq_engine.listening.passes.room import with_half_read_words
 from projectq_engine.listening.passes.sung import with_sung_words
 from projectq_engine.listening.passes.units import with_whole_units
 from projectq_engine.listening.recited import recited
-from projectq_engine.listening.words import EDGES, GAPS, LEAPS, READ, SUNG, UNITS, Word
+from projectq_engine.listening.words import EDGES, GAPS, LEAPS, READ, SEARCH, SUNG, UNITS, Word
 from voices import Answers, Voice, letters, places
 
 
@@ -47,23 +47,68 @@ def at_the_times_of(words: Sequence[Word], said: Sequence[Word], within: float =
     )
 
 
+# What several passes ask
+
+
+@pytest.mark.parametrize(
+    ("breath", "apart", "beside"), [(0, 0.5, True), (0.4, 0.5, False), (0, 9, False)], ids=["at once", "breath", "far"]
+)
+@pytest.mark.parametrize("earlier", [True, False])
+def test_a_word_is_said_twice_only_with_a_breath_between(
+    tables: Tables, earlier: bool, breath: float, apart: float, beside: bool
+) -> None:
+    voice, word = Voice(tables), tables.quran.start[(36, 12)]
+    if earlier:
+        voice.words([word]).hold(apart)
+        if breath:
+            voice.pause(breath)
+    start = voice.now
+    voice.hold(1)
+    end = voice.now
+    if not earlier:
+        if breath:
+            voice.pause(breath)
+        voice.hold(apart).words([word])
+    recording = Recording(tables, voice.heard, Answers(voice), [])
+    assert recording.said_beside([word], voice.said, start, end) is beside
+    assert not recording.said_beside([word + 1], voice.said, start, end)
+
+
 # leaps
 
 
-@pytest.mark.parametrize("breath", [False, True])
-def test_a_leap_back_without_a_breath_is_the_words_that_were_missed(tables: Tables, breath: bool) -> None:
+@pytest.mark.parametrize(
+    ("words", "breath", "held", "to", "mended"),
+    [
+        (1, 0, 0, (36, 11, 1), True),
+        (3, 0, 0, (36, 11, 1), True),
+        (1, 0.5, 0, (36, 11, 1), False),  # after a breath he may go back
+        (4, 0, 0, (36, 11, 1), False),  # so many words are no slip of the search
+        (1, 0, 3.2, (36, 11, 1), False),  # too far from the word before
+        (1, 0, 0, (36, 12, 10), False),  # a leap on
+    ],
+)
+def test_a_short_leap_back_without_a_breath_is_the_words_that_were_missed(
+    tables: Tables, words: int, breath: float, held: float, to: tuple[int, int, int], mended: bool
+) -> None:
     voice = Voice(tables).verse(36, 12, 1, 3)
     if breath:
-        voice.pause(0.5)
-    voice.verse(36, 12, 4)
-    words = list(voice.said)
-    words[3] = replace(words[3], number=tables.quran.start[(36, 11)])  # it leaps back
-    found = after(without_leaps, voice, words)
-    if breath:
-        assert [word.number for word in found] == [word.number for word in words]
-    else:
+        voice.pause(breath)
+    voice.hold(held).verse(36, 12, 4)
+    given = list(voice.said)
+    first = tables.quran.start[to[:2]] + to[2] - 1
+    given[3 : 3 + words] = [replace(word, number=first + n) for n, word in enumerate(given[3 : 3 + words])]
+    found = after(without_leaps, voice, given)
+    if mended:
         assert places(voice, found) == places(voice, voice.said)
-        assert at_the_times_of(new(found, LEAPS), [voice.said[3]])
+        assert at_the_times_of(new(found, LEAPS), voice.said[3 : 3 + words])
+    else:
+        assert [word.number for word in found] == [word.number for word in given]
+
+
+def test_a_leap_back_that_is_heard_stays(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 3).verse(36, 11, 1, 1).verse(36, 12, 5)
+    assert places(voice, after(without_leaps, voice, voice.said)) == places(voice, voice.said)
 
 
 # gaps
@@ -79,6 +124,33 @@ def test_a_clause_that_is_said_again_is_found(tables: Tables) -> None:
 def test_nothing_is_found_where_nothing_is_said(tables: Tables) -> None:
     voice = Voice(tables).verse(36, 12, 1, 6).pause(0.5).talk("مرحبا بكم").hold(1).pause(0.5).verse(36, 12, 7)
     assert places(voice, after(with_words_in_gaps, voice, voice.said)) == places(voice, voice.said)
+
+
+def test_a_sound_after_a_pause_belongs_to_the_word_that_follows(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 6).pause(0.5)
+    begins = voice.now
+    voice.hold(0.8).verse(36, 12, 3, 6).pause(0.5).verse(36, 12, 7)
+    (first, *_) = new(after(with_words_in_gaps, voice, without(voice, 6, 7, 8, 9)), GAPS)
+    assert first.number == voice.said[6].number and first.start == pytest.approx(begins, abs=0.05)
+
+
+def test_weak_words_of_a_long_stretch_are_found_between_its_dips(tables: Tables) -> None:
+    """In four seconds and more any letters find a place, so there words must be clearer than these."""
+    for dip, there in ((0.16, True), (0, False)):
+        voice = Voice(tables).verse(36, 12, 1, 6).pause(0.5).hold(3)
+        if dip:
+            voice.pause(dip)
+        voice.verse(36, 12, 3, 6, clear=0.08).pause(0.5).verse(36, 12, 7)
+        found = after(with_words_in_gaps, voice, without(voice, 6, 7, 8, 9))
+        assert bool(new(found, GAPS)) is there
+
+
+def test_who_found_a_word_first_is_forgotten_but_not_that_it_is_of_a_formula(tables: Tables) -> None:
+    voice = Voice(tables).formula("istiadha").formula("basmala").verse(36, 12)
+    given = [replace(word, by=LEAPS) for word in voice.said]
+    found = after(with_words_in_gaps, voice, given)
+    # The two formulas are one passage when one follows the other at once, and have the name of the first.
+    assert [word.by for word in found[:9]] == ["istiadha"] * 9 and {word.by for word in found[9:]} == {SEARCH}
 
 
 def test_words_are_found_in_four_stretches_of_a_recording(tables: Tables) -> None:
@@ -112,6 +184,34 @@ def test_what_is_read_far_from_all_others_must_be_heard_by_the_main_model_too(ta
         assert ("36:20:" in places(voice, found)) is there
 
 
+def test_words_that_are_read_must_have_the_time_that_they_need(tables: Tables) -> None:
+    read = " ".join(letters(tables.quran.words[n]) for n in tables.quran.numbers((36, 12))[5:9])
+    for seconds, there in ((1, False), (2.5, True)):
+        voice = Voice(tables).verse(36, 12, 1, 5).pause(0.6).hold(seconds).pause(0.6).verse(36, 12, 10)
+        found = new(after(with_read_words, voice, voice.said, reads=read), READ)
+        assert [word.number for word in found] == ([*tables.quran.numbers((36, 12))[5:9]] if there else [])
+
+
+def test_the_reading_model_is_asked_24_times_in_ten_minutes(tables: Tables) -> None:
+    voice = Voice(tables)
+    for _ in range(26):
+        voice.verse(36, 12, 1, 1).pause(0.5).hold(1).pause(0.5)
+    asked = Answers(voice, reads="x")
+    with_read_words([replace(word) for word in voice.said], Recording(tables, voice.heard, asked, voice.said))
+    assert asked.times["reading"] == 24
+
+
+def test_the_word_before_what_is_read_is_there_if_its_letters_are(tables: Tables) -> None:
+    """The reading model garbles the first word of what it reads. Its letters show that there is one, and the main model
+    must find it in the sound."""
+    numbers = tables.quran.numbers((36, 12))
+    garbled = "ظ" * len(tables.writing.letters(numbers[5]))
+    read = " ".join([garbled, *(letters(tables.quran.words[n]) for n in numbers[6:9])])
+    voice = Voice(tables).verse(36, 12, 1, 5).pause(0.6).verse(36, 12, 6, 9).pause(0.6).verse(36, 12, 10)
+    found = after(with_read_words, voice, without(voice, 5, 6, 7, 8), reads=read)
+    assert at_the_times_of(new(found, READ), voice.said[5:9], 0.3)
+
+
 # units
 
 
@@ -131,6 +231,36 @@ def test_the_word_that_is_missing_at_the_edge_of_a_unit_is_added(tables: Tables,
     assert at_the_times_of(new(found, UNITS), [voice.said[missing]], 0.2)
     (gave_back,) = [word for word in found if word.number == beside.number]
     assert at_the_times_of([gave_back], [beside], 0.2)
+
+
+def test_in_noise_a_word_that_is_read_stands_beside_the_others(tables: Tables) -> None:
+    """Its letters are too weak to say where it is. It gets the room, or some of the time of the word beside it. But if
+    a short sound stands alone next to it, the word is there."""
+    for alone in (False, True):
+        voice = Voice(tables).verse(36, 11).pause(0.6)
+        if alone:
+            voice.hold(0.8).pause(0.6)
+        voice.words(tables.quran.numbers((36, 12))[:1], clear=0).verse(36, 12, 2)
+        missing = tables.quran.length[(36, 11)]
+        whole = " ".join(letters(tables.quran.words[n]) for n in tables.quran.numbers((36, 12)))
+        found = after(with_whole_units, voice, without(voice, missing), reads=whole)
+        assert [word.number for word in new(found, UNITS)] == ([] if alone else [voice.said[missing].number])
+
+
+def test_a_word_that_was_read_of_a_longer_stretch_goes_if_the_unit_does_not_have_it(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 6).hold(0.6).pause(0.6).verse(36, 13)
+    end = voice.said[5].end
+    given = [*voice.said, Word(voice.said[5].number + 1, end + 0.1, end + 0.5, READ)]
+    assert places(voice, after(with_whole_units, voice, given)) == places(voice, voice.said)
+
+
+def test_a_word_that_the_recording_cuts_in_half_is_known_by_the_reading_alone(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 6).hold(0.2)
+    read = " ".join(letters(tables.quran.words[n]) for n in tables.quran.numbers((36, 12))[:7])
+    found = new(after(with_whole_units, voice, voice.said, reads=read), UNITS)
+    assert [word.number for word in found] == [voice.said[5].number + 1]
+    later = Voice(tables).verse(36, 12, 1, 6).hold(0.2).pause(2)
+    assert new(after(with_whole_units, later, later.said, reads=read), UNITS) == []
 
 
 def test_a_reading_that_says_the_same_changes_nothing(tables: Tables) -> None:
@@ -165,6 +295,12 @@ def test_a_word_alone_between_two_breaths_is_found_if_it_is_read(tables: Tables)
     assert places(voice, after(with_words_alone, voice, words, reads="مرحبا بكم")) == places(voice, words)
 
 
+def test_a_word_alone_after_a_breath_goes_on_from_the_one_before(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 20, 1, 3).pause(0.5).verse(36, 20, 4, 4)
+    found = after(with_words_alone, voice, without(voice, 3))
+    assert at_the_times_of(new(found, UNITS), [voice.said[3]])
+
+
 # room
 
 
@@ -179,6 +315,13 @@ def test_a_word_that_is_half_read_is_added_where_there_is_room_for_it(tables: Ta
     assert places(voice, after(with_half_read_words, voice, words, reads=unread)) == places(voice, words)
 
 
+def test_a_word_that_is_half_read_must_be_heard_too(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 20, 1, 5).hold(0.7).pause(0.6)
+    whole = [letters(tables.quran.words[word.number]) for word in voice.said]
+    half = " ".join([*whole, letters(tables.quran.words[voice.said[-1].number + 1])[:3]])
+    assert places(voice, after(with_half_read_words, voice, voice.said, reads=half)) == places(voice, voice.said)
+
+
 # sung
 
 
@@ -189,6 +332,25 @@ def test_words_of_a_long_sung_stretch_are_found_by_how_far_they_stand_out(tables
     found = after(with_sung_words, voice, words)
     assert places(voice, found) == places(voice, voice.said)
     assert at_the_times_of(new(found, SUNG), voice.said[5:9], 0.3)
+
+
+@pytest.mark.parametrize("breath", [True, False])
+def test_what_is_sung_right_before_the_same_words_is_not_said_twice(tables: Tables, breath: bool) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 5).pause(0.6).verse(36, 12, 6, 9, clear=0.05)
+    if breath:
+        voice.pause(0.6)
+    voice.verse(36, 12, 6, 9)
+    assert bool(new(after(with_sung_words, voice, without(voice, 5, 6, 7, 8)), SUNG)) is breath
+
+
+@pytest.mark.parametrize(("apart", "there"), [(0.6, True), (4, False)])
+def test_what_only_the_second_model_hears_must_be_near_the_others(tables: Tables, apart: float, there: bool) -> None:
+    def recitation(clear: float) -> Voice:
+        return Voice(tables).verse(36, 12, 1, 5).pause(apart).verse(36, 12, 6, 9, clear=clear).pause(0.6)
+
+    voice = recitation(0)
+    found = after(with_sung_words, voice, without(voice, 5, 6, 7, 8), second=recitation(0.9))
+    assert bool(new(found, SUNG)) is there
 
 
 def test_a_long_sound_without_letters_gets_no_words(tables: Tables) -> None:
@@ -206,6 +368,14 @@ def test_the_beginning_of_the_first_surah_alone_must_be_read(tables: Tables, rea
     assert ("1:2:1-1" in places(voice, found)) is stays
 
 
+def test_only_the_word_that_the_search_put_after_a_basmala_is_doubted(tables: Tables) -> None:
+    voice = Voice(tables).verse(1, 1).pause(0.6).verse(1, 2, 1, 1).pause(1).verse(36, 2)
+    read = [replace(word, by=READ) for word in voice.said]
+    assert places(voice, after(without_lone_fatiha, voice, read, reads="حم")) == places(voice, voice.said)
+    alone = Voice(tables).verse(1, 2, 1, 1).pause(1).verse(36, 2)
+    assert places(alone, after(without_lone_fatiha, alone, alone.said, reads="حم")) == places(alone, alone.said)
+
+
 def test_the_first_surah_that_goes_on_is_not_doubted(tables: Tables) -> None:
     voice = Voice(tables).verse(1, 1).pause(0.6).verse(1, 2)
     assert places(voice, after(without_lone_fatiha, voice, voice.said, reads="حم")) == places(voice, voice.said)
@@ -219,6 +389,18 @@ def test_what_is_missing_between_two_passages_is_filled_in(tables: Tables) -> No
     found = after(with_edges_complete, voice, without(voice, 4, 5))
     assert places(voice, found) == places(voice, voice.said)
     assert at_the_times_of(new(found, EDGES), voice.said[4:6])
+
+
+@pytest.mark.parametrize("why", ["read", "no sound"])
+def test_nothing_is_filled_in_beside_what_was_read_or_without_a_sound(tables: Tables, why: str) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 5)
+    if why == "no sound":
+        voice.pause(1).verse(36, 12, 8)
+        given = voice.said
+    else:
+        voice.words(tables.quran.numbers((36, 12))[5:7], clear=0).verse(36, 12, 8)
+        given = [replace(word, by=READ) if n == 4 else word for n, word in enumerate(voice.said) if n not in (5, 6)]
+    assert not new(after(with_edges_complete, voice, given), EDGES)
 
 
 @pytest.mark.parametrize(("reads", "there"), [("", True), ("مرحبا بكم في هذا", False)])
