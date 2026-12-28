@@ -58,9 +58,11 @@ class Kept:
     def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool], loading: float) -> None:
         """loading: seconds that it may take to load."""
         self.name, self._begin, self._is_ready, self._loading = name, begin, ready, loading
-        self._process: Process | None = None
+        # Each is written by one thread only, and names its process: whoever is held up cannot speak of the next one.
+        self._loaded: Process | None = None  # by the thread that keeps it
+        self._stopped: Process | None = None  # by the one that asks
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
-        self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
+        self._asking, self._numbers = Lock(), itertools.count(1)
         self._began: float | None = None  # when the one that loads was started
         self._failed = 0  # so many in a row ended before they were loaded
         self._failed_since: float | None = None  # when they were too many
@@ -68,7 +70,12 @@ class Kept:
         Thread(target=self._keep, name=name, daemon=True).start()
 
     def loaded(self) -> bool:
-        return self._ready.is_set()
+        return self._there() is not None
+
+    def _there(self) -> Process | None:
+        """The one that can be asked."""
+        process = self._loaded
+        return None if process is self._stopped else process
 
     def gone_since(self) -> float | None:
         """Since when it is not loaded and one that loads is not to be expected; None: it is, or it may still come. On a
@@ -92,15 +99,15 @@ class Kept:
         while not self._asking.acquire(timeout=_POLL):
             look()
         try:
-            while not self._ready.wait(_POLL):
+            while (process := self._there()) is None:
                 look()
-            return self._ask(question | {"id": next(self._numbers)}, stop)
+                stop.wait(_POLL)
+            return self._ask(process, question | {"id": next(self._numbers)}, stop)
         finally:
             self._asking.release()
 
-    def _ask(self, question: Said, stop: Event) -> Said:
-        process = self._process
-        assert process is not None and process.stdin is not None
+    def _ask(self, process: Process, question: Said, stop: Event) -> Said:
+        assert process.stdin is not None
         while not self._said.empty():  # what an earlier question left behind
             self._said.get_nowait()
         asked, before = time.monotonic(), worked(process)
@@ -120,7 +127,7 @@ class Kept:
         while True:
             if stop.is_set():
                 note("an engine is stopped")
-                self._ready.clear()
+                self._stopped = process
                 kill(process)
                 raise Stopped
             try:
@@ -143,7 +150,6 @@ class Kept:
             self._began, self._failed = None, 0 if loaded else self._failed + 1
             if self._failed == FAILED:
                 self._failed_since = time.monotonic()
-            self._ready.clear()
             self._said.put(None)
             if loaded:
                 self._pause = 1.0
@@ -155,11 +161,11 @@ class Kept:
         """From its start to its end. Was it ever loaded?"""
         began = self._began = time.monotonic()
         loaded = False
-        process = self._process = self._begin()
+        process = self._begin()
         last: deque[str] = deque(maxlen=5)
         beside = Thread(target=lambda: last.extend(process.stderr or ()), daemon=True)
-        beside.start()
         try:
+            beside.start()
             assert process.stdout is not None
             for line in process.stdout:
                 said = _answer(line)
@@ -172,12 +178,13 @@ class Kept:
                     log.info("an engine is loaded", extra={"engine": self.name, "took": took})
                     loaded, self._failed, self._failed_since = True, 0, None
                     self._began = None  # it loads no more: when it is stopped, one that loads is to be expected
-                    self._ready.set()
+                    self._loaded = process
         finally:
-            self._ready.clear()
+            self._loaded = None
             status = _status(process)
             kill(process)  # whatever it had started, too
-            beside.join(1)
+            if beside.ident is not None:
+                beside.join(1)
             _close(process)
         more = {"engine": self.name, "status": status, "loaded": loaded, "said": [line.strip()[:300] for line in last]}
         log.warning("an engine ended", extra=more)

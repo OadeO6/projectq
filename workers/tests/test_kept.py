@@ -2,12 +2,14 @@
 
 import logging
 import os
+import signal
 import sys
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event, Timer
+from threading import Event
+from typing import Any
 
 import pytest
 from projectq_workers import kept, node
@@ -53,22 +55,70 @@ def test_two_at_once_get_each_their_own_answer(keep: Keep) -> None:
     assert answers == list(range(40))
 
 
-def test_the_log_tells_one_that_is_slow_from_one_that_hangs(keep: Keep, caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO, "projectq_workers")
-    loads = "import json, sys, time\nwhile time.process_time() < 0.5: pass\n"  # which is not the answer's time
-    ready = loads + 'print(json.dumps({"ready": True}), flush=True)\nsys.stdin.readline()\n'
-    took_and_worked = {}
-    for name, does in (("works", "while True: pass"), ("hangs", "time.sleep(600)")):
-        one, stop = keep(ready + does, 600), Event()
-        until(one.loaded)
-        Timer(4, stop.set).start()
+def test_a_stop_that_comes_late_does_not_put_out_the_next_one(keep: Keep, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The one that asks is held up while the engine ends by itself and a new one loads. That one would never be asked
+    again and never be gone, and its worker would take work for ever and do none."""
+    it, stop, says = keep(ECHO, 600), Event(), kept.log.info
+    until(it.loaded)
+    first = it._loaded
+    assert first is not None
+
+    def held_up(what: str, **more: Any) -> None:
+        says(what, **more)
+        if what == "an engine is stopped":
+            os.kill(first.pid, signal.SIGKILL)
+            until(lambda: it.loaded() and it._loaded is not first)
+
+    monkeypatch.setattr(kept.log, "info", held_up)
+    stop.set()
+    with pytest.raises(Stopped):
+        it._ask(first, {"id": 1}, stop)
+    assert it.loaded() and it.ask({"n": 7}, Event())["n"] == 7
+
+
+LOADS = """
+import json, sys, time
+def work(seconds):
+    end = time.process_time() + seconds
+    while time.process_time() < end:
+        pass
+work(0.5)  # to load: that is not the answer's time
+print(json.dumps({"ready": True}), flush=True)
+sys.stdin.readline()
+"""
+
+
+def said_of_one_that_is_stopped(keep: Keep, does: str, when: Callable[[], bool], log: Any) -> dict[str, Any]:
+    log.set_level(logging.INFO, "projectq_workers")
+    one, stop = keep(LOADS + does + "\ntime.sleep(600)", 600), Event()
+    until(one.loaded)
+    with ThreadPoolExecutor(1) as pool:
+        asked = pool.submit(one.ask, {}, stop)
+        until(when)
+        stop.set()
         with pytest.raises(Stopped):
-            one.ask({}, stop)
-        [said] = [r.__dict__ for r in caplog.records if r.message == "an engine is stopped"]
-        took_and_worked[name] = said["took"], said["worked"]
-        caplog.clear()
-    assert all(took >= 1000 for took, _ in took_and_worked.values()), "in milliseconds"
-    assert took_and_worked["works"][1] > 200 > took_and_worked["hangs"][1], took_and_worked
+            asked.result(60)
+    [said] = [r.__dict__ for r in log.records if r.message == "an engine is stopped"]
+    return said
+
+
+def test_the_log_shows_that_an_engine_was_at_work(keep: Keep, caplog: pytest.LogCaptureFixture, tmp_path: Path) -> None:
+    done = tmp_path / "done"
+    said = said_of_one_that_is_stopped(keep, f"work(0.5); open({str(done)!r}, 'w')", done.exists, caplog)
+    assert 500 <= said["worked"] < 1000 and said["took"] >= said["worked"], "in milliseconds, without the loading"
+
+
+def test_the_log_shows_that_an_engine_hung(keep: Keep, caplog: pytest.LogCaptureFixture) -> None:
+    end = time.monotonic() + 2
+    said = said_of_one_that_is_stopped(keep, "", lambda: time.monotonic() > end, caplog)
+    assert said["worked"] < 200 and said["took"] < 600_000
+
+
+def test_the_log_says_nothing_of_what_cannot_be_read(
+    keep: Keep, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kept, "worked", lambda _: None)
+    assert "worked" not in said_of_one_that_is_stopped(keep, "", lambda: True, caplog)
 
 
 def test_it_is_given_up_a_while_after_it_went_and_not_after_somebody_began_to_wait(
@@ -116,7 +166,8 @@ def test_one_that_was_loaded_is_not_gone_when_it_is_stopped(keep: Keep) -> None:
     long_ago = keep(ECHO, 1)
     until(long_ago.loaded)
     time.sleep(1.1)
-    long_ago._ready.clear()  # as after a cancel, before its thread has seen the end
+    long_ago._stopped = long_ago._loaded  # as after a cancel, before its thread has seen the end
+    assert not long_ago.loaded()
     assert long_ago.gone_since() is None
 
 
@@ -126,7 +177,7 @@ def test_one_that_loads_in_the_end_is_not_gone_any_more(keep: Keep, tmp_path: Pa
     late = keep(fails + ECHO, 600)
     until(lambda: late.gone_since() is not None)
     until(late.loaded)
-    late._ready.clear()
+    late._stopped = late._loaded
     assert late.gone_since() is None
 
 
