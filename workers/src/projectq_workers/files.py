@@ -5,6 +5,7 @@ this file, not even as the cause of ours.
 """
 
 import logging
+import math
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -21,7 +22,8 @@ log = logging.getLogger(__name__)
 
 _http = urllib3.PoolManager(maxsize=16, retries=False, timeout=urllib3.Timeout(connect=10, read=60))
 _PATIENCE = 600.0
-"""Seconds in which storage is tried again. While it is away no other work could be done either, and what is finished
+"""Seconds in which storage is tried again, from the first failure on: a large file may take longer than this before its
+line breaks. While it is away no other work could be done either, and what is finished
 would have to be made once more. Then the Attempt fails, and Hatchet begins another."""
 _CHUNK = 1 << 20
 _PART = 1 << 16  # small, so that a stop is noticed on a slow line
@@ -66,7 +68,7 @@ def _parts(data: BinaryIO, stop: Event) -> Iterator[bytes]:
 
 
 def _keep_trying(step: str, once: Callable[[Address], int], address: Fresh, stop: Event) -> None:
-    refused, wait, end = False, 1.0, time.monotonic() + _PATIENCE
+    refused, wait, since = False, 1.0, math.inf
     while not stop.is_set():  # when it is, whoever called looks at the reason
         try:
             status = once(address(refused))
@@ -81,7 +83,8 @@ def _keep_trying(step: str, once: Callable[[Address], int], address: Fresh, stop
             if refused or (status < 500 and status not in (403, 408, 429)):
                 raise Fault(step, "storage_failed", True, f"storage answers {status}")
             refused, why = status == 403, f"status {status}"
-        if time.monotonic() > end:
+        since = min(since, time.monotonic())
+        if time.monotonic() > since + _PATIENCE:
             raise Fault(step, "storage_failed", True, f"storage: {why}")
         log.warning("storage did not take it, trying again", extra={"step": step, "cause": why})
         stop.wait(wait)

@@ -33,6 +33,9 @@ FAILED = 3
 """Loads in a row that came to nothing, after which no engine is expected any more. One can fail for want of memory."""
 LOADING = 1800.0
 """Seconds that an engine may take to load. It is 70 on a quiet server; one that hangs is given up after this."""
+RENDERER_LOADING = 200.0
+"""The same for the renderer: 4 on a quiet server, 85 the slowest seen. With GONE and LONGER it stays within the time
+that rendering may take (light.py): a renderer that hangs ends its worker before it costs a run one of its tries."""
 Said = dict[str, Any]
 
 
@@ -87,8 +90,9 @@ class Kept:
     Each question has a number, and only what carries that number is its answer: an engine also prints other things, and
     the answer to one question must never be taken for that to the next."""
 
-    def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool]) -> None:
-        self.name, self._begin, self._is_ready = name, begin, ready
+    def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool], loading: float) -> None:
+        """loading: seconds that it may take to load."""
+        self.name, self._begin, self._is_ready, self._loading = name, begin, ready, loading
         self._process: Process | None = None
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
         self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
@@ -104,7 +108,7 @@ class Kept:
         """It is not loaded, and one that loads is not to be expected. On a server without processor time to spare an
         engine takes twenty times as long to load as on a quiet one (measured), and that is no reason to give it up."""
         began = self._began
-        hangs = began is not None and time.monotonic() > began + LOADING
+        hangs = began is not None and time.monotonic() > began + self._loading
         return not self.loaded() and (hangs or self._failed >= FAILED)
 
     def wait(self, stop: Event) -> None:
@@ -221,7 +225,7 @@ class Renderer:
         if not engine.quran.is_file():
             raise FileNotFoundError(f"the text of the Quran is not at {engine.quran}")
         begin = lambda: engine.begin(_INSIDE, str(engine.root), str(engine.quran))  # noqa: E731
-        self._process = Kept("render", begin, lambda said: "ready" in said)
+        self._process = Kept("render", begin, lambda said: "ready" in said, RENDERER_LOADING)
         self.loaded, self.gone = self._process.loaded, self._process.gone
 
     def render(self, recognised: Recognition, source: str, stop: Event) -> Said:
@@ -244,7 +248,7 @@ class Listener:
     def __init__(self, engine: Engine1, name: str = "listen") -> None:
         self._engine = engine
         begin = lambda: engine.begin(str(engine.root / "quran_worker.py"))  # noqa: E731
-        self._process = Kept(name, begin, lambda said: said.get("event") == "ready")
+        self._process = Kept(name, begin, lambda said: said.get("event") == "ready", LOADING)
         self.loaded, self.gone = self._process.loaded, self._process.gone
 
     def listen(self, sound: Path, stop: Event) -> Recognition:

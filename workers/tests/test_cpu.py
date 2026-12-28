@@ -134,7 +134,10 @@ def test_a_cancel_reaches_one_that_still_waits_for_an_engine(plane: Plane) -> No
 
 def test_the_time_allowed_grows_with_the_recording(plane: Plane) -> None:
     order = RecognizeOrder.model_validate(plane.order | {"duration": 3_600_000})
-    assert cpu.listening(order) == 300 + 6 * 3600 and limit(order) == link.LOADING + cpu.listening(order)
+    assert cpu.listening(order) == 300 + 6 * 3600
+    assert limit(order) - cpu.listening(order) == link.LOADING + link.GONE + link.LONGER, (
+        "the wait takes nothing from it"
+    )
 
 
 def test_an_engine_that_hangs_is_noticed_without_the_time_for_loading(
