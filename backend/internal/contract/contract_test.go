@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+
+	"projectq/backend/internal/jsontest"
 )
 
 const examples = "../../../packages/contracts/examples"
@@ -68,7 +70,7 @@ func TestGoodExamplesComeBackUnchanged(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if d := cmp.Diff(anything(t, doc), anything(t, out)); d != "" {
+				if d := cmp.Diff(jsontest.Any(t, doc), jsontest.Any(t, out)); d != "" {
 					t.Errorf("changed on the way through (-was +is):\n%s", d)
 				}
 			})
@@ -151,13 +153,4 @@ func files(t *testing.T, name, which string) map[string][]byte {
 		out[strings.TrimSuffix(filepath.Base(p), ".json")] = b
 	}
 	return out
-}
-
-func anything(t *testing.T, b []byte) any {
-	t.Helper()
-	var v any
-	if err := json.Unmarshal(b, &v); err != nil {
-		t.Fatal(err)
-	}
-	return v
 }

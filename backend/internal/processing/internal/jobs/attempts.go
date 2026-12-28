@@ -253,15 +253,7 @@ const slack = 100
 // result closes the Work and moves every job on that waits for it. When its own Work was cancelled or has failed
 // meanwhile, and new Work was begun for the same sound, that is the one it closes: unless its build was replaced meanwhile.
 func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said string, r contract.Recognition) (string, error) {
-	at, err := moment(said)
-	if err != nil {
-		return "", err
-	}
-	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
-		s, a, err := lockFor(ctx, q, attempt)
-		if err != nil {
-			return "", err
-		}
+	return j.about(ctx, attempt, said, func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error) {
 		if s.thing.work == nil {
 			return "", fmt.Errorf("%w: a Recognition for another step", ErrMismatch)
 		}
@@ -278,6 +270,7 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 		}
 		closes, have := s.thing.work, s.done // the Work it closes
 		if !s.open && !s.done {
+			var err error
 			if closes, err = maybe(q.OpenWorkFor(ctx, queries.OpenWorkForParams{Audio: s.audio.ID, Build: a.Build})); err != nil {
 				return "", err
 			}
@@ -393,10 +386,6 @@ func complete(ctx context.Context, q *queries.Queries, recognition uuid.UUID) er
 
 // Rendered takes the result of a render. The caption file is in storage already.
 func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.RenderResult) (string, error) {
-	at, err := moment(m.At)
-	if err != nil {
-		return "", err
-	}
 	surahs, err := json.Marshal(m.Surahs)
 	if err != nil {
 		return "", err
@@ -405,11 +394,7 @@ func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.Rende
 	if err != nil {
 		return "", err
 	}
-	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
-		s, a, err := lockFor(ctx, q, attempt)
-		if err != nil {
-			return "", err
-		}
+	return j.about(ctx, attempt, m.At, func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error) {
 		if s.thing.rendering == nil {
 			return "", fmt.Errorf("%w: a caption file for another step", ErrMismatch)
 		}
@@ -435,15 +420,7 @@ func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.Rende
 // Failed ends an Attempt without a result. One that no other try can mend also ends its Dispatch, and what that was for.
 // After any other, Hatchet tries again, and package dispatch looks when it has given up.
 func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure) (string, error) {
-	at, err := moment(m.At)
-	if err != nil {
-		return "", err
-	}
-	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
-		s, a, err := lockFor(ctx, q, attempt)
-		if err != nil {
-			return "", err
-		}
+	return j.about(ctx, attempt, m.At, func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error) {
 		if a.Ended != nil {
 			return *a.Outcome, nil
 		}
@@ -563,6 +540,22 @@ func lockFor(ctx context.Context, q *queries.Queries, attempt uuid.UUID) (s subj
 	}
 	a, err = q.LockAttempt(ctx, attempt)
 	return s, a, err
+}
+
+// about takes what a worker says of an Attempt, at the time that it names, under the lock of what the Attempt is for.
+func (j *Jobs) about(ctx context.Context, attempt uuid.UUID, said string,
+	take func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error)) (string, error) {
+	at, err := moment(said)
+	if err != nil {
+		return "", err
+	}
+	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
+		s, a, err := lockFor(ctx, q, attempt)
+		if err != nil {
+			return "", err
+		}
+		return take(q, s, a, at)
+	})
 }
 
 // answered repeats the answer to a result that was sent before: it was lost on the way.

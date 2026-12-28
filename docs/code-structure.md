@@ -75,7 +75,7 @@ backend/
     store/          object storage: keys and signed addresses
     db/             the pool, transactions, migrations, the leader lock
     tracing/  metrics/   set up once; each package makes its own spans and registers its own metrics (operations.md)
-    config/  logging/  fault/  dbtest/ (a database of its own for each test)
+    config/  logging/  fault/  dbtest/ (a database of its own for each test)  jsontest/
   (later) internal/accounts/, internal/videos/, internal/feed/, ...: each shaped like processing/
 ```
 

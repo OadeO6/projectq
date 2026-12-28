@@ -10,6 +10,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/go-cmp/cmp"
 
+	"projectq/backend/internal/jsontest"
 	"projectq/contracts"
 )
 
@@ -70,14 +71,14 @@ func TestExamples(t *testing.T) {
 		for _, p := range good {
 			t.Run(name+"/"+filepath.Base(p), func(t *testing.T) {
 				b := read(t, p)
-				if err := schema.VisitJSON(anything(t, b)); err != nil {
+				if err := schema.VisitJSON(jsontest.Any(t, b)); err != nil {
 					t.Error(err)
 				}
 				out, err := x.both(b)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if d := cmp.Diff(anything(t, b), anything(t, out)); d != "" {
+				if d := cmp.Diff(jsontest.Any(t, b), jsontest.Any(t, out)); d != "" {
 					t.Errorf("changed on the way through (-was +is):\n%s", d)
 				}
 			})
@@ -110,13 +111,4 @@ func read(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	return b
-}
-
-func anything(t *testing.T, b []byte) any {
-	t.Helper()
-	var v any
-	if err := json.Unmarshal(b, &v); err != nil {
-		t.Fatal(err)
-	}
-	return v
 }
