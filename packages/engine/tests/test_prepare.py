@@ -5,6 +5,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -317,10 +318,13 @@ IN_PIECES = ("-movflags", "frag_keyframe+empty_moov")
 BLOCK = 380
 """Samples of silence that the encoder of AAC puts before a sound: 23 ms. A plain MP4 says that they are none of it;
 other files play them when the sound begins at once."""
+PRESKIP = 110
+"""The same for Opus, 6.5 ms: they are left out, and the clock begins with them."""
 
 
 @pytest.mark.parametrize(
-    ("name", "how", "off"), [("v.mp4", (), 32), ("v.mp4", IN_PIECES, BLOCK), ("v.mkv", (), BLOCK), ("v.webm", (), 32)]
+    ("name", "how", "off"),
+    [("v.mp4", (), 32), ("v.mp4", IN_PIECES, BLOCK), ("v.mkv", (), BLOCK), ("v.webm", (), PRESKIP)],
 )
 def test_sound_that_begins_late_is_heard_when_it_is_played(
     tmp_path: Path, name: str, how: tuple[str, ...], off: int
@@ -332,13 +336,39 @@ def test_sound_that_begins_late_is_heard_when_it_is_played(
         assert abs(found - at_once - late * 16_000) <= off, f"{late} s late"
 
 
-def test_so_is_what_comes_after_a_piece_that_is_missing(tmp_path: Path) -> None:
-    """A recorder that was interrupted, or a line that was: the third and fourth second are not there."""
-    made = prepared(with_its_clock(tmp_path / "gap.webm", "if(gte(N,100),PTS+2/TB,PTS)"))
+@pytest.mark.parametrize(("name", "gap"), [("song.webm", 2), ("song.ogg", 12)])
+def test_so_is_what_comes_after_a_piece_that_is_missing(tmp_path: Path, name: str, gap: int) -> None:
+    """A recorder that was interrupted, or a line that was: after 2 s there is nothing for a while. And it is told."""
+    made = prepared(with_its_clock(tmp_path / name, f"if(gte(N,100),PTS+{gap}/TB,PTS)"))
     heard = np.abs(samples(tmp_path / "sound"))
-    assert abs(made.duration - 8000) <= 20 and made.warnings == ()
-    assert heard[16_000:32_000].max() > 1000 and heard[64_500:].max() > 1000
-    assert heard[33_000:63_500].max() < 10, "from 2 to 4 s"
+    assert abs(made.duration - 6000 - gap * 1000) <= 20 and made.warnings == ("audio_shorter_than_declared",)
+    ends, goes_on = 32_000, 32_000 + gap * 16_000
+    assert heard[ends - 8_000 : ends].max() > 1000 and heard[goes_on + 500 :].max() > 1000
+    assert heard[ends + 1_000 : goes_on - 500].max() < 10
+
+
+@pytest.mark.parametrize("name", ["video.webm", "video.mkv", "video.mp4"])
+def test_the_copied_sound_begins_as_late_as_what_is_heard(tmp_path: Path, name: str) -> None:
+    how = IN_PIECES if name.endswith("mp4") else ()
+    made = prepared(late_video(tmp_path / name, "1.5", VOICE, *how))
+    heard = samples(tmp_path / "sound")
+    (tmp_path / "alone").mkdir()
+    alone = (tmp_path / "track").rename(tmp_path / "alone/video.mp4")
+    assert made.track == "audio/mp4" and abs(prepared(alone).duration - made.duration) <= 50
+    first, again = (int(np.argmax(np.abs(s) > 1000)) for s in (heard, samples(tmp_path / "alone/sound")))
+    assert abs(first - again) <= BLOCK
+
+
+@pytest.mark.parametrize("codec", ["mp3", "vorbis"])
+def test_a_sound_that_changes_its_form_stays_where_it_is(tmp_path: Path, codec: str) -> None:
+    """One channel, and then two: ffmpeg begins its filters anew there. It is also what a damaged byte can look like."""
+    kind, how = ("mp3", "libmp3lame") if codec == "mp3" else ("ogg", "libvorbis")
+    one = make(tmp_path / f"1.{kind}", "-ac", "1", "-c:a", how)
+    two = make(tmp_path / f"2.{kind}", "-ac", "2", "-c:a", how)
+    both = tmp_path / f"both.{kind}"
+    both.write_bytes(one.read_bytes() + two.read_bytes())
+    prepared(both)
+    assert np.array_equal(samples(tmp_path / "sound"), samples(both))
 
 
 @pytest.mark.parametrize(
@@ -347,12 +377,24 @@ def test_so_is_what_comes_after_a_piece_that_is_missing(tmp_path: Path) -> None:
         "PTS+mod(N,3)*0.004/TB",  # it trembles, as that of a browser's recorder does
         "if(gte(N,150),PTS-2.5/TB,PTS)",  # it is set back in the middle
         "PTS*0.9",  # it is slower than the sound
+        "PTS*1.005",  # it is faster
+        "if(eq(N,150),PTS+7200/TB,PTS)",  # it jumps two hours ahead, and there it stops: ffmpeg's muxer sees to that
     ],
 )
 def test_a_clock_that_is_wrong_takes_nothing_away(tmp_path: Path, time: str) -> None:
     file = with_its_clock(tmp_path / "song.mkv", time)
     assert prepared(file).duration == 6000
     assert np.array_equal(samples(tmp_path / "sound"), samples(file)), "just what ffmpeg makes of it by itself"
+
+
+def test_a_damaged_byte_in_the_clock_moves_nothing(tmp_path: Path) -> None:
+    song = with_its_clock(tmp_path / "song.webm", "PTS")
+    data = bytearray(song.read_bytes())
+    blocks = [found.start(1) for found in re.finditer(rb"\xa3[\x40-\xff].?\x81(..)\x80", data, re.DOTALL)]
+    assert len(blocks) > 250
+    data[blocks[100]] ^= 0x40  # 16 s later than it was
+    song.write_bytes(data)
+    assert prepared(song).duration == 6000 and np.array_equal(samples(tmp_path / "sound"), samples(song))
 
 
 def test_so_it_is_in_a_file_that_broke_off_at_its_very_end(tmp_path: Path) -> None:
@@ -764,5 +806,5 @@ def test_silence_that_is_only_declared_is_never_made(tmp_path: Path, name: str) 
 
 
 def test_nor_when_it_is_declared_again_and_again(tmp_path: Path) -> None:
-    file = with_its_clock(tmp_path / "song.mkv", "PTS+N*100/TB")
+    file = with_its_clock(tmp_path / "song.mkv", "PTS+floor(N/50)*1000/TB")
     assert refusal(file, longest=600_000).code == "too_long"

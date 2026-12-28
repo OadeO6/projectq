@@ -18,6 +18,7 @@ from threading import Thread
 from typing import IO, Any
 
 from projectq_engine.failure import EngineError, refused, trouble
+from projectq_engine.preparing.clock import Packet
 
 RATE = 16_000
 """The engine hears 16,000 samples a second, of 16 bits, in one channel."""
@@ -60,6 +61,7 @@ _FILES_FOR = {
     "vorbis": ("ogg", "audio/ogg"),
 }
 _FILES_FOR_ANY = (("matroska", "audio/x-matroska"), ("mov", "audio/quicktime"))
+_SAYS_LATE = ("ipod", "mp4", "mov")
 """The file that a copied track is put into, and that file's type: by its codec, then whatever holds it. Each can say
 that its sound begins late, as a plain MP3 or FLAC file cannot: without that the captions would not fit it. Vorbis has
 comments in a header of its own, and of these only Ogg writes that anew."""
@@ -93,7 +95,7 @@ def probe(file: Path) -> tuple[dict[str, Any] | None, str]:
     it gave up, as it does at the first stream that it cannot open, be it the pictures."""
     show = [
         "-show_entries",
-        "stream=index,codec_type,duration:stream_disposition=attached_pic:format=duration",
+        "stream=index,codec_type,duration:stream_disposition=attached_pic:format=duration,format_name",
         "-of",
         "json",
     ]
@@ -147,6 +149,21 @@ def _kinds_in_words(said: str) -> dict[int, str]:
     return {int(number): kind.lower() for number, kind in lines}
 
 
+def packets(file: Path, stream: int) -> list[Packet]:
+    """When each packet of a sound is played, counted from where the file begins. Those that a file holds and does not
+    play are left out. Empty: ffprobe cannot say."""
+    show = ["-show_entries", "packet=pts_time,duration_time,flags:format=start_time", "-of", "csv"]
+    ended = _run(["ffprobe", "-v", "error", *_LISTED, "-select_streams", str(stream), *show, _name(file)], most=1 << 27)
+    begins, found = 0.0, []
+    for line in ended.out.decode(errors="replace").splitlines():
+        what, *said = line.split(",")
+        if what == "packet" and len(said) >= 3 and said[0] != "N/A" and "D" not in said[2]:
+            found.append(Packet(float(said[0]), float(said[1]) if said[1] != "N/A" else None))
+        elif what == "format" and said and said[0] != "N/A":
+            begins = float(said[0])
+    return [Packet(p.at - begins, p.length) for p in found]
+
+
 def decode(file: Path, stream: int, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytearray:
     """The samples of a sound, up to `most` of them for each channel. how, before: ffmpeg's options for what it writes
     and for how it reads."""
@@ -166,15 +183,20 @@ def store(samples: Buffer, sound: Path) -> None:
         raise trouble(f"the sound was not written: {ended.why}")
 
 
-def copy_track(file: Path, sound: Sound, track: Path) -> str | None:
+def copy_track(file: Path, sound: Sound, track: Path, late: bool) -> str | None:
     """Copies the sound of a video into a file of its own, as it is (R29), and nothing else that the video tells: no
-    title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it."""
+    title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it.
+
+    late: it begins after the video does. Then only a file will do that says so, or the captions would not fit it."""
     with track.open("wb"):  # a place that cannot be written is our trouble, and no reason to go without
         most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats
     bare = ["-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
     files = [_FILES_FOR[sound.codec]] if sound.codec in _FILES_FOR else []
     others = _FILES_FOR_ANY[::-1] if sound.codec.startswith("pcm_") else _FILES_FOR_ANY  # plain samples: as cameras do
-    for form, kind in (*files, *others):
+    wanted = [f for f in (*files, *others) if not late or f[0] in _SAYS_LATE]
+    if late and sound.codec == "opus":
+        wanted = [("mp4", "audio/mp4"), *wanted]
+    for form, kind in wanted:
         copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, "-i", _name(file), *bare, "-f", form, _name(track)]
         if _run(copy, most_written=most).well and _can_be_heard(track):
             return kind
