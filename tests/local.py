@@ -8,8 +8,10 @@ import uuid
 from collections.abc import Callable
 from concurrent.futures import Future
 from pathlib import Path
-from threading import Thread
+from threading import Event, Lock, Thread
 from typing import Any
+
+from projectq_workers.processes import Process, kill
 
 ROOT = Path(__file__).parents[1]
 SECRETS = ROOT / "dev/run/secrets"
@@ -58,6 +60,35 @@ def beside[T](call: Callable[[], T]) -> Future[T]:
 
     Thread(target=run, daemon=True).start()
     return made
+
+
+class Started:
+    """The processes that a test has started: they end with it, and after that none is started any more. They are begun
+    in threads that live on, so one could come just as the test ends."""
+
+    def __init__(self) -> None:
+        self._all, self._over, self._lock = list[Process](), False, Lock()
+
+    def by[**P](self, begin: Callable[P, Process]) -> Callable[P, Process]:
+        def begun(*given: P.args, **named: P.kwargs) -> Process:
+            with self._lock:
+                if not self._over:
+                    self._all.append(begin(*given, **named))
+                    return self._all[-1]
+            Event().wait()  # for ever: it is asked by a thread that nobody waits for
+            raise AssertionError
+
+        return begun
+
+    def __enter__(self) -> "Started":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        with self._lock:
+            self._over = True
+            for process in self._all:
+                if process.poll() is None:  # the number of one that has ended may be another's by now
+                    kill(process)
 
 
 def worker_settings(token: str, **more: str) -> dict[str, str]:

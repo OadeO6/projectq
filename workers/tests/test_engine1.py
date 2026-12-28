@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from threading import Event, Thread, Timer
 from typing import Any
@@ -19,7 +19,7 @@ from projectq_workers.engine1.link import Engine1, Listener, Renderer
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 
-from tests.local import beside
+from tests.local import Started, beside
 
 # Says who it is at each start, and does what the name of the sound tells it to.
 FAKE = """
@@ -48,7 +48,9 @@ for line in sys.stdin:
     if what == "guard":  # against running out of memory: it says so, and takes its time to end
         print(json.dumps({"event": "error", "id": asked["id"], "error": "memory", "fatal": True}), flush=True)
         time.sleep(60)
-    if what in ("audio_too_long", "internal_error"):
+    if what == "killed":
+        os.kill(os.getpid(), 9)
+    if what == "internal_error" or what == "audio_too_long" and not os.path.exists("room"):
         print(json.dumps({"event": "error", "id": asked["id"], "code": what, "error": what}), flush=True)
         continue
     json.dump(json.load(open("result")), open(asked["out"], "w"))
@@ -87,11 +89,14 @@ MADE_BY = {"engine": "0", "build": "6948987", "models": "m", "mode": "cpu"}
 
 
 @pytest.fixture
-def engine(tmp_path: Path) -> Engine1:
+def engine(tmp_path: Path) -> Iterator[Engine1]:
     (tmp_path / "COMMIT").write_text("6948987e7d098282\n")
     (tmp_path / "quran_worker.py").write_text(FAKE)
     (tmp_path / "result").write_text(json.dumps(FOUND))
-    return Engine1(tmp_path, sys.executable, tmp_path / "none")
+    made = Engine1(tmp_path, sys.executable, tmp_path / "none")
+    with Started() as started:
+        made.begin = started.by(made.begin)  # type: ignore[method-assign]
+        yield made
 
 
 def starts(engine: Engine1) -> int:
@@ -224,14 +229,16 @@ def test_only_its_answer_is_taken_for_its_answer(engine: Engine1, tmp_path: Path
 
 def test_a_stop_reaches_one_that_waits_for_its_turn(engine: Engine1, tmp_path: Path) -> None:
     listener, first, second = Listener(engine), Event(), Event()
-    Thread(target=lambda: pytest.raises(Stopped, listener.listen, tmp_path / "slow.flac", first)).start()
-    time.sleep(0.5)
+    slow = beside(lambda: listener.listen(tmp_path / "slow.flac", first))
+    soon((tmp_path / "asked").exists)
     Timer(0.2, second.set).start()
     begin = time.monotonic()
     with pytest.raises(Stopped):
         hear(listener, tmp_path / "one.flac", second)
     assert time.monotonic() - begin < 20, "its turn would have come after 60 s"
     first.set()
+    with pytest.raises(Stopped):
+        slow.result(600)
 
 
 def test_what_the_engine_started_ends_with_it(engine: Engine1, tmp_path: Path) -> None:
@@ -285,7 +292,10 @@ def test_it_is_started_again_whatever_went_wrong(
     assert "could not be kept" in caplog.text
 
 
-def test_why_it_ended_is_in_the_log(engine: Engine1, caplog: pytest.LogCaptureFixture) -> None:
+def test_why_it_ended_is_in_the_log(
+    engine: Engine1, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kept, "ENDING", 600)
     # Its output closes a moment before it has ended, as when a program with large libraries stops.
     ends = "import os, time; os.write(2, b'no such model'); os.close(1); time.sleep(0.3); os._exit(3)"
     (engine.root / "quran_worker.py").write_text(ends)
@@ -304,18 +314,50 @@ def test_a_path_from_where_the_worker_was_started(engine: Engine1, tmp_path: Pat
         Renderer(engine)
 
 
-def test_a_crash_is_said_and_costs_only_this_recording(engine: Engine1, tmp_path: Path) -> None:
+@pytest.mark.parametrize(("how", "code"), [("crash", "engine_crashed"), ("killed", "engine_failed")])
+def test_a_crash_is_said_and_costs_only_this_recording(
+    engine: Engine1, tmp_path: Path, how: str, code: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After the last try with engine_crashed the backend refuses this sound until there is another build. The kernel
+    kills for want of memory, whatever was being heard."""
+    monkeypatch.setattr(kept, "ENDING", 600)
     listener, stop = Listener(engine), Event()
     with pytest.raises(Fault) as crashed:
-        hear(listener, tmp_path / "crash.flac", stop)
-    assert (crashed.value.code, crashed.value.retryable) == ("engine_crashed", True)
+        hear(listener, tmp_path / f"{how}.flac", stop)
+    assert (crashed.value.code, crashed.value.retryable) == (code, True)
     assert hear(listener, tmp_path / "one.flac", stop).duration == 7000
 
 
-@pytest.mark.parametrize(
-    "said", ["audio_too_long", "internal_error"], ids=["too long for the memory that is free just now", "anything else"]
-)
-def test_what_it_cannot_hear_now_is_tried_again(engine: Engine1, tmp_path: Path, said: str) -> None:
+def test_one_for_which_there_is_too_little_memory_waits_for_some(
+    engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The engine says so at once: its three tries would be over in a moment, and those of all that waits behind it."""
+    monkeypatch.setattr(link, "AGAIN", 0.05)
+    listener = Listener(engine)
+    heard = beside(lambda: listener.listen(tmp_path / "audio_too_long.flac", Event()))
+    asked = tmp_path / "asked"
+    soon(lambda: heard.done() or asked.exists() and len(asked.read_text().splitlines()) > 2)
+    (tmp_path / "room").touch()
+    assert heard.result(600).duration == 7000 and starts(engine) == 1
+    [said] = [r for r in caplog.records if "too little memory" in r.message]
+    assert said.levelname == "ERROR" and said.__dict__["cause"] == "audio_too_long"
+
+
+def test_one_that_waits_for_memory_can_be_stopped(engine: Engine1, tmp_path: Path) -> None:
+    listener, stop = Listener(engine), Event()
+    heard = beside(lambda: listener.listen(tmp_path / "audio_too_long.flac", stop))
+    soon((tmp_path / "asked").exists)
+    stop.set()
+    with pytest.raises(Stopped):
+        heard.result(20)
+
+
+@pytest.mark.parametrize("said", ["audio_too_long", "internal_error"])
+def test_what_it_cannot_hear_now_is_tried_again(
+    engine: Engine1, tmp_path: Path, said: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(link, "ROOM", 0.2)
+    monkeypatch.setattr(link, "AGAIN", 0.05)
     listener = Listener(engine)
     with pytest.raises(Fault) as refused:
         hear(listener, tmp_path / f"{said}.flac")
@@ -367,6 +409,31 @@ def test_nobody_waits_for_ever_for_one_that_does_not_load(
     with pytest.raises(Fault, match="does not load") as gone:
         hear(Listener(engine), tmp_path / "one.flac")
     assert gone.value.retryable
+
+
+STANDS_IN = {
+    "qjson2": "def phrase_text(*_): pass\ndef fill_translations(_, sources, __): raise eval(sources[0])('trouble')",
+    "translation": "",
+    "twins": "",
+    "qtext": "VERSE_START, WORDS, Q = {}, [], {}",
+}
+
+
+@pytest.mark.parametrize(
+    ("trouble", "again"), [("MemoryError", True), ("OSError", True), ("KeyError", False), ("SystemExit", False)]
+)
+def test_a_rendering_that_this_machine_failed_is_tried_again(
+    engine: Engine1, tmp_path: Path, trouble: str, again: bool
+) -> None:
+    """What engine1-fork makes of a Recognition is the same each time, but for a trouble of the machine."""
+    (tmp_path / "tools").mkdir()
+    for name, text in STANDS_IN.items():
+        (tmp_path / f"tools/{name}.py").write_text(text)
+    engine.quran.touch()
+    renderer, nothing = Renderer(engine), recognition(FOUND | {"segments": []}, MADE_BY)
+    with pytest.raises(Fault) as failed:
+        beside(lambda: renderer.render(nothing, trouble, Event())).result(600)
+    assert (failed.value.code, failed.value.retryable) == ("render_failed", again)
 
 
 def test_nothing_of_ours_reaches_it(engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

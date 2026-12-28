@@ -26,6 +26,9 @@ GONE = 300.0
 """Seconds after an engine has gone (Kept.gone_since): then the worker ends itself, to be started again."""
 LONGER = 60.0
 """So much later what waits for the engine is given back (given_up)."""
+ENDING = 5.0
+"""Seconds that one which has closed its output, or said its last word, has to end by itself, so that we know with what:
+that decides whether a recording is blamed (engine1/link.py)."""
 FAILED = 3
 """Loads in a row that came to nothing, after which no engine is expected any more. One can fail for want of memory."""
 Said = dict[str, Any]
@@ -42,6 +45,11 @@ def _close(process: Process) -> None:
 
 class Died(Exception):
     """The process had read the question, and ended without an answer."""
+
+    def __init__(self, status: int | None) -> None:
+        """status: as subprocess gives it, so below 0 the signal that ended it. None: not known."""
+        super().__init__(status)
+        self.status = status
 
 
 def given_up(gone_since: float | None) -> bool:
@@ -64,10 +72,12 @@ class _Life:
         self.said: queue.Queue[Said | None] = queue.Queue()
         """None: it has ended, and nothing more comes."""
         self.left_unread = False
-        """It ended with a question in its pipe. Known once it has ended."""
+        """It ended with a question in its pipe. Known once it has ended, like `status`."""
+        self.status: int | None = None
+        """What it ended with by itself."""
 
     def end(self) -> None:
-        self.put_out = True
+        self.put_out = self.process.poll() is None
         self.over.set()
         kill(self.process)
 
@@ -158,7 +168,7 @@ class Kept:
             if said is None:
                 giver.join()
                 if given.is_set() and not life.left_unread:
-                    raise Died
+                    raise Died(life.status)
                 return None
             if said.get("id") == question["id"]:
                 note("an engine has said its last word" if said.get("fatal") else "an engine has answered")
@@ -213,6 +223,7 @@ class Kept:
         finally:
             life.over.set()
             status = _status(process)
+            life.status = None if life.put_out else status
             kill(process)  # whatever it had started, too
             life.left_unread = _unread(process) > 0
             if beside.ident is not None:
@@ -220,7 +231,7 @@ class Kept:
             _close(process)
             life.said.put(None)
         why = [line.strip()[:300] for line in (*last, *last_word)]
-        more = {"engine": self.name, "status": None if life.put_out else status, "loaded": loaded, "said": why}
+        more = {"engine": self.name, "status": life.status, "loaded": loaded, "said": why}
         log.warning("an engine ended", extra=more)
         return loaded
 
@@ -253,6 +264,6 @@ def _answer(line: str) -> Said | None:
 def _status(process: Process) -> int | None:
     """What it ended with by itself. None: it has closed its output, or said its last word, and is still there."""
     try:
-        return process.wait(1)
+        return process.wait(ENDING)
     except subprocess.TimeoutExpired:
         return None
