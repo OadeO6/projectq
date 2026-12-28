@@ -18,7 +18,8 @@ log = logging.getLogger(__name__)
 
 _INSIDE = str(Path(__file__).with_name("inside.py"))
 LOADING = 1800.0
-"""Seconds that an engine may take to load. It is 70 on a quiet server; one that hangs is given up after this."""
+"""Seconds after which an engine that still loads counts as gone. Nothing is stopped then, and if it loads after all,
+that is forgotten: its worker ends kept.GONE later. It takes 70 s on a quiet server, and took 610 on a starved one."""
 RENDERER_LOADING = 200.0
 """The same for the renderer: 4 on a quiet server, 85 the slowest seen. With kept.GONE and kept.LONGER it stays within
 the time that rendering may take (light.py). So one that hangs costs each run that waits for it one try, not three."""

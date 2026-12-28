@@ -42,10 +42,12 @@ class Listens(Protocol):
 
 
 def listening(order: Given) -> float:
-    """Seconds. A CPU needs about a third of a recording's length; a hard one can take several times what its length
-    suggests, and on a busy server everything takes several times as long (docs/engine.md)."""
+    """Seconds. A CPU needs about a third of a recording's length, and a hard one several times that (docs/engine.md).
+    The half hour is for a server without processor time to spare: there 12 s of sound took 409 s, with the engine at
+    work all the time (2026-12-28). One that hangs is noticed that late. But none has been seen to hang for certain, and
+    a good recording that is stopped three times is a job that fails."""
     assert isinstance(order, RecognizeOrder)
-    return 300 + 6 * order.duration / 1000
+    return 1800 + 6 * order.duration / 1000
 
 
 def limit(order: Given) -> float:

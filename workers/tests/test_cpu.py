@@ -60,7 +60,7 @@ def plane(tmp_path: Path) -> Iterator[Plane]:
 
 
 def hear(plane: Plane, ears: Ears, task: Task | None = None) -> str:
-    return carry_out(task or Task(), plane.control, DISPATCH, lambda _: 15, ears.listen).outcome
+    return carry_out(task or Task(), plane.control, DISPATCH, lambda _: 120, ears.listen).outcome
 
 
 def test_what_was_heard_is_delivered_as_it_is(plane: Plane) -> None:
@@ -144,7 +144,7 @@ def test_a_cancel_reaches_one_that_still_waits_for_an_engine(plane: Plane) -> No
 
 def test_the_time_allowed_grows_with_the_recording(plane: Plane) -> None:
     order = RecognizeOrder.model_validate(plane.order | {"duration": 3_600_000})
-    assert cpu.listening(order) == 300 + 6 * 3600
+    assert cpu.listening(order) == 1800 + 6 * 3600
     assert limit(order) - cpu.listening(order) == LOADING + kept.GONE + kept.LONGER, "the wait takes nothing from it"
 
 

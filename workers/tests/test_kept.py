@@ -7,10 +7,11 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import Event, Timer
 
 import pytest
 from projectq_workers import kept, node
+from projectq_workers.attempt import Stopped
 from projectq_workers.fault import Fault
 from projectq_workers.kept import Kept, given_up
 from projectq_workers.processes import begin
@@ -50,6 +51,23 @@ def test_two_at_once_get_each_their_own_answer(keep: Keep) -> None:
     with ThreadPoolExecutor(4) as pool:
         answers = list(pool.map(lambda n: echo.ask({"n": n}, Event())["n"], range(40), timeout=120))
     assert answers == list(range(40))
+
+
+def test_the_log_tells_one_that_is_slow_from_one_that_hangs(keep: Keep, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, "projectq_workers")
+    ready = 'import json, sys, time\nprint(json.dumps({"ready": True}), flush=True)\nsys.stdin.readline()\n'
+    took_and_worked = {}
+    for name, does in (("works", "while True: pass"), ("hangs", "time.sleep(600)")):
+        one, stop = keep(ready + does, 600), Event()
+        until(one.loaded)
+        Timer(4, stop.set).start()
+        with pytest.raises(Stopped):
+            one.ask({}, stop)
+        [said] = [r.__dict__ for r in caplog.records if r.message == "an engine is stopped"]
+        took_and_worked[name] = said["took"], said["worked"]
+        caplog.clear()
+    assert all(took >= 3900 for took, _ in took_and_worked.values())
+    assert took_and_worked["works"][1] > 100 > took_and_worked["hangs"][1], took_and_worked
 
 
 def test_it_is_given_up_a_while_after_it_went_and_not_after_somebody_began_to_wait(

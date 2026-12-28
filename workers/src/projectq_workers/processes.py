@@ -25,6 +25,16 @@ def begin(command: list[str], environment: Mapping[str, str], cwd: Path | None =
     )
 
 
+def worked(process: Process) -> float:
+    """Seconds of processor time that it has had, with those it started and that have ended. 0: it is not there."""
+    try:
+        said = Path(f"/proc/{process.pid}/stat").read_text()
+    except OSError:
+        return 0.0
+    fields = said.rsplit(")", 1)[1].split()  # its name stands before that, and may hold anything
+    return sum(map(int, fields[11:15])) / os.sysconf("SC_CLK_TCK")
+
+
 def kill(process: Process) -> None:
     try:
         os.killpg(process.pid, signal.SIGKILL)

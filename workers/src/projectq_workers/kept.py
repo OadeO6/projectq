@@ -14,7 +14,7 @@ from typing import Any
 
 from projectq_workers.attempt import Stopped
 from projectq_workers.fault import Fault
-from projectq_workers.processes import Process, kill
+from projectq_workers.processes import Process, kill, worked
 
 log = logging.getLogger(__name__)
 
@@ -103,6 +103,13 @@ class Kept:
         assert process is not None and process.stdin is not None
         while not self._said.empty():  # what an earlier question left behind
             self._said.get_nowait()
+        asked, before = time.monotonic(), worked(process)
+
+        def note(what: str) -> None:
+            """Without its processor time nobody can say of one that took long whether it was slow or hung."""
+            took, busy = time.monotonic() - asked, worked(process) - before
+            log.info(what, extra={"engine": self.name, "took": round(took * 1000), "worked": round(busy * 1000)})
+
         try:
             process.stdin.write(json.dumps(question) + "\n")
             process.stdin.flush()
@@ -110,6 +117,7 @@ class Kept:
             raise Died from None
         while True:
             if stop.is_set():
+                note("an engine is stopped")
                 self._ready.clear()
                 kill(process)
                 raise Stopped
@@ -120,6 +128,7 @@ class Kept:
             if said is None:
                 raise Died
             if said.get("id") == question["id"]:
+                note("an engine has answered")
                 return said
 
     def _keep(self) -> None:
