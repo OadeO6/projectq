@@ -3,6 +3,7 @@
 import itertools
 import json
 import logging
+import math
 import os
 import queue
 import subprocess
@@ -25,7 +26,11 @@ log = logging.getLogger(__name__)
 _INSIDE = str(Path(__file__).with_name("inside.py"))
 _POLL = 0.1  # how soon a stop is noticed
 GONE = 300.0
-"""Seconds without an engine that is loaded or loads (Kept.gone): then what waits for it is given back."""
+"""Seconds without an engine that is loaded or loads (Kept.gone): then the worker ends itself, to be started again."""
+LONGER = 60.0
+"""So much later what waits for the engine is given back (Patience)."""
+FAILED = 3
+"""Loads in a row that came to nothing, after which no engine is expected any more. One can fail for want of memory."""
 LOADING = 1800.0
 """Seconds that an engine may take to load. It is 70 on a quiet server; one that hangs is given up after this."""
 Said = dict[str, Any]
@@ -63,6 +68,18 @@ class Died(Exception):
     """The process ended in the middle of a question."""
 
 
+class Patience:
+    """How long a run waits for an engine: as long as one is to be expected, and once it is gone for longer than its
+    worker needs to stop taking work (node.py). Given back earlier, the run would be handed to the same worker again."""
+
+    def __init__(self, gone: Callable[[], bool]) -> None:
+        self._gone, self._since = gone, math.inf
+
+    def is_over(self) -> bool:
+        self._since = min(self._since, time.monotonic()) if self._gone() else math.inf
+        return time.monotonic() > self._since + GONE + LONGER
+
+
 class Kept:
     """A process that stays, loaded, and answers one question at a time. One thread owns it for as long as the node
     lives: it starts it, reads it, and starts it again when it has ended or was killed.
@@ -76,7 +93,7 @@ class Kept:
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
         self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
         self._began: float | None = None  # when the one that is there was started
-        self._failing = False  # the last one ended before it was loaded
+        self._failed = 0  # so many in a row ended before they were loaded
         self._pause = 1.0  # before the next start, when the last one came to nothing
         Thread(target=self._keep, name=name, daemon=True).start()
 
@@ -87,14 +104,15 @@ class Kept:
         """It is not loaded, and one that loads is not to be expected. On a server without processor time to spare an
         engine takes twenty times as long to load as on a quiet one (measured), and that is no reason to give it up."""
         began = self._began
-        return not self.loaded() and (self._failing or (began is not None and time.monotonic() > began + LOADING))
+        hangs = began is not None and time.monotonic() > began + LOADING
+        return not self.loaded() and (hangs or self._failed >= FAILED)
 
     def wait(self, stop: Event) -> None:
-        end = time.monotonic() + GONE
+        waiting = Patience(self.gone)
         while not self._ready.wait(_POLL):
             if stop.is_set():
                 raise Stopped
-            if time.monotonic() > end and self.gone():
+            if waiting.is_over():
                 raise Fault("load", "internal", True, f"{self.name} does not load")
 
     def ask(self, question: Said, stop: Event) -> Said:
@@ -139,7 +157,7 @@ class Kept:
             except Exception:  # it could not even be started, for want of memory for example
                 log.exception("an engine could not be kept", extra={"engine": self.name})
                 loaded = False
-            self._began, self._failing = None, not loaded
+            self._began, self._failed = None, 0 if loaded else self._failed + 1
             self._ready.clear()
             self._said.put(None)
             if loaded:
@@ -167,7 +185,7 @@ class Kept:
                 elif self._is_ready(said):
                     took = round((time.monotonic() - began) * 1000)
                     log.info("an engine is loaded", extra={"engine": self.name, "took": took})
-                    loaded, self._failing = True, False
+                    loaded, self._failed = True, 0
                     self._ready.set()
         finally:
             self._ready.clear()

@@ -6,7 +6,6 @@ Hatchet's SDK starts a helper process that imports this file again: an engine lo
 """
 
 import tempfile
-import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import timedelta
@@ -43,12 +42,16 @@ class Listens(Protocol):
     def listen(self, sound: Path, stop: Event) -> Recognition: ...
 
 
-def limit(order: Given) -> float:
+def listening(order: Given) -> float:
     """Seconds. A CPU needs about a third of a recording's length; a hard one can take several times what its length
-    suggests, and on a busy server everything takes several times as long. An engine that was killed for the one before
-    is loaded first (docs/engine.md)."""
+    suggests, and on a busy server everything takes several times as long (docs/engine.md)."""
     assert isinstance(order, RecognizeOrder)
-    return link.LOADING + 6 * order.duration / 1000
+    return 300 + 6 * order.duration / 1000
+
+
+def limit(order: Given) -> float:
+    """With the wait for an engine: one that was killed for the recording before is loaded first."""
+    return link.LOADING + listening(order)
 
 
 class Ears:
@@ -60,11 +63,11 @@ class Ears:
     @contextmanager
     def _one(self, a: Attempt) -> Iterator[Listens]:
         """One that is loaded: after a cancel an engine is away for a minute, and another may be idle."""
-        end = time.monotonic() + link.GONE
+        waiting = link.Patience(self._gone)
         while (engine := self._take()) is None:
             if a.stop.wait(0.1):
                 raise Stopped
-            if time.monotonic() > end and self._gone():
+            if waiting.is_over():
                 raise Fault("recognize", "engine_failed", True, "no engine is loaded")
         try:
             yield engine
@@ -90,6 +93,7 @@ class Ears:
             files.fetch(a.address(lambda order: order.read), sound, a.stop)
             a.check()
             with self._one(a) as engine:
+                a.within(listening(a.order))  # one that hangs is noticed now, and not after the time for loading too
                 a.stage("acoustic")  # the first of the engine's stages. engine1-fork says the others only at its end
                 return RecognizeResult(at=logs.now(), recognition=engine.listen(sound, a.stop))
 

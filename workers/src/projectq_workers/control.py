@@ -19,9 +19,13 @@ log = logging.getLogger(__name__)
 _AGAIN = {408, 429}  # and every 5xx: nobody has looked at the message
 _NOT_KNOWN = {401, 403}
 _ENOUGH = 5  # answers that break the contract
-_KNOWN_WITHIN = 60  # seconds: a key that is being replaced is known by then
+_KNOWN_WITHIN = 90
+"""Seconds for a key that is being replaced. Longer than a worker needs to stop taking work when it is not known any
+more (node.LOST): a run that is given back earlier is handed to the same worker again, and a job has three tries."""
 _NOBODYS = "019b4a10-7c00-7a14-8000-000000000014"  # always the same, to be recognised in the backend's log
-_RESULT_KEPT = 3600  # seconds without a key that is known: by then somebody else has done the work
+_RESULT_KEPT = 600
+"""The same for a result, which is worth more. Not longer: Hatchet sees a worker that is well, so nobody else is given
+the work until this one gives it up."""
 
 
 Meanwhile = Callable[[float], None]

@@ -297,6 +297,7 @@ def test_one_that_is_slow_to_load_is_waited_for(
 ) -> None:
     """On a server without processor time to spare. One that hangs is given up in the end."""
     monkeypatch.setattr(link, "GONE", 0.1)
+    monkeypatch.setattr(link, "LONGER", 0)
     (tmp_path / "quran_worker.py").write_text("import time; time.sleep(3)" + FAKE)
     listener = Listener(engine)
     assert not listener.gone() and listener.listen(tmp_path / "one.flac", Event()).duration == 7000
@@ -307,10 +308,36 @@ def test_one_that_is_slow_to_load_is_waited_for(
         Listener(engine).listen(tmp_path / "one.flac", Event())
 
 
+def test_after_one_load_that_failed_the_next_has_its_time(
+    engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(link, "GONE", 0.1)
+    monkeypatch.setattr(link, "LONGER", 0)
+    fails_once = "import os, time\nif not os.path.exists('tried'): open('tried', 'w'); os._exit(1)\ntime.sleep(2)\n"
+    (tmp_path / "quran_worker.py").write_text(fails_once + FAKE)
+    assert Listener(engine).listen(tmp_path / "one.flac", Event()).duration == 7000
+
+
+def test_the_wait_is_counted_from_when_no_engine_is_expected_any_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever has waited for a slow one already is given back only when its worker has stopped taking work."""
+    now, gone = [0.0], [False]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    waiting = link.Patience(lambda: gone[0])
+
+    def over(at: float, is_gone: bool) -> bool:
+        now[0], gone[0] = at, is_gone
+        return waiting.is_over()
+
+    assert not over(0, False) and not over(1800, False) and not over(1801, True)
+    assert not over(1801 + link.GONE + 30, True) and over(1801 + link.GONE + 61, True)
+    assert not over(3000, False) and not over(3001, True), "it came back in between"
+
+
 def test_nobody_waits_for_ever_for_one_that_does_not_load(
     engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(link, "GONE", 0.5)
+    monkeypatch.setattr(link, "LONGER", 0)
     (tmp_path / "quran_worker.py").write_text("")
     with pytest.raises(Fault, match="does not load") as gone:
         Listener(engine).listen(tmp_path / "one.flac", Event())

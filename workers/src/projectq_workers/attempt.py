@@ -89,6 +89,10 @@ class Attempt:
             self.now = name
             self._to_say.append(Progress(n=self._n, at=now(), stage=name, part=part))
 
+    def within(self, seconds: float) -> None:
+        """From here on the work may take so long, and never longer than it was allowed at first."""
+        self._end = min(self._end, time.monotonic() + seconds)
+
     def check(self) -> None:
         if self.stop.is_set():
             raise Stopped
