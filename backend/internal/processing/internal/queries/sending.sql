@@ -23,7 +23,8 @@ select coalesce((select max(sent) from processing.dispatches) > d.last_failed, f
 
 -- name: StartFailed :one
 update processing.dispatches set last_failed = statement_timestamp(),
-  failed_starts = failed_starts + case when @refused::boolean then 1 else 0 end,
+  failed_starts = failed_starts + case when @its_own_fault::boolean
+    and (@answered::boolean or created < statement_timestamp() - interval '1 hour') then 1 else 0 end,
   due = case when @its_own_fault::boolean then statement_timestamp() + interval '1 minute' else due end
 where id = @id
 returning failed_starts;

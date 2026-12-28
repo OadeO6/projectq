@@ -8,6 +8,7 @@ from threading import Event, Thread, Timer
 import pytest
 from projectq_contracts.node import RecognizeOrder
 from projectq_contracts.recognition import Recognition
+from projectq_workers import cpu
 from projectq_workers.attempt import Stopped, carry_out
 from projectq_workers.cpu import Ears, limit
 from projectq_workers.engine1 import link
@@ -88,6 +89,7 @@ def test_an_idle_engine_is_not_passed_over(plane: Plane) -> None:
 
 def test_one_that_still_loads_is_waited_for(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(link, "GONE", 0.1)
+    monkeypatch.setattr(link, "LONGER", 0)
     slow = Engine()
     slow.is_loaded = False
     Timer(1, setattr, (slow, "is_loaded", True)).start()
@@ -96,6 +98,7 @@ def test_one_that_still_loads_is_waited_for(plane: Plane, monkeypatch: pytest.Mo
 
 def test_nobody_waits_for_ever_for_an_engine(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(link, "GONE", 0.5)
+    monkeypatch.setattr(link, "LONGER", 0)
     gone = Engine()
     gone.is_loaded, gone.is_gone = False, True
     with pytest.raises(RuntimeError, match="^engine_failed$"):
@@ -131,4 +134,15 @@ def test_a_cancel_reaches_one_that_still_waits_for_an_engine(plane: Plane) -> No
 
 def test_the_time_allowed_grows_with_the_recording(plane: Plane) -> None:
     order = RecognizeOrder.model_validate(plane.order | {"duration": 3_600_000})
-    assert limit(order) == link.LOADING + 6 * 3600
+    assert cpu.listening(order) == 300 + 6 * 3600 and limit(order) == link.LOADING + cpu.listening(order)
+
+
+def test_an_engine_that_hangs_is_noticed_without_the_time_for_loading(
+    plane: Plane, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cpu, "listening", lambda order: 0.5)
+    hangs = Engine()
+    hangs.does = [600.0]
+    with pytest.raises(RuntimeError, match="^timed_out$"):
+        carry_out(Task(), plane.control, DISPATCH, lambda _: 500, Ears([hangs]).listen)
+    assert plane.said("failure")[0]["retryable"]

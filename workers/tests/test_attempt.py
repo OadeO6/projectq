@@ -432,7 +432,7 @@ def test_nor_in_the_text_of_the_librarys_errors(
     plane: Plane, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caplog.set_level(logging.DEBUG, "projectq_workers")
-    monkeypatch.setattr(files, "_WAITS", (0.05,))
+    monkeypatch.setattr(files, "_PATIENCE", 0.5)
 
     def broken(method: str, url: str, **_: Any) -> Any:
         raise ProtocolError(f"connection reset while asking for {url}")
@@ -469,8 +469,7 @@ def test_a_signed_address_is_not_in_the_librarys_own_lines(tmp_path: Path) -> No
     assert "a line of ours" in out.getvalue() and SECRET not in out.getvalue()
 
 
-def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(files, "_WAITS", (0.05, 0.05))
+def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path) -> None:
     plane.short = 1
 
     def work(a: Attempt) -> RenderResult:
@@ -521,14 +520,16 @@ def test_a_stop_is_noticed_while_storage_takes_a_file_slowly(plane: Plane, tmp_p
 
 
 def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(files, "_WAITS", (0.05, 0.05))
+    """For ten minutes: it may be away for a while, and the work is done."""
+    assert files._PATIENCE >= 600
     out = tmp_path / "out"
     out.write_bytes(b"captions")
 
     def work(a: Attempt) -> RenderResult:
         plane.fail_files = [503, 500]
         files.store(a.address(written), out, a.stop, kind="audio/mp4")
-        plane.fail_files = [503, 503, 503]
+        plane.fail_files = [503]
+        monkeypatch.setattr(files, "_PATIENCE", 0)
         files.store(a.address(written), out, a.stop)
         return result()
 

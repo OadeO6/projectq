@@ -24,7 +24,7 @@ from hatchet_sdk.utils.api_auth import create_authorization_header
 from pydantic import Field
 
 from projectq_workers import metrics, traces
-from projectq_workers.control import Away, Control
+from projectq_workers.control import Away, Control, Unknown
 from projectq_workers.engine1 import link
 from projectq_workers.settings import Settings
 
@@ -94,12 +94,34 @@ def run(
     worker = hatchet.worker(settings.node_name, slots=slots, workflows=work(hatchet))
     ended = Event()
     troubles = [Trouble("Hatchet is well and does not know it", LOST, lambda: not connected(port) and knows(hatchet))]
-    troubles.append(Trouble("the control plane does not know it any more", LOST, unknown))
-    troubles += [Trouble(f"{name} does not load any more", link.GONE, engine.gone) for name, engine in engines.items()]
+    troubles += of_ours(controls, engines)
     Thread(target=end_in_trouble, args=(troubles, ended), name="trouble", daemon=True).start()
     worker.start()
     if ended.is_set():
         sys.exit(1)  # nobody asked it to end: also one who restarts only what failed starts it again
+
+
+def of_ours(controls: list[Control], engines: Mapping[str, Engine]) -> "list[Trouble]":
+    """The troubles that have nothing to do with Hatchet."""
+    unknown = Trouble(
+        "the control plane does not know it any more", LOST, lambda: any(not_known(control) for control in controls)
+    )
+    gone = [Trouble(f"{name} does not load any more", link.GONE, engine.gone) for name, engine in engines.items()]
+    return [unknown, *gone]
+
+
+def not_known(control: Control) -> bool:
+    """Is our token still not taken? It is asked again here: an idle worker says nothing by itself, and would never hear
+    that its new key is known."""
+    if not control.unknown:
+        return False
+    try:
+        control.introduce()
+    except Unknown:
+        return True
+    except Away:  # nobody says so
+        return False
+    return False
 
 
 def introduce(control: Control) -> None:

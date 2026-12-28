@@ -266,14 +266,14 @@ def test_a_node_whose_engine_is_gone_gives_up_what_waits_for_it_and_ends(
         tmp_path,
         of(plane, tmp_path),
         engine=dies,
-        first="from projectq_workers.engine1 import link; link.GONE = 6",
+        first="from projectq_workers.engine1 import link; link.GONE, link.LONGER = 6, 2",
     )
     try:
         to_hear(plane)
         recognize(control, new_id())
         eventually("the crash is told", lambda: len(plane.said("failure")) >= 1)
         assert plane.said("failure")[0]["code"] == "engine_crashed"
-        eventually("the node ends", lambda: node.process.poll() is not None, 40)
+        eventually("the node ends", lambda: node.process.poll() is not None, 60)
         assert node.process.returncode == 1, "to be started again"
         assert {f["code"] for f in plane.said("failure")[1:]} <= {"engine_failed"}, "what waited was given back"
         assert not plane.said("result")
