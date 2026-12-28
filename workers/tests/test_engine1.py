@@ -11,6 +11,7 @@ from threading import Event, Thread, Timer
 from typing import Any
 
 import pytest
+from projectq_contracts.recognition import Recognition
 from projectq_workers import kept
 from projectq_workers.attempt import Stopped
 from projectq_workers.engine1 import link
@@ -98,6 +99,11 @@ def starts(engine: Engine1) -> int:
     return len(file.read_text().splitlines()) if file.exists() else 0
 
 
+def hear(listener: Listener, sound: Path, stop: Event | None = None) -> Recognition:
+    """One that never answers fails its test, and does not hold it up."""
+    return beside(lambda: listener.listen(sound, stop or Event())).result(600)
+
+
 def soon(true: Callable[[], bool], seconds: float = 600) -> None:
     """The limit is for what never comes: on a busy machine a program may need 10 s to start."""
     end = time.monotonic() + seconds
@@ -162,7 +168,7 @@ def test_words_without_times_are_refused() -> None:
 def test_it_is_loaded_once_for_many_recordings(engine: Engine1, tmp_path: Path) -> None:
     listener, stop = Listener(engine), Event()
     for name in ("one", "two", "three"):
-        heard = listener.listen(tmp_path / f"{name}.flac", stop)
+        heard = hear(listener, tmp_path / f"{name}.flac", stop)
         assert (heard.duration, heard.made_by.build) == (7000, "6948987")
     assert starts(engine) == 1
 
@@ -170,7 +176,7 @@ def test_it_is_loaded_once_for_many_recordings(engine: Engine1, tmp_path: Path) 
 def test_too_little_memory_is_said_loudly(engine: Engine1, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     warned = FOUND["summary"] | {"warnings": [{"code": "third_ear_skipped_low_memory", "message": "for people"}]}
     (tmp_path / "result").write_text(json.dumps(FOUND | {"summary": warned}))
-    heard = Listener(engine).listen(tmp_path / "one.flac", Event())
+    heard = hear(Listener(engine), tmp_path / "one.flac")
     assert [note.code for note in heard.notes] == ["third_ear_skipped_low_memory"]
     assert "too little memory" in caplog.text
 
@@ -189,16 +195,16 @@ def test_a_stop_kills_it_and_the_next_recording_finds_a_new_one(engine: Engine1,
         heard.result(600)
     assert time.monotonic() - begin < 20, "it would have taken 60 s"
     soon(lambda: starts(engine) == 2)
-    assert listener.listen(tmp_path / "one.flac", Event()).duration == 7000
+    assert hear(listener, tmp_path / "one.flac").duration == 7000
     assert starts(engine) == 2
 
 
 def test_one_that_ends_itself_is_blamed_on_its_recording_and_on_no_other(engine: Engine1, tmp_path: Path) -> None:
     listener = Listener(engine)
     with pytest.raises(Fault, match="memory") as crashed:
-        beside(lambda: listener.listen(tmp_path / "guard.flac", Event())).result(600)
+        hear(listener, tmp_path / "guard.flac")
     assert crashed.value.code == "engine_crashed" and crashed.value.retryable
-    heard = beside(lambda: listener.listen(tmp_path / "one.flac", Event())).result(600)
+    heard = hear(listener, tmp_path / "one.flac")
     assert heard.duration == 7000 and starts(engine) == 2
 
 
@@ -212,7 +218,7 @@ def alive(pid: int) -> bool:
 def test_only_its_answer_is_taken_for_its_answer(engine: Engine1, tmp_path: Path) -> None:
     listener = Listener(engine)
     for name in ("chatty", "one", "chatty"):
-        assert listener.listen(tmp_path / f"{name}.flac", Event()).duration == 7000
+        assert hear(listener, tmp_path / f"{name}.flac").duration == 7000
     assert starts(engine) == 1
 
 
@@ -223,7 +229,7 @@ def test_a_stop_reaches_one_that_waits_for_its_turn(engine: Engine1, tmp_path: P
     Timer(0.2, second.set).start()
     begin = time.monotonic()
     with pytest.raises(Stopped):
-        listener.listen(tmp_path / "one.flac", second)
+        hear(listener, tmp_path / "one.flac", second)
     assert time.monotonic() - begin < 20, "its turn would have come after 60 s"
     first.set()
 
@@ -238,7 +244,7 @@ def test_what_the_engine_started_ends_with_it(engine: Engine1, tmp_path: Path) -
 
     Thread(target=end).start()
     with pytest.raises(Stopped):
-        listener.listen(tmp_path / "child.flac", stop)
+        hear(listener, tmp_path / "child.flac", stop)
     child = int((tmp_path / "child").read_text())
     soon(lambda: not alive(child), 20)  # by itself it ends after 60 s
 
@@ -301,20 +307,20 @@ def test_a_path_from_where_the_worker_was_started(engine: Engine1, tmp_path: Pat
 def test_a_crash_is_said_and_costs_only_this_recording(engine: Engine1, tmp_path: Path) -> None:
     listener, stop = Listener(engine), Event()
     with pytest.raises(Fault) as crashed:
-        listener.listen(tmp_path / "crash.flac", stop)
+        hear(listener, tmp_path / "crash.flac", stop)
     assert (crashed.value.code, crashed.value.retryable) == ("engine_crashed", True)
-    assert listener.listen(tmp_path / "one.flac", stop).duration == 7000
+    assert hear(listener, tmp_path / "one.flac", stop).duration == 7000
 
 
 @pytest.mark.parametrize(
-    ("said", "code", "again"), [("audio_too_long", "too_long", False), ("internal_error", "engine_failed", True)]
+    "said", ["audio_too_long", "internal_error"], ids=["too long for the memory that is free just now", "anything else"]
 )
-def test_what_it_refuses(engine: Engine1, tmp_path: Path, said: str, code: str, again: bool) -> None:
+def test_what_it_cannot_hear_now_is_tried_again(engine: Engine1, tmp_path: Path, said: str) -> None:
     listener = Listener(engine)
     with pytest.raises(Fault) as refused:
-        listener.listen(tmp_path / f"{said}.flac", Event())
-    assert (refused.value.code, refused.value.retryable) == (code, again)
-    assert listener.listen(tmp_path / "one.flac", Event()).duration == 7000 and starts(engine) == 1
+        hear(listener, tmp_path / f"{said}.flac")
+    assert (refused.value.code, refused.value.retryable) == ("engine_failed", True)
+    assert hear(listener, tmp_path / "one.flac").duration == 7000 and starts(engine) == 1
 
 
 def test_one_that_does_not_start_is_not_started_all_the_time(engine: Engine1, tmp_path: Path) -> None:
@@ -322,7 +328,7 @@ def test_one_that_does_not_start_is_not_started_all_the_time(engine: Engine1, tm
     listener, stop = Listener(engine), Event()
     Timer(2.5, stop.set).start()
     with pytest.raises(Stopped):
-        listener.listen(tmp_path / "one.flac", stop)
+        hear(listener, tmp_path / "one.flac", stop)
     assert not listener.loaded() and starts(engine) <= 3
 
 
@@ -334,12 +340,12 @@ def test_one_that_is_slow_to_load_is_waited_for(
     monkeypatch.setattr(kept, "LONGER", 0)
     (tmp_path / "quran_worker.py").write_text("import time; time.sleep(3)" + FAKE)
     listener = Listener(engine)
-    assert listener.gone_since() is None and listener.listen(tmp_path / "one.flac", Event()).duration == 7000
+    assert listener.gone_since() is None and hear(listener, tmp_path / "one.flac").duration == 7000
 
     monkeypatch.setattr(link, "LOADING", 1)
     (tmp_path / "quran_worker.py").write_text("import time; time.sleep(600)")
     with pytest.raises(Fault, match="does not load"):
-        Listener(engine).listen(tmp_path / "one.flac", Event())
+        hear(Listener(engine), tmp_path / "one.flac")
 
 
 def test_after_one_load_that_failed_the_next_has_its_time(
@@ -349,7 +355,7 @@ def test_after_one_load_that_failed_the_next_has_its_time(
     monkeypatch.setattr(kept, "LONGER", 0)
     fails_once = "import os, time\nif not os.path.exists('tried'): open('tried', 'w'); os._exit(1)\ntime.sleep(2)\n"
     (tmp_path / "quran_worker.py").write_text(fails_once + FAKE)
-    assert Listener(engine).listen(tmp_path / "one.flac", Event()).duration == 7000
+    assert hear(Listener(engine), tmp_path / "one.flac").duration == 7000
 
 
 def test_nobody_waits_for_ever_for_one_that_does_not_load(
@@ -359,7 +365,7 @@ def test_nobody_waits_for_ever_for_one_that_does_not_load(
     monkeypatch.setattr(kept, "LONGER", 0)
     (tmp_path / "quran_worker.py").write_text("")
     with pytest.raises(Fault, match="does not load") as gone:
-        Listener(engine).listen(tmp_path / "one.flac", Event())
+        hear(Listener(engine), tmp_path / "one.flac")
     assert gone.value.retryable
 
 

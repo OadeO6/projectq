@@ -99,9 +99,8 @@ class Listener:
         except Died:
             raise Fault("recognize", "engine_crashed", True, "the engine's process ended") from None
         if said.get("event") != "done":
-            code = said.get("code")
-            if code == "audio_too_long":
-                raise Fault("recognize", "too_long", False)
+            # Its audio_too_long too: that is about the memory which is free at this moment, and no verdict on the
+            # recording. One that is longer than we accept is refused by `prepare`.
             crashed = bool(said.get("fatal"))
             raise Fault("recognize", "engine_crashed" if crashed else "engine_failed", True, str(said.get("error")))
         made_by = {"engine": "0", "build": self._engine.build, "models": "engine1-fork", "mode": "cpu"}

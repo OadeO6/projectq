@@ -35,7 +35,7 @@ render(recognition, source, style)  -> Captions       # texts and tables only; a
 - **`listen` takes no options** (record 0011). One Audio and one build give one Recognition. Following the stop signs of the mushaf, which engine1-fork offers as a switch, would be a `style` of `render`.
 - **`on_progress(stage, part)`** is called while it works. The engine knows the size of its work: the sound is heard in windows of 40 s, and about 35 checking passes follow. Today it reports only at the end.
 - **Failures** are one error type, `EngineError`, with a code and `retryable`. Codes a caller may see are in `api.md`. What went wrong on this machine is `internal` and retryable, and never a verdict on the file: a verdict ends the job for good.
-- **Stopping** is killing its process. It keeps nothing that a kill could damage.
+- **Stopping** is killing its process, with all that it has started (its process group). It keeps nothing that a kill could damage, and it starts nothing in a session of its own: that would outlive the kill, and hold its pipes open.
 - **Repeatable:** the same sound, build and mode give the same Recognition. Reuse and the parity test both rest on it.
 
 Formats of `Recognition` and `Captions`: `recognition-format.md`.

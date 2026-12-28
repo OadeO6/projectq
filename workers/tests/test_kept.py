@@ -6,8 +6,8 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterator
+from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import Any
@@ -17,7 +17,7 @@ from projectq_workers import kept, node
 from projectq_workers.attempt import Stopped
 from projectq_workers.fault import Fault
 from projectq_workers.kept import Died, Kept, given_up
-from projectq_workers.processes import begin
+from projectq_workers.processes import Process, begin, kill
 
 from tests.local import beside
 
@@ -32,13 +32,23 @@ for line in sys.stdin:
 
 
 @pytest.fixture
-def keep(tmp_path: Path) -> Callable[[str, float], Kept]:
+def keep(tmp_path: Path) -> Iterator[Callable[[str, float], Kept]]:
+    """What it starts ends with the test, and nothing of it is started again."""
+    over, started = Event(), list[Process]()
+
     def made(program: str, loading: float) -> Kept:
-        environment = {"PATH": os.environ["PATH"]}
-        start = lambda: begin([sys.executable, "-c", program], environment, tmp_path)  # noqa: E731
+        def start() -> Process:
+            if over.is_set():
+                Event().wait()
+            started.append(begin([sys.executable, "-c", program], {"PATH": os.environ["PATH"]}, tmp_path))
+            return started[-1]
+
         return Kept("it", start, lambda said: "ready" in said, loading)
 
-    return made
+    yield made
+    over.set()
+    for process in started:
+        kill(process)
 
 
 Keep = Callable[[str, float], Kept]
@@ -53,9 +63,8 @@ def until(so: Callable[[], bool]) -> None:
 
 def test_two_at_once_get_each_their_own_answer(keep: Keep) -> None:
     echo = keep(ECHO, 600)
-    with ThreadPoolExecutor(4) as pool:
-        answers = list(pool.map(lambda n: echo.ask({"n": n}, Event())["n"], range(40), timeout=120))
-    assert answers == list(range(40))
+    asked = [beside(partial(echo.ask, {"n": n}, Event())) for n in range(40)]
+    assert [answer.result(600)["n"] for answer in asked] == list(range(40))
 
 
 def test_a_stop_that_comes_late_does_not_put_out_the_next_one(keep: Keep, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -280,8 +289,8 @@ def test_all_who_wait_for_one_that_hangs_are_given_back_together(keep: Keep, mon
         assert fault.value.retryable
         return time.monotonic()
 
-    with ThreadPoolExecutor(3) as pool:
-        times = sorted(pool.map(given_back, (0, 3, 6), timeout=120))
+    waiting = [beside(partial(given_back, late)) for late in (0, 3, 6)]
+    times = sorted(one.result(600) for one in waiting)
     assert times[-1] - times[0] < 2.5
 
 
@@ -326,7 +335,7 @@ def test_a_worker_whose_engine_never_loads_ends_and_says_why(
     monkeypatch.setattr(kept, "GONE", 0.5)
     monkeypatch.setattr(kept, "LONGER", 0)
     caplog.set_level(logging.ERROR, "projectq_workers")
-    node.wait_for({"echo": keep(ECHO, 600)})
+    beside(lambda: node.wait_for({"echo": keep(ECHO, 600)})).result(600)
     with pytest.raises(SystemExit) as ended:
-        node.wait_for({"echo": keep(ECHO, 600), "renderer": keep(HANGS, 0.5)})
+        beside(lambda: node.wait_for({"echo": keep(ECHO, 600), "renderer": keep(HANGS, 0.5)})).result(600)
     assert ended.value.code == 1 and [r.__dict__["why"] for r in caplog.records] == ["renderer does not load"]

@@ -58,11 +58,18 @@ class _Life:
     def __init__(self, process: Process) -> None:
         self.process = process
         self.over = Event()
-        """It is not to be asked any more: it was stopped, has said its last word, or has ended."""
+        """It is not to be asked any more: it was stopped, takes no question, has said its last word, or has ended."""
+        self.put_out = False
+        """We have killed it over a question. Then how it ended says nothing."""
         self.said: queue.Queue[Said | None] = queue.Queue()
         """None: it has ended, and nothing more comes."""
         self.left_unread = False
         """It ended with a question in its pipe. Known once it has ended."""
+
+    def end(self) -> None:
+        self.put_out = True
+        self.over.set()
+        kill(self.process)
 
 
 class Kept:
@@ -138,8 +145,7 @@ class Kept:
         while True:
             if stop.is_set():
                 note("an engine is stopped")
-                life.over.set()
-                kill(life.process)
+                life.end()
                 raise Stopped
             try:
                 said = life.said.get(timeout=_POLL)
@@ -147,8 +153,7 @@ class Kept:
                 if giver.is_alive() or given.is_set() or life.process.poll() is not None:
                     continue
                 note("an engine takes no question")  # its input is closed, and it does not end by itself
-                life.over.set()
-                kill(life.process)
+                life.end()
                 return None
             if said is None:
                 giver.join()
@@ -156,7 +161,7 @@ class Kept:
                     raise Died
                 return None
             if said.get("id") == question["id"]:
-                note("an engine has answered")
+                note("an engine has said its last word" if said.get("fatal") else "an engine has answered")
                 return said
             if said.get("fatal"):  # of another question, or of none
                 return None
@@ -215,7 +220,7 @@ class Kept:
             _close(process)
             life.said.put(None)
         why = [line.strip()[:300] for line in (*last, *last_word)]
-        more = {"engine": self.name, "status": status, "loaded": loaded, "said": why}
+        more = {"engine": self.name, "status": None if life.put_out else status, "loaded": loaded, "said": why}
         log.warning("an engine ended", extra=more)
         return loaded
 
