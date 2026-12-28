@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,9 +19,11 @@ import (
 
 	"projectq/backend/internal/config"
 	"projectq/backend/internal/db"
+	"projectq/backend/internal/dbtest"
 	"projectq/backend/internal/logging"
 	"projectq/backend/internal/processing/internal/jobs"
 	"projectq/backend/internal/store"
+	"projectq/backend/internal/store/storetest"
 )
 
 // connect makes a Service on a database that is away: these tests are about Hatchet.
@@ -164,6 +167,34 @@ func TestNewRefusesWhatIsNoToken(t *testing.T) {
 func TestASoundIsThereForAsLongAsItIsReliedOn(t *testing.T) {
 	if left := store.WorkDays*24*time.Hour - jobs.SoundLife; left < 24*time.Hour {
 		t.Errorf("only %v between the two", left)
+	}
+}
+
+// Creating twice is safe (docs/api.md, rule 1), also when what is accepted has changed in between: a request that is
+// repeated gets its job, and not a refusal.
+func TestARepeatedRequestGetsItsJobWhateverIsAcceptedByNow(t *testing.T) {
+	pool, files := dbtest.New(t), store.New(storetest.New(t).Settings)
+	accepting := func(largest int64) *Service {
+		t.Helper()
+		s, err := New(pool, files, config.Processing{Longest: time.Hour, Largest: largest},
+			config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(time.Hour))}, io.Discard, logging.Discard(), prometheus.NewRegistry())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	r := Request{Product: "app", IdempotencyKey: "1", Mode: "cpu", Priority: Normal, File: &File{Bytes: 100, Type: "audio/mp4"}}
+	first, made, err := accepting(100).Create(t.Context(), r)
+	if err != nil || !made {
+		t.Fatal(made, err)
+	}
+	less := accepting(99)
+	if again, made, err := less.Create(t.Context(), r); err != nil || made || again.ID != first.ID {
+		t.Errorf("the same request: %v, %v, %v", again.ID, made, err)
+	}
+	r.IdempotencyKey = "2"
+	if _, _, err := less.Create(t.Context(), r); !errors.Is(err, ErrTooBig) {
+		t.Errorf("a new one: %v", err)
 	}
 }
 

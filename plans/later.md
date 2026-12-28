@@ -31,6 +31,7 @@ Everything else may wait for its gate.
 | **What each caller may do, and how much:** permission for `gpu` and `force`, requests a minute, jobs waiting at once, minutes a day, a brake on wrong keys. A key per caller is only a line in a file already | **the first caller other than our own backend** | one shared key without limits is enough while only we call (R31) | `docs/security.md`, "Limits"; `docs/status.md` |
 | **Telling callers**: signed events to an address of theirs, sent again for a day | **the first caller other than our own backend**, or the first product module that notifies its users | until then a caller asks the job, follows it, or reads `GET /v1/events` | `docs/api.md`, "Rules callers can rely on" |
 | **Bucket locks** on `uploads/` and `recognitions/` | **the first real user** | they refuse deleting and overwriting by mistake or with a stolen key; on a test bucket they would only keep rubbish. An upload that is sent twice is then refused the second time: decide with it how a client hears that its file is there | `docs/storage.md`, "Who may do what" |
+| **Does an upload keep its ETag** when R2 moves it to the cheaper class? Look at the first upload in `projectq-dev` that has moved: for a file sent in one piece the ETag is the MD5 of its content | **2027-01-27**, when the first upload is 30 days old, and in any case the first real user | an upload is read only with the ETag it arrived with; if that changed, nothing older than 30 days could be prepared again, and nothing would show it before | `docs/storage.md`, "Not checked yet" |
 
 ## Later, when it is needed
 
@@ -43,6 +44,7 @@ Everything else may wait for its gate.
 | How long is left (`remaining`, `wait`), from the history of each mode and length | before an app shows a waiting screen | `docs/operations.md`, "What a waiting user is told" |
 | Removing uploads that led to nothing: refused files, and files that came after their job had expired | when they cost real money; nothing of ours deletes a file today | `docs/storage.md` |
 | Uploading from a browser: a CORS rule on the bucket | the first web client | `docs/storage.md` |
+| Preparing a known Audio from another upload of the same sound, when the last one was replaced and cannot be read. Today the job fails | when it is seen to happen: it needs a caller that replaced its own file within the hour | `docs/storage.md`, "Who may do what" |
 | A second copy of the files with another provider | after launch, when there are files worth it | `docs/storage.md`, "Second copy" |
 | Checks on every push to GitHub (CI running `make check`) | after M1, when more than one agent merges into `main` every day | not designed yet |
 | Splitting the events table by month | when it passes a few million rows | `docs/data-model.md`, "Sizes, and what follows" |

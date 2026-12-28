@@ -72,5 +72,6 @@ Every night the Recognitions and a dump of both databases are copied to a second
 - Reading time from R2 into a Modal container, in the GPU path. To measure when the account exists.
 - Whether reads served from Cloudflare's cache are counted as R2 operations. The cost table assumes not.
 - Browsers need a CORS rule on the bucket to upload directly.
+- Whether a file keeps its ETag when R2 moves it to the cheaper class after 30 days. We expect so, because the content stays, and Cloudflare's pages do not say. If it changed, no upload older than that could be prepared again (412): `../plans/later.md` says by when to look.
 
 Sources: [R2 pricing](https://developers.cloudflare.com/r2/pricing/), [R2 lifecycle rules](https://developers.cloudflare.com/r2/buckets/object-lifecycles), [R2 bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/), [R2 signed addresses](https://developers.cloudflare.com/r2/api/s3/presigned-urls/), [B2 pricing](https://www.backblaze.com/cloud-storage/pricing), [Hetzner object storage](https://www.hetzner.com/storage/object-storage/), [S3 pricing](https://aws.amazon.com/s3/pricing/).
