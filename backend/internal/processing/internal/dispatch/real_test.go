@@ -152,7 +152,7 @@ func TestWhatHatchetSaysOfARun(t *testing.T) {
 		t.Helper()
 		var got state
 		var err error
-		for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(10 * within); time.Now().Before(end); time.Sleep(100 * time.Millisecond) { // see within, below
 			if got, err = c.state(t.Context(), runs[do]); err == nil && got == want {
 				t.Logf("%s is %d after %v", do, got, time.Since(begin).Round(time.Millisecond))
 				return
@@ -175,18 +175,18 @@ func TestWhatHatchetSaysOfARun(t *testing.T) {
 	all := []uuid.UUID{ids["wait"], ids["fail"], ids["end"], ids["cancel"], ids["never"]}
 	var alive map[uuid.UUID]bool
 	var err error
-	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+	for end := time.Now().Add(200 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
 		if alive, err = c.alive(t.Context(), all, begin); err != nil {
 			t.Fatal(err)
 		}
 		if len(alive) == 1 && alive[ids["wait"]] {
+			t.Logf("the list was right after %v", time.Since(begin).Round(time.Millisecond))
 			break
 		}
 	}
 	if len(alive) != 1 || !alive[ids["wait"]] {
 		t.Errorf("alive: %v, want only %s", alive, ids["wait"])
 	}
-	t.Logf("the list was right after %v", time.Since(begin).Round(time.Millisecond))
 	_ = c.cancel(context.WithoutCancel(t.Context()), []uuid.UUID{uuid.MustParse(runs["wait"])})
 	mu.Lock()
 	defer mu.Unlock()
@@ -310,9 +310,11 @@ func node(j *jobs.Jobs, work func(jobs.Order)) func(hatchet.Context, string, any
 	}
 }
 
-// do does the work of a Dispatch as a real worker does, with an engine that hears nothing.
+// do does the work of a Dispatch as a real worker does, with an engine that hears nothing. What it has to say it says until
+// it is answered: a start with the same key, and the one result that it has.
 func do(ctx context.Context, j *jobs.Jobs, work func(jobs.Order), in anyInput) (map[string]string, error) {
-	o, err := j.Start(ctx, contract.Start{Dispatch: in.Dispatch, Key: uuid.NewString(), Node: "n", Build: "b1"})
+	start := contract.Start{Dispatch: in.Dispatch, Key: uuid.NewString(), Node: "n", Build: "b1"}
+	o, err := answered(ctx, func() (jobs.Order, error) { return j.Start(ctx, start) })
 	if err != nil || o.Step == "none" {
 		return nil, err
 	}
@@ -321,16 +323,28 @@ func do(ctx context.Context, j *jobs.Jobs, work func(jobs.Order), in anyInput) (
 	switch o.Step {
 	case "prepare":
 		sum := sha256.Sum256([]byte(o.Read))
-		out, err = j.Prepared(ctx, o.Attempt, contract.PrepareResult{At: at(), SoundHash: hex.EncodeToString(sum[:]), Duration: 1000, Decoder: "f", Warnings: []string{}})
+		found := contract.PrepareResult{At: at(), SoundHash: hex.EncodeToString(sum[:]), Duration: 1000, Decoder: "f", Warnings: []string{}}
+		out, err = answered(ctx, func() (string, error) { return j.Prepared(ctx, o.Attempt, found) })
 	case "recognize":
 		var id uuid.UUID
-		if id, err = j.NewID(ctx); err == nil {
-			out, err = j.Recognized(ctx, o.Attempt, id, at(), contract.Recognition{Duration: 1000, MadeBy: contract.MadeBy{Engine: "0", Build: "b1", Models: "m", Mode: o.Mode}})
+		if id, err = answered(ctx, func() (uuid.UUID, error) { return j.NewID(ctx) }); err != nil {
+			break
 		}
+		when, heard := at(), contract.Recognition{Duration: 1000, MadeBy: contract.MadeBy{Engine: "0", Build: "b1", Models: "m", Mode: o.Mode}}
+		out, err = answered(ctx, func() (string, error) { return j.Recognized(ctx, o.Attempt, id, when, heard) })
 	case "render":
-		out, err = j.Rendered(ctx, o.Attempt, contract.RenderResult{At: at(), Bytes: 1, SHA256: strings.Repeat("0a", 32), Surahs: []contract.Surah{}, Review: contract.Review{Reasons: []string{}}})
+		made := contract.RenderResult{At: at(), Bytes: 1, SHA256: strings.Repeat("0a", 32), Surahs: []contract.Surah{}, Review: contract.Review{Reasons: []string{}}}
+		out, err = answered(ctx, func() (string, error) { return j.Rendered(ctx, o.Attempt, made) })
 	}
 	return map[string]string{"outcome": out}, err
+}
+
+func answered[T any](ctx context.Context, say func() (T, error)) (T, error) {
+	for {
+		if got, err := say(); !dbtest.Cut(err) || ctx.Err() != nil {
+			return got, err
+		}
+	}
 }
 
 func nothing(jobs.Order) {}

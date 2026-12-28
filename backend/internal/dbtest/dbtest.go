@@ -4,6 +4,8 @@ package dbtest
 import (
 	"context"
 	"crypto/rand"
+	"errors"
+	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"projectq/backend/internal/db"
@@ -94,4 +97,15 @@ func New(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	return pool
+}
+
+// Cut: there was no answer, so nobody knows whether it was done. On a machine that is short of processor time that happens
+// with nothing broken, and whoever has something to say says it again.
+func Cut(err error) bool {
+	var said *pgconn.PgError
+	if errors.As(err, &said) {
+		return said.Code == "25P04" || strings.HasPrefix(said.Code, "57P") // transaction_timeout; the server ends or begins
+	}
+	var never *pgconn.ConnectError
+	return errors.As(err, &never) || errors.Is(err, io.ErrUnexpectedEOF) || pgconn.Timeout(err)
 }

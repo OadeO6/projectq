@@ -6,16 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"hash/fnv"
-	"io"
 	"math/rand/v2"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"projectq/backend/internal/contract"
@@ -128,22 +125,12 @@ func (r *rush) count(sql string) (n int) {
 // and whoever gave up then would leave a job behind that looks as if it hung.
 func (r *rush) untilAnswered(ctx context.Context, say func() error) (repeated bool, err error) {
 	for {
-		if err = say(); !cut(err) || ctx.Err() != nil {
+		if err = say(); !dbtest.Cut(err) || ctx.Err() != nil {
 			return repeated, err
 		}
 		repeated = true
 		r.note("cut")
 	}
-}
-
-// cut: there was no answer, so nobody knows whether it was done.
-func cut(err error) bool {
-	var said *pgconn.PgError
-	if errors.As(err, &said) {
-		return said.Code == "25P04" || strings.HasPrefix(said.Code, "57P") // transaction_timeout; the server ends or begins
-	}
-	var never *pgconn.ConnectError
-	return errors.As(err, &never) || errors.Is(err, io.ErrUnexpectedEOF) || pgconn.Timeout(err)
 }
 
 func pick[T any](g *rand.Rand, from ...T) T { return from[g.IntN(len(from))] }
@@ -233,7 +220,7 @@ func (r *rush) node(ctx context.Context, name string, g *rand.Rand) {
 			time.Sleep(2 * time.Millisecond)
 			continue
 		}
-		if cut(err) {
+		if dbtest.Cut(err) {
 			r.note("cut")
 			continue
 		}
