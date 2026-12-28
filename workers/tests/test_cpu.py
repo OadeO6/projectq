@@ -131,4 +131,4 @@ def test_a_cancel_reaches_one_that_still_waits_for_an_engine(plane: Plane) -> No
 
 def test_the_time_allowed_grows_with_the_recording(plane: Plane) -> None:
     order = RecognizeOrder.model_validate(plane.order | {"duration": 3_600_000})
-    assert limit(order) == 300 + 6 * 3600
+    assert limit(order) == link.LOADING + 6 * 3600
