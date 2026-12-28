@@ -270,7 +270,7 @@ def test_a_node_whose_engine_is_gone_gives_up_what_waits_for_it_and_ends(
     )
     try:
         to_hear(plane)
-        recognize(control, new_id())
+        run = recognize(control, new_id())
         eventually("the crash is told", lambda: len(plane.said("failure")) >= 1)
         assert plane.said("failure")[0]["code"] == "engine_crashed"
         eventually("the node ends", lambda: node.process.poll() is not None, 120)
@@ -280,6 +280,7 @@ def test_a_node_whose_engine_is_gone_gives_up_what_waits_for_it_and_ends(
         assert not plane.said("result")
     finally:
         node.end()
+        control.runs.cancel(run)  # or the node of the next test is given that last try
 
 
 def test_a_node_that_is_stopped_finishes_and_delivers(plane: Plane, cpu: Node, control: Hatchet) -> None:

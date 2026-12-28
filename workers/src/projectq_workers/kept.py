@@ -61,7 +61,7 @@ class Kept:
         self._process: Process | None = None
         self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
         self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
-        self._began: float | None = None  # when the one that is there was started
+        self._began: float | None = None  # when the one that loads was started
         self._failed = 0  # so many in a row ended before they were loaded
         self._failed_since: float | None = None  # when they were too many
         self._pause = 1.0  # before the next start, when the last one came to nothing
@@ -107,8 +107,10 @@ class Kept:
 
         def note(what: str) -> None:
             """Without its processor time nobody can say of one that took long whether it was slow or hung."""
-            took, busy = time.monotonic() - asked, worked(process) - before
-            log.info(what, extra={"engine": self.name, "took": round(took * 1000), "worked": round(busy * 1000)})
+            more = {"engine": self.name, "took": round((time.monotonic() - asked) * 1000)}
+            if before is not None and (now := worked(process)) is not None:
+                more["worked"] = round((now - before) * 1000)
+            log.info(what, extra=more)
 
         try:
             process.stdin.write(json.dumps(question) + "\n")
@@ -169,6 +171,7 @@ class Kept:
                     took = round((time.monotonic() - began) * 1000)
                     log.info("an engine is loaded", extra={"engine": self.name, "took": took})
                     loaded, self._failed, self._failed_since = True, 0, None
+                    self._began = None  # it loads no more: when it is stopped, one that loads is to be expected
                     self._ready.set()
         finally:
             self._ready.clear()

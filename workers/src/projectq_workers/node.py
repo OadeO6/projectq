@@ -83,8 +83,8 @@ def run(
     metrics.serve(settings.listen_internal, settings.build, checks | {"hatchet": lambda: connected(port)})
     wait_for(engines)
     introduce(controls[0])
-    wait_for(engines)  # that may have taken hours, and an engine may have gone meanwhile
     introduced.set()
+    wait_for(engines)  # to be known may have taken hours, and an engine may have gone meanwhile
     # Not earlier: from here on SIGTERM is the SDK's, and before its worker runs it does nothing.
     worker = hatchet.worker(settings.node_name, slots=slots, workflows=work(hatchet))
     ended = Event()
