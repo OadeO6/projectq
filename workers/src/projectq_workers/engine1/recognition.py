@@ -1,5 +1,8 @@
 """What engine1-fork writes, as a Recognition: the conversion of spikes/recognition-format/recognition.py, tested there
-on 707 real results. Only what came from the sound is kept (record 0011)."""
+on 707 real results. Only what came from the sound is kept (record 0011).
+
+The only place where this is done: the comparison of the engines (tests/parity) uses it too. It moves there when the
+engine package has taken engine1-fork's place in the workers."""
 
 from typing import Any
 
@@ -7,6 +10,11 @@ from projectq_contracts.recognition import Recognition
 
 TEXT = {"edition": "tanzil uthmani 1.1", "checksum": "aa0bf9278a17"}
 """data/quran/tanzil-uthmani-1.1.txt. Its word numbers are the engine's (record 0012)."""
+
+
+ABOUT_THE_FILE = {"audio_shorter_than_declared", "audio_very_short", "stereo_out_of_phase"}
+"""engine1-fork warns of these in its result. Here `prepare` says them of an upload (docs/system-design.md): another
+upload with the same sound shares this Recognition, and they need not be true of it."""
 
 
 def recognition(found: dict[str, Any], made_by: dict[str, str]) -> Recognition:
@@ -36,7 +44,7 @@ def recognition(found: dict[str, Any], made_by: dict[str, str]) -> Recognition:
             "unexplained": _ms(summary["unexplained_sound_seconds"]),
             "words": words,
             "captions": captions,
-            "notes": [note for warning in summary["warnings"] for note in _notes(warning)],
+            "notes": [n for w in summary["warnings"] if w["code"] not in ABOUT_THE_FILE for n in _notes(w)],
         }
     )
 

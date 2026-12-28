@@ -1,5 +1,6 @@
 """Our side of engine1-fork, against a small program that speaks its protocol: loaded once, killed, started again."""
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -14,7 +15,7 @@ import pytest
 from projectq_workers.attempt import Stopped
 from projectq_workers.engine1 import link
 from projectq_workers.engine1.link import Engine1, Kept, Listener, Renderer
-from projectq_workers.engine1.recognition import recognition
+from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 
 # Says who it is at each start, and does what the name of the sound tells it to.
@@ -71,6 +72,7 @@ FOUND: dict[str, Any] = {
         "warnings": [
             {"code": "unidentified_recitation", "ranges": [[6.1, 6.4]], "message": "for people"},
             {"code": "words_not_heard", "words": [[112, 4, 3]], "from_s": 5.0, "to_s": 6.0},
+            {"code": "audio_very_short", "seconds": 7.0},
         ],
     },
 }
@@ -99,6 +101,7 @@ def soon(true: Callable[[], bool], seconds: float = 60) -> None:
 
 
 def test_a_recognition_keeps_what_came_from_the_sound() -> None:
+    """Held against what is written here: the comparison of the engines uses the same conversion, and is blind to it."""
     made = recognition(FOUND, MADE_BY).model_dump(exclude_none=True)
     assert [w["ref"] for w in made["words"]] == [
         *(f"basmala:{n}" for n in (1, 2, 3, 4)),
@@ -107,11 +110,41 @@ def test_a_recognition_keeps_what_came_from_the_sound() -> None:
     first, second = made["captions"]
     assert (first["first"], first["last"], second["first"], second["last"]) == (0, 3, 4, 9)
     assert (second["start"], second["end"], second["doubt"], second["quoted"]) == (2500, 6000, ["weak_evidence"], True)
+    assert [(w["start"], w["end"]) for w in made["words"]] == [
+        *((0, 500), (500, 1000), (1000, 1500), (1500, 2000)),
+        *((2500, 3000), (3000, 3500), (3500, 4000), (4000, 4500), (4600, 5000), (5000, 6000)),
+    ]
+    assert (first["start"], first["end"]) == (0, 2000) and not {"doubt", "quoted"} & first.keys()
     assert (made["duration"], made["sound"], made["unexplained"]) == (7000, 5500, 250)
+    assert (made["format"], made["made_by"]) == (1, MADE_BY)
     assert made["notes"] == [
         {"code": "unidentified_recitation", "start": 6100, "end": 6400},
         {"code": "words_not_heard", "start": 5000, "end": 6000, "words": ["112:4:3"]},
     ]
+
+
+def test_every_kind_of_note_that_engine1_makes() -> None:
+    """The kinds of its 691 results on the server, with other numbers. What it says of the file is no note."""
+    warnings: list[dict[str, Any]] = [
+        {"code": "a", "ranges": [[1.0, 2.5], [3.0, 4.0]]},
+        {"code": "b", "voiced_s": 12.3456},
+        {"code": "c", "missing": [[2, 255, 7], [2, 255, 8]], "from_s": 1.0, "to_s": 1.5},
+        {"code": "d", "words": [[2, 255, 9]], "probably_recited": True},
+        *({"code": code} for code in ("audio_shorter_than_declared", "audio_very_short", "stereo_out_of_phase")),
+    ]
+    found = FOUND | {"summary": FOUND["summary"] | {"warnings": warnings}}
+    assert recognition(found, MADE_BY).model_dump(exclude_none=True)["notes"] == [
+        {"code": "a", "start": 1000, "end": 2500},
+        {"code": "a", "start": 3000, "end": 4000},
+        {"code": "b", "voiced": 12346},
+        {"code": "c", "start": 1000, "end": 1500, "words": ["2:255:7", "2:255:8"]},
+        {"code": "d", "words": ["2:255:9"], "probably_recited": True},
+    ]
+
+
+def test_the_text_it_names_is_the_one_we_have() -> None:
+    text = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
+    assert hashlib.sha256(text.read_bytes()).hexdigest()[:12] == TEXT["checksum"]
 
 
 def test_words_without_times_are_refused() -> None:
@@ -176,7 +209,9 @@ def test_two_at_once_get_each_their_own_answer(tmp_path: Path) -> None:
         "stderr": subprocess.PIPE,
         "text": True,
     }
-    kept = Kept("echo", lambda: subprocess.Popen([sys.executable, str(program)], **pipes), lambda said: "ready" in said)
+    kept = Kept(
+        "echo", lambda: subprocess.Popen([sys.executable, str(program)], **pipes), lambda said: "ready" in said, 60
+    )
     with ThreadPoolExecutor(4) as pool:
         answers = list(pool.map(lambda n: kept.ask({"n": n}, Event())["n"], range(40), timeout=20))
     assert answers == list(range(40))
