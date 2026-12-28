@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 
@@ -63,15 +64,20 @@ func badRequest(w http.ResponseWriter, _ *http.Request, err error) {
 	refuse(w, http.StatusBadRequest, Error{Code: "bad_request", Message: broken(err)})
 }
 
-// unread: the body is too large, or it did not come to its end because the line or one of the two machines is slow. Then
-// nothing is wrong with the request, and a caller that heard bad_request would not send it again.
+// unread: the body is too large, or it is wrongly sent, or it did not come to its end because the line or one of the two
+// machines is slow. Only then nothing is wrong with the request: a caller that heard bad_request would not send it again.
 func unread(w http.ResponseWriter, err error) {
 	var large *http.MaxBytesError
 	if errors.As(err, &large) {
 		refuse(w, http.StatusRequestEntityTooLarge, Error{Code: "too_big", Message: "the request is too large: a file goes to the job's upload address"})
 		return
 	}
-	refuse(w, http.StatusRequestTimeout, Error{Code: "request_incomplete", Message: "the request did not arrive whole in time: send it again", Retryable: true})
+	var slow net.Error
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &slow) && slow.Timeout() {
+		refuse(w, http.StatusRequestTimeout, Error{Code: "request_incomplete", Message: "the request did not arrive whole in time: send it again", Retryable: true})
+		return
+	}
+	refuse(w, http.StatusBadRequest, Error{Code: "bad_request", Message: "the body cannot be read: is its length or its encoding wrong?"})
 }
 
 func broken(err error) string {

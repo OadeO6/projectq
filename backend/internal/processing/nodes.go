@@ -28,8 +28,8 @@ var (
 )
 
 const (
-	// fileLife is how long a worker's addresses work. Longer than a prepare may take, so that it rarely has to ask for new
-	// ones, which it does by itself.
+	// fileLife is how long a worker's addresses work. Longer than nearly every prepare and render takes; when it was too
+	// short, the worker asks for new ones by itself.
 	fileLife = 30 * time.Minute
 	// putLimit: the worker waits 30 s for our answer, and then says it again.
 	putLimit = 20 * time.Second

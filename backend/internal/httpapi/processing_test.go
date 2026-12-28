@@ -122,6 +122,50 @@ func TestAStreamGivesSignsOfLife(t *testing.T) {
 	}
 }
 
+// A stream does not go on for ever without knowing anything: neither when every question fails, nor when none is answered.
+func TestAStreamEndsWhenNobodyKnowsHowTheJobIs(t *testing.T) {
+	wasSilence, wasUnanswered := silence, unanswered
+	silence, unanswered = 50*time.Millisecond, 500*time.Millisecond
+	defer func() { silence, unanswered = wasSilence, wasUnanswered }()
+	svc, pool := service(t)
+	for name, hinder := range map[string]string{"every question fails": `alter table processing.jobs rename to away`,
+		"no question is answered": `lock table processing.jobs in access exclusive mode`} {
+		t.Run(name, func(t *testing.T) {
+			made, _, err := svc.Create(t.Context(), processing.Request{Product: "app", IdempotencyKey: name, Mode: "cpu", Priority: processing.Normal, File: &processing.File{Bytes: 1, Type: "audio/mp4"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tx, err := pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+			if _, err := tx.Exec(t.Context(), hinder); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(hinder, "alter") { // others see it once it is committed
+				if err := tx.Commit(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				defer func() {
+					if _, err := pool.Exec(context.WithoutCancel(t.Context()), `alter table processing.away rename to jobs`); err != nil {
+						t.Error(err)
+					}
+				}()
+			}
+			ctx, enough := context.WithTimeout(t.Context(), 2*time.Minute)
+			defer enough()
+			w := httptest.NewRecorder()
+			if err := (stream{api{service: svc, log: logging.Discard()}, context.WithValue(ctx, callerKey{}, caller{product: "app"}), made}).VisitFollowJobResponse(w); err != nil {
+				t.Error(err)
+			}
+			if ctx.Err() != nil || strings.Count(w.Body.String(), ": waiting") < 2 {
+				t.Errorf("it went on, or ended at once: %q", w.Body)
+			}
+		})
+	}
+}
+
 // Every way in which the module refuses has an answer of its own, and what is ours says nothing of our insides.
 func TestRefuse(t *testing.T) {
 	a := api{log: logging.Discard()}

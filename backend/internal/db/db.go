@@ -46,6 +46,7 @@ func Open(ctx context.Context, url string, password func() (string, error), limi
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	c.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	c.ConnConfig.Tracer = watch{}
 	if limits.Transaction > 0 {
 		c.ConnConfig.RuntimeParams["transaction_timeout"] = strconv.FormatInt(limits.Transaction.Milliseconds(), 10)
 	}

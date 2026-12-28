@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -266,6 +267,24 @@ func (p *program) leads(loop string) bool {
 	return slices.ContainsFunc(p.log, func(l map[string]any) bool { return l["msg"] == "leading" && l["loop"] == loop })
 }
 
+// wentWell: the tests say again what is answered with "our fault, try again", as callers do. So a fault that is gone the
+// second time would hide there: here every one must be a dependency's that did not answer, and a panic never is.
+func (p *program) wentWell(t *testing.T) {
+	t.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, l := range p.log {
+		msg, why := fmt.Sprint(l["msg"]), fmt.Sprint(l["error"])
+		failed := msg == "a call failed" || msg == "a worker's message failed" || msg == "a stream broke off"
+		if msg == "panic" || failed && !noAnswer.MatchString(why) {
+			t.Errorf("%s: %s", msg, why)
+		}
+	}
+}
+
+// noAnswer: Postgres cut us off (25P04), or could not be reached in time; storage was away, as some tests want it.
+var noAnswer = regexp.MustCompile(`SQLSTATE 25P04|failed to connect|deadline exceeded|StatusCode: 503`)
+
 func start(t *testing.T, environ []string) *program {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
@@ -292,7 +311,7 @@ func start(t *testing.T, environ []string) *program {
 			t.Error(err)
 		}
 	})
-	t.Cleanup(p.stop)
+	t.Cleanup(func() { p.stop(); p.wentWell(t) })
 	for range 2 {
 		if a := <-at; a[0] == "public" {
 			p.public = a[1]

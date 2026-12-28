@@ -360,8 +360,9 @@ func TestATransactionLeftOpenIsEnded(t *testing.T) {
 	leave()
 	_, _ = db.InTx(gone, nobody, same, func(db.DBTX) (int, error) { return 0, nil }) // whoever asked has left: no limit of ours
 	after := failures(t, shared)
-	if long, none := after["too_long"]-before["too_long"], after["no_connection"]-before["no_connection"]; long != 1 || none != 1 {
-		t.Errorf("%v too long and %v without a connection were counted, want one of each", long, none)
+	// The transaction left open, and the pg_sleep that was asked of the pool itself, as most questions are.
+	if long, none := after["too_long"]-before["too_long"], after["no_connection"]-before["no_connection"]; long != 2 || none < 1 {
+		t.Errorf("%v too long and %v without a connection were counted, want 2 and at least 1", long, none)
 	}
 }
 
@@ -376,7 +377,7 @@ func failures(t *testing.T, pool *pgxpool.Pool) map[string]float64 {
 	}
 	out := map[string]float64{}
 	for _, f := range families {
-		if f.GetName() == "db_transactions_failed_total" {
+		if f.GetName() == "db_cut_off_total" {
 			for _, m := range f.GetMetric() {
 				out[m.GetLabel()[0].GetValue()] = m.GetCounter().GetValue()
 			}

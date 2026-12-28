@@ -253,9 +253,9 @@ type stream struct {
 // here that nobody listens any more.
 var silence = 15 * time.Second
 
-// unanswered is for how long the database may fail to say how a job is before a stream ends. One question that fails is
-// ordinary on a busy machine, and every client would connect again at once, which asks more of it.
-const unanswered = 30 * time.Second
+// unanswered is for how long the database may fail to say how a job is, or say nothing, before a stream ends. One question
+// that fails is ordinary on a busy machine, and every client would connect again at once, which asks more of it.
+var unanswered = 30 * time.Second
 
 func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -281,7 +281,7 @@ func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 		if _, err := fmt.Fprintf(w, "event: job\ndata: %s\n\n", b); err != nil || c.Flush() != nil || s.job.Ended != nil {
 			return nil //nolint:nilerr // nobody listens any more, or there is nothing more to say
 		}
-		for answered := time.Now(); ; {
+		for failing := (time.Time{}); ; {
 			next, err := s.next(ctx)
 			if ctx.Err() != nil {
 				return nil
@@ -290,9 +290,12 @@ func (s stream) VisitFollowJobResponse(w http.ResponseWriter) error {
 				s.job = *next
 				break
 			}
-			if err == nil {
-				answered = time.Now()
-			} else if time.Since(answered) > unanswered {
+			switch {
+			case err == nil:
+				failing = time.Time{}
+			case failing.IsZero():
+				failing = time.Now()
+			case time.Since(failing) > unanswered:
 				return s.broken(ctx, err)
 			}
 			if _, err := fmt.Fprint(w, ": waiting\n\n"); err != nil || c.Flush() != nil {

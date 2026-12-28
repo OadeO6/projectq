@@ -176,18 +176,24 @@ func (s *Service) Job(ctx context.Context, product string, id uuid.UUID) (Job, e
 // second. A signal from Postgres would cost every commit more (docs/data-model.md, "The commit wakes it").
 const look = 500 * time.Millisecond
 
-// Changed waits until a job is no longer as it was seen, or ctx ends: then it is false.
+// Changed waits until a job is no longer as it was seen, or ctx ends: then it is false. An error: a question failed, or
+// none was answered in all that time.
 func (s *Service) Changed(ctx context.Context, seen Job) (bool, error) {
 	again := time.NewTicker(look)
 	defer again.Stop()
-	for {
-		if changed, err := s.jobs.Changed(ctx, seen.View); changed || err != nil && ctx.Err() == nil {
+	for answered := false; ; {
+		changed, err := s.jobs.Changed(ctx, seen.View)
+		if changed || err != nil && ctx.Err() == nil {
 			return changed, err
 		}
+		answered = answered || err == nil
 		select {
 		case <-again.C:
 		case <-ctx.Done():
-			return false, nil
+			if answered {
+				err = nil
+			}
+			return false, err
 		}
 	}
 }

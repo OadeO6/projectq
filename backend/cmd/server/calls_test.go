@@ -635,6 +635,25 @@ func TestARequestThatDoesNotArriveWhole(t *testing.T) {
 		}
 	}
 	s.job(201, "POST", "/v1/jobs", request(nil), http.Header{"Idempotency-Key": {"1"}}) // and sent again it is taken
+
+	// Wrongly sent is another thing: the same again would be refused for ever.
+	c, err := new(net.Dialer).DialContext(t.Context(), "tcp", s.p.public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if _, err := io.WriteString(c, "POST /v1/jobs HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer app-key\r\nIdempotency-Key: 2\r\n"+
+		"Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\nno length\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Body.Close() }()
+	if b, _ := io.ReadAll(a.Body); a.StatusCode != 400 || !strings.Contains(string(b), `"retryable":false`) {
+		t.Errorf("a broken encoding: %d %s", a.StatusCode, b)
+	}
 }
 
 func TestFollowingAJob(t *testing.T) {
