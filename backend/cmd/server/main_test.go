@@ -276,7 +276,7 @@ func (p *program) wentWell(t *testing.T) {
 	for _, l := range p.log {
 		msg, why := fmt.Sprint(l["msg"]), fmt.Sprint(l["error"])
 		failed := msg == "a call failed" || msg == "a worker's message failed" || msg == "a stream broke off"
-		if msg == "panic" || failed && !noAnswer.MatchString(why) {
+		if msg == "panic" || failed && (!noAnswer.MatchString(why) || refused.MatchString(why)) {
 			t.Errorf("%s: %s", msg, why)
 		}
 	}
@@ -284,6 +284,9 @@ func (p *program) wentWell(t *testing.T) {
 
 // noAnswer: Postgres cut us off (25P04), or could not be reached in time; storage was away, as some tests want it.
 var noAnswer = regexp.MustCompile(`SQLSTATE 25P04|failed to connect|deadline exceeded|StatusCode: 503`)
+
+// refused: Postgres did answer. The password is wrong (28), or it has no connection left for us (53).
+var refused = regexp.MustCompile(`SQLSTATE (28|53)`)
 
 func start(t *testing.T, environ []string) *program {
 	t.Helper()

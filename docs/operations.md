@@ -47,7 +47,7 @@ Counts and times, in the Prometheus format, which every monitoring stack reads: 
 | `dependency_up`, `dependency_check_seconds` by `dependency` | the readiness checks. Reading the metrics asks them, at most every 5 s, so they are watched even when nobody probes |
 | `db_pool_*` | how busy the connections to our Postgres are, and how long requests waited for one |
 | `db_cut_off_total` by `why` | `too_long`: Postgres ended a question or a transaction at our limit of 10 s; `no_connection`: no connection could be opened, within 5 s or at all; `commit`: no answer to a commit within 5 s. On a starved machine all three happen with nothing broken, and all are safe |
-| `dispatch_oldest_due_seconds` | for how long the oldest Dispatch that is to be sent has been due; 0 when all is well. The same from every copy |
+| `dispatch_oldest_due_seconds` | for how long the oldest Dispatch that is to be sent has waited for it; 0 when all is well. One whose start has failed counts from when it was made. The same from every copy |
 | `dispatches_sent_again_total` | how often the reconciler had to send again, counted by the copy that did it |
 | `jobs_open` by `state` | jobs that have not ended |
 | `task_duration_seconds` by `task`, `outcome` (`ok`, `error`, `cancelled`) | a worker's tasks. `cancelled` includes those that Hatchet's time limits stopped: from inside they look the same |
@@ -93,7 +93,7 @@ Rules:
 | **A stage runs long** | over 3× the usual time for that mode and length | history per stage; slow, not yet stuck |
 | **A job is stuck** | no heartbeat for 30 s | Hatchet then moves it (tested: 28 s) |
 | **Jobs fail** | over 5 % in an hour, or 3 in a row on one node | one bad file is normal; a pattern is not |
-| **Sending is stuck** | the oldest Dispatch to be sent has been due for over 1 minute (`data-model.md`) | it goes out within a second when all is well; this shows before a job is late |
+| **Sending is stuck** | the oldest Dispatch to be sent has waited for it for over 1 minute (`data-model.md`), also one that is tried and fails again and again | it goes out within a second when all is well; this shows before a job is late |
 | **Hatchet drops jobs** | the reconciler sent any job again | it should never be needed in normal running |
 | **Nodes** | fewer online than configured; an engine restarted twice in an hour | |
 | **GPU spending** | 80 % of the day's limit; 100 % | R30 |

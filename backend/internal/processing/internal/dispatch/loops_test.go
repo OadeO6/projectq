@@ -179,7 +179,7 @@ func (b *bench) state(job uuid.UUID) string {
 	return b.text(`select concat_ws(' ', state, error, retryable) from processing.jobs where id = $1`, job)
 }
 
-// waiting is for how many whole seconds the oldest Dispatch has been due.
+// waiting is for how many whole seconds the oldest Dispatch has waited to be sent.
 func (b *bench) waiting() int {
 	b.Helper()
 	s, err := b.sender.q.OldestToSend(b.Context())
@@ -290,8 +290,9 @@ func TestOneBadDispatchDoesNotHoldUpTheOthers(t *testing.T) {
 		if n == 5 {
 			break
 		}
-		if b.state(bad) != "checking" || b.waiting() != 0 {
-			t.Fatalf("after %d times: %s, due for %d s", n, b.state(bad), b.waiting())
+		b.exec(`update processing.dispatches set created = now() - interval '90 seconds' where job = $1`, bad)
+		if s := b.waiting(); b.state(bad) != "checking" || s < 90 { // the alarm hears of it, though it is not due now
+			t.Fatalf("after %d times: %s, has waited for %d s", n, b.state(bad), s)
 		}
 		if s := b.text(`select round(extract(epoch from due - last_failed))::text from processing.dispatches where job = $1`, bad); s != "60" {
 			t.Fatalf("it is due again %s s after it failed", s)

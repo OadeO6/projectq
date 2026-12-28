@@ -88,11 +88,13 @@ func (q *Queries) LastFailure(ctx context.Context, arg LastFailureParams) (Attem
 }
 
 const oldestToSend = `-- name: OldestToSend :one
-select coalesce(extract(epoch from statement_timestamp() - min(due)), 0)::float8 from processing.dispatches
-where run is null and stopped is null and due <= statement_timestamp()
+select coalesce(extract(epoch from statement_timestamp() - min(case when last_failed is null then due else least(due, created) end)), 0)::float8
+from processing.dispatches
+where run is null and stopped is null and (due <= statement_timestamp() or last_failed is not null)
 `
 
-// For how many seconds the oldest Dispatch that is to be sent has been due; 0 when there is none.
+// For how many seconds the oldest Dispatch that is to be sent has waited for it, 0 when there is none. One whose start has
+// failed counts from when it was made, also between two tries: each failure moves due on, and it would never look late.
 func (q *Queries) OldestToSend(ctx context.Context) (float64, error) {
 	row := q.db.QueryRow(ctx, oldestToSend)
 	var column_1 float64

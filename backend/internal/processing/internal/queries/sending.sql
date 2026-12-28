@@ -63,9 +63,11 @@ select d.job, d.work, d.rendering, d.mode, d.priority, d.traceparent, d.before +
 from processing.dispatches d where d.id = @id;
 
 -- name: OldestToSend :one
--- For how many seconds the oldest Dispatch that is to be sent has been due; 0 when there is none.
-select coalesce(extract(epoch from statement_timestamp() - min(due)), 0)::float8 from processing.dispatches
-where run is null and stopped is null and due <= statement_timestamp();
+-- For how many seconds the oldest Dispatch that is to be sent has waited for it, 0 when there is none. One whose start has
+-- failed counts from when it was made, also between two tries: each failure moves due on, and it would never look late.
+select coalesce(extract(epoch from statement_timestamp() - min(case when last_failed is null then due else least(due, created) end)), 0)::float8
+from processing.dispatches
+where run is null and stopped is null and (due <= statement_timestamp() or last_failed is not null);
 
 -- name: OpenJobs :many
 select state, count(*) from processing.jobs where ended is null group by state;
