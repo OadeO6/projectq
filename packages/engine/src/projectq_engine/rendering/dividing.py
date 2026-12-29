@@ -44,7 +44,7 @@ def in_order(known: Known, words: range) -> range:
 
 
 def all_in_order(known: Known, parts: Sequence[Stretch]) -> Cuts:
-    """The same reading as cuts. They may go back where a verse has fewer tokens than words."""
+    """The same reading as cuts."""
     return [0, *(known.ends[part.words.stop - 1] for part in parts)]
 
 

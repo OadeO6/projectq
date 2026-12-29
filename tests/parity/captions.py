@@ -9,14 +9,15 @@ The real ones are the reference's results, of the fast set or with `--census` of
 were written in, Yusuf Ali, ours are held against the results themselves too: that is what engine1-fork gave in one go,
 without any code of ours in between. The made-up ones take every verse of the Quran once, in captions of all sizes, and
 do what the real ones do seldom or never: go back in the middle of a verse, leave words out, go on into the next verse
-within one caption. Whatever a caption file holds is compared, and nothing may differ.
+within one caption. Whatever a caption file holds is compared, and nothing may differ, but for one thing: engine1-fork
+loses the end of a few short verses with a long translation, and `render` does not (`MENDED`).
 """
 
 import json
 import random
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from projectq_contracts.recognition import Recognition
 from projectq_engine import Sources, render
@@ -29,6 +30,15 @@ from tests.parity.recordings import Recording
 from tests.parity.results import MADE_BY
 
 MADE_UP = "made-up-"
+MENDED = {
+    ("yusuf_ali", 68, 20),
+    ("yusuf_ali", 102, 1),
+    ("french_hamidullah", 56, 10),
+    ("hindi_umari", 77, 4),
+}
+"""Verses of two words. engine1-fork gives an Arabic word 8 words of a translation at most, and shows "The mutual
+rivalry for piling" for all of 102:1. The text of a caption that shows one of them is not compared, and the answer says
+so."""
 _TOGETHER = 40
 """Verses of one made-up recitation."""
 
@@ -110,7 +120,13 @@ def _recited(quran: Quran, captions: list[list[int]], chance: random.Random) -> 
     return Recognition.model_validate(made | {"words": words, "captions": cuts, "notes": notes})
 
 
-def differences(ours: Any, other: Any, at: str = "") -> Iterator[str]:
+class Difference(NamedTuple):
+    at: str
+    reference: Any
+    new: Any
+
+
+def differences(ours: Any, other: Any, at: str = "") -> Iterator[Difference]:
     """Every place where two documents are not the same."""
     if isinstance(ours, dict) and isinstance(other, dict):
         for name in sorted(ours.keys() | other.keys()):
@@ -119,7 +135,16 @@ def differences(ours: Any, other: Any, at: str = "") -> Iterator[str]:
         for n, (one, two) in enumerate(zip(ours, other, strict=True)):
             yield from differences(one, two, f"{at}[{n}]")
     elif ours != other:
-        yield f"{at}\n      reference: {other!r}\n      new:       {ours!r}"
+        yield Difference(at, other, ours)
+
+
+def mended(body: dict[str, Any], source: str) -> list[int]:
+    """The captions of a file that show one of `MENDED`."""
+    return [
+        n
+        for n, caption in enumerate(body["captions"])
+        if any((source, verse["surah"], verse["ayah"]) in MENDED for verse in caption.get("verses", ()))
+    ]
 
 
 def from_result(found: dict[str, Any]) -> dict[str, Any]:
@@ -134,7 +159,7 @@ def from_result(found: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def same_as_result(ours: dict[str, Any], found: dict[str, Any]) -> Iterator[str]:
+def same_as_result(ours: dict[str, Any], found: dict[str, Any]) -> Iterator[Difference]:
     said = {
         "texts": [c["text"] for c in ours["captions"]],
         "repeated": [c.get("repeated", False) for c in ours["captions"]],
@@ -142,11 +167,12 @@ def same_as_result(ours: dict[str, Any], found: dict[str, Any]) -> Iterator[str]
         "review": ours["review"],
     }
     yield from differences(said, from_result(found))
-    if abs(ours["recitation_percent"] - found["summary"]["recitation_percent"]) > 0.051:  # one is rounded further
-        yield f"{ours['recitation_percent']} % recitation, and the reference {found['summary']['recitation_percent']}"
+    percent = "recitation_percent"
+    if abs(ours[percent] - found["summary"][percent]) > 0.051:  # one is rounded further
+        yield Difference(percent, found["summary"][percent], ours[percent])
     for n, (caption, segment) in enumerate(zip(ours["captions"], found["segments"], strict=True)):
         if not same_writing(caption["arabic"], segment["ar"]):
-            yield f"captions[{n}].arabic\n      reference: {segment['ar']}\n      new:       {caption['arabic']}"
+            yield Difference(f"arabic[{n}]", segment["ar"], caption["arabic"])
 
 
 def compare_captions(
@@ -160,7 +186,7 @@ def compare_captions(
     heard = {name: _read(folder / "recognitions" / f"{name}.json") for name in names}
     wrong = 0
     for id_ in only or tables.ids:
-        differ = absent = with_result = captions = 0
+        differ = absent = with_result = captions = whole_now = 0
         for name in names:
             file = folder / id_ / f"{name}.json"
             if not file.exists():
@@ -171,14 +197,21 @@ def compare_captions(
             found = list(differences(ours, json.loads(file.read_text(encoding="utf-8"))))
             if name in of_result and of_result[name]["translation"]["id"] == id_:
                 with_result += 1
-                found += [f"the result itself: {d}" for d in same_as_result(ours, of_result[name])]
+                found += same_as_result(ours, of_result[name])
+            whole = mended(ours, id_)
+            whole_now += len(whole)
+            not_compared = {f"captions[{n}].text" for n in whole} | {f"texts[{n}]" for n in whole}
+            found = [difference for difference in found if difference.at not in not_compared]
             differ += bool(found)
             for difference in found[:20]:
-                print(f"  {id_} {name}: {difference}")
+                print(f"  {id_} {name}: {difference.at}")
+                print(f"      reference: {difference.reference!r}\n      new:       {difference.new!r}")
         real = len(of_result)
         print(
             f"{id_}: {len(names) - absent} files ({real} of recordings, {len(names) - real} made up), "
-            f"{captions} captions; {with_result} against the result itself too. DIFFERENT: {differ}. MISSING: {absent}",
+            f"{captions} captions; {with_result} against the result itself too. "
+            f"DIFFERENT: {differ}. MISSING: {absent}. "
+            f"NOT COMPARED: the text of {whole_now} captions that engine1-fork cuts off",
             flush=True,
         )
         wrong += differ + absent

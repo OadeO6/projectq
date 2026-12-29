@@ -67,6 +67,12 @@ def test_a_caption_has_the_words_that_were_recited(names: Source) -> None:
     assert (made.source.id, made.source.credit, made.duration) == ("names", "By nobody.", 900)
 
 
+def test_a_verse_is_shown_to_its_end(names: Source) -> None:
+    """engine1-fork showed "The mutual rivalry for piling" for all of 102:1."""
+    assert texts(render(heard("102:1:1-2"), names)) == ["102:1:1 102:1:2"]
+    assert texts(render(heard("102:1:1", "102:1:2"), names)) == ["102:1:1", "102:1:2"]
+
+
 def test_a_formula_has_a_text_of_its_own(names: Source) -> None:
     made = render(heard("istiadha:1-5", "basmala:1-4", "112:1:1-4", "basmala:1-3"), names)
     assert texts(made) == ["I seek refuge", "In the name", "112:1:1 112:1:2 112:1:3 112:1:4", "In the name"]

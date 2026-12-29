@@ -177,7 +177,9 @@ class Source:
             through=self._through[cells].reshape(shape).tolist(),
             key=numbers["key"][of_tokens].tolist(),
             meaning=[numbers["meaning"][a:b].tolist() for a, b in pairwise(from_)],
-            ends=numbers["ends"][of_words].tolist(),
+            # The last word goes along with all that is left. The numbers were made with 8 tokens a word at most, and
+            # end early in a verse of two words that is translated by nineteen (102:1).
+            ends=[*numbers["ends"][of_words].tolist()[:-1], len(tokens)],
             inner=self.shared.inner[of_words],
             strength=[*numbers["strength"][of_tokens].tolist(), 0],
             joins=numbers["joins"][of_tokens].astype(bool).tolist(),

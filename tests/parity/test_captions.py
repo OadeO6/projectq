@@ -9,7 +9,7 @@ from made_source import make
 from projectq_engine import Sources, render
 from projectq_engine.quran import Quran
 
-from tests.parity.captions import compare_captions, differences, made_up, same_as_result
+from tests.parity.captions import compare_captions, differences, made_up, mended, same_as_result
 from tests.parity.quran import TEXT
 
 
@@ -23,8 +23,8 @@ def sources(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_every_place_that_differs() -> None:
     one = {"a": [1, {"b": "x"}], "c": True}
     assert list(differences(one, one)) == []
-    assert [d.split("\n")[0] for d in differences(one, {"a": [2, {"b": "y"}], "d": 1})] == ["a[0]", "a[1].b", "c", "d"]
-    assert [d.split("\n")[0] for d in differences({"a": [1]}, {"a": [1, 2]})] == ["a"]
+    assert [d.at for d in differences(one, {"a": [2, {"b": "y"}], "d": 1})] == ["a[0]", "a[1].b", "c", "d"]
+    assert [d.at for d in differences({"a": [1]}, {"a": [1, 2]})] == ["a"]
 
 
 def test_the_made_up_recitations_have_every_verse_and_every_oddity() -> None:
@@ -63,6 +63,16 @@ def test_a_difference_and_a_missing_file_are_counted(
     assert compared() == 1 and "captions[3].text" in capsys.readouterr().out
     (tmp_path / f"names/{name}.json").unlink()
     assert compared() == 1 and "DIFFERENT: 0. MISSING: 1" in capsys.readouterr().out
+
+
+def test_a_verse_that_engine1_cuts_off_is_not_compared_in_its_text() -> None:
+    verses = [
+        [{"surah": 102, "ayah": 1}],
+        [{"surah": 102, "ayah": 2}],
+        [{"surah": 1, "ayah": 1}, {"surah": 102, "ayah": 1}],
+    ]
+    body = {"captions": [*({"verses": verse} for verse in verses), {"formula": "basmala"}]}
+    assert mended(body, "yusuf_ali") == [0, 2] and mended(body, "pickthall") == []
 
 
 OURS: dict[str, Any] = {

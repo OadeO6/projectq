@@ -32,6 +32,8 @@ def make(folder: Path) -> None:
     np.save(folder / "names/through.npy", own)
     zero = np.zeros(quran.count, dtype=np.uint8)
     of_words = dict.fromkeys(("strength", "joins", "grammar", "leads", "word_leads", "meanings", "meaning"), zero)
-    of_words |= {"key": np.arange(1, quran.count + 1), "object_of": np.full(quran.count, -1), "ends": ends}
+    early = ends.copy()
+    early[quran.numbers((102, 1))[-1]] = 1  # as the real numbers have it in some short verses
+    of_words |= {"key": np.arange(1, quran.count + 1), "object_of": np.full(quran.count, -1), "ends": early}
     np.savez(folder / "names/numbers.npz", allow_pickle=False, **of_words)
     write_sums(folder, "sources.json")
