@@ -185,7 +185,8 @@ def test_when_the_arabic_order_goes_back_only_the_free_reading_is_left() -> None
 def free(text: str, **more: Any) -> str:
     """Two captions, and between them tokens that no word explains: where they are cut depends on the writing alone. The
     reading in the Arabic order is of no use here, so the free one is taken."""
-    known = verse(text, **(more | {"ends": [1, 1, 0]}))
+    given: dict[str, Any] = more | {"ends": [1, 1, 0]}
+    known = verse(text, **given)
     return divide(known, (0, 0), (1, 2))
 
 
@@ -535,7 +536,7 @@ def recite(
     said = []
     for caption in captions:
         of_verses = [] if caption is None else [caption] if isinstance(caption, tuple) else caption
-        said.append([Part((1, n + 1), range(run[0], run[1] + 1)) for n, run in enumerate(of_verses)])  # type: ignore[index]
+        said.append([Part((1, n + 1), range(run[0], run[1] + 1)) for n, run in enumerate(of_verses)])
     return caption_texts(Made(verses), said)
 
 

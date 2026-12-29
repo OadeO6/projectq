@@ -58,9 +58,9 @@ def caption_texts(source: Source, captions: Sequence[Caption]) -> list[str]:
     for verse, passes in _passes(captions).items():
         pieces |= _of_verse(source, verse, passes, captions, found)
     for n, caption in enumerate(captions):
-        divided_ = [pieces.get((n, k)) for k in range(len(caption))]
-        if caption and None not in divided_:
-            found[n] = closed(source, " ".join(filter(None, divided_)), [part.verse for part in caption])
+        own = [pieces[n, k] for k in range(len(caption)) if (n, k) in pieces]
+        if caption and len(own) == len(caption):
+            found[n] = closed(source, " ".join(own), [part.verse for part in caption])
     return found
 
 

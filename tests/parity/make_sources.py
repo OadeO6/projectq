@@ -1,6 +1,6 @@
 """Makes the folder of Sources that the engine package's `render` reads, from the frozen engine1-fork.
 
-    /usr/bin/python3 -B tests/parity/make_sources.py REFERENCE SOURCES [ID ...]
+    /usr/bin/python3 -B -m tests.parity.make_sources REFERENCE SOURCES [ID ...]
 
 ID: only these Sources; without one, all that engine1-fork may show without asking its owner (its
 data/translation_sources.json; docs/licences.md). SOURCES then holds, by the names the package gives them:
@@ -27,7 +27,6 @@ It runs with the server's own Python, where engine1-fork's libraries are, one pr
 0.7 GB and some minutes. A Source that is there already is left as it is: remove its folder to make it anew.
 """
 
-import hashlib
 import importlib
 import json
 import shutil
@@ -39,7 +38,10 @@ from typing import Any
 
 import numpy as np
 
-QURAN = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
+from tests.parity.sums import write_sums
+
+ROOT = Path(__file__).parents[2]
+QURAN = ROOT / "data/quran/tanzil-uthmani-1.1.txt"
 RIGHT_TO_LEFT = ("ar", "fa", "ur")
 LINK, PREPOSITION = 1, 2
 
@@ -139,9 +141,10 @@ def one(tree: Path, folder: Path, name: str) -> None:
     np.save(folder / "explained.npy", np.concatenate(explained))
     np.save(folder / "through.npy", np.concatenate(through))
     sizes = {"key": np.int32, "object_of": np.int16, "ends": np.int16}
-    small: dict[str, Any] = {n: np.array(v, dtype=sizes.get(n, np.uint8)) for n, v in (of_tokens | of_words).items()}
-    for n, v in (of_tokens | of_words).items():
-        assert (small[n] == np.array(v)).all(), f"{n} does not fit"
+    small: dict[str, Any] = {}
+    for what, values in (of_tokens | of_words).items():
+        small[what] = np.array(values, dtype=sizes.get(what, np.uint8))
+        assert (small[what] == np.array(values)).all(), f"{what} does not fit"
     np.savez_compressed(folder / "numbers.npz", meaning=np.array(meaning, dtype=np.int32), **small)
 
 
@@ -189,24 +192,20 @@ def main() -> None:
     listed = json.loads((tree / "data/translation_sources.json").read_text(encoding="utf-8"))["sources"]
     shown = [s["id"] for s in listed if s["status"] != "unavailable" and not s.get("planned")]
     sources.mkdir(exist_ok=True)
-    alone = [sys.executable, "-B", __file__, "--one", str(tree)]
+    alone = [sys.executable, "-B", "-m", "tests.parity.make_sources", "--one", str(tree)]
     if not (sources / "inner.npy").exists():
-        subprocess.run([*alone, str(sources), "inner"], check=True)
+        subprocess.run([*alone, str(sources), "inner"], check=True, cwd=ROOT)
     for name in sys.argv[3:] or shown:
         if name not in shown:
             raise SystemExit(f"{name}: not one of {', '.join(shown)}")
         if not (sources / name).exists():
             began, half = time.monotonic(), sources / f"{name}.part"
             shutil.rmtree(half, ignore_errors=True)
-            subprocess.run([*alone, str(half), name], check=True)
+            subprocess.run([*alone, str(half), name], check=True, cwd=ROOT)
             half.rename(sources / name)
             print(f"{name}: {time.monotonic() - began:.0f} s", flush=True)
     shutil.copyfile(QURAN, sources / "quran.txt")
-    sums = {}
-    for file in sorted(f for f in sources.rglob("*") if f.is_file() and f.name != "sources.json"):
-        with file.open("rb") as opened:
-            sums[str(file.relative_to(sources))] = hashlib.file_digest(opened, "sha256").hexdigest()
-    (sources / "sources.json").write_text(json.dumps(sums, indent=1) + "\n")
+    write_sums(sources, "sources.json")
 
 
 if __name__ == "__main__":

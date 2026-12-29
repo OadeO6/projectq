@@ -2,48 +2,26 @@
 name. So a caption's text says by itself whether it is the right one. How a real translation is divided is in
 test_dividing.py, and that it is divided as engine1-fork does in tests/parity/captions.py."""
 
-import hashlib
 import json
 import shutil
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pytest
+from made_source import make
 from projectq_contracts.captions import Captions
 from projectq_contracts.recognition import Recognition
 from projectq_engine import EngineError, Source, Sources, render
-from projectq_engine.quran import Quran
 
-TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
+from tests.parity.sums import write_sums
+
 EDITION = {"edition": "tanzil uthmani 1.1", "checksum": "aa0bf9278a17"}
 
 
 @pytest.fixture(scope="module")
 def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
     made = tmp_path_factory.mktemp("sources")
-    quran = Quran(TEXT)
-    shutil.copyfile(TEXT, made / "quran.txt")
-    (made / "surahs.json").write_text(json.dumps({str(n): f"Surah {n}" for n in range(1, 115)}))
-    ends = np.concatenate([np.arange(1, quran.length[verse] + 1) for verse in quran.verses])
-    np.save(made / "inner.npy", ends)
-    (made / "names").mkdir()
-    about = {"id": "names", "language": "en", "direction": "ltr", "translator": "Nobody", "credit": "By nobody."}
-    about |= {"brackets": None, "quotes": [], "basmala": "In the name", "istiadha": "I seek refuge"}
-    kinds = ("cannot_end", "cannot_start", "opens", "light", "never_ends", "auxiliary")
-    (made / "names/about.json").write_text(json.dumps(about | {"words": {kind: [] for kind in kinds}}))
-    verses = [" ".join(quran.ref(word) for word in quran.numbers(verse)) for verse in quran.verses]
-    (made / "names/verses.json").write_text(json.dumps(verses))
-    own = np.concatenate([np.where(np.eye(quran.length[verse]) > 0, 3.0, -0.5).ravel() for verse in quran.verses])
-    np.save(made / "names/explained.npy", own)
-    np.save(made / "names/through.npy", own)
-    zero = np.zeros(quran.count, dtype=np.uint8)
-    of_words = dict.fromkeys(("strength", "joins", "grammar", "leads", "word_leads", "meanings", "meaning"), zero)
-    of_words |= {"key": np.arange(1, quran.count + 1), "object_of": np.full(quran.count, -1), "ends": ends}
-    np.savez(made / "names/numbers.npz", allow_pickle=False, **of_words)
-    files = [file for file in made.rglob("*") if file.is_file()]
-    sums = {str(file.relative_to(made)): hashlib.sha256(file.read_bytes()).hexdigest() for file in files}
-    (made / "sources.json").write_text(json.dumps(sums))
+    make(made)
     return made
 
 
@@ -199,8 +177,6 @@ def test_numbers_that_are_not_those_of_the_text(folder: Path, tmp_path: Path) ->
     verses = json.loads((copy / "names/verses.json").read_text())
     verses[7] += " more"
     (copy / "names/verses.json").write_text(json.dumps(verses))
-    sums = json.loads((copy / "sources.json").read_text())
-    sums["names/verses.json"] = hashlib.sha256((copy / "names/verses.json").read_bytes()).hexdigest()
-    (copy / "sources.json").write_text(json.dumps(sums))
+    write_sums(copy, "sources.json")
     with pytest.raises(ValueError, match="not those of its text"):
         Sources(copy)["names"]
