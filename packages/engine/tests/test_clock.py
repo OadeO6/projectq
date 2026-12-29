@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from projectq_engine.preparing.clock import Seconds, silences
+from projectq_engine.preparing.clock import Seconds, Silence, between, silences
 
 STEP = 0.02
 
@@ -110,8 +110,47 @@ def test_how_far_a_word_may_still_be_off_is_told() -> None:
     assert off(clock()) == off(clock((0, 1.5), (100, 2))) == 0, "what is put in is right"
     assert off(clock((100, -2.5))) == 2.5, "nothing is taken away"
     assert off(clock((500, 2), rate=1.02)) == 0.2, "until the gap, and again after it"
-    assert off(clock(rate=1.1)) == 1.4, "too fast to be followed: the last 6 s are off by more"
+    assert off(clock(rate=1.1)) == 2, "too fast to be followed: here a packet in ten is lost"
     assert off(clock((400, 16.384), (600, -16.384))) == 0, "a jump that was taken back"
+
+
+def test_so_it_is_where_the_clock_was_not_believed() -> None:
+    """A packet in twelve is lost, and after each 6 s there is nothing for 3: no stretch runs with its sound, so nothing
+    is put in, neither for the late start nor for the pauses."""
+    n = np.arange(2000)
+    at = (n + n // 11) * STEP + 1.5 + n // 300 * 3
+    assert found(at) == [] and off(at) > 15
+
+
+def test_a_jump_that_is_taken_back_only_after_long_is_told() -> None:
+    """A piece of the file with a wrong time is no longer than 5 s, so this may have been a silence."""
+    assert off(clock((0, 1.5), (3000, -1.5), many=6000)) == 1.5
+    assert off(clock((400, 1.5), (650, -1.5))) == 0
+
+
+def test_so_is_a_clock_that_leaves_the_sound_at_its_end() -> None:
+    """For 3 s only, but nothing takes that back. It stands still, as ffmpeg writes it once it was set back."""
+    at = clock()
+    at[850:] = np.maximum(at[850:] - 2.5, at[850])
+    assert found(at) == [] and off(at) == 2.5
+    assert off(clock((998, 5))) == 0, "two blocks say nothing"
+
+
+def test_so_are_blocks_that_say_nothing_one_by_one() -> None:
+    """After every two of them 60 ms are lost, so there are never three between which the clock does not jump."""
+    n = np.arange(1000)
+    assert off((n + n // 2 * 3) * STEP) > 20
+
+
+def test_what_is_heard_of_the_silences_between_two_times() -> None:
+    """10 s of sound, with 2 s of nothing after 3 s and 1 s after 6: by the clock from 3 to 5 and from 8 to 9."""
+    both = [Silence(3, 2), Silence(6, 1)]
+    assert between(both, 0, 13) == (both, 0)
+    assert between(both, 1, 8.5) == ([Silence(2, 2), Silence(5, 0.5)], 0)
+    assert between(both, 4, 13) == ([Silence(0, 1), Silence(3, 1)], 1), "it begins within the first"
+    assert between(both, 6, 13) == ([Silence(2, 1)], 2), "1 s after the first"
+    assert between(both, 5, 8) == ([], 2)
+    assert between(both, 10, 13) == ([], 3)
 
 
 def test_a_clock_that_trembles() -> None:

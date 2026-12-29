@@ -39,7 +39,8 @@ class _Stretch:
     """Blocks in a row between which the clock does not jump. How far it is ahead of the sound, at both ends: it may run
     a little faster or slower, which is followed and is no silence."""
 
-    after: float
+    first: int
+    """The number of its first block."""
     begins: float
     ends: float
 
@@ -50,30 +51,31 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
     at: when each block is played, from where the file begins; nan where it does not say. At a jump the sound catches up
     with the clock, and so with what was lost little by little before it; there is never more silence than the clock is
     ahead. A clock that is set back takes nothing away, and a jump that is taken back was none: the time of a whole
-    piece of the file was wrong."""
+    piece of the file was wrong. That alone is no reason to doubt the words, unless it lasts for _LONG."""
     after = np.concatenate([[0.0], np.cumsum(lengths)[:-1]])
     ahead = _filled(at - after)
     jumps = np.flatnonzero(np.abs(np.diff(ahead)) > SLACK) + 1
-    clock = [_Stretch(0.0, 0.0, 0.0)]
+    clock, counts = [_Stretch(0, 0.0, 0.0)], np.zeros(len(at), np.bool)
     for first, end in pairwise([0, *jumps.tolist(), len(at)]):
-        one = _Stretch(float(after[first]), float(ahead[first]), float(ahead[end - 1]))
+        one = _Stretch(first, float(ahead[first]), float(ahead[end - 1]))
         if end - first < _FEW:
             continue
-        if abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - one.after):
+        counts[first:end] = True
+        if abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - after[first]):
             continue
         if len(clock) > 1 and _same(clock[-2].ends, one.begins):
-            clock.pop()
+            counts[clock.pop().first : first] = False
         if _same(clock[-1].ends, one.begins):
-            clock[-1] = _Stretch(clock[-1].after, clock[-1].begins, one.ends)
+            clock[-1] = _Stretch(clock[-1].first, clock[-1].begins, one.ends)
         else:
             clock.append(one)
-    found, put_in, off = [], 0.0, abs(clock[0].ends)
+    found, put_in = [], 0.0
     for before, now in pairwise(clock):
         if now.begins > before.ends and now.begins - put_in > SLACK:
-            found.append(Silence(now.after, now.begins - put_in))
+            found.append(Silence(float(after[now.first]), now.begins - put_in))
             put_in = now.begins
-        off = max(off, abs(now.begins - put_in), abs(now.ends - put_in))
-    return found, max(off, _for_long(np.abs(ahead - _put_in(found, after)), lengths))
+    off = np.abs(ahead - _put_in(found, after))
+    return found, max(float(off[counts].max(initial=0)), _for_long(off, lengths))
 
 
 def between(silent: list[Silence], begins: float, ends: float) -> tuple[list[Silence], float]:
@@ -95,8 +97,7 @@ def _put_in(found: list[Silence], after: Seconds) -> Seconds:
 
 
 def _for_long(off: Seconds, lengths: Seconds) -> float:
-    """By how much the blocks are off that are more so than all but _LONG of the sound. It asks nothing of the clock, so
-    it also tells of what was not believed above."""
+    """By how much more than _LONG of the sound is off, whatever the clock looks like there."""
     most_first = np.argsort(-off)
     long = np.flatnonzero(np.cumsum(lengths[most_first]) > _LONG)
     return float(off[most_first[long[0]]]) if len(long) else 0.0

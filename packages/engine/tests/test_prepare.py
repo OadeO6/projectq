@@ -20,6 +20,7 @@ from numpy.typing import NDArray
 from projectq_contracts.node import FileCode
 from projectq_engine import EngineError, Prepared, prepare
 from projectq_engine.preparing import tools
+from projectq_engine.preparing.declared import look
 
 HOUR = 3_600_000
 VOICE = "0.3*sin(2500*t)*sin(4*t)"
@@ -295,6 +296,12 @@ def test_a_copy_that_cannot_be_heard_is_not_kept(tmp_path: Path, monkeypatch: py
             assert np.array_equal(track, heard[-len(track) :]) and not heard[: -len(track)].any()
 
 
+def test_a_file_may_begin_at_any_moment(tmp_path: Path) -> None:
+    """A sample after 0, for example. ffmpeg does not take a number that is written as 2.1e-05."""
+    video = make(tmp_path / "video.mp4", *VIDEO)
+    assert tools.copy_track(video, look(video).sound, tmp_path / "track", 1 / 48_000, late=False) == "audio/mp4"
+
+
 def test_a_track_that_nothing_can_hold_does_not_fail_the_video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tools, "_FILES_FOR_ANY", ())
     made = prepared(make(tmp_path / "video.mov", *PICTURE, "-c:v", "mpeg4", "-c:a", "pcm_s16le"))
@@ -324,6 +331,8 @@ def test_a_cover_makes_no_video(tmp_path: Path) -> None:
 
 
 IN_PIECES = ("-movflags", "frag_keyframe+empty_moov")
+PIECES = ("frag_keyframe", "frag_keyframe+empty_moov", "frag_keyframe+empty_moov+delay_moov", "dash")
+"""Each states another length: that of its first piece, all of it, all but the silence before the sound, or none."""
 
 
 BLOCK = 380
@@ -429,6 +438,27 @@ def test_so_it_does_when_the_pictures_begin_late_as_well(tmp_path: Path) -> None
     assert made.track == "audio/mp4" and heard > 1.4 * 16_000 and abs(begins(alone) - heard) <= BLOCK
 
 
+@pytest.mark.parametrize("pieces", PIECES)
+def test_a_late_start_that_is_right_warns_of_nothing(tmp_path: Path, pieces: str) -> None:
+    made = prepared(late_video(tmp_path / "video.mp4", "3", VOICE, "-g", "2", "-movflags", pieces))
+    assert abs(made.duration - 5000) <= 50 and made.warnings == ()
+
+
+def test_a_clip_that_was_cut_out_after_a_gap(tmp_path: Path) -> None:
+    """The sound from before the cut is still in it, with its gap of 2 s. The list counts by the clock, so what it
+    leaves out holds 2 s less sound: cut by samples as if there were no gap, every word came 2 s early."""
+    gap = "if(gte(PTS*TB,3),PTS+2/TB,PTS)"
+    how = ("-ar", "8000", "-c:v", "mpeg4", "-g", "99", "-c:a", "aac", "-bsf:a", f"setts=pts='{gap}':dts='{gap}'")
+    picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=16:rate=1", "-map", "1:v", "-map", "0:a")
+    long = make(tmp_path / "long.mp4", *picture, *how, voice="0.3*sin(2500*t)*gte(t\\,10)", seconds=14)
+    clip = tmp_path / "clip.mp4"
+    copy = ["ffmpeg", "-v", "error", "-y", "-ss", "8", "-i", str(long), "-map", "0", "-c", "copy", str(clip)]
+    subprocess.run(copy, check=True)
+    assert clip.stat().st_size > 0.8 * long.stat().st_size, "all of the sound is in it"
+    assert abs(begins(clip) - 4 * 16_000) <= 0.13 * 16_000, "played after 12 s, cut at 8"
+    assert abs(prepared(clip).duration - 8000) <= 130
+
+
 def test_a_clock_that_leaves_its_sound_is_told(tmp_path: Path) -> None:
     """Nothing is taken away for it, so the words come late from there on."""
     for back, warnings in ((2.5, ("sound_out_of_step",)), (0.5, ())):
@@ -436,13 +466,24 @@ def test_a_clock_that_leaves_its_sound_is_told(tmp_path: Path) -> None:
         assert prepared(song).warnings == warnings, back
 
 
-def test_so_is_more_silence_than_the_file_is_long(tmp_path: Path) -> None:
+@pytest.mark.parametrize("rate", [0.95, 1.05])
+def test_so_it_is_in_an_mp4_and_none_of_its_sound_is_lost(tmp_path: Path, rate: float) -> None:
+    """Its edit list ends where the clock says: with a slow one that is before the sound does."""
+    song = make(tmp_path / "song.m4a", "-c:a", "aac", "-bsf:a", f"setts=pts='PTS*{rate}':dts='PTS*{rate}'", seconds=30)
+    made = prepared(song)
+    assert "sound_out_of_step" in made.warnings and abs(made.duration - 30_000) <= 50
+
+
+@pytest.mark.parametrize("pictures", [(), ("-f", "lavfi", "-i", "color=size=64x64:duration=12:rate=5")])
+def test_so_is_more_silence_than_the_file_is_long(tmp_path: Path, pictures: tuple[str, ...]) -> None:
     """One damaged byte in the time of the last whole cluster: nothing after it takes the jump back."""
-    song = make(tmp_path / "song.webm", "-c:a", "libopus", "-cluster_time_limit", "5000", seconds=12)
+    how = (*pictures, "-g", "5", "-c:a", "libopus", "-cluster_time_limit", "5000")
+    song = make(tmp_path / "song.webm", *how, seconds=12)
     data = bytearray(song.read_bytes())
     data[[found.start(1) for found in re.finditer(IN_WEBM["of a cluster"], data, re.DOTALL)][-1]] ^= 0x40
     song.write_bytes(data)
-    assert prepared(song).warnings == ("sound_out_of_step",)
+    made = prepared(song)
+    assert made.duration > 20_000 and made.warnings == ("sound_out_of_step",)
 
 
 @pytest.mark.parametrize("codec", ["mp3", "vorbis"])
@@ -647,6 +688,9 @@ def test_a_video_that_outlasts_its_sound_is_whole(tmp_path: Path) -> None:
 
 def test_less_than_a_second_is_told(tmp_path: Path) -> None:
     assert prepared(make(tmp_path / "short.wav", seconds=0.9)).warnings == ("audio_very_short",)
+    late = make(tmp_path / "late.mkv", *VIDEO, "-af", "atrim=end=0.5,asetpts=PTS+1.2/TB")
+    made = prepared(late)
+    assert made.duration > 1500 and made.warnings == ("audio_very_short",), "the silence before it is no sound"
 
 
 def test_what_is_wrong_with_a_file_is_said_for_good(tmp_path: Path) -> None:
