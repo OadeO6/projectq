@@ -193,6 +193,25 @@ def test_words_that_are_read_must_have_the_time_that_they_need(tables: Tables) -
         assert [word.number for word in found] == ([*tables.quran.numbers((36, 12))[5:9]] if there else [])
 
 
+def test_what_was_said_just_before_is_not_said_again_without_a_breath(tables: Tables) -> None:
+    """The reading model writes the held word before the stretch too."""
+    numbers = tables.quran.numbers((36, 12))
+    read = " ".join(letters(tables.quran.words[n]) for n in numbers[4:9])
+    voice = Voice(tables).verse(36, 12, 1, 5).hold(2)
+    held = replace(voice.said[4], end=voice.now)
+    voice.verse(36, 12, 6, 9, clear=0).pause(0.6).verse(36, 12, 10)
+    given = [held if n == 4 else word for n, word in enumerate(voice.said) if n not in (5, 6, 7, 8)]
+    found = after(with_read_words, voice, given, reads=read)
+    assert [word.number for word in new(found, READ)] == [*numbers[5:9]]
+
+
+def test_words_that_begin_right_after_the_one_before_begin_there(tables: Tables) -> None:
+    """The first half second after a word is taken for its end, unless the next words are heard in it."""
+    voice = Voice(tables).verse(36, 12, 1, 9).pause(0.6).verse(36, 12, 10)
+    found = after(with_read_words, voice, without(voice, 5, 6, 7, 8))
+    assert at_the_times_of(new(found, READ), voice.said[5:9], 0.15)
+
+
 def test_the_reading_model_is_asked_24_times_in_ten_minutes(tables: Tables) -> None:
     voice = Voice(tables)
     for _ in range(26):
@@ -287,6 +306,13 @@ def test_a_long_word_is_one_if_it_is_read_once(tables: Tables) -> None:
     assert at_the_times_of(after(with_joined_words_split, voice, words), words, 0)
 
 
+def test_a_word_that_was_only_read_is_not_split(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 20, 1, 3).pause(0.5).verse(36, 20, 3)
+    joined = replace(voice.said[2], end=voice.said[3].end, by=READ)
+    words = [*voice.said[:2], joined, *voice.said[4:]]
+    assert at_the_times_of(after(with_joined_words_split, voice, words), words, 0)
+
+
 def test_a_word_alone_between_two_breaths_is_found_if_it_is_read(tables: Tables) -> None:
     voice = Voice(tables).verse(36, 20, 1, 3).pause(0.5).verse(36, 20, 4, 4).pause(0.5).verse(36, 20, 5)
     words = without(voice, 3)
@@ -314,6 +340,14 @@ def test_a_word_that_is_half_read_is_added_where_there_is_room_for_it(tables: Ta
     assert [word.number for word in new(found, UNITS)] == [voice.said[5].number]
     unread = " ".join(whole[:-1])
     assert places(voice, after(with_half_read_words, voice, words, reads=unread)) == places(voice, words)
+
+
+def test_a_word_is_not_added_to_a_breath_that_has_it(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 20, 3, 5).verse(36, 20, 3, 5).pause(0.6)
+    words = voice.said[:-1]
+    whole = [letters(tables.quran.words[word.number]) for word in voice.said]
+    half = " ".join([*whole[:-1], whole[-1][:-1]])
+    assert places(voice, after(with_half_read_words, voice, words, reads=half)) == places(voice, words)
 
 
 def test_a_word_that_is_half_read_must_be_heard_too(tables: Tables) -> None:
