@@ -153,7 +153,7 @@ PASSES: dict[str, Pass] = {
     "M": lambda r, an, lp, words, k: r.pass_M(an, lp, words, []),
     "T": lambda r, an, lp, words, k: r.pass_T(an, lp, words, [], k),
     "N": lambda r, an, lp, words, k: r.pass_N(an, lp, words, []),
-    "NP": lambda r, an, lp, words, k: r._NA.pass_place(an, words, [], lp=an["lpraw"]),
+    "NP": lambda r, an, lp, words, k: load("narrative").pass_place(an, words, [], lp=an["lpraw"]),
 }
 """As `repair.repair` calls them, in its order. The empty list is for its diagnostics."""
 
