@@ -1,8 +1,8 @@
 # Status
 
-*2026-12-28. Replace what is no longer true; history is in git and in the decision records.*
+*2026-12-29. Replace what is no longer true; history is in git and in the decision records.*
 
-**Phase:** building. **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone.
+**Phase:** building. **M1, a recording in and captions out on CPU, is done** (2026-12-29; below). **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone.
 
 **M0b, traces and metrics, is done and merged into `main`** (2026-12-26; evidence in `plans/README.md`): a request can be followed through the backend, Hatchet and a worker, in the logs and in a local trace viewer, and `/metrics` answers on the internal side. With it came a docs page, `/docs/` on the internal side, made from the calls the backend really answers (R40, `api.md`).
 
@@ -16,11 +16,11 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **M1 steps 1, 2, 3 and 5 are done** (2026-12-27 and 28; evidence in `plans/README.md`): what is stored, the rules a job follows, sending, storage on R2, and the API. A job can be made with a key (`make up` prints where it is), its file goes straight to storage, and the docs page shows every call. What is needed but not now, with the moment each must be done by: `plans/later.md`.
 
-**M1 step 4, the workers: a recording goes in and its caption file comes out,** with the real backend, storage, Hatchet, workers and listening engine (2026-12-28; `tests/test_path.py`, and `--drill path`: four recordings, the reference's words and times). engine1-fork listens and renders until our own engine takes its place (M3). **M1 is done when four drills have passed: a node that freezes, a node whose network is cut, a restart with work under way, and the control plane away for 15 minutes** (`plans/README.md`, step 4).
+**M1 step 4, the workers: a recording goes in and its caption file comes out,** with the real backend, storage, Hatchet, workers and listening engine (2026-12-28; `tests/test_path.py`, and `--drill path`: four recordings, the reference's words and times). engine1-fork listens and renders until our own engine takes its place (M3). The drills have passed: a node that freezes, a node whose network is cut, a restart with work under way, and the control plane away for 15 minutes (`plans/README.md`, step 4). **With that M1 is done (2026-12-29).**
 
 **Under way, with the owner's go of 2026-12-27:** the engine package (S3, M3), branch `engine-package` in `/home/ubuntu/projectq-engine`. The reference is complete over the fast set (174 recordings), and engine1-fork repeats itself exactly; the comparison was reviewed until its "PASSES" could be trusted. The census of 514 more recordings is there too, for the checkpoints (`/home/ubuntu/projectq-engine-reference/README.md`). The first of the three calls, `prepare`, is moved, and the light worker uses it. Of the second, `listen`, the first half is moved: the main model's numbers are the reference's to the bit on 21 recordings. Its second half is under way: the first words are compared (149 of 174 recordings the same, 21 not comparable, 4 refused), and the first ten passes that correct them are written with their tests, but not compared with engine1-fork yet, which needs 1 to 2 GB of free memory.
 
-**Under way as well:** sound that begins late, or has a gap, in an MKV, WebM or MP4 written in pieces (R4, `plans/later.md`), branch `late-sound` in `/home/ubuntu/projectq-workers`. It is written a third time after two reviews; the comparison over the fast set and a fresh review are still to come.
+**Under way as well:** sound that begins late, or has a gap, in an MKV, WebM or MP4 written in pieces (R4, `plans/later.md`), branch `late-sound` in `/home/ubuntu/projectq-workers`. It is written a third time after two reviews. All 174 recordings of the fast set give the same sound as before; a fresh review is under way.
 
 Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `research/orchestrator.md`). A new worktree takes its own local setup: `make up SLOT=1`.
 
