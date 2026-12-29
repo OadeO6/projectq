@@ -141,7 +141,7 @@ def takes_work(plane: Plane) -> bool:
 def test_real_recordings(drill: Callable[[str], None], tmp_path: Path) -> None:
     drill("real")
     results = Path(os.environ["REFERENCE"]) / "results"
-    engine = Engine1(ROOT / "dev/run/engine1", "/usr/bin/python3", ROOT / "data/quran/tanzil-uthmani-1.1.txt")
+    engine = Engine1(ROOT / "dev/run/engine1", "/usr/bin/python3")
     listener = Listener(engine)
     for name in REAL:
         reference = json.loads((results / name / "result.json").read_text())

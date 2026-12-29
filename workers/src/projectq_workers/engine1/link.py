@@ -11,7 +11,7 @@ from threading import Event
 from projectq_contracts.recognition import Recognition
 
 from projectq_workers.attempt import Stopped
-from projectq_workers.engine1.recognition import TEXT, recognition
+from projectq_workers.engine1.recognition import recognition
 from projectq_workers.fault import Fault
 from projectq_workers.kept import Died, Kept, Said
 from projectq_workers.node import NodeSettings
@@ -19,7 +19,6 @@ from projectq_workers.processes import Process, begin
 
 log = logging.getLogger(__name__)
 
-_INSIDE = str(Path(__file__).with_name("inside.py"))
 LOADING = 3600.0
 """Seconds after which an engine that still loads counts as gone. Nothing is stopped then, and if it loads after all,
 that is forgotten: its worker ends kept.GONE later, and the next one would begin from nothing. It takes 70 s on a quiet
@@ -28,10 +27,6 @@ ROOM, AGAIN = 600.0, 30.0
 """Seconds in which a recording for which too little memory is free is asked again, and how often. engine1-fork says so
 before it listens: given back at once, its three tries would be over in a moment, and so would those of all that waits
 behind it. It is part of the time for listening (cpu.listening)."""
-RENDERER_LOADING = 200.0
-"""The same for the renderer: 4 on a quiet server, 158 the slowest seen, at a load of 144. With kept.GONE and
-kept.LONGER it stays within the time that rendering may take (light.py). So one that hangs costs each run that waits for
-it one try, not three."""
 
 
 class Engine1Settings(NodeSettings):
@@ -40,18 +35,16 @@ class Engine1Settings(NodeSettings):
     engine1_root: Path
     """engine1-fork at one commit, named in its file COMMIT."""
     engine1_python: str = "/usr/bin/python3"
-    quran: Path = Path("data/quran/tanzil-uthmani-1.1.txt")
 
     def engine1(self) -> "Engine1":
-        return Engine1(self.engine1_root, self.engine1_python, self.quran)
+        return Engine1(self.engine1_root, self.engine1_python)
 
 
 class Engine1:
     """Where engine1-fork is, and how it is started."""
 
-    def __init__(self, root: Path, python: str, quran: Path) -> None:
-        # Whole paths: its processes run in its folder, and ours are named from where the worker was started.
-        self.root, self.python, self.quran = root.resolve(), python, quran.resolve()
+    def __init__(self, root: Path, python: str) -> None:
+        self.root, self.python = root.resolve(), python  # its process runs in its folder, and not where we do
         self.build = (root / "COMMIT").read_text().strip()[:7]
         self._environment = {
             "PATH": os.environ["PATH"],
@@ -63,30 +56,6 @@ class Engine1:
 
     def begin(self, *arguments: str) -> Process:
         return begin([self.python, *arguments], self._environment, self.root)
-
-
-class Renderer:
-    """engine.md's `render`: a Recognition and a Source to the body of a caption file."""
-
-    def __init__(self, engine: Engine1) -> None:
-        if not engine.quran.is_file():
-            raise FileNotFoundError(f"the text of the Quran is not at {engine.quran}")
-        begin = lambda: engine.begin(_INSIDE, str(engine.root), str(engine.quran))  # noqa: E731
-        self._process = Kept("render", begin, lambda said: "ready" in said, RENDERER_LOADING)
-        self.loaded, self.gone_since = self._process.loaded, self._process.gone_since
-
-    def render(self, recognised: Recognition, source: str, stop: Event) -> Said:
-        if recognised.text.model_dump() != TEXT:  # its word numbers are those of another text
-            raise Fault("render", "render_failed", False, f"heard with another text: {recognised.text.edition}")
-        question = {"recognition": recognised.model_dump(by_alias=True, exclude_none=True), "source": source}
-        try:
-            said = self._process.ask(question, stop)
-        except Died:
-            raise Fault("render", "render_failed", True, "the process ended") from None
-        if "ok" not in said:  # it cannot read this one: another try changes nothing
-            raise Fault("render", "render_failed", False, str(said.get("error")))
-        body: Said = said["ok"]
-        return body
 
 
 class Listener:

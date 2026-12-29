@@ -15,7 +15,7 @@ from projectq_contracts.recognition import Recognition
 from projectq_workers import kept
 from projectq_workers.attempt import Stopped
 from projectq_workers.engine1 import link
-from projectq_workers.engine1.link import Engine1, Listener, Renderer
+from projectq_workers.engine1.link import Engine1, Listener
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 
@@ -93,7 +93,7 @@ def engine(tmp_path: Path) -> Iterator[Engine1]:
     (tmp_path / "COMMIT").write_text("6948987e7d098282\n")
     (tmp_path / "quran_worker.py").write_text(FAKE)
     (tmp_path / "result").write_text(json.dumps(FOUND))
-    made = Engine1(tmp_path, sys.executable, tmp_path / "none")
+    made = Engine1(tmp_path, sys.executable)
     with Started() as started:
         made.begin = started.by(made.begin)  # type: ignore[method-assign]
         yield made
@@ -263,7 +263,7 @@ def test_an_engine_does_not_outlive_its_node(engine: Engine1, tmp_path: Path) ->
     )
     node = (
         "import sys, time; from pathlib import Path; from projectq_workers.engine1.link import Engine1, Listener; "
-        "here = Path(sys.argv[1]); Listener(Engine1(here, sys.executable, here)); time.sleep(60)"
+        "here = Path(sys.argv[1]); Listener(Engine1(here, sys.executable)); time.sleep(60)"
     )
     process = subprocess.Popen([sys.executable, "-c", node, str(tmp_path)])
     try:
@@ -307,11 +307,7 @@ def test_why_it_ended_is_in_the_log(
 
 def test_a_path_from_where_the_worker_was_started(engine: Engine1, tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "text").touch()
-    named = Engine1(Path("."), sys.executable, Path("text"))
-    assert (named.root, named.quran) == (tmp_path.resolve(), (tmp_path / "text").resolve())
-    with pytest.raises(FileNotFoundError):
-        Renderer(engine)
+    assert Engine1(Path("."), sys.executable).root == tmp_path.resolve()
 
 
 @pytest.mark.parametrize(("how", "code"), [("crash", "engine_crashed"), ("killed", "engine_failed")])
@@ -414,31 +410,6 @@ def test_nobody_waits_for_ever_for_one_that_does_not_load(
     with pytest.raises(Fault, match="does not load") as gone:
         hear(Listener(engine), tmp_path / "one.flac")
     assert gone.value.retryable
-
-
-STANDS_IN = {
-    "qjson2": "def phrase_text(*_): pass\ndef fill_translations(_, sources, __): raise eval(sources[0])('trouble')",
-    "translation": "",
-    "twins": "",
-    "qtext": "VERSE_START, WORDS, Q = {}, [], {}",
-}
-
-
-@pytest.mark.parametrize(
-    ("trouble", "again"), [("MemoryError", True), ("OSError", True), ("KeyError", False), ("SystemExit", False)]
-)
-def test_a_rendering_that_this_machine_failed_is_tried_again(
-    engine: Engine1, tmp_path: Path, trouble: str, again: bool
-) -> None:
-    """What engine1-fork makes of a Recognition is the same each time, but for a trouble of the machine."""
-    (tmp_path / "tools").mkdir()
-    for name, text in STANDS_IN.items():
-        (tmp_path / f"tools/{name}.py").write_text(text)
-    engine.quran.touch()
-    renderer, nothing = Renderer(engine), recognition(FOUND | {"segments": []}, MADE_BY)
-    with pytest.raises(Fault) as failed:
-        beside(lambda: renderer.render(nothing, trouble, Event())).result(600)
-    assert (failed.value.code, failed.value.retryable) == ("render_failed", again)
 
 
 def test_nothing_of_ours_reaches_it(engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
