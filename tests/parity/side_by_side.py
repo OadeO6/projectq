@@ -80,6 +80,14 @@ from tests.parity.results import COPY_NUMBERS, MAIN_NUMBERS
 from tests.parity.run_engine1 import NOT_DONE
 from tests.parity.switches import start_clean
 
+_SHOWN = 6
+"""Differences of a kind that are printed."""
+
+
+def _missing(among: list[Any], those: list[Any]) -> list[Any]:
+    """Those that are not among these."""
+    return [one for one in those if one not in among]
+
 
 class Tally:
     def __init__(self) -> None:
@@ -92,9 +100,12 @@ class Tally:
         self.changed[what] += theirs != before
         if theirs != ours:
             self.differ[what] += 1
-            if self.differ[what] <= 2:
+            if self.differ[what] <= _SHOWN:
                 shown = {"given": given, "engine1-fork": theirs, "here": ours}
+                if isinstance(theirs, list) and isinstance(ours, list):
+                    shown |= {"engine1-fork": _missing(ours, theirs), "here": _missing(theirs, ours)}
                 print(f"{what} DIFFERS", *(f"  {name}: {str(it)[:900]}" for name, it in shown.items()), sep="\n")
+                sys.stdout.flush()
 
     def left_out(self, what: str, why: str) -> None:
         """It could not be compared, which is no difference. It is said, so that nobody takes it for the same."""

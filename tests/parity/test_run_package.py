@@ -163,7 +163,7 @@ def listening(monkeypatch: pytest.MonkeyPatch) -> None:
     for module, name in (("main", "MainModel"), ("second", "SecondModel"), ("reading", "ReadingModel")):
         stand_in: Any = SimpleNamespace(**{name: lambda *_: Model()})
         monkeypatch.setitem(sys.modules, f"projectq_engine.listening.models.{module}", stand_in)
-    for name in ("Quran", "Writing", "Tables"):
+    for name in ("Quran", "Writing", "Tables", "spelled"):
         monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
 
 

@@ -28,7 +28,8 @@ def results(tmp_path: Path) -> Path:
     (results / "a/result.json").write_text(json.dumps({"about": {"key": "key"}}))
     np.save(results / "a/logprobs-main.npy", np.zeros((200, 3), np.float32))
     for kind, texts in (
-        ("whisper_regions", {"1.00-2.50": "1 1.5 5", "2.00-3.00": "other words"}),
+        ("whisper_regions", {"1.00-2.50": "1 1.5 5", "1.00-2.50:full": "1 1.5 5 whole", "2.00-3.00": "other words"}),
+        ("whisper_scores", {"1.00-3.00|before|a": 1.0, "1.00-3.00|before|b": 2.0, "R1.00-3.00||a": 2.5}),
         ("whisper_u1", {"1.30-2.70": "1 2.0 1", "fc:1.30-2.70": "1 2.0 0"}),
     ):
         (work / kind).mkdir(parents=True)
@@ -49,6 +50,19 @@ def test_a_text_that_is_another_one_now_is_reported_and_the_kept_one_goes_on(
     assert "the reading model, 5 ways DIFFERS" in said and "a, 2.00 to 3.00 s" in said and "2 1.0 5" in said
 
 
+def test_the_reading_model_is_asked_again_for_a_whole_text_and_as_a_judge(results: Path) -> None:
+    def likely(sound: Any, texts: list[str], after: str) -> list[float]:
+        return [sound[0] + n + len(after) for n in range(len(texts))]
+
+    tally = Tally()
+    model = SimpleNamespace(read=reads, read_whole=lambda *part: (reads(*part), f"{reads(*part)} whole"), likely=likely)
+    asked = Again(results, "a", SOUND, model, model, tally)  # type: ignore[arg-type]
+    assert asked.read_whole(1, 2.5, 5) == ("1 1.5 5", "1 1.5 5 whole")
+    assert not tally.differ and set(tally.tried) == {"the reading model, 5 ways", "the reading model, as a whole"}
+    assert asked.likely(1, 3, ["a", "b"], "before") == [1, 2] and tally.differ == {"the reading model, as a judge": 1}
+    assert asked.likely(1, 3, ["a"], "", backwards=True) == [2.5] and tally.tried["the reading model, as a judge"] == 2
+
+
 def test_what_was_not_kept_is_counted_and_answered_by_the_model(results: Path) -> None:
     tally, model = Tally(), SimpleNamespace(read=reads)
     asked = Again(results, "a", SOUND, model, model, tally)  # type: ignore[arg-type]
@@ -61,7 +75,7 @@ def test_the_whole_way_asks_them(results: Path, monkeypatch: pytest.MonkeyPatch)
         asked.read(1, 2.5, 5)
 
     monkeypatch.setattr(run_package, "recited", recited)
-    for name in ("Quran", "Writing", "Tables"):
+    for name in ("Quran", "Writing", "Tables", "spelled"):
         monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
     for name in ("_reading", "_second"):
         monkeypatch.setattr(Listener, name, SimpleNamespace(read=reads))
