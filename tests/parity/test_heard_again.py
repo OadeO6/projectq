@@ -1,0 +1,70 @@
+"""The models that write words, asked again: with made-up ones, whose text says which samples they got."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import numpy as np
+import pytest
+from projectq_engine.listening.sound import RATE
+
+from tests.parity import run_package
+from tests.parity.heard_again import Again, Listener
+from tests.parity.side_by_side import Tally
+
+SOUND = np.repeat(np.arange(4, dtype=np.float32), RATE)
+"""Its value says which second it is."""
+
+
+def reads(sound: Any, ways: int = 0) -> str:
+    return f"{sound[0]:.0f} {len(sound) / RATE:.1f} {ways}"
+
+
+@pytest.fixture
+def results(tmp_path: Path) -> Path:
+    results, work = tmp_path / "results", tmp_path / "tree/work"
+    (results / "a").mkdir(parents=True)
+    (results / "a/result.json").write_text(json.dumps({"about": {"key": "key"}}))
+    np.save(results / "a/logprobs-main.npy", np.zeros((200, 3), np.float32))
+    for kind, texts in (
+        ("whisper_regions", {"1.00-2.50": "1 1.5 5", "2.00-3.00": "other words"}),
+        ("whisper_u1", {"1.30-2.70": "1 2.0 1", "fc:1.30-2.70": "1 2.0 0"}),
+    ):
+        (work / kind).mkdir(parents=True)
+        (work / kind / "key.json").write_text(json.dumps(texts))
+    return results
+
+
+def test_a_text_that_is_another_one_now_is_reported_and_the_kept_one_goes_on(
+    results: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tally, model = Tally(), SimpleNamespace(read=reads)
+    asked = Again(results, "a", SOUND, model, model, tally)  # type: ignore[arg-type]
+    assert asked.read(1, 2.5, 5) == "1 1.5 5" and asked.read(1, 3, 1) == "1 2.0 1"
+    assert asked.read_by_second(1, 3) == "1 2.0 0"
+    assert tally.answer() == 0 and set(tally.tried.values()) == {1}
+    assert asked.read(2, 3, 5) == "other words" and tally.answer() == 1
+    said = capsys.readouterr().out
+    assert "the reading model, 5 ways DIFFERS" in said and "a, 2.00 to 3.00 s" in said and "2 1.0 5" in said
+
+
+def test_what_was_not_kept_is_counted_and_answered_by_the_model(results: Path) -> None:
+    tally, model = Tally(), SimpleNamespace(read=reads)
+    asked = Again(results, "a", SOUND, model, model, tally)  # type: ignore[arg-type]
+    assert asked.read_by_second(0, 1) == "0 1.0 0"
+    assert tally.not_tried == {"the second model": 1} and not tally.tried
+
+
+def test_the_whole_way_asks_them(results: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def recited(sound: Any, numbers: Any, asked: Any, *_: Any) -> None:
+        asked.read(1, 2.5, 5)
+
+    monkeypatch.setattr(run_package, "recited", recited)
+    for name in ("Quran", "Writing", "Tables"):
+        monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
+    for name in ("_reading", "_second"):
+        monkeypatch.setattr(Listener, name, SimpleNamespace(read=reads))
+    listener = Listener(results, results)
+    listener.listen("a", SOUND)
+    assert listener.tally.tried == {"the reading model, 5 ways": 1} and not listener.tally.differ

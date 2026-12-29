@@ -48,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import projectq_engine
-from projectq_engine import EngineError, prepare
+from projectq_engine import EngineError, Prepared, prepare
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.models import Numbers
@@ -178,8 +178,8 @@ class Engine:
         """Raises when any part fails, also where the package itself would go on without it."""
         asked: Asked
         if self._kept:
-            asked = Kept(self._kept, name, sound, None if self._without_models else self._read_by_second)
-            made = Listened(asked.main())
+            kept = self.kept(self._kept, name, sound)
+            asked, made = kept, Listened(kept.main())
         else:
             made = Listened(self._main.hear(sound))
             asked = Models(sound, len(made.numbers), self._main, self._second, self._reading)
@@ -193,22 +193,30 @@ class Engine:
             raise RuntimeError(f"failed, and the package would go on without: {', '.join(failures.of)}")
         return made
 
+    def kept(self, results: Path, name: str, sound: Samples) -> Kept:
+        return Kept(results, name, sound, None if self._without_models else self._read_by_second)
+
     def _read_by_second(self, sound: Samples) -> str:
         return self._second.read(sound)
 
 
-def one(engine: Engine, recording: Recording, out: Path, keep_numbers: bool) -> dict[str, Any]:
-    """What result.json holds beside who made it. Raises when the engine fails."""
+def sound_of(recording: Recording) -> tuple[Prepared, Samples]:
+    """What `prepare` says of the file, and the sound that it makes."""
     with tempfile.TemporaryDirectory() as folder:
         sound = Path(folder) / "sound"
-        try:
-            made = prepare(recording.file, sound, Path(folder) / "track", LONGEST)
-        except EngineError as refused:
-            if refused.retryable:
-                raise
-            nothing: dict[str, Any] = {"recognition": None, "sound": None, "warnings": [], "texts": {}, "copy": False}
-            return nothing | {"error": refused.code}
-        listened = engine.listen(recording.name, read(sound))
+        return prepare(recording.file, sound, Path(folder) / "track", LONGEST), read(sound)
+
+
+def one(engine: Engine, recording: Recording, out: Path, keep_numbers: bool) -> dict[str, Any]:
+    """What result.json holds beside who made it. Raises when the engine fails."""
+    try:
+        made, sound = sound_of(recording)
+    except EngineError as refused:
+        if refused.retryable:
+            raise
+        nothing: dict[str, Any] = {"recognition": None, "sound": None, "warnings": [], "texts": {}, "copy": False}
+        return nothing | {"error": refused.code}
+    listened = engine.listen(recording.name, sound)
     if keep_numbers:
         np.save(out / MAIN_NUMBERS, listened.numbers)
         if listened.of_copy is not None:
