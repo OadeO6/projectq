@@ -419,9 +419,15 @@ def test_an_ogg_file_is_heard_as_ffmpeg_reads_it(tmp_path: Path) -> None:
     a gap is told, and not put in."""
     song = with_its_clock(tmp_path / "song.ogg", "if(gte(N,100),PTS+12/TB,PTS)")
     made = prepared(song)
-    assert (made.duration, made.warnings) == (6000, ("sound_out_of_step",))
+    assert made.duration == 6000 and "sound_out_of_step" in made.warnings
     assert np.array_equal(samples(tmp_path / "sound"), samples(song))
     assert prepared(with_its_clock(tmp_path / "song.ogg", "PTS+30/TB")).warnings == (), "it begins anywhere"
+
+
+def test_an_ogg_file_with_pictures_is_told(tmp_path: Path) -> None:
+    """Its sound may begin after them, and that cannot be told from a clock that begins anywhere."""
+    how = ("-c:v", "libtheora", "-c:a", "libopus")
+    assert "sound_out_of_step" in prepared(make(tmp_path / "video.ogv", *PICTURE, *how)).warnings
 
 
 def test_an_edit_list_that_plays_several_pieces_is_told(tmp_path: Path) -> None:
@@ -626,7 +632,7 @@ def test_a_file_of_nothing_but_tiny_blocks_is_heard_without_its_clock(
     monkeypatch.setattr(tools, "_BLOCKS", 1)
     song = with_its_clock(tmp_path / "song.webm", "if(gte(N,100),PTS+2/TB,PTS)")
     made = prepared(song)
-    assert (made.duration, made.warnings) == (6000, ("sound_out_of_step",)), "nobody knows, and that is told"
+    assert made.duration == 6000 and "sound_out_of_step" in made.warnings, "nobody knows, and that is told"
 
 
 def test_so_it_is_in_a_file_that_broke_off_at_its_very_end(tmp_path: Path) -> None:

@@ -28,8 +28,8 @@ class Declared:
     """An Ogg file: it may hold several recordings, each with a clock that begins anywhere. Nothing is put in for what
     it says, but it is told."""
     doubtful: bool
-    """Its clock is not read with confidence, whatever it says: its pictures are so damaged that ffprobe gives up, or an
-    edit list has more in it than a silence and one stretch."""
+    """Its clock is not read with confidence, whatever it says: its pictures are so damaged that ffprobe gives up, an
+    edit list has more in it than a silence and one stretch, or an Ogg has pictures, and its sound may begin late."""
 
 
 _MATROSKA = "matroska"  # and WebM, which is one
@@ -59,8 +59,9 @@ def look(file: Path) -> Declared:
     clocked = any(form in _CLOCKED for form in forms)
     begins = 0.0 if track and track.edits else float(whole.get("start_time", 0))
     of_file = _duration(whole) if _MATROSKA in forms and not guessed else None
-    doubtful = found is None or (track is not None and edit is None and track.plays)
-    return Declared(sound, seconds, reliable, of_file, edit, begins if clocked else None, "ogg" in forms, doubtful)
+    chained = "ogg" in forms
+    doubtful = found is None or (track is not None and edit is None and track.plays) or (chained and sound.video)
+    return Declared(sound, seconds, reliable, of_file, edit, begins if clocked else None, chained, doubtful)
 
 
 def _length(

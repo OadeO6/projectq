@@ -20,6 +20,8 @@ _FEW = 3
 """Blocks: fewer in a row do not make a clock. One damaged byte can set a single one hours ahead."""
 _DRIFT = 0.05
 """So much faster or slower than the sound a clock may run. One that stands still or races is none."""
+_LONE = 0.5
+"""Seconds of sound in blocks that do not make a clock, too few in a row. More of them may be words, and are told."""
 _LONG = 6.0
 """Seconds of sound. What the clock says of more than that is no damaged byte: a piece of a file for which the time
 stands once is 5 s long, as ffmpeg writes it."""
@@ -55,10 +57,11 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
     after = np.concatenate([[0.0], np.cumsum(lengths)[:-1]])
     ahead = _filled(at - after)
     jumps = np.flatnonzero(np.abs(np.diff(ahead)) > SLACK) + 1
-    clock, counts = [_Stretch(0, 0.0, 0.0)], np.zeros(len(at), np.bool)
+    clock, counts, lone = [_Stretch(0, 0.0, 0.0)], np.zeros(len(at), np.bool), np.zeros(len(at), np.bool)
     for first, end in pairwise([0, *jumps.tolist(), len(at)]):
         one = _Stretch(first, float(ahead[first]), float(ahead[end - 1]))
         if end - first < _FEW:
+            lone[first:end] = True
             continue
         counts[first:end] = True
         if abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - after[first]):
@@ -76,7 +79,8 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
             found.append(Silence(float(after[now.first]), now.begins - put_in))
             put_in = now.begins
     off = np.abs(ahead - _put_in(found, after))
-    return found, max(float(off[counts].max(initial=0)), _for_long(off, lengths))
+    of_lone = _for_more_than(_LONE, off[lone], lengths[lone])
+    return found, max(float(off[counts].max(initial=0)), of_lone, _for_more_than(_LONG, off, lengths))
 
 
 def between(silent: list[Silence], begins: float, ends: float) -> tuple[list[Silence], float]:
@@ -97,10 +101,10 @@ def _put_in(found: list[Silence], after: Seconds) -> Seconds:
     return so_far[np.searchsorted([one.after for one in found], after, side="right")]
 
 
-def _for_long(off: Seconds, lengths: Seconds) -> float:
-    """By how much more than _LONG of the sound is off, whatever the clock looks like there."""
+def _for_more_than(seconds: float, off: Seconds, lengths: Seconds) -> float:
+    """By how much more than so many seconds of the sound are off, whatever the clock looks like there."""
     most_first = np.argsort(-off)
-    long = np.flatnonzero(np.cumsum(lengths[most_first]) > _LONG)
+    long = np.flatnonzero(np.cumsum(lengths[most_first]) > seconds)
     return float(off[most_first[long[0]]]) if len(long) else 0.0
 
 

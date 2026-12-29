@@ -161,7 +161,7 @@ def test_so_are_blocks_that_say_nothing_one_by_one() -> None:
 
 def test_a_recorder_that_sends_almost_nothing_in_a_pause_is_told() -> None:
     """Opus can do that: 4 s of voice, 4 s in which one block is sent every 0.4 s. The silence is right; but such blocks
-    are not told from words that arrive one by one, so after 6 s of them there is a doubt (plans/later.md)."""
+    are not told from words that arrive one by one, so there is a doubt (plans/later.md)."""
     n = np.arange(100 * 400)
     in_turn = n % 400
     at = n[(in_turn < 200) | (in_turn % 20 == 19)] * STEP
@@ -174,6 +174,8 @@ def test_words_that_come_one_by_one_before_a_silence_are_told() -> None:
     n = np.arange(3250)
     at = n[(n < 1000) | (n >= 2250) | (n % 5 < 2)].astype(np.float64) * STEP
     assert len(found(at)) == 1 and off(at) > 5
+    at = n[(n < 500) | (n >= 875) | (n % 5 < 2)].astype(np.float64) * STEP
+    assert off(at) > 3, "3 s of words in 7.5 s"
 
 
 def test_what_is_heard_of_the_silences_between_two_times() -> None:
