@@ -95,7 +95,7 @@ class Started:
 def ends_of(engine: str, log: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
     """What the log says of the ends of the engine with this name. Those of the tests before may come only now, so each
     test that asks gives its engine a name of its own."""
-    ended = [r.__dict__ for r in log.records if r.message == "an engine ended"]
+    ended = [r.__dict__ for r in log.records if r.getMessage() == "an engine ended"]
     return [end for end in ended if end["engine"] == engine]
 
 

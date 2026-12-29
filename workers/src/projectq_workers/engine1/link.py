@@ -122,8 +122,8 @@ class Listener:
         try:
             return self._process.ask(question, stop)
         except Died as died:
-            # Killed, and not by us: that is the kernel, for want of memory, whoever uses it. The engine's own guard
-            # acts only when the engine alone has 90 % of what the machine has.
+            # Killed, and not by us: that is the kernel, for want of memory, whoever uses it. When the engine alone has
+            # 90 % of what the machine has, its own watchdog ends it and says so: that is a crash.
             code = "engine_failed" if died.status == -signal.SIGKILL else "engine_crashed"
             raise Fault("recognize", code, True, f"the engine's process ended with {died.status}") from None
 

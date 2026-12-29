@@ -118,7 +118,7 @@ def test_after_its_last_word_the_next_question_waits_for_a_new_one(
     until(lambda: not it.loaded())
     answer = in_time(it, {"n": 2})
     assert answer["n"] == 2 and "fatal" not in answer and it.loaded()
-    answers = [r for r in caplog.records if r.message == "an engine has answered"]
+    answers = [r for r in caplog.records if r.getMessage() == "an engine has answered"]
     assert len(answers) == (1 if names == "asked['id']" else 2), "a last word is none"
 
 
@@ -241,7 +241,7 @@ def said_of_one_that_is_stopped(
         stop.set()
     with pytest.raises(Stopped):
         asked.result(600)
-    [said] = [r.__dict__ for r in log.records if r.message == "an engine is stopped"]
+    [said] = [r.__dict__ for r in log.records if r.getMessage() == "an engine is stopped"]
     assert 0 <= said["took"] <= (time.monotonic() - begun) * 1000 + 1, "from the question on, and not the loading"
     until(lambda: ends_of(one.name, log) != [])
     [end] = ends_of(one.name, log)

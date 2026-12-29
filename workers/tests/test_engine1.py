@@ -339,7 +339,7 @@ def test_one_for_which_there_is_too_little_memory_waits_for_some(
     soon(lambda: heard.done() or asked.exists() and len(asked.read_text().splitlines()) > 2)
     (tmp_path / "room").touch()
     assert heard.result(600).duration == 7000 and starts(engine) == 1
-    [said] = [r for r in caplog.records if "too little memory" in r.message]
+    [said] = [r for r in caplog.records if "too little memory" in r.getMessage()]
     assert said.levelname == "ERROR" and said.__dict__["cause"] == "audio_too_long"
 
 
