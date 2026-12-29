@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Attempt struct {
@@ -73,6 +74,7 @@ type Event struct {
 	At      time.Time
 	Heard   time.Time
 	Info    []byte
+	Tx      pgtype.Uint64
 }
 
 type Job struct {
@@ -109,15 +111,16 @@ type JobOutput struct {
 }
 
 type Recognition struct {
-	ID      uuid.UUID
-	Audio   uuid.UUID
-	MadeBy  string
-	Work    *uuid.UUID
-	Build   *string
-	Mode    *string
-	Node    *string
-	Key     string
-	Created time.Time
+	ID       uuid.UUID
+	Audio    uuid.UUID
+	MadeBy   string
+	Work     *uuid.UUID
+	Build    *string
+	Mode     *string
+	Node     *string
+	Key      string
+	Created  time.Time
+	Captions int32
 }
 
 type Rendering struct {
@@ -149,6 +152,7 @@ type Upload struct {
 	TrackType  *string
 	TrackBytes *int64
 	Created    time.Time
+	Tag        *string
 }
 
 type Work struct {

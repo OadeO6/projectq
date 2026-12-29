@@ -16,7 +16,7 @@ serves: R18, R21, R22, R36
 | Access log, recovery from panics | one short middleware of our own (`internal/httpapi/router.go`), through slog | one log format for everything; see "What M0 found" | **go-chi/httplog:** always writes the whole address, and one of ours carries a job's key in the query. **chi's Recoverer:** answers with an empty body, not the error shape of `api.md` |
 | The API from its contract | **oapi-codegen** v2: types and a strict server interface for chi, generated from the OpenAPI file in `packages/contracts` | contract first: a server that drifts from the contract does not compile, and mobile clients are generated from the same file | **ogen:** strong, but brings its own router and wrapper types, and is less widely used. **Huma:** code first: the contract would come out of Go code, while here the contract is shared with apps in other languages |
 | Showing the API | **Swagger UI** (Apache-2.0), its files from `swaggest/swgui` (Apache-2.0 too) built into the program; the page, its policy and the choice of what is on it are ours, `internal/apidocs` | the best known page of its kind, with "Try it out"; the Go module brings updates like any other | swgui's own page: needs inline scripts. Loading it from a CDN: an outside script on a page where keys are typed. `swaggo/files`: no release since December 2024. A copy of the files in our repo: 1.5 MB to update by hand. Showing the whole contract, as first built: the owner wants the page to show what exists (R40) |
-| Checking requests | oapi-codegen's validator middleware for `net/http` handlers (kin-openapi), which chi takes as it is | requests are checked against the same contract | checks written by hand in each handler |
+| Checking requests | kin-openapi's request filter, called from our own middleware (`internal/httpapi/checked.go`; see "What M1 found") | requests are checked against the same contract | checks written by hand in each handler |
 | OpenAPI version | **3.0.3** | fully supported by oapi-codegen and by mobile client generators. oapi-codegen's 3.1 support is new (v2.8.0, called "initial" in its release notes). Move to 3.1 once both sides support it fully | 3.1 now |
 | Database driver | **pgx** v5 with its pool | the standard Postgres driver for Go; row locks, `LISTEN`/`NOTIFY`, `COPY` | `database/sql` with lib/pq: lib/pq is in maintenance mode |
 | Queries | **sqlc**: typed Go functions generated from plain SQL files (`backend/sqlc.yaml`; `make generate`, and `make check` compares) | the SQL stays visible: the job rules depend on which rows are locked, and in what order | **GORM, ent:** an ORM hides both. **Query builders:** SQL assembled at run time |
@@ -54,6 +54,12 @@ The first version of this record chose plain `net/http`, with no framework, and 
 - **Settings under our own names** (`TRACES_ENDPOINT`), not OpenTelemetry's `OTEL_*`: a receiver's key would have to stand in the environment there, and ours are files. Both languages refuse to start with `OTEL_*` variables set, because the libraries would follow them past our settings.
 - **The commit is a setting, `BUILD`.** Go stamps it only when built inside an ordinary clone: not in a git worktree, and not in an image without `.git`.
 - **Not yet:** a span per database query. Worth it once M1 has queries (otelpgx, one line in `db.Open`), for work inside a trace only: the background loops would otherwise fill the receiver.
+
+## What M1 found (2026-12-28)
+
+- **The request check calls kin-openapi itself**, about 30 lines, instead of oapi-codegen's middleware: that one brings a second router to find what chi has found already, and its answers repeat the schema and what was sent. Ours names the place and the rule.
+- **The live stream is written by hand** behind the generated interface: the generated answer copies from a reader and knows nothing of signs of life, of a server that stops, or of a request that wants only the head. (Go's `ReadTimeout` does not end it: the server lifts that limit once a request is read. We first wrote here that it does; the review looked it up.)
+- **A stream looks at its job every half second** instead of waiting for a signal of Postgres: `NOTIFY` makes commits wait for one another (`../data-model.md`), and the question is a read by key.
 
 ## Python (the engine, the contracts, the workers)
 

@@ -64,6 +64,18 @@ type = "forbidden"
 source_modules = ["projectq_contracts"]
 forbidden_modules = ["projectq_workers", "projectq_engine", "hatchet_sdk"]
 
+[[tool.importlinter.contracts]]
+name = "What holds for any engine knows nothing of engine1-fork, which leaves in M3"
+type = "forbidden"
+source_modules = [
+    "projectq_workers.attempt",
+    "projectq_workers.control",
+    "projectq_workers.files",
+    "projectq_workers.kept",
+    "projectq_workers.node",
+]
+forbidden_modules = ["projectq_workers.engine1"]
+
 [tool.pytest.ini_options]
 testpaths = ["packages", "workers", "tests"]
 pythonpath = ["."] # for `tests.local`

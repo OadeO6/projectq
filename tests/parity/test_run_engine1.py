@@ -17,6 +17,10 @@ import pytest
 
 from tests.parity.run_engine1 import HEAD, NOT_DONE, check_disk
 
+HANGS = 600
+"""Seconds after which a program of these tests counts as hung. Some start six others in a row, each a second on a quiet
+server: 30 s were too few at a load of 130."""
+
 FAKE = {
     "audio_extract": """
 class AudioInputError(Exception):
@@ -107,7 +111,7 @@ def run(reference: Path, *recordings: str, options: tuple[str, ...] = ()) -> sub
     (reference / "list.tsv").write_text("\n".join(lines))
     env = os.environ | {"QURAN_TAIL": "0", "PYTHONDONTWRITEBYTECODE": "1"}
     command = [sys.executable, str(RUNNER), str(reference), str(reference / "list.tsv"), *options]
-    return subprocess.run(command, env=env, capture_output=True, text=True, timeout=60)
+    return subprocess.run(command, env=env, capture_output=True, text=True, timeout=HANGS)
 
 
 def test_what_is_kept(reference: Path) -> None:
@@ -256,7 +260,7 @@ if what == "crashes twice":
     os.makedirs("under-way", exist_ok=True); open("under-way/name", "w").write("one"); os.kill(os.getpid(), 9)
 if what == "cannot start, and left a name": os.makedirs("under-way"); open("under-way/name", "w").close(); sys.exit(1)
 if what == "cannot start": sys.exit("the frozen copy is not the commit this script is for")
-if what == "goes on": open("began", "w").close(); time.sleep(60)
+if what == "goes on": open("began", "w").close(); time.sleep(600)
 """
 
 
@@ -272,7 +276,7 @@ def queue(tmp_path: Path) -> Path:
 
 def run_queue(folder: Path) -> tuple[int, str, list[str]]:
     """How it ended, the last line of its log, and which parts it ran."""
-    ended = subprocess.run([str(folder / "queue.sh")], capture_output=True, text=True, timeout=30)
+    ended = subprocess.run([str(folder / "queue.sh")], capture_output=True, text=True, timeout=HANGS)
     log, ran = folder / "logs/queue.log", folder / "ran"
     said = log.read_text().splitlines()[-1].split(" ", 1)[1] if log.exists() else ended.stderr.strip()
     return ended.returncode, said, [line.split()[0] for line in ran.read_text().splitlines()] if ran.exists() else []
@@ -323,13 +327,13 @@ def test_the_queue_stops_when_asked(queue: Path) -> None:
 def test_there_is_one_queue_and_one_engine(queue: Path) -> None:
     (queue / "fast_set.tsv").write_text("goes on")
     first = subprocess.Popen([str(queue / "queue.sh")])
-    until = time.monotonic() + 20
+    until = time.monotonic() + HANGS
     while not (queue / "began").exists():
         assert time.monotonic() < until
         time.sleep(0.05)
     try:
         for _ in range(2):  # also when only the engine of the first one is left
-            second = subprocess.run([str(queue / "queue.sh")], capture_output=True, text=True, timeout=10)
+            second = subprocess.run([str(queue / "queue.sh")], capture_output=True, text=True, timeout=HANGS)
             assert (second.returncode, second.stderr) == (1, "a queue, or an engine it started, is at work here\n")
             first.kill()
             first.wait()

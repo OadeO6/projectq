@@ -14,6 +14,10 @@
     {
       "name": "Service",
       "description": "Is it running, and how is it doing? For us, not for callers of the API."
+    },
+    {
+      "name": "Workers",
+      "description": "What our own workers say to the control plane while they work. Internal side only, each with its node's key. The documents: packages/contracts/schemas/node.schema.json; the order they come in: docs/system-design.md, \"Tasks and reports\"."
     }
   ],
   "paths": {
@@ -164,6 +168,227 @@
           }
         }
       }
+    },
+    "/node/v1/start": {
+      "post": {
+        "tags": [
+          "Workers"
+        ],
+        "operationId": "startAttempt",
+        "summary": "Begin a Dispatch",
+        "description": "Takes a `start`. The same key again gives the same Attempt, with new addresses.",
+        "security": [
+          {
+            "node": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order: `prepare_order`, `recognize_order` or `render_order`; or `unwanted`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A `refusal`: not taken, and the same again would not be either. From 500 on: say it again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/node/v1/attempts/{id}/progress": {
+      "post": {
+        "tags": [
+          "Workers"
+        ],
+        "operationId": "reportProgress",
+        "summary": "Say where it is",
+        "description": "Takes a `progress`, at least every 30 s.",
+        "security": [
+          {
+            "node": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The Attempt, as the order names it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A `standing`: is it still wanted?",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A `refusal`: not taken, and the same again would not be either. From 500 on: say it again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/node/v1/attempts/{id}/result": {
+      "post": {
+        "tags": [
+          "Workers"
+        ],
+        "operationId": "reportResult",
+        "summary": "Deliver the result",
+        "description": "Takes a `prepare_result`, `recognize_result` or `render_result`. Sent again, it gets the same answer.",
+        "security": [
+          {
+            "node": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The Attempt, as the order names it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A `receipt`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A `refusal`: not taken, and the same again would not be either. From 500 on: say it again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/node/v1/attempts/{id}/failure": {
+      "post": {
+        "tags": [
+          "Workers"
+        ],
+        "operationId": "reportFailure",
+        "summary": "End without a result",
+        "description": "Takes a `failure`.",
+        "security": [
+          {
+            "node": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The Attempt, as the order names it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A `receipt`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "A `refusal`: not taken, and the same again would not be either. From 500 on: say it again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -218,6 +443,13 @@
           }
         },
         "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "node": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The key of a node, not the API's."
       }
     }
   }

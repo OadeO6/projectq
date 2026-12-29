@@ -6,8 +6,7 @@ Hatchet's SDK starts a helper process that imports this file again: an engine lo
 """
 
 import tempfile
-import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -20,33 +19,40 @@ from projectq_contracts.node import RecognizeOrder, RecognizeResult
 from projectq_contracts.recognition import Recognition
 from projectq_contracts.tasks import Output, RecognizeInput
 
-from projectq_workers import files, logs, node
+from projectq_workers import files, kept, logs, node
 from projectq_workers.about import about
 from projectq_workers.attempt import Attempt, Given, Stopped, carry_out
 from projectq_workers.control import Control
-from projectq_workers.engine1 import link
-from projectq_workers.engine1.link import Engine1, Listener
+from projectq_workers.engine1.link import LOADING, Engine1Settings, Listener
 from projectq_workers.fault import Fault
 from projectq_workers.tasks import ONE_RUN, WAITING, task
 
 
-class CpuSettings(node.NodeSettings):
+class CpuSettings(Engine1Settings):
     engines: int = 1
     """Each takes 3 to 4 GB, 6 at the peak of an hour's recording. Two fit on 4 vCPU and 16 GB (docs/engine.md)."""
 
 
 class Listens(Protocol):
-    """engine.md's `listen`, and whether it is loaded."""
+    """engine.md's `listen`, and how the engine is (kept.Kept)."""
 
     def loaded(self) -> bool: ...
+    def gone_since(self) -> float | None: ...
     def listen(self, sound: Path, stop: Event) -> Recognition: ...
 
 
-def limit(order: Given) -> float:
-    """Seconds. A CPU needs about a third of a recording's length; a hard one can take several times what its length
-    suggests, and an engine that was killed for the one before is loaded first (docs/engine.md)."""
+def listening(order: Given) -> float:
+    """Seconds. A CPU needs about a third of a recording's length, and a hard one several times that (docs/engine.md).
+    The half hour is for a server without processor time to spare: there 12 s of sound took 409 s, with the engine at
+    work all the time (2026-12-28). One that hangs is noticed that late. But none has been seen to hang for certain, and
+    a good recording that is stopped three times is a job that fails."""
     assert isinstance(order, RecognizeOrder)
-    return 300 + 6 * order.duration / 1000
+    return 1800 + 6 * order.duration / 1000
+
+
+def limit(order: Given) -> float:
+    """With the longest wait for an engine: one that was killed for the recording before is loaded first."""
+    return LOADING + kept.GONE + kept.LONGER + listening(order)
 
 
 class Ears:
@@ -58,17 +64,23 @@ class Ears:
     @contextmanager
     def _one(self, a: Attempt) -> Iterator[Listens]:
         """One that is loaded: after a cancel an engine is away for a minute, and another may be idle."""
-        end = time.monotonic() + link.GONE
         while (engine := self._take()) is None:
             if a.stop.wait(0.1):
                 raise Stopped
-            if time.monotonic() > end:
+            if kept.given_up(self._gone_since()):
                 raise Fault("recognize", "engine_failed", True, "no engine is loaded")
         try:
             yield engine
         finally:
             with self._lock:
                 self._free.append(engine)
+
+    def _gone_since(self) -> float | None:
+        """Since when none is to be expected: since the last one went."""
+        with self._lock:
+            since = [engine.gone_since() for engine in self._free]
+        gone = [one for one in since if one is not None]
+        return max(gone, default=None) if len(gone) == len(since) else None
 
     def _take(self) -> Listens | None:
         with self._lock:
@@ -84,6 +96,7 @@ class Ears:
             files.fetch(a.address(lambda order: order.read), sound, a.stop)
             a.check()
             with self._one(a) as engine:
+                a.within(listening(a.order))  # one that hangs is noticed now, and not after the time for loading too
                 a.stage("acoustic")  # the first of the engine's stages. engine1-fork says the others only at its end
                 return RecognizeResult(at=logs.now(), recognition=engine.listen(sound, a.stop))
 
@@ -106,11 +119,11 @@ def tasks(hatchet: Hatchet, ears: Ears, control: Control) -> list[BaseWorkflow[A
 
 def main() -> None:
     settings = CpuSettings()
-    engine = Engine1(settings.engine1_root, settings.engine1_python, settings.quran)
+    engine = settings.engine1()
     listeners = [Listener(engine, f"engine-{n + 1}") for n in range(settings.engines)]
     ears, control = Ears(listeners), settings.control(engine.build)
-    ready: dict[str, Callable[[], bool]] = {f"engine-{n + 1}": e.loaded for n, e in enumerate(listeners)}
-    node.run("cpu", settings, lambda hatchet: tasks(hatchet, ears, control), len(listeners), ready)
+    engines = {f"engine-{n + 1}": engine for n, engine in enumerate(listeners)}
+    node.run("cpu", settings, lambda hatchet: tasks(hatchet, ears, control), len(listeners), engines, [control])
 
 
 logs.setup("cpu")

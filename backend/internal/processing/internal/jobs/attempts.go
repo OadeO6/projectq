@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,7 +39,7 @@ func lock(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subjec
 		if s.job, err = q.LockJob(ctx, *d.Job); err != nil {
 			return s, err
 		}
-		s.open, s.done = s.job.State == "checking", s.job.Audio != nil
+		s.done = s.job.Audio != nil
 	case d.Work != nil:
 		if s.work, err = q.Work(ctx, *d.Work); err != nil {
 			return s, err
@@ -49,7 +50,7 @@ func lock(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subjec
 		if s.work, err = q.Work(ctx, *d.Work); err != nil { // as it is now that nobody else changes it
 			return s, err
 		}
-		s.open, s.done = s.work.State == "open", s.work.State == "done"
+		s.done = s.work.State == "done"
 	default:
 		if s.rendering, err = q.Rendering(ctx, *d.Rendering); err != nil {
 			return s, err
@@ -64,7 +65,10 @@ func lock(ctx context.Context, q *queries.Queries, dispatch uuid.UUID) (s subjec
 		if s.rendering, err = q.Rendering(ctx, *d.Rendering); err != nil {
 			return s, err
 		}
-		s.open, s.done = s.rendering.State == "open", s.rendering.State == "done"
+		s.done = s.rendering.State == "done"
+	}
+	if s.open, err = q.Wanted(ctx, dispatch); err != nil {
+		return s, err
 	}
 	s.dispatch, err = q.Dispatch(ctx, dispatch) // it may have been stopped while we waited
 	return s, err
@@ -75,6 +79,7 @@ type Order struct {
 	Step        string // prepare, recognize, render; none: nothing
 	Attempt     uuid.UUID
 	Read        string    // the upload; the normalised sound; the Recognition
+	Tag         string    // prepare: the upload's content must still be this one
 	Write       string    // the normalised sound; the caption file
 	Track       string    // prepare: a video's own sound
 	Mode        string    // recognize
@@ -139,7 +144,7 @@ func (s subject) order(ctx context.Context, q *queries.Queries, a queries.Attemp
 	switch {
 	case s.thing.job != nil:
 		up, err := q.Upload(ctx, *s.job.Upload)
-		return Order{Step: "prepare", Attempt: a.ID, Read: up.Key, Write: soundKey(a.ID), Track: trackKey(up.ID)}, err
+		return Order{Step: "prepare", Attempt: a.ID, Read: up.Key, Tag: text(up.Tag), Write: soundKey(a.ID), Track: trackKey(up.ID)}, err
 	case s.thing.work != nil:
 		return Order{Step: "recognize", Attempt: a.ID, Read: s.audio.SoundKey, Mode: *s.dispatch.Mode, Duration: s.audio.Duration}, nil
 	}
@@ -240,7 +245,7 @@ func (j *Jobs) Prepared(ctx context.Context, attempt uuid.UUID, m contract.Prepa
 		if err := stop(ctx, q, s.thing, &d.ID); err != nil {
 			return "", err
 		}
-		return out, admit(ctx, q, s.job, audio)
+		return out, j.admit(ctx, q, s.job, audio)
 	})
 }
 
@@ -251,15 +256,7 @@ const slack = 100
 // result closes the Work and moves every job on that waits for it. When its own Work was cancelled or has failed
 // meanwhile, and new Work was begun for the same sound, that is the one it closes: unless its build was replaced meanwhile.
 func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said string, r contract.Recognition) (string, error) {
-	at, err := moment(said)
-	if err != nil {
-		return "", err
-	}
-	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
-		s, a, err := lockFor(ctx, q, attempt)
-		if err != nil {
-			return "", err
-		}
+	return j.about(ctx, attempt, said, func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error) {
 		if s.thing.work == nil {
 			return "", fmt.Errorf("%w: a Recognition for another step", ErrMismatch)
 		}
@@ -276,6 +273,7 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 		}
 		closes, have := s.thing.work, s.done // the Work it closes
 		if !s.open && !s.done {
+			var err error
 			if closes, err = maybe(q.OpenWorkFor(ctx, queries.OpenWorkForParams{Audio: s.audio.ID, Build: a.Build})); err != nil {
 				return "", err
 			}
@@ -291,7 +289,8 @@ func (j *Jobs) Recognized(ctx context.Context, attempt, id uuid.UUID, said strin
 			return "", err
 		}
 		if err := q.InsertRecognition(ctx, queries.InsertRecognitionParams{ID: id, Audio: s.audio.ID, Work: cmp.Or(closes, s.thing.work),
-			Build: &a.Build, Mode: s.dispatch.Mode, Node: &a.Node, Key: recognitionKey(id)}); err != nil {
+			Build: &a.Build, Mode: s.dispatch.Mode, Node: &a.Node, Key: RecognitionKey(id),
+			Captions: int32(len(r.Captions))}); err != nil { //nolint:gosec // a message of 16 MB holds far fewer than 2 billion
 			return "", err
 		}
 		if out == kept {
@@ -344,6 +343,42 @@ func render(ctx context.Context, q *queries.Queries, recognition uuid.UUID, want
 	return complete(ctx, q, recognition)
 }
 
+// Captions is the key of a Recognition's caption file in a Source. "": it is being made, from now on if nobody had asked
+// for it yet (R14). One that could not be made is tried again a minute later, not at every question.
+func (j *Jobs) Captions(ctx context.Context, recognition uuid.UUID, source string) (key string, err error) {
+	q := queries.New(j.pool)
+	which := queries.UsableRenderingParams{Recognition: recognition, Source: source}
+	if have, err := maybe(q.UsableRendering(ctx, which)); err != nil || have != nil && have.Key != nil {
+		return text(orNil(have)), err // nearly always: nothing to lock
+	}
+	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
+		rec, err := found(q.Recognition(ctx, recognition))
+		if err != nil {
+			return "", err
+		}
+		if _, err := q.LockAudio(ctx, rec.Audio); err != nil {
+			return "", err
+		}
+		have, err := maybe(q.UsableRendering(ctx, which))
+		if err != nil || have != nil && have.Key != nil {
+			return text(orNil(have)), err
+		}
+		if have == nil {
+			if failed, err := q.RenderingJustFailed(ctx, queries.RenderingJustFailedParams(which)); err != nil || failed {
+				return "", cmp.Or(err, ErrRender)
+			}
+		}
+		return "", render(ctx, q, recognition, wants{source: Waiting})
+	})
+}
+
+func orNil(r *queries.UsableRenderingRow) *string {
+	if r == nil {
+		return nil
+	}
+	return r.Key
+}
+
 func complete(ctx context.Context, q *queries.Queries, recognition uuid.UUID) error {
 	jobs, err := q.OutputsRendered(ctx, &recognition)
 	if err != nil || len(jobs) == 0 {
@@ -354,10 +389,6 @@ func complete(ctx context.Context, q *queries.Queries, recognition uuid.UUID) er
 
 // Rendered takes the result of a render. The caption file is in storage already.
 func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.RenderResult) (string, error) {
-	at, err := moment(m.At)
-	if err != nil {
-		return "", err
-	}
 	surahs, err := json.Marshal(m.Surahs)
 	if err != nil {
 		return "", err
@@ -366,11 +397,7 @@ func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.Rende
 	if err != nil {
 		return "", err
 	}
-	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
-		s, a, err := lockFor(ctx, q, attempt)
-		if err != nil {
-			return "", err
-		}
+	return j.about(ctx, attempt, m.At, func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error) {
 		if s.thing.rendering == nil {
 			return "", fmt.Errorf("%w: a caption file for another step", ErrMismatch)
 		}
@@ -396,15 +423,7 @@ func (j *Jobs) Rendered(ctx context.Context, attempt uuid.UUID, m contract.Rende
 // Failed ends an Attempt without a result. One that no other try can mend also ends its Dispatch, and what that was for.
 // After any other, Hatchet tries again, and package dispatch looks when it has given up.
 func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure) (string, error) {
-	at, err := moment(m.At)
-	if err != nil {
-		return "", err
-	}
-	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
-		s, a, err := lockFor(ctx, q, attempt)
-		if err != nil {
-			return "", err
-		}
+	return j.about(ctx, attempt, m.At, func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error) {
 		if a.Ended != nil {
 			return *a.Outcome, nil
 		}
@@ -415,7 +434,8 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 		if err := q.AttemptEnded(ctx, queries.AttemptEndedParams{ID: a.ID, Outcome: &out, Error: &m.Code, Retryable: &m.Retryable}); err != nil {
 			return "", err
 		}
-		if err := attemptEvent(ctx, q, a.ID, "failure", at, info{"code": m.Code, "retryable": m.Retryable, "in": m.Stage, "detail": m.Detail}); err != nil {
+		// Postgres takes no NUL, and the worker would say it again for ever.
+		if err := attemptEvent(ctx, q, a.ID, "failure", at, info{"code": m.Code, "retryable": m.Retryable, "in": m.Stage, "detail": strings.ReplaceAll(m.Detail, "\x00", "")}); err != nil {
 			return "", err
 		}
 		if !s.open || m.Retryable || m.Code == stopped {
@@ -434,7 +454,7 @@ func (j *Jobs) Failed(ctx context.Context, attempt uuid.UUID, m contract.Failure
 //
 // What is wrong with a file is wrong for every node: that ends its job at once.
 func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, again bool, build *string) error {
-	final := s.thing.job != nil && slices.Contains(fileCodes, code)
+	final := s.thing.job != nil && slices.Contains(contract.FileCodes(), code)
 	if !final {
 		if working, err := s.atWork(ctx, q, false); err != nil || working {
 			return err
@@ -444,7 +464,7 @@ func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, ag
 		return err
 	}
 	if !final {
-		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering})
+		others, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Silence: Silence.Seconds()})
 		if err != nil || len(others) > 0 {
 			return err
 		}
@@ -476,9 +496,37 @@ func (s subject) giveUp(ctx context.Context, q *queries.Queries, code string, ag
 	return q.JobsFailed(ctx, queries.JobsFailedParams{Jobs: jobs, Error: public, Retryable: retryable, Info: info{"code": code}.bytes()})
 }
 
+// Silence is after how long nobody works on an Attempt any more. A worker reports at least every 30 s.
+const Silence = 2 * time.Minute
+
 // atWork: is a node working on it? deaf: no report could reach us, so any node that has not ended counts.
 func (s subject) atWork(ctx context.Context, q *queries.Queries, deaf bool) (bool, error) {
-	return q.AtWork(ctx, queries.AtWorkParams{ID: s.dispatch.ID, Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Deaf: deaf})
+	return q.AtWork(ctx, queries.AtWorkParams{ID: s.dispatch.ID, Job: s.thing.job, Work: s.thing.work, Rendering: s.thing.rendering, Deaf: deaf,
+		Silence: Silence.Seconds()})
+}
+
+// Doing is what an Attempt does.
+type Doing struct {
+	Step string // prepare, recognize, render
+	Over bool   // it has ended, with an answer
+}
+
+// Whose says what an Attempt does, and that it is this node's. Another node's is unknown to it.
+func (j *Jobs) Whose(ctx context.Context, attempt uuid.UUID, node string) (Doing, error) {
+	a, err := found(queries.New(j.pool).AttemptAbout(ctx, attempt))
+	if err != nil {
+		return Doing{}, err
+	}
+	d := Doing{Step: "render", Over: a.Over}
+	switch {
+	case a.Node != node:
+		return Doing{}, ErrUnknown
+	case a.Job != nil:
+		d.Step = "prepare"
+	case a.Work != nil:
+		d.Step = "recognize"
+	}
+	return d, nil
 }
 
 func attemptOf(ctx context.Context, q *queries.Queries, attempt uuid.UUID) (a queries.Attempt, d queries.Dispatch, err error) {
@@ -499,6 +547,22 @@ func lockFor(ctx context.Context, q *queries.Queries, attempt uuid.UUID) (s subj
 	}
 	a, err = q.LockAttempt(ctx, attempt)
 	return s, a, err
+}
+
+// about takes what a worker says of an Attempt, at the time that it names, under the lock of what the Attempt is for.
+func (j *Jobs) about(ctx context.Context, attempt uuid.UUID, said string,
+	take func(q *queries.Queries, s subject, a queries.Attempt, at *time.Time) (string, error)) (string, error) {
+	at, err := moment(said)
+	if err != nil {
+		return "", err
+	}
+	return inTx(ctx, j, func(q *queries.Queries) (string, error) {
+		s, a, err := lockFor(ctx, q, attempt)
+		if err != nil {
+			return "", err
+		}
+		return take(q, s, a, at)
+	})
 }
 
 // answered repeats the answer to a result that was sent before: it was lost on the way.

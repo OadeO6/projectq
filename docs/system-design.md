@@ -59,7 +59,7 @@ The control plane starts each step when the one before it is recorded; there is 
 
 `data-model.md`. In one sentence: a Job waits on Work, Work is done once per Audio, its result is a Recognition, and Renderings are made from that. Large content lives in object storage and the database holds its keys (`storage.md`); Hatchet's inputs carry ids only.
 
-## Tasks and reports [contract tested on examples; the exchange itself is M1]
+## Tasks and reports [built on both sides; `call` comes with M2]
 
 What the control plane and a worker say to each other, step by step. The exact fields are in `../packages/contracts/schemas/` (`tasks`, `node`), with examples beside them.
 
@@ -84,7 +84,8 @@ control plane                 Hatchet                    worker
 | a failure, `retryable` | `receipt`: `accepted`, or `late` when another result came first | raises, and Hatchet tries again: a new `start` with a new key, a new Attempt |
 | a failure, not `retryable` | the same; the Work has failed for good | raises Hatchet's "do not retry" error |
 | the failure `cancelled` | the same; it ends the Attempt and never fails a Work, whoever cancelled | after `wanted: false`, returns `unwanted`. When Hatchet stopped the task, raises; the reconciler then sees whether the Work still needs doing. A task that ran out of time sends `timed_out` instead |
-| anything not taken | a 4xx status and `refusal`: an unknown Dispatch or Attempt, a wrong token, a document that breaks its schema | logs it and raises. The same message again would be refused again |
+| anything not taken | a 4xx status and `refusal`: an unknown Dispatch or Attempt, a document that breaks its schema | logs it and raises. The same message again would be refused again |
+| anything | 401 or 403: the worker's key, or its name, is not known. That says nothing about the message | keeps a result for ten minutes and anything else for a minute and a half, for a key that is being replaced. After a minute the worker takes no new work, delivers what it can and ends, to be started again. It asks again by itself, so one that is idle hears that its new key is known. Each worker asks at its start whether it is known, with a `start` for a Dispatch that nobody made (`019b4a10-7c00-7a14-8000-000000000014`), and connects to Hatchet only then: a wrong key uses up no tries |
 | anything | no answer, a 5xx, or something that is no answer of ours | keeps the message and sends it again until it is answered; that is how work survives a lost connection. While a `start` waits, the worker asks Hatchet for more time, so that an outage of ours is not counted as a try that failed |
 
 - **Hatchet carries ids and nothing else.** Every node's token can read the input of every run (`security.md`), so an address in an input would be readable by all of them; and a run may wait longer than an address lives.
@@ -97,7 +98,7 @@ control plane                 Hatchet                    worker
 - **Warnings about the file belong to the Upload**, not to the Recognition: two uploads with the same sound share one Recognition, and only one of them may be cut short.
 - **A render's result repeats what a job shows** (percent, surahs, review), so the control plane needs neither the file nor the Quran text.
 
-Both sides check every document against its schema and its rules. A result is kept for years, so the control plane does not rely on the worker having checked it. What it also has to compare, because no single document shows it (M1): `node` is the name its token was made for; the Recognition's `build` and `mode` are those of the `start` and the order (R12); its `duration` is the Audio's.
+Both sides check every document against its schema and its rules. A result is kept for years, so the control plane does not rely on the worker having checked it. What it also compares, because no single document shows it: `node` is the name its token was made for, and the Attempt is that node's; the Recognition's `build` and `mode` are those of the `start` and the order (R12); its `duration` is the Audio's.
 
 ## Nodes [tested, decided 0006]
 

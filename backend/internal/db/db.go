@@ -4,6 +4,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -30,6 +31,7 @@ var files embed.FS
 type Limits struct {
 	Connections int32         // the most the pool opens; pgx's own default depends on the machine, and is 4 on a small one
 	Transaction time.Duration // Postgres ends the connection of a transaction that lasts longer
+	Connect     time.Duration // how long opening a connection may take; 5 s unless said otherwise
 }
 
 // Serving is how long a transaction may last: long for one that only touches the database, and short enough that one left
@@ -44,6 +46,7 @@ func Open(ctx context.Context, url string, password func() (string, error), limi
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	c.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	c.ConnConfig.Tracer = watch{}
 	if limits.Transaction > 0 {
 		c.ConnConfig.RuntimeParams["transaction_timeout"] = strconv.FormatInt(limits.Transaction.Milliseconds(), 10)
 	}
@@ -51,7 +54,7 @@ func Open(ctx context.Context, url string, password func() (string, error), limi
 		c.MaxConns = limits.Connections
 	}
 	// pgx would wait 2 minutes for a database that hangs, with every place in the pool, and so miss that it is back.
-	c.ConnConfig.ConnectTimeout = 5 * time.Second
+	c.ConnConfig.ConnectTimeout = cmp.Or(limits.Connect, 5*time.Second)
 	c.BeforeConnect = func(_ context.Context, cc *pgx.ConnConfig) error {
 		secret, err := password()
 		cc.Password = secret

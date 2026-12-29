@@ -1,6 +1,5 @@
 """What an engine gave for a recording, in the one form both are compared in: engine1-fork's through the conversion."""
 
-import hashlib
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -8,12 +7,9 @@ from pathlib import Path
 from typing import Any
 
 from projectq_contracts.recognition import Recognition
-
-from tests.parity.quran import TEXT
+from projectq_workers.engine1.recognition import ABOUT_THE_FILE, recognition
 
 MADE_BY = {"engine": "0", "build": "6948987", "models": "engine1-fork", "mode": "cpu"}
-ABOUT_THE_FILE = {"audio_shorter_than_declared", "audio_very_short", "stereo_out_of_phase"}
-"""engine1-fork warns of these in its result. Here they are what `prepare` says of the file, not what was heard."""
 
 
 Texts = dict[str, tuple[tuple[str, str], ...]]
@@ -81,67 +77,6 @@ def from_engine1(result: dict[str, Any], sound: str | None, logprobs: Mapping[st
     if "error" in result:
         return Result(None, result["error"]["code"], sound, frozenset())
     codes = {w["code"] for w in result["summary"]["warnings"]}
-    recognition = Recognition.model_validate_json(json.dumps(recognition_of(result)))
     texts = {result["translation"]["id"]: tuple((s["ar"], s["en"]) for s in result["segments"])}
-    return Result(recognition, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs or {})
-
-
-# The conversion of spikes/recognition-format/recognition.py, tested there on 707 results by turning them back.
-
-
-def recognition_of(result: dict[str, Any]) -> dict[str, Any]:
-    words: list[dict[str, Any]] = []
-    captions: list[dict[str, Any]] = []
-    for segment in result["segments"]:
-        refs = _refs(segment)
-        if len(refs) != len(segment["words"]):
-            raise ValueError(f"caption {segment['id']}: {len(refs)} words and {len(segment['words'])} times")
-        cut = {"first": len(words), "last": len(words) + len(refs) - 1}
-        cut |= {"start": _ms(segment["start"]), "end": _ms(segment["end"])}
-        cut |= {"doubt": segment["doubt"]} if segment.get("doubt") else {}
-        cut |= {"quoted": True} if segment.get("quoted") else {}
-        captions.append(cut)
-        for ref, (start, end) in zip(refs, segment["words"], strict=True):
-            words.append({"ref": ref, "start": _ms(start), "end": _ms(end)})
-    summary = result["summary"]
-    return {
-        "format": 1,
-        "text": {"edition": "tanzil uthmani 1.1", "checksum": hashlib.sha256(TEXT.read_bytes()).hexdigest()[:12]},
-        "made_by": MADE_BY,
-        "duration": _ms(summary["duration"]),
-        "sound": _ms(summary["sound_seconds"]),
-        "unexplained": _ms(summary["unexplained_sound_seconds"]),
-        "words": words,
-        "captions": captions,
-        "notes": [n for w in summary["warnings"] if w["code"] not in ABOUT_THE_FILE for n in _notes(w)],
-    }
-
-
-def _ms(seconds: float) -> int:
-    return round(seconds * 1000)
-
-
-def _refs(segment: dict[str, Any]) -> list[str]:
-    if segment["type"] != "verse":
-        return [f"{segment['type']}:{n}" for n in range(1, len(segment["words"]) + 1)]
-    return [
-        f"{part['surah']}:{part['ayah']}:{word}"
-        for part in [segment, *segment.get("continues", [])]
-        for word in range(part["word_range"][0], part["word_range"][1] + 1)
-    ]
-
-
-def _notes(warning: dict[str, Any]) -> list[dict[str, Any]]:
-    code = warning["code"]
-    if "ranges" in warning:
-        return [{"code": code, "start": _ms(a), "end": _ms(b)} for a, b in warning["ranges"]]
-    note: dict[str, Any] = {"code": code}
-    if "from_s" in warning:
-        note |= {"start": _ms(warning["from_s"]), "end": _ms(warning["to_s"])}
-    if "voiced_s" in warning:
-        note["voiced"] = _ms(warning["voiced_s"])
-    if words := warning.get("missing") or warning.get("words"):
-        note["words"] = [":".join(map(str, word)) for word in words]
-    if "probably_recited" in warning:
-        note["probably_recited"] = warning["probably_recited"]
-    return [note]
+    heard = recognition(result, MADE_BY)
+    return Result(heard, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs or {})

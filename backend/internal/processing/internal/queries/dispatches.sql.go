@@ -37,6 +37,33 @@ func (q *Queries) Attempt(ctx context.Context, id uuid.UUID) (Attempt, error) {
 	return i, err
 }
 
+const attemptAbout = `-- name: AttemptAbout :one
+select a.node, (a.ended is not null)::boolean as over, d.job, d.work, d.rendering
+from processing.attempts a join processing.dispatches d on d.id = a.dispatch where a.id = $1
+`
+
+type AttemptAboutRow struct {
+	Node      string
+	Over      bool
+	Job       *uuid.UUID
+	Work      *uuid.UUID
+	Rendering *uuid.UUID
+}
+
+// Whose it is and what it is for.
+func (q *Queries) AttemptAbout(ctx context.Context, id uuid.UUID) (AttemptAboutRow, error) {
+	row := q.db.QueryRow(ctx, attemptAbout, id)
+	var i AttemptAboutRow
+	err := row.Scan(
+		&i.Node,
+		&i.Over,
+		&i.Job,
+		&i.Work,
+		&i.Rendering,
+	)
+	return i, err
+}
+
 const attemptByKey = `-- name: AttemptByKey :one
 select id, dispatch, key, node, build, started, heard, n, stage, part, ended, outcome, error, retryable from processing.attempts where dispatch = $1 and key = $2
 `
@@ -113,12 +140,13 @@ func (q *Queries) AttemptHeard(ctx context.Context, arg AttemptHeardParams) erro
 
 const copiesUnderWay = `-- name: CopiesUnderWay :many
 select d.id, d.mode, d.priority, exists (
-  select from processing.attempts a where a.dispatch = d.id and a.ended is null and a.heard > statement_timestamp() - interval '2 minutes') as at_work
+  select from processing.attempts a where a.dispatch = d.id and a.ended is null and a.heard > statement_timestamp() - make_interval(secs => $1::float8)) as at_work
 from processing.dispatches d
-where d.stopped is null and (d.job = $1 or d.work = $2 or d.rendering = $3)
+where d.stopped is null and (d.job = $2 or d.work = $3 or d.rendering = $4)
 `
 
 type CopiesUnderWayParams struct {
+	Silence   float64
 	Job       *uuid.UUID
 	Work      *uuid.UUID
 	Rendering *uuid.UUID
@@ -131,9 +159,14 @@ type CopiesUnderWayRow struct {
 	AtWork   bool
 }
 
-// The Dispatches of one thing that are not stopped, and whether a node is at work on each. It reports at least every 30 s.
+// The Dispatches of one thing that are not stopped, and whether a node is at work on each: heard of within so many seconds.
 func (q *Queries) CopiesUnderWay(ctx context.Context, arg CopiesUnderWayParams) ([]CopiesUnderWayRow, error) {
-	rows, err := q.db.Query(ctx, copiesUnderWay, arg.Job, arg.Work, arg.Rendering)
+	rows, err := q.db.Query(ctx, copiesUnderWay,
+		arg.Silence,
+		arg.Job,
+		arg.Work,
+		arg.Rendering,
+	)
 	if err != nil {
 		return nil, err
 	}

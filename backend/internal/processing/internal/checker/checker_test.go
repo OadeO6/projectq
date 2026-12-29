@@ -2,6 +2,8 @@ package checker
 
 import (
 	"bytes"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 
 	"projectq/backend/internal/dbtest"
 	"projectq/backend/internal/logging"
+	"projectq/contracts"
 )
 
 func TestSendingThatIsStuckIsNoticed(t *testing.T) {
@@ -48,10 +51,17 @@ func TestSendingThatIsStuckIsNoticed(t *testing.T) {
 	said("sending is stuck") // every minute, until it is over
 	exec(`update processing.dispatches set run = 'r', sent = now()`)
 	said("trouble is over")
+	// One that fails again and again is due a minute later each time. It is as late as it is old.
+	exec(`update processing.dispatches set run = null, sent = null, last_failed = now(), due = now() + interval '50 seconds'`)
+	said()
+	exec(`update processing.dispatches set created = now() - interval '70 seconds'`)
+	said("sending is stuck", `"due_for":7`)
+	exec(`update processing.dispatches set run = 'r', sent = now()`)
+	said("trouble is over")
 	said()
 
 	if err := testutil.CollectAndCompare(Metrics(pool), strings.NewReader(`
-# HELP dispatch_oldest_due_seconds For how long the oldest Dispatch that is to be sent has been due.
+# HELP dispatch_oldest_due_seconds For how long the oldest Dispatch that is to be sent has waited for it.
 # TYPE dispatch_oldest_due_seconds gauge
 dispatch_oldest_due_seconds 0
 # HELP jobs_open Jobs that have not ended, by state.
@@ -66,5 +76,20 @@ jobs_open{state="waiting_for_upload"} 0
 	}
 	if problems, err := testutil.CollectAndLint(Metrics(pool)); err != nil || len(problems) != 0 {
 		t.Errorf("%v %v", problems, err)
+	}
+}
+
+// A new state of a job must not be missing in the metric.
+func TestEveryStateIsCountedOrFinal(t *testing.T) {
+	var api struct {
+		Components struct {
+			Schemas struct{ JobState struct{ Enum []string } }
+		}
+	}
+	if err := json.Unmarshal(contracts.API, &api); err != nil {
+		t.Fatal(err)
+	}
+	if want := append(slices.Clone(states), "completed", "failed", "cancelled", "expired"); !slices.Equal(api.Components.Schemas.JobState.Enum, want) {
+		t.Errorf("the contract has %v, and we know %v", api.Components.Schemas.JobState.Enum, want)
 	}
 }

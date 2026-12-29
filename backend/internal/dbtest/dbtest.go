@@ -4,16 +4,25 @@ package dbtest
 import (
 	"context"
 	"crypto/rand"
+	"errors"
+	"io"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"projectq/backend/internal/db"
 )
+
+// patient: on a starved machine opening a connection took longer than the program's 5 s, and transactions longer than its
+// 10 s, with nothing broken. Then callers and workers say the same again; most tests say it once, and are about what comes
+// after it. What the program's own limits do is in internal/db's tests, and cmd/server's run the program with them.
+const patient = 2 * time.Minute
 
 // Empty is a new database without any migration.
 func Empty(t *testing.T) *pgxpool.Pool {
@@ -56,7 +65,7 @@ func empty(t *testing.T) (pool *pgxpool.Pool, open func(db.Limits) *pgxpool.Pool
 		}
 		return pool
 	}
-	pool = open(db.Limits{Connections: 20, Transaction: db.Serving})
+	pool = open(db.Limits{Connections: 20, Transaction: patient, Connect: patient})
 	t.Cleanup(func() {
 		pool.Close()
 		if _, err := admin.Exec(ctx, "drop database "+pgx.Identifier{name}.Sanitize()+" with (force)"); err != nil {
@@ -82,10 +91,21 @@ func Password(t *testing.T) string {
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool, open := empty(t)
-	migrating := open(db.Limits{}) // as `server migrate` does: on a busy machine a migration may take longer than serving may
+	migrating := open(db.Limits{Connect: patient}) // as `server migrate` does: on a busy machine a migration may take longer than serving may
 	defer migrating.Close()
 	if _, err := db.Migrate(context.Background(), migrating); err != nil {
 		t.Fatal(err)
 	}
 	return pool
+}
+
+// Cut: there was no answer, so nobody knows whether it was done. On a machine that is short of processor time that happens
+// with nothing broken, and whoever has something to say says it again.
+func Cut(err error) bool {
+	var said *pgconn.PgError
+	if errors.As(err, &said) {
+		return said.Code == "25P04" || strings.HasPrefix(said.Code, "57P") // transaction_timeout; the server ends or begins
+	}
+	var never *pgconn.ConnectError
+	return errors.As(err, &never) || errors.Is(err, io.ErrUnexpectedEOF) || pgconn.Timeout(err)
 }

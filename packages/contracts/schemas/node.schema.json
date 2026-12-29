@@ -10,7 +10,7 @@
       "properties": {
         "url": { "$ref": "common.schema.json#/$defs/url" },
         "expires": { "$ref": "common.schema.json#/$defs/time" },
-        "headers": { "description": "To be sent exactly so when writing: they are part of the signature. Names in lower case.", "type": "object", "patternProperties": { "^[a-z0-9-]+$": { "type": "string" } }, "additionalProperties": false }
+        "headers": { "description": "To be sent exactly so, when reading too: they are part of the signature. Names in lower case.", "type": "object", "patternProperties": { "^[a-z0-9-]+$": { "type": "string" } }, "additionalProperties": false }
       }
     },
     "start": {
@@ -182,7 +182,7 @@
     },
     "node_code": {
       "description": "We are at fault, or we stopped it ourselves. A caller sees processing_failed, or nothing.",
-      "enum": ["engine_crashed", "engine_failed", "timed_out", "provider_failed", "provider_budget", "storage_failed", "render_failed", "cancelled", "internal"]
+      "enum": ["engine_crashed", "engine_failed", "timed_out", "provider_failed", "provider_budget", "storage_failed", "upload_replaced", "render_failed", "cancelled", "internal"]
     },
     "receipt": {
       "description": "The answer to a result and to a failure. accepted: it is the result, or the failure is recorded. late: another result came first, this message changed nothing. kept, for a result only: nobody waits for it any more, it is stored for the next who asks.",

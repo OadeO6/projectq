@@ -21,7 +21,7 @@ from hatchet_sdk.clients.rest.exceptions import NotFoundError
 from hatchet_sdk.exceptions import IdempotencyCollisionError
 from projectq_workers.settings import Settings
 
-from tests.local import ROOT, SECRETS, eventually, log_lines, worker_settings
+from tests.local import PATIENCE, ROOT, SECRETS, eventually, log_lines, worker_settings
 from tests.plane import ATTEMPT, Plane
 
 ENGINE = """
@@ -45,20 +45,28 @@ class Node:
     """One of our programs, started as it is in production."""
 
     def __init__(
-        self, program: str, plane: Plane, folder: Path, engine: str = ENGINE, connects: bool = True, first: str = ""
+        self,
+        program: str,
+        folder: Path,
+        plane: dict[str, str],
+        engine: str | None = ENGINE,
+        found: dict[str, Any] = FOUND,
+        connects: bool = True,
+        first: str = "",
     ) -> None:
-        plane.ours = OURS
+        """plane: where its control plane is, and who it is there. engine: a program in the place of engine1-fork; None:
+        the real one. found: what that program hears in every recording."""
         self.root = folder / "engine1"
-        self.root.mkdir()
-        (self.root / "COMMIT").write_text("6948987\n")
-        (self.root / "quran_worker.py").write_text(engine)
-        (self.root / "result").write_text(json.dumps(FOUND))
+        self.root.mkdir(parents=True)
+        if engine is not None:
+            (self.root / "COMMIT").write_text("6948987\n")
+            (self.root / "quran_worker.py").write_text(engine)
+            (self.root / "result").write_text(json.dumps(found))
         settings = worker_settings(  # nothing that has a default: the defaults are tried too
             "hatchet_worker_token",
-            CONTROL_PLANE=plane.address,
-            NODE_TOKEN_FILE=str(folder / "token"),
-            ENGINE1_ROOT="dev/run/engine1" if program == "light" else str(self.root),
+            ENGINE1_ROOT="dev/run/engine1" if program == "light" or engine is None else str(self.root),
             HOME=os.environ["HOME"],  # where engine1-fork's Python finds its libraries on this server
+            **plane,
         )
         self.log = folder / "log"
         with self.log.open("w") as out:
@@ -69,7 +77,7 @@ class Node:
             self.process = subprocess.Popen(command, cwd=ROOT, env=settings, stdout=out, stderr=out)
         try:
             sign = "waiting for tasks" if connects else '"listening"'
-            eventually("it has started", lambda: sign in self.log.read_text())
+            eventually("it has started", lambda: sign in self.log.read_text(), 40 if engine is not None else 300)
         except AssertionError:
             self.end()
             raise
@@ -89,22 +97,28 @@ class Node:
     def end(self) -> None:
         self.process.terminate()
         try:
-            self.process.wait(20)
+            self.process.wait(20 * PATIENCE)
         except subprocess.TimeoutExpired:
             self.process.kill()
+            self.process.wait()
         print(self.log.read_text())  # pytest shows it when a test failed
+
+
+def of(plane: Plane, folder: Path) -> dict[str, str]:
+    return {"CONTROL_PLANE": plane.address, "NODE_TOKEN_FILE": str(folder / "token")}
 
 
 @pytest.fixture
 def plane(alone: TextIO, tmp_path: Path) -> Iterator[Plane]:
     made = Plane(tmp_path)
+    made.ours = OURS
     yield made
     made.close()
 
 
 @pytest.fixture
 def cpu(plane: Plane, tmp_path: Path) -> Iterator[Node]:
-    node = Node("cpu", plane, tmp_path)
+    node = Node("cpu", tmp_path, of(plane, tmp_path))
     yield node
     node.end()
 
@@ -113,7 +127,7 @@ def cpu(plane: Plane, tmp_path: Path) -> Iterator[Node]:
 def light(plane: Plane, tmp_path: Path) -> Iterator[Node]:
     if not (ROOT / "dev/run/engine1/COMMIT").exists():
         pytest.skip("needs engine1-fork: dev/engine1.sh")
-    node = Node("light", plane, tmp_path)
+    node = Node("light", tmp_path, of(plane, tmp_path))
     yield node
     node.end()
 
@@ -227,7 +241,7 @@ def test_the_cpu_node(plane: Plane, cpu: Node, control: Hatchet) -> None:
 
 
 def test_a_node_without_its_engine_takes_nothing_and_can_be_stopped(plane: Plane, tmp_path: Path) -> None:
-    node = Node("cpu", plane, tmp_path, engine="raise SystemExit('no such model')", connects=False)
+    node = Node("cpu", tmp_path, of(plane, tmp_path), engine="raise SystemExit('no such model')", connects=False)
     try:
         eventually("it says what is missing", lambda: "no such model" in node.log.read_text())
         assert node.ask("/healthz")[0] == 200
@@ -247,18 +261,30 @@ def test_a_node_whose_engine_is_gone_gives_up_what_waits_for_it_and_ends(
     dies = ENGINE.replace(
         "import json", "import json, os; os.path.exists('gone') and os._exit(3)\nimport json", 1
     ).replace("    json.dump", "    open('gone', 'w'); os._exit(9)\n    json.dump", 1)
-    node = Node("cpu", plane, tmp_path, engine=dies, first="from projectq_workers.engine1 import link; link.GONE = 6")
+    node = Node(
+        "cpu",
+        tmp_path,
+        of(plane, tmp_path),
+        engine=dies,
+        first="from projectq_workers import kept; kept.GONE, kept.LONGER = 6, 15",
+    )
+    runs: list[str] = []
     try:
         to_hear(plane)
-        recognize(control, new_id())
+        runs.append(recognize(control, new_id()))
         eventually("the crash is told", lambda: len(plane.said("failure")) >= 1)
         assert plane.said("failure")[0]["code"] == "engine_crashed"
-        eventually("the node ends", lambda: node.process.poll() is not None, 40)
+        eventually("the node ends", lambda: node.process.poll() is not None, 120)
         assert node.process.returncode == 1, "to be started again"
-        assert {f["code"] for f in plane.said("failure")[1:]} <= {"engine_failed"}, "what waited was given back"
+        after = [f["code"] for f in plane.said("failure")[1:]]
+        assert after in ([], ["engine_failed"]), "it is given back once at the most: the last try is another node's"
         assert not plane.said("result")
     finally:
         node.end()
+        for run in runs:  # or the node of the next test is given that last try
+            control.runs.cancel(run)
+        over = ("CANCELLED", "FAILED")
+        eventually("its run has ended", lambda: all(status(control, run) in over for run in runs))
 
 
 def test_a_node_that_is_stopped_finishes_and_delivers(plane: Plane, cpu: Node, control: Hatchet) -> None:

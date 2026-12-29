@@ -4,6 +4,8 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
+
+	"projectq/backend/internal/contract"
 )
 
 // The rules of docs/data-model.md that decide something, without a database: each takes the state and says what to do.
@@ -33,6 +35,15 @@ type known struct {
 	recognition *uuid.UUID // the one to reuse
 	crashed     bool
 	work        *uuid.UUID // the open one
+}
+
+// runsOn is the mode a job is processed in: the one it asked for, or the other one when that cannot serve and the job
+// allows it (R8).
+func runsOn(asked string, allowOther, gpu bool) string {
+	if asked == "gpu" && !gpu && allowOther {
+		return "cpu"
+	}
+	return asked
 }
 
 func decide(force bool, k known) verdict {
@@ -112,12 +123,10 @@ const (
 	stopped          = "cancelled" // the worker was told to stop: no fault
 )
 
-var fileCodes = []string{"empty_file", "not_audio", "no_audio_stream", "no_audio_samples", "audio_too_short", "decode_failed", "too_long", "too_big"}
-
 // shown turns the code of a failure into what the caller sees, and whether sending the same again makes sense. What is
 // wrong with a file is said as it is; everything else is our fault, and which one is for us (docs/api.md).
 func shown(code string, again bool) (string, bool) {
-	if slices.Contains(fileCodes, code) {
+	if slices.Contains(contract.FileCodes(), code) {
 		return code, false
 	}
 	return processingFailed, again && code != engineCrashed

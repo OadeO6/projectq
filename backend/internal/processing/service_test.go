@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,7 +19,11 @@ import (
 
 	"projectq/backend/internal/config"
 	"projectq/backend/internal/db"
+	"projectq/backend/internal/dbtest"
 	"projectq/backend/internal/logging"
+	"projectq/backend/internal/processing/internal/jobs"
+	"projectq/backend/internal/store"
+	"projectq/backend/internal/store/storetest"
 )
 
 // connect makes a Service on a database that is away: these tests are about Hatchet.
@@ -28,7 +34,7 @@ func connect(t *testing.T, h config.Hatchet, sdkLog io.Writer) (*Service, error)
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return New(pool, h, sdkLog, logging.Discard(), prometheus.NewRegistry())
+	return New(pool, store.New(config.Storage{}), config.Processing{}, h, sdkLog, logging.Discard(), prometheus.NewRegistry())
 }
 
 func secret(t *testing.T, value string) config.SecretFile {
@@ -153,5 +159,79 @@ func TestNewRefusesWhatIsNoToken(t *testing.T) {
 		if _, err := connect(t, config.Hatchet{Token: secret(t, value)}, os.Stderr); err == nil {
 			t.Errorf("%q was taken", value)
 		}
+	}
+}
+
+// Only what can be made again may be removed. Uploads, Recognitions and caption files are kept (R25).
+func TestStorageRemovesOnlyTheNormalisedCopies(t *testing.T) {
+	removed := map[string]int32{}
+	for _, r := range StorageRules() {
+		if r.Removed != 0 {
+			removed[r.Prefix] = r.Removed
+		}
+	}
+	if len(removed) != 1 || removed[jobs.Sounds] != jobs.SoundDays {
+		t.Errorf("removed after so many days: %v", removed)
+	}
+}
+
+// Creating twice is safe (docs/api.md, rule 1), also when what is accepted has changed in between: a request that is
+// repeated gets its job, and not a refusal.
+func TestARepeatedRequestGetsItsJobWhateverIsAcceptedByNow(t *testing.T) {
+	pool, files := dbtest.New(t), store.New(storetest.New(t).Settings)
+	accepting := func(largest int64) *Service {
+		t.Helper()
+		s, err := New(pool, files, config.Processing{Longest: time.Hour, Largest: largest},
+			config.Hatchet{Token: token(t, "127.0.0.1:1", "127.0.0.1:1", time.Now().Add(time.Hour))}, io.Discard, logging.Discard(), prometheus.NewRegistry())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	r := Request{Product: "app", IdempotencyKey: "1", Mode: "cpu", Priority: Normal, File: &File{Bytes: 100, Type: "audio/mp4"}}
+	first, made, err := accepting(100).Create(t.Context(), r)
+	if err != nil || !made {
+		t.Fatal(made, err)
+	}
+	less := accepting(99)
+	if again, made, err := less.Create(t.Context(), r); err != nil || made || again.ID != first.ID {
+		t.Errorf("the same request: %v, %v, %v", again.ID, made, err)
+	}
+	r.IdempotencyKey = "2"
+	if _, _, err := less.Create(t.Context(), r); !errors.Is(err, ErrTooBig) {
+		t.Errorf("a new one: %v", err)
+	}
+}
+
+// The renderer writes the same names and credits into every caption file: these examples come from it.
+func TestTheSourcesAreNamedAsTheRendererNamesThem(t *testing.T) {
+	if !enabled(sources.Main) {
+		t.Errorf("the main Source %s is not enabled", sources.Main)
+	}
+	files, err := filepath.Glob("../../../packages/contracts/examples/captions/good/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	compared := 0
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file struct{ Source Source }
+		if err := json.Unmarshal(b, &file); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range sources.Sources {
+			if s.ID == file.Source.ID {
+				compared++
+				if s != file.Source {
+					t.Errorf("%s: %+v, and here %+v", f, file.Source, s)
+				}
+			}
+		}
+	}
+	if compared == 0 {
+		t.Error("no example has a Source of ours")
 	}
 }

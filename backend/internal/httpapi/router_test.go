@@ -191,8 +191,8 @@ func TestRouter(t *testing.T) {
 		{"a handler that drops the connection", "GET", "/dropped", 0, 200, "", nil},
 		{"only the head", "HEAD", "/v1/jobs/7", 0, 204, "", []string{"INFO"}},
 		{"a probe", "GET", "/healthz", 0, 200, "", nil},
-		{"a body within the limit", "POST", "/body", maxBody, 200, "", []string{"INFO"}},
-		{"a body over the limit", "POST", "/body", maxBody + 1, 413, "", []string{"INFO"}},
+		{"a body within the limit", "POST", "/body", int(maxBody[Public]), 200, "", []string{"INFO"}},
+		{"a body over the limit", "POST", "/body", int(maxBody[Public]) + 1, 413, "", []string{"INFO"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			log.Reset()

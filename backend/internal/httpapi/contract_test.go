@@ -10,6 +10,8 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/go-cmp/cmp"
 
+	"projectq/backend/internal/contract"
+	"projectq/backend/internal/jsontest"
 	"projectq/contracts"
 )
 
@@ -70,14 +72,14 @@ func TestExamples(t *testing.T) {
 		for _, p := range good {
 			t.Run(name+"/"+filepath.Base(p), func(t *testing.T) {
 				b := read(t, p)
-				if err := schema.VisitJSON(anything(t, b)); err != nil {
+				if err := schema.VisitJSON(jsontest.Any(t, b)); err != nil {
 					t.Error(err)
 				}
 				out, err := x.both(b)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if d := cmp.Diff(anything(t, b), anything(t, out)); d != "" {
+				if d := cmp.Diff(jsontest.Any(t, b), jsontest.Any(t, out)); d != "" {
 					t.Errorf("changed on the way through (-was +is):\n%s", d)
 				}
 			})
@@ -112,11 +114,33 @@ func read(t *testing.T, path string) []byte {
 	return b
 }
 
-func anything(t *testing.T, b []byte) any {
-	t.Helper()
-	var v any
-	if err := json.Unmarshal(b, &v); err != nil {
+// A caller must hear what is wrong with a file, whichever code a worker may give it.
+func TestThereIsAMessageForEveryCodeOfAFile(t *testing.T) {
+	for _, code := range append(contract.FileCodes(), "processing_failed") {
+		if failures[code] == "" {
+			t.Errorf("nothing is said about %s", code)
+		}
+	}
+	if len(failures) != len(contract.FileCodes())+1 {
+		t.Errorf("%d messages for %d codes", len(failures), len(contract.FileCodes())+1)
+	}
+}
+
+// We fill in what a caller leaves out, and must mean what the contract says.
+func TestTheDefaultsAreTheContracts(t *testing.T) {
+	doc, err := openapi3.NewLoader().LoadFromData(contracts.API)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return v
+	request := doc.Components.Schemas["JobRequest"].Value.Properties
+	for what, d := range map[string][2]any{
+		"limit":            {doc.Paths.Value("/v1/events").Get.Parameters.GetByInAndName("query", "limit").Schema.Value.Default, float64(defaultLimit)},
+		"priority":         {doc.Components.Schemas["Priority"].Value.Default, string(defaultPriority)},
+		"allow_other_mode": {request["allow_other_mode"].Value.Default, defaultAllowOtherMode},
+		"force":            {request["force"].Value.Default, defaultForce},
+	} {
+		if d[0] != d[1] {
+			t.Errorf("%s: the contract says %v, and we take %v", what, d[0], d[1])
+		}
+	}
 }

@@ -32,7 +32,7 @@ class Address(Model):
     url: Url = Field(repr=False)
     expires: Time
     headers: dict[Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]+$")], str] | None = None
-    """To be sent exactly so when writing: they are part of the signature."""
+    """To be sent exactly so, when reading too: they are part of the signature."""
 
 
 class Call(Model):
@@ -173,6 +173,7 @@ NodeCode = Literal[
     "provider_failed",
     "provider_budget",
     "storage_failed",
+    "upload_replaced",
     "render_failed",
     "cancelled",
     "internal",

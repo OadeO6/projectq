@@ -26,10 +26,13 @@ import (
 )
 
 // Jobs makes the moves.
-type Jobs struct{ pool *pgxpool.Pool }
+type Jobs struct {
+	pool *pgxpool.Pool
+	gpu  bool // is there an adapter that takes GPU work?
+}
 
 // New keeps the pool; it does not use it yet.
-func New(pool *pgxpool.Pool) *Jobs { return &Jobs{pool} }
+func New(pool *pgxpool.Pool, gpu bool) *Jobs { return &Jobs{pool, gpu} }
 
 var (
 	// ErrUnknown: no such job, Audio, Dispatch or Attempt.
@@ -40,6 +43,10 @@ var (
 	ErrMismatch = errors.New("not what was ordered")
 	// ErrEnded: the Attempt ended with a failure, and now brings a result.
 	ErrEnded = errors.New("this attempt has ended with a failure")
+	// ErrMode: nothing serves the mode that was asked for, and the request does not allow the other one.
+	ErrMode = errors.New("nothing serves this mode now")
+	// ErrRender: this caption file could not be made a moment ago.
+	ErrRender = errors.New("the caption file could not be made")
 )
 
 // NewID makes an id for something that is stored before its row: the file of a Recognition.
@@ -92,7 +99,7 @@ func stop(ctx context.Context, q *queries.Queries, t thing, by *uuid.UUID) error
 
 // better sends a thing again when that places it better for one more who waits. atWork: a node has begun on it.
 func better(ctx context.Context, q *queries.Queries, t thing, mode string, p Priority) (sent, atWork bool, err error) {
-	rows, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Work: t.work, Rendering: t.rendering})
+	rows, err := q.CopiesUnderWay(ctx, queries.CopiesUnderWayParams{Work: t.work, Rendering: t.rendering, Silence: Silence.Seconds()})
 	if err != nil {
 		return false, false, err
 	}
@@ -134,11 +141,20 @@ func attemptEvent(ctx context.Context, q *queries.Queries, attempt uuid.UUID, st
 	return q.InsertEvent(ctx, queries.InsertEventParams{Attempt: &attempt, Stage: stage, At: at, Info: i.bytes()})
 }
 
-// Where each file lives: docs/storage.md. The database keeps the keys, so that these may change.
-func uploadKey(upload uuid.UUID) string { return "uploads/" + upload.String() }
-func trackKey(upload uuid.UUID) string  { return "sound/" + upload.String() }
-func soundKey(attempt uuid.UUID) string { return "work/" + attempt.String() + ".flac" }
-func recognitionKey(recognition uuid.UUID) string {
+// Where each file lives: docs/storage.md. The database keeps the keys, so that these may change. Storage has rules for
+// whatever begins with one of these three (processing.StorageRules).
+const (
+	Uploads = "uploads/"
+	Tracks  = "sound/" // the sound of a video, as it was in it
+	Sounds  = "work/"  // the normalised copies
+)
+
+func uploadKey(upload uuid.UUID) string { return Uploads + upload.String() }
+func trackKey(upload uuid.UUID) string  { return Tracks + upload.String() }
+func soundKey(attempt uuid.UUID) string { return Sounds + attempt.String() + ".flac" }
+
+// RecognitionKey is where the file of a Recognition is. It is stored before its row.
+func RecognitionKey(recognition uuid.UUID) string {
 	return "recognitions/" + recognition.String() + ".json.gz"
 }
 func captionsKey(recognition uuid.UUID, source, renderer string) string {
