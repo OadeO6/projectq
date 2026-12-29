@@ -331,8 +331,6 @@ def test_a_cover_makes_no_video(tmp_path: Path) -> None:
 
 
 IN_PIECES = ("-movflags", "frag_keyframe+empty_moov")
-PIECES = ("frag_keyframe", "frag_keyframe+empty_moov", "frag_keyframe+empty_moov+delay_moov", "dash")
-"""Each states another length: that of its first piece, all of it, all but the silence before the sound, or none."""
 
 
 BLOCK = 380
@@ -438,10 +436,25 @@ def test_so_it_does_when_the_pictures_begin_late_as_well(tmp_path: Path) -> None
     assert made.track == "audio/mp4" and heard > 1.4 * 16_000 and abs(begins(alone) - heard) <= BLOCK
 
 
-@pytest.mark.parametrize("pieces", PIECES)
-def test_a_late_start_that_is_right_warns_of_nothing(tmp_path: Path, pieces: str) -> None:
-    made = prepared(late_video(tmp_path / "video.mp4", "3", VOICE, "-g", "2", "-movflags", pieces))
-    assert abs(made.duration - 5000) <= 50 and made.warnings == ()
+@pytest.mark.parametrize(
+    "pieces", ["frag_keyframe", "frag_keyframe+empty_moov", "frag_keyframe+empty_moov+delay_moov", "dash"]
+)
+def test_silence_that_is_right_raises_no_doubt(tmp_path: Path, pieces: str) -> None:
+    """An MP4 in pieces may state the length of its first one, or leave out the silence between them."""
+    time = "PTS+3/TB+if(gte(PTS*TB,4),2/TB,0)"
+    picture = ("-f", "lavfi", "-i", "color=size=64x64:duration=6:rate=5", "-c:v", "mpeg4", "-g", "5")
+    how = ("-c:a", "aac", "-bsf:a", f"setts=pts='{time}':dts='{time}'", "-movflags", pieces)
+    made = prepared(make(tmp_path / "video.mp4", *picture, *how, seconds=6))
+    assert abs(made.duration - 11_000) <= 50 and "sound_out_of_step" not in made.warnings
+
+
+def test_neither_does_a_length_that_is_wrong_itself(tmp_path: Path) -> None:
+    """It says 0.9 s, and there are 2 s of sound: a recorder that never came back to write the end."""
+    video = late_video(tmp_path / "video.mkv", "1.5")
+    data = bytearray(video.read_bytes())
+    struct.pack_into(">d", data, data.index(b"\x44\x89\x88") + 3, 900.0)
+    video.write_bytes(data)
+    assert declared_length(video) == 0.9 and prepared(video).warnings == ()
 
 
 def test_a_clip_that_was_cut_out_after_a_gap(tmp_path: Path) -> None:

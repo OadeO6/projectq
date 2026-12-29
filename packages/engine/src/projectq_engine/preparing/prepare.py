@@ -202,9 +202,8 @@ def _warnings(heard: _Heard, declared: Declared, turned: bool) -> list[str]:
         found.append("audio_very_short")
     if turned:
         found.append("stereo_out_of_phase")
-    # A file in pieces may state the length of the first one alone, or leave out that its sound begins late.
-    stated = declared.whole is not None and declared.whole > held - _OFF
-    beyond = held + heard.missing - (declared.whole or 0) if stated else 0.0
-    if max(heard.off, beyond) > _OFF:
+    # Too long with the silence that was put in, but not without it: a length below that of the sound is wrong itself.
+    too_long = declared.whole is not None and held - _OFF < declared.whole < len(heard.samples) / RATE - _OFF
+    if heard.off > _OFF or too_long:
         found.append("sound_out_of_step")
     return found

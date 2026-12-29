@@ -18,7 +18,8 @@ class Declared:
     reliable: bool
     """The file states this length, and of this very sound: it is no guess, nor the length of a video around it."""
     whole: float | None
-    """How long all of the file is, with its pictures. None: it does not state it."""
+    """How long all of the file is, with its pictures, stated apart from when each piece is played. Only Matroska does
+    that; an MP4 adds it up from its pieces, or forgets the silence between them. None: nobody knows."""
     edit: Edit | None
     begins: float | None
     """When the file begins, by its own clock. An edit list counts from 0, whatever comes first. None: its sound has no
@@ -26,7 +27,8 @@ class Declared:
     several recordings, each with a clock of its own."""
 
 
-_CLOCKED = ("mp4", "matroska")
+_MATROSKA = "matroska"  # and WebM, which is one
+_CLOCKED = ("mp4", _MATROSKA)
 
 
 def look(file: Path) -> Declared:
@@ -47,9 +49,11 @@ def look(file: Path) -> Declared:
         seconds = edit.seconds
     elif track and not track.edits:
         seconds = track.seconds or seconds
-    clocked = any(form in _CLOCKED for form in whole.get("format_name", "").split(","))
+    forms = whole.get("format_name", "").split(",")
+    clocked = any(form in _CLOCKED for form in forms)
     begins = 0.0 if edit else float(whole.get("start_time", 0))
-    return Declared(sound, seconds, reliable, of_file, edit, begins if clocked else None)
+    of_all = of_file if _MATROSKA in forms else None
+    return Declared(sound, seconds, reliable, of_all, edit, begins if clocked else None)
 
 
 def _length(
