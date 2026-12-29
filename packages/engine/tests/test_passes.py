@@ -8,6 +8,7 @@ import pytest
 from projectq_engine.failure import trouble as no_model
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.failures import Failures
+from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.passes import order
 from projectq_engine.listening.passes.alone import with_joined_words_split, with_words_alone
 from projectq_engine.listening.passes.edges import with_edges_complete
@@ -18,6 +19,7 @@ from projectq_engine.listening.passes.order import Pass, corrected
 from projectq_engine.listening.passes.read import with_read_words
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.room import with_half_read_words
+from projectq_engine.listening.passes.runs import Bar, Run, Runs
 from projectq_engine.listening.passes.sung import with_sung_words
 from projectq_engine.listening.passes.units import with_whole_units
 from projectq_engine.listening.recited import recited
@@ -212,6 +214,17 @@ def test_words_that_begin_right_after_the_one_before_begin_there(tables: Tables)
     assert at_the_times_of(new(found, READ), voice.said[5:9], 0.15)
 
 
+def test_of_two_verses_with_the_same_words_the_one_that_goes_on_is_taken(tables: Tables) -> None:
+    """109:5 is the same as 109:3, and stands two verses later."""
+    voice = Voice(tables).verse(109, 1).pause(0.6).verse(109, 2).pause(0.6).verse(109, 3).pause(0.6).verse(109, 4)
+    first = len(voice.said)
+    voice.pause(0.6).verse(109, 5, clear=0).pause(0.6).verse(109, 6)
+    sung = tables.quran.numbers((109, 5))
+    read = " ".join(letters(tables.quran.words[n]) for n in sung)
+    found = after(with_read_words, voice, without(voice, *range(first, first + len(sung))), reads=read)
+    assert [word.number for word in new(found, READ)] == [*sung]
+
+
 def test_the_reading_model_is_asked_24_times_in_ten_minutes(tables: Tables) -> None:
     voice = Voice(tables)
     for _ in range(26):
@@ -281,6 +294,22 @@ def test_a_word_that_the_recording_cuts_in_half_is_known_by_the_reading_alone(ta
     assert [word.number for word in found] == [voice.said[5].number + 1]
     later = Voice(tables).verse(36, 12, 1, 6).hold(0.2).pause(2)
     assert new(after(with_whole_units, later, later.said, reads=read), UNITS) == []
+
+
+def test_a_word_that_stands_right_before_the_breath_is_not_added_after_it(
+    tables: Tables, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What is read of a unit may have the word before it, though there is room for a word where it begins."""
+    voice = Voice(tables).verse(36, 12, 1, 6).pause(0.3)
+    voice.loud[-20:] = [False] * 20  # 0.4 s: he is silent from the end of the word on
+    begins = voice.now
+    voice.hold(0.8).verse(36, 12, 7)
+    read = " ".join(letters(tables.quran.words[word.number]) for word in voice.said[5:])
+    asked = Answers(voice)
+    monkeypatch.setattr(asked, "_text", lambda start, end: read if start > begins - 0.5 else "")
+    words = [replace(word) for word in voice.said]
+    found = with_whole_units(words, Recording(tables, voice.heard, asked, voice.said))
+    assert places(voice, found) == places(voice, voice.said) and sum(asked.times.values()) >= 2
 
 
 def test_a_reading_that_says_the_same_changes_nothing(tables: Tables) -> None:
@@ -443,6 +472,26 @@ def test_three_words_that_nobody_hears_must_be_read(tables: Tables, reads: str, 
     voice = Voice(tables).verse(36, 12, 1, 4).words(tables.quran.numbers((36, 12))[4:7], clear=0).verse(36, 12, 8)
     found = after(with_edges_complete, voice, without(voice, 4, 5, 6), reads=reads)
     assert [word.number for word in new(found, EDGES)] == ([w.number for w in voice.said[4:7]] if there else [])
+
+
+def test_nothing_is_looked_for_beyond_a_breath_or_beside_a_word_that_was_only_read(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 10).pause(0.5).verse(36, 12, 11)
+    assert not new(after(with_edges_complete, voice, voice.said[:10]), EDGES)
+    given = [replace(voice.said[2], by=UNITS), *voice.said[3:]]
+    assert not new(after(with_edges_complete, voice, given), EDGES)
+
+
+def test_less_is_asked_of_words_that_the_next_passage_says_too(tables: Tables, monkeypatch: pytest.MonkeyPatch) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 6).hold(2).pause(0.5).verse(36, 12, 1, 9)
+    asked = {}
+
+    def best(self: Runs, numbers: Numbers, start: float, end: float, runs: list[Run], bar: Bar) -> None:
+        asked[runs[0][0]] = bar.stands_out
+
+    monkeypatch.setattr(Runs, "best", best)
+    after(with_edges_complete, voice, voice.said)
+    first = voice.said[5].number + 1
+    assert [asked[range(first, first + count)] for count in (1, 2, 3, 4)] == [1.8, 1.8, 1.8, 2.5]
 
 
 def test_words_beyond_the_edges_of_a_passage_are_found(tables: Tables) -> None:
