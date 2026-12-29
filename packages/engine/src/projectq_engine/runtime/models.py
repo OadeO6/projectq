@@ -1,23 +1,25 @@
-"""The folder of models: is it whole, and what is it called?"""
+"""A folder of files that the engine works with, the models or the Sources: is it whole, and what is it called?"""
 
 import hashlib
 import json
 from pathlib import Path
 
 LIST = "models.json"
-"""In that folder: the sha256 of every other file in it."""
+"""In the folder of models: the sha256 of every other file in it."""
 
 
-def checked(models: Path) -> str:
-    """The name of this set of models, for `made_by.models` of a Recognition. Under one name they are the same to the
+def checked(folder: Path, list_: str = LIST) -> str:
+    """The name of this set of files, for `made_by.models` of a Recognition. Under one name they are the same to the
     bit. Every file is read for that: one that is damaged is loaded without a word, and hears other words.
+
+    list_: the file in the folder that has the sums of the others.
     """
-    listed: dict[str, str] = json.loads((models / LIST).read_text(encoding="utf-8"))
-    there = {str(file.relative_to(models)) for file in models.rglob("*") if file.is_file()} - {LIST}
+    listed: dict[str, str] = json.loads((folder / list_).read_text(encoding="utf-8"))
+    there = {str(file.relative_to(folder)) for file in folder.rglob("*") if file.is_file()} - {list_}
     if there != listed.keys():
-        raise ValueError(f"{models} does not hold what its {LIST} says: {', '.join(sorted(there ^ listed.keys()))}")
+        raise ValueError(f"{folder} does not hold what its {list_} says: {', '.join(sorted(there ^ listed.keys()))}")
     for name, expected in listed.items():
-        with (models / name).open("rb") as file:
+        with (folder / name).open("rb") as file:
             if hashlib.file_digest(file, "sha256").hexdigest() != expected:
-                raise ValueError(f"{models / name} is not the file that {LIST} names")
-    return hashlib.sha256((models / LIST).read_bytes()).hexdigest()[:12]
+                raise ValueError(f"{folder / name} is not the file that {list_} names")
+    return hashlib.sha256((folder / list_).read_bytes()).hexdigest()[:12]

@@ -4,6 +4,7 @@
     python -m tests.parity compare REFERENCE NEW       what differs, and whether that passes
     python -m tests.parity steps REFERENCE NEW         how far both go together on each recording, step by step
     python -m tests.parity prepare REFERENCE           `prepare` alone, run now over the files: the same sound?
+    python -m tests.parity captions ...                `render` alone, whole caption files (captions.py says how)
 
 All take `--census` in front, for the recordings of a checkpoint, and `--only NAME` for some of them. `fast_set.toml`
 says which recordings and why, `make_files.py` makes the small files among them, `run_engine1.py` the reference, and

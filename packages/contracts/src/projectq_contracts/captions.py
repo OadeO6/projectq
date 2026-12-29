@@ -43,10 +43,9 @@ class Caption(Model):
         return self
 
 
-class CaptionFile(Model):
-    format: Literal["captions/1"]
-    recognition: Id
-    renderer: Text
+class Captions(Model):
+    """All of a caption file that comes from its Recognition and its Source."""
+
     duration: Ms
     source: Source
     arabic_credit: Text
@@ -61,3 +60,10 @@ class CaptionFile(Model):
             if c.end > self.duration:
                 raise ValueError(f"caption {i} ends after the recording")
         return self
+
+
+class CaptionFile(Captions):
+    format: Literal["captions/1"]
+    recognition: Id
+    renderer: Text
+    """The version of what wrote this file."""
