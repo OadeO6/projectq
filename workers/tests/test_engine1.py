@@ -301,7 +301,7 @@ def test_why_it_ended_is_in_the_log(
     (engine.root / "quran_worker.py").write_text(ends)
     Listener(engine, "one that ends")
     soon(lambda: ends_of("one that ends", caplog) != [])
-    [end] = ends_of("one that ends", caplog)
+    end, *_ = ends_of("one that ends", caplog)  # it is started again, and ends again
     assert (end["status"], end["loaded"], end["said"]) == (3, False, ["no such model"])
 
 
@@ -343,13 +343,18 @@ def test_one_for_which_there_is_too_little_memory_waits_for_some(
     assert said.levelname == "ERROR" and said.__dict__["cause"] == "audio_too_long"
 
 
-def test_one_that_waits_for_memory_can_be_stopped(engine: Engine1, tmp_path: Path) -> None:
+def test_one_that_waits_for_memory_can_be_stopped(
+    engine: Engine1, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """At once, and it costs no engine: that one is not at work on it."""
+    monkeypatch.setattr(link, "AGAIN", 3600)
     listener, stop = Listener(engine), Event()
     heard = beside(lambda: listener.listen(tmp_path / "audio_too_long.flac", stop))
-    soon((tmp_path / "asked").exists)
+    soon(lambda: "a recording waits for some" in caplog.text)
     stop.set()
     with pytest.raises(Stopped):
-        heard.result(20)
+        heard.result(600)
+    assert listener.loaded() and starts(engine) == 1
 
 
 @pytest.mark.parametrize("said", ["audio_too_long", "internal_error"])

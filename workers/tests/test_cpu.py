@@ -11,7 +11,7 @@ from projectq_contracts.recognition import Recognition
 from projectq_workers import cpu, kept
 from projectq_workers.attempt import Stopped, carry_out
 from projectq_workers.cpu import Ears, limit
-from projectq_workers.engine1.link import LOADING
+from projectq_workers.engine1.link import AGAIN, LOADING, ROOM
 from projectq_workers.fault import Fault
 
 from tests.plane import ATTEMPT, DISPATCH, Plane, Task
@@ -146,6 +146,8 @@ def test_the_time_allowed_grows_with_the_recording(plane: Plane) -> None:
     order = RecognizeOrder.model_validate(plane.order | {"duration": 3_600_000})
     assert cpu.listening(order) == 1800 + 6 * 3600
     assert limit(order) - cpu.listening(order) == LOADING + kept.GONE + kept.LONGER, "the wait takes nothing from it"
+    shortest = RecognizeOrder.model_validate(plane.order | {"duration": 1})
+    assert ROOM + AGAIN <= cpu.listening(shortest) / 2, "one that has waited for memory has time left to be heard"
 
 
 def test_an_engine_that_hangs_is_noticed_without_the_time_for_loading(
