@@ -174,9 +174,11 @@ Done when, on this server: a recording goes in and its caption file comes out; t
 
 ## M2: the same on GPU
 
+**It starts when M3 is done (the owner, 2026-12-29).** The server can hardly carry two large pieces of work at once, and our own engine is the longest chain before launch. Starting it still takes the owner's word: each run costs money.
+
 The GPU adapter, calling the Modal app engine1-fork already has deployed (no new deployment), under the daily cap. To decide with it: when the job that wanted the GPU is cancelled and one for the CPU still waits, the GPU copy goes on today, and costs money. Done when the captions are the same as on CPU.
 
-## M3: the engine package (alongside M1 and M2)
+## M3: the engine package (before M2)
 
 `docs/engine.md`, "Moving it". The longest chain before launch: no recording worse first (identical, or different and as correct: `docs/engine.md`, R41), then the replacements in `docs/licences.md` one at a time, each checked the same way, then a new Modal deployment (the owner's call). It starts early so launch does not wait on it. Its heavy checks run on this server, selectively (`docs/engine.md`, "Moving it"). Done when the package replaces engine1-fork behind the contract.
 
