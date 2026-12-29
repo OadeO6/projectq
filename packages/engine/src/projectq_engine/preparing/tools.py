@@ -70,7 +70,7 @@ _SAYS_LATE = ("ipod", "mp4", "mov")
 """Those that can say, before their first piece, that the sound begins late."""
 _BLOCKS = 500
 """So many blocks a second at the most: 400 of the shortest that Opus has."""
-_TIMES = re.compile(rb"(?:(?:-?\d+\.\d+|N/A)\n\d+\n)+")
+_TIMES = re.compile(rb"(?:(?:-?\d+\.\d+|N/A)\n\d+\n)++")  # ++: it keeps no way back, which took 270 bytes a block
 
 
 @dataclass(frozen=True)
@@ -189,22 +189,25 @@ def store(samples: Buffer, sound: Path) -> None:
         raise trouble(f"the sound was not written: {ended.why}")
 
 
-def copy_track(file: Path, sound: Sound, track: Path, late: bool) -> str | None:
+def copy_track(file: Path, sound: Sound, track: Path, begins: float | None, late: bool) -> str | None:
     """Copies the sound of a video into a file of its own, as it is (R29), and nothing else that the video tells: no
     title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it.
 
+    begins: when the file begins, as the captions count (declared.py): ffmpeg by itself takes what comes first for that.
     late: it begins after the video does. Then a file is better that says so before its first packet (_SAYS_LATE): a
     player that hears another one alone may begin with that packet, and the captions would not fit it."""
     with track.open("wb"):  # a place that cannot be written is our trouble, and no reason to go without
         most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats
-    bare = ["-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
+    zero = [] if begins is None else ["-copyts"]
+    shift = [] if begins is None else ["-output_ts_offset", str(-begins)]
+    bare = [*shift, "-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
     files = [_FILES_FOR[sound.codec]] if sound.codec in _FILES_FOR else []
     others = _FILES_FOR_ANY[::-1] if sound.codec.startswith("pcm_") else _FILES_FOR_ANY  # plain samples: as cameras do
     wanted = [*files, *others]
     if late and sound.codec != "vorbis":
         wanted = [("mp4", "audio/mp4")] * (sound.codec == "opus") + sorted(wanted, key=lambda f: f[0] not in _SAYS_LATE)
     for form, kind in wanted:
-        copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, "-i", _name(file), *bare, "-f", form, _name(track)]
+        copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, *zero, "-i", _name(file), *bare, "-f", form, _name(track)]
         if _run(copy, most_written=most).well and _can_be_heard(track):
             return kind
     track.unlink()

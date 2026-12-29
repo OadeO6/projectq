@@ -19,8 +19,9 @@ class Declared:
     """The file states this length, and of this very sound: it is no guess, nor the length of a video around it."""
     edit: Edit | None
     begins: float | None
-    """When the file begins, by its own clock. None: its sound has none that can be followed. An MP3, or AAC by itself,
-    says nothing of when it is played; an Ogg file may hold several recordings, each with a clock of its own."""
+    """When the file begins, by its own clock. An edit list counts from 0, whatever comes first. None: its sound has no
+    clock that can be followed. An MP3, or AAC by itself, says nothing of when it is played; an Ogg file may hold
+    several recordings, each with a clock of its own."""
 
 
 _CLOCKED = ("mp4", "matroska")
@@ -35,7 +36,8 @@ def look(file: Path) -> Declared:
     if streams and not any(s.get("codec_type") == "audio" for s in streams):
         raise refused("no_audio_stream")
     sound = tools.heard(file, streams)
-    seconds, reliable = _length(sound, streams, (found or {}).get("format", {}), said)
+    whole = (found or {}).get("format", {})
+    seconds, reliable = _length(sound, streams, whole, said)
 
     track = sound_track(file, sound.number, sound.of)
     edit = track.edit(sound.rate) if track else None
@@ -43,9 +45,9 @@ def look(file: Path) -> Declared:
         seconds = edit.seconds
     elif track and not track.edits:
         seconds = track.seconds or seconds
-    whole = (found or {}).get("format", {})
     clocked = any(form in _CLOCKED for form in whole.get("format_name", "").split(","))
-    return Declared(sound, seconds, reliable, edit, begins=float(whole.get("start_time", 0)) if clocked else None)
+    begins = 0.0 if edit else float(whole.get("start_time", 0))
+    return Declared(sound, seconds, reliable, edit, begins if clocked else None)
 
 
 def _length(

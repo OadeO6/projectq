@@ -41,17 +41,23 @@ class _Stretch:
     ends: float
 
 
-def silences(at: Seconds, lengths: Seconds) -> list[Silence]:
-    """Where the clock runs on and there is no sound. at: when each block is played, from where the file begins; nan
-    where it does not say. A clock that is set back takes nothing away, and a jump that is taken back was none: the time
-    of a whole piece of the file was wrong."""
+def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
+    """Where the clock runs on and there is no sound. With it: by how many seconds a word may still be early or late.
+
+    at: when each block is played, from where the file begins; nan where it does not say. At a jump the sound catches up
+    with the clock, and so with what was lost little by little before it; there is never more silence than the clock is
+    ahead. A clock that is set back takes nothing away, and a jump that is taken back was none: the time of a whole
+    piece of the file was wrong."""
     after = np.concatenate([[0.0], np.cumsum(lengths)[:-1]])
     ahead = _filled(at - after)
     jumps = np.flatnonzero(np.abs(np.diff(ahead)) > SLACK) + 1
-    clock = [_Stretch(0.0, 0.0, 0.0)]
+    clock, off = [_Stretch(0.0, 0.0, 0.0)], 0.0
     for first, end in pairwise([0, *jumps.tolist(), len(at)]):
         one = _Stretch(float(after[first]), float(ahead[first]), float(ahead[end - 1]))
-        if end - first < _FEW or abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - one.after):
+        if end - first < _FEW:
+            continue
+        if abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - one.after):
+            off = max(off, abs(one.ends - one.begins))
             continue
         if len(clock) > 1 and _same(clock[-2].ends, one.begins):
             clock.pop()
@@ -59,8 +65,13 @@ def silences(at: Seconds, lengths: Seconds) -> list[Silence]:
             clock[-1] = _Stretch(clock[-1].after, clock[-1].begins, one.ends)
         else:
             clock.append(one)
-    found = [Silence(now.after, now.begins - before.ends) for before, now in pairwise(clock)]
-    return [silence for silence in found if silence.seconds > 0]
+    found, put_in, off = [], 0.0, max(off, abs(clock[0].ends))
+    for before, now in pairwise(clock):
+        if now.begins > before.ends and now.begins - put_in > SLACK:
+            found.append(Silence(now.after, now.begins - put_in))
+            put_in = now.begins
+        off = max(off, abs(now.begins - put_in), abs(now.ends - put_in))
+    return found, off
 
 
 def _same(one: float, other: float) -> bool:

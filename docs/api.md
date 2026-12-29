@@ -115,6 +115,7 @@ Each carries `since` and, once history allows it, `remaining` [not built: no est
 | `audio_very_short` | under a second of sound |
 | `stereo_out_of_phase` | the two channels cancelled each other, and one was turned round so that the voice is heard |
 | `track_not_copied` | the video's sound could not be stored beside it; the video still has it |
+| `sound_out_of_step` | the file's own clock and its sound are more than a second apart somewhere: captions may come early or late by as much |
 | `no_recitation_found` | nothing was recited |
 
 **No recitation in the file is a completed job** with no captions, `recitation_percent` 0 and the warning `no_recitation_found`. On a social platform that is an ordinary answer, not a fault.
