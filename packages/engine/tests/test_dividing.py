@@ -480,6 +480,51 @@ def test_only_when_it_gets_its_own_words_by_that() -> None:
 
 
 @pytest.mark.parametrize(
+    ("before", "more", "after"),
+    [
+        ("w/0 b c d/1 | ", {}, "w b | c d"),  # in the middle, when nothing speaks for another place
+        ("w./0 b c d/1 | ", {}, "w. | b c d"),  # after a sentence
+        ("w/0 b, c d e/1 | ", {}, "w b, | c d e"),  # after a clause
+        ("w/0 b c and d/1 | ", {}, "w b c | and d"),  # before one
+        ("w/0 the b c d/1 | ", {}, "w the b | c d"),  # not after a word that belongs to the next one
+        ("w/0 the, b c d/1 | ", {}, "w the, | b c d"),  # but after its comma
+        ("w/0 b ko c d/1 | ", {}, "w b ko | c d"),  # nor before one that belongs to the last one
+        ("w/0 b. ” c d e/1 | ", {}, "w b. ” | c d e"),
+        ("w/0 b c d/1 | ", {"strength": [0, 0, 2, 0, 0]}, "w | b c d"),  # nor inside a phrase
+        ("w/0 b c d/1 | ", {"strength": [0, 0, 1, 0, 0]}, "w b | c d"),
+        ("w/0 b c d/1 | ", {"inner": [3, 4]}, "w b c | d"),  # as much as its words are of the inner text
+        ("w/0 b c d/1 | ", {"inner": [0, 3]}, "w | b c d"),
+        ("w/0 of b/1 | ", {}, "w | of b"),
+        (" | w/0 of b/1", {}, "w | of b"),
+        ("w,/0 b/1 | c/0 d/1", {}, "w, b | c d"),  # both have a text
+    ],
+)
+def test_where_a_text_is_shared(before: str, more: dict[str, Any], after: str) -> None:
+    assert share(before, verse(before, count=2, **more)) == after
+
+
+def test_a_single_token_is_not_shared_and_two_are() -> None:
+    assert share("w/1 | ", verse("w/1", count=2)) == "w | "
+    assert share("of/0 b/1 | ") == "of | b"
+
+
+def test_one_that_got_a_text_may_have_to_share_it() -> None:
+    text = " |  | w/0 of, c/1 with, e/2 f/2"
+    assert share(text, verse(text, inner=[1, 3, 4])) == "w of, | c with, | e f"
+
+
+def test_not_from_the_neighbour_that_does_not_have_its_words() -> None:
+    """The first one would give "of", which says something else. The third one has what the second one's words say."""
+    assert share("w/0 b,/0 of |  | d/1 of e/2 f/2") == "w b, of | d | of e f"
+
+
+def test_not_over_words_that_nobody_shows() -> None:
+    known = verse("a/0 b/1 c/1 d/2")
+    parts = stretches(3, runs((0, 0), (2, 2)))
+    assert shared(known, KINDS, parts, [0, 4, 4, 4], []) == [0, 4, 4, 4]
+
+
+@pytest.mark.parametrize(
     ("text", "shown"),
     [
         ("made/0 rivers/1 flow/3", "made rivers"),  # with the word beside it, which the next Arabic word says
@@ -488,6 +533,8 @@ def test_only_when_it_gets_its_own_words_by_that() -> None:
         ("the/0 rivers/1 of/2", "rivers"),  # nor a light one
         ("— rivers/1 , ; made/0", "rivers , ;"),  # but the marks behind it
         ("made/0 in great/1 wide/1 calm/1 with it", "great wide calm"),
+        ("rivers/1 , made/0", "rivers ,"),
+        ("made/0 in great/1 wide/1 with it", "great wide"),
         ("great/1 made/0 made/0 wide/1", "great made"),  # the tokens in one piece, around the best
         ("not/0 the/1 way/0 .", "not the way ."),  # a light one when there is nothing else
         ("the/1 great/1 way/0", "great way"),
@@ -497,6 +544,22 @@ def test_only_when_it_gets_its_own_words_by_that() -> None:
 )
 def test_what_a_caption_shows_that_has_no_text_of_its_own(text: str, shown: str) -> None:
     assert own_text(verse(text, count=4), range(1, 2)) == shown
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"), [("in wide/1 great/1 it", "wide great"), ("in calm/1 wide/1 great/1 it", "calm wide great")]
+)
+def test_also_what_stands_before_the_best_token(text: str, shown: str) -> None:
+    known = verse(text, count=4)
+    known.explained[-2][1] = 3.5
+    assert own_text(known, range(1, 2)) == shown
+
+
+def test_a_token_that_counts_as_no_word_does_not_come_along() -> None:
+    known = verse("rivers/1 flow/2")
+    assert own_text(known, range(1, 2)) == "rivers flow"
+    known.key[1] = 0
+    assert own_text(known, range(1, 2)) == "rivers"
 
 
 @pytest.mark.parametrize(("its_own", "of_another", "shown"), [(1.0, 0.9, "rivers"), (0.9, 0.0, "…"), (2.0, 2.1, "…")])
