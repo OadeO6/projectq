@@ -10,7 +10,8 @@ were written in, Yusuf Ali, ours are held against the results themselves too: th
 without any code of ours in between. The made-up ones take every verse of the Quran once, in captions of all sizes, and
 do what the real ones do seldom or never: go back in the middle of a verse, leave words out, go on into the next verse
 within one caption. Whatever a caption file holds is compared, and nothing may differ, but for one thing: engine1-fork
-loses the end of a few short verses with a long translation, and `render` does not (`MENDED`).
+loses the end of a few short verses with a long translation, and `render` does not (`cut_off`). The text of a caption
+that shows one of them is not compared, and the answer says so.
 """
 
 import json
@@ -19,9 +20,10 @@ from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import numpy as np
 from projectq_contracts.recognition import Recognition
 from projectq_engine import Sources, render
-from projectq_engine.quran import Quran
+from projectq_engine.quran import Quran, Verse
 from projectq_workers.engine1.recognition import ABOUT_THE_FILE, TEXT, recognition
 
 from tests.parity.quran import TEXT as QURAN
@@ -30,15 +32,6 @@ from tests.parity.recordings import Recording
 from tests.parity.results import MADE_BY
 
 MADE_UP = "made-up-"
-MENDED = {
-    ("yusuf_ali", 68, 20),
-    ("yusuf_ali", 102, 1),
-    ("french_hamidullah", 56, 10),
-    ("hindi_umari", 77, 4),
-}
-"""Verses of two words. engine1-fork gives an Arabic word 8 words of a translation at most, and shows "The mutual
-rivalry for piling" for all of 102:1. The text of a caption that shows one of them is not compared, and the answer says
-so."""
 ROUNDING = 0.11
 """Percent. A result adds up the captions' lengths before they are rounded, a caption file those that it shows. The most
 that this made was 0.1, in 21 of the 514 recordings of the census."""
@@ -141,12 +134,21 @@ def differences(ours: Any, other: Any, at: str = "") -> Iterator[Difference]:
         yield Difference(at, other, ours)
 
 
-def mended(body: dict[str, Any], source: str) -> list[int]:
-    """The captions of a file that show one of `MENDED`."""
+def cut_off(source: Path, quran: Quran) -> set[Verse]:
+    """The verses of a Source of which engine1-fork loses the end. It gives an Arabic word 8 words of a translation at
+    most, and shows "The mutual rivalry for piling" for all of 102:1 in Yusuf Ali."""
+    texts = json.loads((source / "verses.json").read_text(encoding="utf-8"))
+    ends = np.load(source / "numbers.npz")["ends"]
+    lasts = (int(ends[quran.numbers(verse)[-1]]) for verse in quran.verses)
+    return {v for v, text, last in zip(quran.verses, texts, lasts, strict=True) if last != len(text.split())}
+
+
+def showing(body: dict[str, Any], verses: set[Verse]) -> list[int]:
+    """The captions of a file that show one of these verses."""
     return [
         n
         for n, caption in enumerate(body["captions"])
-        if any((source, verse["surah"], verse["ayah"]) in MENDED for verse in caption.get("verses", ()))
+        if any((verse["surah"], verse["ayah"]) in verses for verse in caption.get("verses", ()))
     ]
 
 
@@ -188,7 +190,9 @@ def compare_captions(
     names = [*of_result, *sorted(file.stem for file in (folder / "recognitions").glob(f"{MADE_UP}*.json"))]
     heard = {name: _read(folder / "recognitions" / f"{name}.json") for name in names}
     wrong = 0
+    quran = Quran(QURAN)
     for id_ in only or tables.ids:
+        short = cut_off(sources / id_, quran)
         differ = absent = with_result = captions = whole_now = 0
         for name in names:
             file = folder / id_ / f"{name}.json"
@@ -201,7 +205,7 @@ def compare_captions(
             if name in of_result and of_result[name]["translation"]["id"] == id_:
                 with_result += 1
                 found += same_as_result(ours, of_result[name])
-            whole = mended(ours, id_)
+            whole = showing(ours, short)
             whole_now += len(whole)
             not_compared = {f"captions[{n}].text" for n in whole} | {f"texts[{n}]" for n in whole}
             found = [difference for difference in found if difference.at not in not_compared]
@@ -214,7 +218,8 @@ def compare_captions(
             f"{id_}: {len(names) - absent} files ({real} of recordings, {len(names) - real} made up), "
             f"{captions} captions; {with_result} against the result itself too. "
             f"DIFFERENT: {differ}. MISSING: {absent}. "
-            f"NOT COMPARED: the text of {whole_now} captions that engine1-fork cuts off",
+            f"NOT COMPARED: the text of {whole_now} captions that show a verse which engine1-fork cuts off: "
+            f"{', '.join(f'{surah}:{ayah}' for surah, ayah in sorted(short)) or 'there is none'}",
             flush=True,
         )
         wrong += differ + absent

@@ -9,7 +9,7 @@ from made_source import make
 from projectq_engine import Sources, render
 from projectq_engine.quran import Quran
 
-from tests.parity.captions import compare_captions, differences, made_up, mended, same_as_result
+from tests.parity.captions import compare_captions, cut_off, differences, made_up, same_as_result, showing
 from tests.parity.quran import TEXT
 
 
@@ -65,14 +65,13 @@ def test_a_difference_and_a_missing_file_are_counted(
     assert compared() == 1 and "DIFFERENT: 0. MISSING: 1" in capsys.readouterr().out
 
 
-def test_a_verse_that_engine1_cuts_off_is_not_compared_in_its_text() -> None:
-    verses = [
-        [{"surah": 102, "ayah": 1}],
-        [{"surah": 102, "ayah": 2}],
-        [{"surah": 1, "ayah": 1}, {"surah": 102, "ayah": 1}],
-    ]
-    body = {"captions": [*({"verses": verse} for verse in verses), {"formula": "basmala"}]}
-    assert mended(body, "yusuf_ali") == [0, 2] and mended(body, "pickthall") == []
+def test_a_verse_that_engine1_cuts_off_is_not_compared_in_its_text(sources: Path) -> None:
+    """The made-up Source has one."""
+    short = cut_off(sources / "names", Quran(TEXT))
+    assert short == {(102, 1)}
+    shown = [[(102, 1)], [(102, 2)], [(1, 1), (102, 1)]]
+    captions = [{"verses": [{"surah": surah, "ayah": ayah} for surah, ayah in verses]} for verses in shown]
+    assert showing({"captions": [*captions, {"formula": "basmala"}]}, short) == [0, 2]
 
 
 OURS: dict[str, Any] = {
