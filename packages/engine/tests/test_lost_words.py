@@ -175,13 +175,39 @@ def test_what_is_no_piece_of_a_word_stays_as_it_is(tables: Tables, held: float, 
     assert not new(found, CUT)
 
 
-@pytest.mark.parametrize(("said", "likely", "there"), [("كتب", -30, True), ("", -5, False)])
+@pytest.mark.parametrize(
+    ("place", "following"),
+    [((112, 4), "قل اعوذ"), ((114, 6), "قل")],
+)
+def test_nothing_follows_the_end_of_a_surah(tables: Tables, place: tuple[int, int], following: str) -> None:
+    voice = Voice(tables).verse(*place).pause(0.4).talk(following)
+    given = judge("قل", 0, -20, -20, -30)
+    assert not new(after(with_cut_words, voice, voice.said, reads=following, likely=given), CUT)
+
+
+def test_a_piece_of_sound_that_does_not_reach_the_edge_is_no_cut_word(tables: Tables) -> None:
+    at_end = cut_at_the_end(tables, WHOLE[:3]).pause(0.4)
+    at_start = Voice(tables).pause(0.4).talk("كتب").verse(36, 12, 6, 10).pause(1)
+    for voice in (at_end, at_start):
+        found = after(with_cut_words, voice, voice.said, reads="كتب", likely=lambda text, backwards: -len(text) / 99)
+        assert not new(found, CUT)
+
+
+@pytest.mark.parametrize(
+    ("said", "likely", "filler", "reads", "there"),
+    [
+        ("كتب", -30, -40, "كتب", True),
+        ("", -5, -40, "كتب", False),
+        ("كتب", -30, -20, "كتب", False),  # less than nothing at all
+        ("كتب", -30, -40, "", False),  # nobody speaks
+    ],
+)
 def test_a_word_that_the_beginning_cuts_is_known_by_its_last_letters(
-    tables: Tables, said: str, likely: float, there: bool
+    tables: Tables, said: str, likely: float, filler: float, reads: str, there: bool
 ) -> None:
     voice = Voice(tables).hold(0.1).talk(said).hold(0.4 if not said else 0).verse(36, 12, 6, 10).pause(1)
-    model = judge(WHOLE, likely, -40, -40, -40, spelled(voice, voice.said[:2]))
-    found = after(with_cut_words, voice, voice.said, reads="كتب", likely=model)
+    model = judge(WHOLE, likely, filler, -40, -40, spelled(voice, voice.said[:2]))
+    found = after(with_cut_words, voice, voice.said, reads=reads or "x", likely=model)
     words = new(found, CUT)
     assert [word.number for word in words] == ([voice.said[0].number - 1] if there else [])
     assert all(word.start < 0.05 and word.end == voice.said[0].start for word in words)
