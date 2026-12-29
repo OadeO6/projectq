@@ -19,7 +19,7 @@ from projectq_workers.fault import Fault
 from projectq_workers.kept import Died, Kept, given_up
 from projectq_workers.processes import begin
 
-from tests.local import Started, beside
+from tests.local import Started, beside, ends_of
 
 HANGS = "import time; time.sleep(600)"
 ECHO = """
@@ -84,12 +84,6 @@ def in_time(it: Kept, question: dict[str, Any], stop: Event | None = None) -> di
     return beside(lambda: it.ask(question, stop or Event())).result(600)
 
 
-def ends_of(it: Kept, log: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
-    """What the log says of its ends. Those of the tests before may come only now."""
-    ended = [r.__dict__ for r in log.records if r.message == "an engine ended"]
-    return [end for end in ended if end["engine"] == it.name]
-
-
 FIRST_LIFE = """
 import json, os, sys, time
 first = not os.path.exists("again")
@@ -146,7 +140,7 @@ def test_its_last_word_is_in_the_log(keep: Keep, before: str, caplog: pytest.Log
     word = 'say({"fatal": True, "error": "no memory for it"})\ntime.sleep(600)'
     it = keep(FIRST_LIFE + "if first:\n    " + (before + word).replace("\n", "\n    ") + "\n" + ANSWERS, 600)
     assert in_time(it, {"n": 1})["n"] == 1
-    [first] = ends_of(it, caplog)
+    [first] = ends_of(it.name, caplog)
     assert first["said"] == ["no memory for it"] and first["loaded"] == bool(before)
 
 
@@ -249,8 +243,8 @@ def said_of_one_that_is_stopped(
         asked.result(600)
     [said] = [r.__dict__ for r in log.records if r.message == "an engine is stopped"]
     assert 0 <= said["took"] <= (time.monotonic() - begun) * 1000 + 1, "from the question on, and not the loading"
-    until(lambda: ends_of(one, log) != [])
-    [end] = ends_of(one, log)
+    until(lambda: ends_of(one.name, log) != [])
+    [end] = ends_of(one.name, log)
     assert end["status"] is None, "we ended it: how is no news"
     return dict(said)
 

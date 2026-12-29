@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Event, Lock, Thread
 from typing import Any
 
+import pytest
 from projectq_workers.processes import Process, kill
 
 ROOT = Path(__file__).parents[1]
@@ -89,6 +90,13 @@ class Started:
             for process in self._all:
                 if process.poll() is None:  # the number of one that has ended may be another's by now
                     kill(process)
+
+
+def ends_of(engine: str, log: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    """What the log says of the ends of the engine with this name. Those of the tests before may come only now, so each
+    test that asks gives its engine a name of its own."""
+    ended = [r.__dict__ for r in log.records if r.message == "an engine ended"]
+    return [end for end in ended if end["engine"] == engine]
 
 
 def worker_settings(token: str, **more: str) -> dict[str, str]:

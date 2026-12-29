@@ -19,7 +19,7 @@ from projectq_workers.engine1.link import Engine1, Listener, Renderer
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 
-from tests.local import Started, beside
+from tests.local import Started, beside, ends_of
 
 # Says who it is at each start, and does what the name of the sound tells it to.
 FAKE = """
@@ -299,10 +299,10 @@ def test_why_it_ended_is_in_the_log(
     # Its output closes a moment before it has ended, as when a program with large libraries stops.
     ends = "import os, time; os.write(2, b'no such model'); os.close(1); time.sleep(0.3); os._exit(3)"
     (engine.root / "quran_worker.py").write_text(ends)
-    Listener(engine)
-    soon(lambda: "an engine ended" in caplog.text)
-    (line,) = [r for r in caplog.records if r.message == "an engine ended"]
-    assert (line.status, line.loaded, line.said) == (3, False, ["no such model"])  # type: ignore[attr-defined]
+    Listener(engine, "one that ends")
+    soon(lambda: ends_of("one that ends", caplog) != [])
+    [end] = ends_of("one that ends", caplog)
+    assert (end["status"], end["loaded"], end["said"]) == (3, False, ["no such model"])
 
 
 def test_a_path_from_where_the_worker_was_started(engine: Engine1, tmp_path: Path, monkeypatch: Any) -> None:
