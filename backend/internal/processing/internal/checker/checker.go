@@ -61,7 +61,7 @@ func Metrics(pool *pgxpool.Pool) prometheus.Collector {
 type facts struct{ q *queries.Queries }
 
 var (
-	oldest = prometheus.NewDesc("dispatch_oldest_due_seconds", "For how long the oldest Dispatch that is to be sent has been due.", nil, nil)
+	oldest = prometheus.NewDesc("dispatch_oldest_due_seconds", "For how long the oldest Dispatch that is to be sent has waited for it.", nil, nil)
 	open   = prometheus.NewDesc("jobs_open", "Jobs that have not ended, by state.", []string{"state"}, nil)
 	states = []string{"waiting_for_upload", "checking", "queued", "recognising", "finishing"}
 )

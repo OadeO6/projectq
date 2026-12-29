@@ -3,7 +3,7 @@ package contract
 import "encoding/json"
 
 // Address is a signed address for one file. It is a secret while it lasts: never log it, nor anything that holds it.
-// Headers are part of the signature: a writer sends them exactly so.
+// Headers are part of the signature: they are sent exactly so, when reading too.
 type Address struct {
 	URL     string            `json:"url"`
 	Expires string            `json:"expires"`

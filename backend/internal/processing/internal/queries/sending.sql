@@ -23,7 +23,8 @@ select coalesce((select max(sent) from processing.dispatches) > d.last_failed, f
 
 -- name: StartFailed :one
 update processing.dispatches set last_failed = statement_timestamp(),
-  failed_starts = failed_starts + case when @its_own_fault::boolean then 1 else 0 end,
+  failed_starts = failed_starts + case when @its_own_fault::boolean
+    and (@answered::boolean or created < statement_timestamp() - interval '1 hour') then 1 else 0 end,
   due = case when @its_own_fault::boolean then statement_timestamp() + interval '1 minute' else due end
 where id = @id
 returning failed_starts;
@@ -43,10 +44,10 @@ limit $2;
 
 -- name: AtWork :one
 -- Is a node working on what this Dispatch is for? On this one, or on one that was replaced because its node was silent, and
--- the node is back. It reports at least every 30 s. deaf: no report could reach us, so silence says nothing.
+-- the node is back. silence: seconds. deaf: no report could reach us, so silence says nothing.
 select exists (
   select from processing.attempts a join processing.dispatches d on d.id = a.dispatch
-  where a.ended is null and (@deaf::boolean or a.heard > statement_timestamp() - interval '2 minutes')
+  where a.ended is null and (@deaf::boolean or a.heard > statement_timestamp() - make_interval(secs => @silence::float8))
     and (d.id = @id or d.stopped is not null
       and (d.job = sqlc.narg(job) or d.work = sqlc.narg(work) or d.rendering = sqlc.narg(rendering))));
 
@@ -62,9 +63,11 @@ select d.job, d.work, d.rendering, d.mode, d.priority, d.traceparent, d.before +
 from processing.dispatches d where d.id = @id;
 
 -- name: OldestToSend :one
--- For how many seconds the oldest Dispatch that is to be sent has been due; 0 when there is none.
-select coalesce(extract(epoch from statement_timestamp() - min(due)), 0)::float8 from processing.dispatches
-where run is null and stopped is null and due <= statement_timestamp();
+-- For how many seconds the oldest Dispatch that is to be sent has waited for it, 0 when there is none. One whose start has
+-- failed counts from when it was made, also between two tries: each failure moves due on, and it would never look late.
+select coalesce(extract(epoch from statement_timestamp() - min(case when last_failed is null then due else least(due, created) end)), 0)::float8
+from processing.dispatches
+where run is null and stopped is null and (due <= statement_timestamp() or last_failed is not null);
 
 -- name: OpenJobs :many
 select state, count(*) from processing.jobs where ended is null group by state;

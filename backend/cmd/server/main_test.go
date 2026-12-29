@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -41,12 +43,20 @@ func settings(t *testing.T, address, name, user, password string) []string {
 		}
 		return p
 	}
+	var callers, nodes string // the key of "app" is "app-key"
+	for _, name := range []string{"app", "other"} {
+		callers += fmt.Sprintf("%s %x\n", name, sha256.Sum256([]byte(name+"-key")))
+	}
+	for _, name := range []string{"light-1", "cpu-1"} {
+		nodes += fmt.Sprintf("%s %x\n", name, sha256.Sum256([]byte(name+"-key")))
+	}
 	claims := fmt.Sprintf(`{"sub":"707d0855-80ab-4e1f-a156-f1c4546cbf52","server_url":"http://127.0.0.1:2","grpc_broadcast_address":"127.0.0.1:2","exp":%d}`, time.Now().Add(time.Hour).Unix())
 	return []string{
 		"BUILD=1262c40", "LISTEN_PUBLIC=127.0.0.1:0", "LISTEN_INTERNAL=127.0.0.1:0",
 		"DATABASE_ADDRESS=" + address, "DATABASE_NAME=" + name, "DATABASE_USER=" + user, "DATABASE_PASSWORD_FILE=" + file("pw", password),
 		"HATCHET_TOKEN_FILE=" + file("token", "e30."+base64.RawURLEncoding.EncodeToString([]byte(claims))+".c2ln"), "HATCHET_TLS=false",
 		"STORAGE_CREDENTIALS_FILE=" + file("r2", "R2_ENDPOINT=http://127.0.0.1:3\nR2_ACCESS_KEY_ID=k\nR2_SECRET_ACCESS_KEY=r2-secret\n"), "STORAGE_BUCKET=b",
+		"KEYS_CALLERS_FILE=" + file("callers", callers), "KEYS_NODES_FILE=" + file("nodes", nodes),
 	}
 }
 
@@ -244,8 +254,8 @@ func TestStoppingSendsTheLastSpans(t *testing.T) {
 
 // program is a whole backend, and what it logged.
 type program struct {
-	internal string // where it answers
-	stop     func()
+	public, internal string // where it answers
+	stop             func()
 
 	mu  sync.Mutex
 	log []map[string]any
@@ -257,11 +267,32 @@ func (p *program) leads(loop string) bool {
 	return slices.ContainsFunc(p.log, func(l map[string]any) bool { return l["msg"] == "leading" && l["loop"] == loop })
 }
 
+// wentWell: the tests say again what is answered with "our fault, try again", as callers do. So a fault that is gone the
+// second time would hide there: here every one must be a dependency's that did not answer, and a panic never is.
+func (p *program) wentWell(t *testing.T) {
+	t.Helper()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, l := range p.log {
+		msg, why := fmt.Sprint(l["msg"]), fmt.Sprint(l["error"])
+		failed := msg == "a call failed" || msg == "a worker's message failed" || msg == "a stream broke off"
+		if msg == "panic" || failed && (!noAnswer.MatchString(why) || refused.MatchString(why)) {
+			t.Errorf("%s: %s", msg, why)
+		}
+	}
+}
+
+// noAnswer: Postgres cut us off (25P04), or could not be reached in time; storage was away, as some tests want it.
+var noAnswer = regexp.MustCompile(`SQLSTATE 25P04|failed to connect|deadline exceeded|StatusCode: 503`)
+
+// refused: Postgres did answer. The password is wrong (28), or it has no connection left for us (53).
+var refused = regexp.MustCompile(`SQLSTATE (28|53)`)
+
 func start(t *testing.T, environ []string) *program {
 	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
 	r, w := io.Pipe()
-	p, at, ended := &program{}, make(chan string, 1), make(chan error, 1)
+	p, at, ended := &program{}, make(chan [2]string, 2), make(chan error, 1)
 	go func() { ended <- run(ctx, nil, environ, logging.New(w, "backend"), w); _ = w.Close() }()
 	go func() {
 		for lines := bufio.NewScanner(r); lines.Scan(); {
@@ -272,8 +303,8 @@ func start(t *testing.T, environ []string) *program {
 			p.mu.Lock()
 			p.log = append(p.log, l)
 			p.mu.Unlock()
-			if l["msg"] == "listening" && l["side"] == "internal" {
-				at <- l["address"].(string)
+			if l["msg"] == "listening" {
+				at <- [2]string{l["side"].(string), l["address"].(string)}
 			}
 		}
 	}()
@@ -283,8 +314,14 @@ func start(t *testing.T, environ []string) *program {
 			t.Error(err)
 		}
 	})
-	t.Cleanup(p.stop)
-	p.internal = <-at
+	t.Cleanup(func() { p.stop(); p.wentWell(t) })
+	for range 2 {
+		if a := <-at; a[0] == "public" {
+			p.public = a[1]
+		} else {
+			p.internal = a[1]
+		}
+	}
 	return p
 }
 
@@ -304,17 +341,23 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 		}
 	}
 	copies := []*program{start(t, environ), start(t, environ)}
+	// How long it took is said and not judged, as in internal/db/lead_test.go.
 	soon := func(within time.Duration, what string, is func() bool) {
 		t.Helper()
-		for end := time.Now().Add(within); !is(); time.Sleep(20 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatalf("not within %v: %s", within, what)
+		start := time.Now()
+		for !is() {
+			if time.Since(start) > 5*time.Minute { // 39 s were seen for a sending that usually takes one, at a load of 180
+				t.Fatalf("not within 5 minutes: %s", what)
 			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if took := time.Since(start); took > within {
+			t.Logf("SLOW: %s after %v, usually within %v", what, took.Round(time.Millisecond), within)
 		}
 	}
 	const sender = "processing.sender"
 	soon(10*time.Second, "one copy leads each loop", func() bool {
-		for _, loop := range []string{sender, "processing.reconciler", "processing.checker"} {
+		for _, loop := range []string{sender, "processing.reconciler", "processing.checker", "processing.uploads"} {
 			if !copies[0].leads(loop) && !copies[1].leads(loop) {
 				return false
 			}
@@ -341,8 +384,14 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 	store()
 	soon(2*time.Second, "it was sent", sent)
 	for _, p := range copies { // both show the same, whichever leads
-		if _, body := get(t, p.internal+"/metrics"); !strings.Contains(body, `jobs_open{state="checking"} 1`) || !strings.Contains(body, "dispatch_oldest_due_seconds 0\n") {
-			t.Errorf("/metrics does not show the job")
+		var body string
+		// When the database takes longer than 2 s these lines are left out (docs/operations.md). A wrong one never is right.
+		soon(2*time.Second, "/metrics had its answer from the database", func() bool {
+			_, body = get(t, p.internal+"/metrics")
+			return strings.Contains(body, "\njobs_open{") && strings.Contains(body, "\ndispatch_oldest_due_seconds ")
+		})
+		if !strings.Contains(body, `jobs_open{state="checking"} 1`) || !strings.Contains(body, "\ndispatch_oldest_due_seconds 0\n") {
+			t.Errorf("/metrics does not show the job: %s", regexp.MustCompile(`(?m)^(jobs_open|dispatch_oldest).*$`).FindAllString(body, -1))
 		}
 	}
 	first, second := copies[0], copies[1]
@@ -363,6 +412,10 @@ func TestTwoCopiesOfTheProgram(t *testing.T) {
 func TestRunRefuses(t *testing.T) {
 	if err := run(context.Background(), nil, nil, logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "LISTEN_PUBLIC") {
 		t.Errorf("without settings: %v", err)
+	}
+	environ := settings(t, "127.0.0.1:1", "x", "x", "x")
+	if err := run(context.Background(), nil, append(environ, "KEYS_NODES_FILE=/nowhere"), logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "/nowhere") {
+		t.Errorf("without the nodes' keys: %v", err)
 	}
 	if err := run(context.Background(), []string{"migarte"}, settings(t, "127.0.0.1:1", "x", "x", "x"), logging.Discard(), io.Discard); err == nil || !strings.Contains(err.Error(), "migarte") {
 		t.Errorf("a misspelled command: %v", err)

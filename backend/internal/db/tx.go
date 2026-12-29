@@ -75,6 +75,9 @@ func once[Q, T any](ctx context.Context, pool Beginner, bind func(DBTX) Q, f fun
 		return out, err
 	}
 	if err = ending(tx.Commit); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			cutOff.WithLabelValues("commit").Inc()
+		}
 		return out, fmt.Errorf("commit: %w", err)
 	}
 	return out, nil

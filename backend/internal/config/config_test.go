@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
@@ -13,7 +14,8 @@ import (
 var full = []string{
 	"LISTEN_PUBLIC=127.0.0.1:1", "LISTEN_INTERNAL=127.0.0.1:2",
 	"DATABASE_ADDRESS=127.0.0.1:3", "DATABASE_NAME=n", "DATABASE_USER=u ser", "DATABASE_PASSWORD_FILE=/run/pw",
-	"HATCHET_TOKEN_FILE=/run/token", "STORAGE_CREDENTIALS_FILE=/run/r2", "STORAGE_BUCKET=b", "SOMETHING_ELSE=x", "PG_PORT=our own, no library reads it",
+	"HATCHET_TOKEN_FILE=/run/token", "STORAGE_CREDENTIALS_FILE=/run/r2", "STORAGE_BUCKET=b",
+	"KEYS_CALLERS_FILE=/run/callers", "KEYS_NODES_FILE=/run/nodes", "SOMETHING_ELSE=x", "PG_PORT=our own, no library reads it",
 }
 
 func TestLoad(t *testing.T) {
@@ -27,6 +29,9 @@ func TestLoad(t *testing.T) {
 		Database: Database{Address: "127.0.0.1:3", Name: "n", User: "u ser", Password: "/run/pw", Connections: 20},
 		Hatchet:  Hatchet{Token: "/run/token", TLS: true}, // on unless somebody says otherwise
 		Storage:  Storage{CredentialsFile: "/run/r2", Bucket: "b"},
+
+		Processing: Processing{Longest: time.Hour, Largest: 1_000_000_000},
+		Keys:       Keys{Callers: "/run/callers", Nodes: "/run/nodes"},
 	}
 	if d := cmp.Diff(want, got); d != "" {
 		t.Error(d)
@@ -62,6 +67,18 @@ func TestTheInternalSideIsNeverOnEveryInterfaceByOmission(t *testing.T) {
 		if _, err := Load(append(slices.Clone(full), "LISTEN_INTERNAL="+address)); err == nil || !strings.Contains(err.Error(), "LISTEN_INTERNAL") {
 			t.Errorf("%q: %v", address, err)
 		}
+	}
+}
+
+func TestLoadRefusesWhatCannotBeMeant(t *testing.T) {
+	for _, wrong := range []string{"PROCESSING_LONGEST=0s", "PROCESSING_LARGEST=0", "STORAGE_PUBLIC=http://files.example.com"} {
+		name, _, _ := strings.Cut(wrong, "=")
+		if _, err := Load(append(slices.Clone(full), wrong)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", wrong, err)
+		}
+	}
+	if s, err := Load(append(slices.Clone(full), "STORAGE_PUBLIC=https://files.example.com", "PROCESSING_LONGEST=90m")); err != nil || s.Processing.Longest != 90*time.Minute {
+		t.Errorf("%+v, %v", s, err)
 	}
 }
 

@@ -20,10 +20,6 @@ def answer(**what):
     ANSWERS.flush()
 
 
-def ms(seconds):
-    return round(seconds * 1000)
-
-
 class Renderer:
     """from_recognition of spikes/recognition-format/recognition.py and captions_1 of examples.py, which were tested on
     real results there."""
@@ -144,6 +140,8 @@ def main():
         asked = json.loads(line)
         try:
             answer(id=asked["id"], ok=render(asked["recognition"], asked["source"]))
+        except (MemoryError, OSError):  # a trouble of this machine: it ends, and another one is asked
+            raise
         except (Exception, SystemExit) as error:  # engine1-fork exits for a Source it does not know: the others go on
             answer(id=asked["id"], error=f"{type(error).__name__}: {error}")
 

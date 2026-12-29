@@ -56,7 +56,7 @@ update processing.engine_builds set engine = $2, models = $3 where build = $1 an
 select exists (select from processing.recognitions where audio = $1 and build = $2);
 
 -- name: InsertRecognition :exec
-insert into processing.recognitions (id, audio, work, build, mode, node, key) values ($1, $2, $3, $4, $5, $6, $7);
+insert into processing.recognitions (id, audio, work, build, mode, node, key, captions) values ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: Recognition :one
 select * from processing.recognitions where id = $1;
@@ -66,7 +66,7 @@ select * from processing.renderings where id = $1;
 
 -- name: UsableRendering :one
 -- The file there is, or the one on its way.
-select id, state from processing.renderings where recognition = $1 and source = $2 and state in ('done', 'open')
+select id, state, key from processing.renderings where recognition = $1 and source = $2 and state in ('done', 'open')
 order by (state = 'done') desc, created desc
 limit 1;
 
@@ -80,3 +80,13 @@ where id = $1 and state = 'open';
 
 -- name: RenderingFailed :exec
 update processing.renderings set state = 'failed', ended = statement_timestamp(), error = $2 where id = $1 and state = 'open';
+
+-- name: RenderingJustFailed :one
+select exists (select from processing.renderings
+  where recognition = $1 and source = $2 and state = 'failed' and ended > statement_timestamp() - interval '1 minute');
+
+-- name: Files :many
+-- The newest file of each Source, with what a job shows of it.
+select distinct on (source) source, key, recitation_percent, surahs, review from processing.renderings
+where recognition = $1 and source = any(@sources::text[]) and state = 'done'
+order by source, created desc;

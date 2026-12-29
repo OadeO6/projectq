@@ -29,6 +29,7 @@ type standIn struct {
 	away      error
 	silent    bool            // it answered when it was asked, and then no more
 	refuse    map[string]bool // Dispatches
+	slow      map[string]bool // the same: nobody answers in time
 	during    func()          // while a run is being started
 	noCancel  error
 	started   []started
@@ -64,6 +65,9 @@ func (h *standIn) Start(ctx context.Context, task string, input any, priority in
 		h.during()
 	}
 	if h.silent {
+		return "", context.DeadlineExceeded
+	}
+	if h.slow[in.Dispatch] {
 		return "", context.DeadlineExceeded
 	}
 	if h.refuse[in.Dispatch] {
@@ -113,7 +117,7 @@ type bench struct {
 func newBench(t *testing.T) *bench {
 	t.Parallel()
 	pool := dbtest.New(t)
-	b := &bench{T: t, pool: pool, j: jobs.New(pool), h: &standIn{refuse: map[string]bool{}, says: map[string]state{}}}
+	b := &bench{T: t, pool: pool, j: jobs.New(pool, true), h: &standIn{refuse: map[string]bool{}, says: map[string]state{}}}
 	b.sender = NewSender(pool, b.j, nil, logging.Discard())
 	b.rec = NewReconciler(pool, b.j, nil, logging.Discard(), prometheus.NewRegistry())
 	b.sender.hatchet, b.rec.hatchet = b.h, b.h
@@ -144,7 +148,7 @@ func newJob(t *testing.T, j *jobs.Jobs, p jobs.Priority, mode string) uuid.UUID 
 	made, err := j.Create(t.Context(), jobs.Request{Product: "app", IdempotencyKey: uuid.NewString(), Mode: mode, Priority: p,
 		File: &jobs.File{Bytes: 1, Type: "audio/mp4"}, Sources: []string{"yusuf_ali"}})
 	if err == nil {
-		err = j.Uploaded(t.Context(), made.Job)
+		err = j.Uploaded(t.Context(), made.Job, "tag")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +179,7 @@ func (b *bench) state(job uuid.UUID) string {
 	return b.text(`select concat_ws(' ', state, error, retryable) from processing.jobs where id = $1`, job)
 }
 
-// waiting is for how many whole seconds the oldest Dispatch has been due.
+// waiting is for how many whole seconds the oldest Dispatch has waited to be sent.
 func (b *bench) waiting() int {
 	b.Helper()
 	s, err := b.sender.q.OldestToSend(b.Context())
@@ -286,17 +290,70 @@ func TestOneBadDispatchDoesNotHoldUpTheOthers(t *testing.T) {
 		if n == 5 {
 			break
 		}
-		if b.state(bad) != "checking" || b.waiting() != 0 {
-			t.Fatalf("after %d times: %s, due for %d s", n, b.state(bad), b.waiting())
+		b.exec(`update processing.dispatches set created = now() - interval '90 seconds' where job = $1`, bad)
+		if s := b.waiting(); b.state(bad) != "checking" || s < 90 { // the alarm hears of it, though it is not due now
+			t.Fatalf("after %d times: %s, has waited for %d s", n, b.state(bad), s)
 		}
-		if s := b.text(`select round(extract(epoch from due - now()))::text from processing.dispatches where job = $1`, bad); s != "60" && s != "59" {
-			t.Fatalf("it is due again in %s s", s)
+		if s := b.text(`select round(extract(epoch from due - last_failed))::text from processing.dispatches where job = $1`, bad); s != "60" {
+			t.Fatalf("it is due again %s s after it failed", s)
 		}
 		b.exec(`update processing.dispatches set due = now(), last_failed = last_failed - interval '1 minute' where job = $1`, bad)
 		b.job(jobs.Normal) // others keep going out
 	}
 	if got := b.state(bad); got != "failed processing_failed t" {
 		t.Errorf("after the fifth time: %s", got)
+	}
+}
+
+// A Hatchet that is short of processor time lets some through and not others.
+func TestAStartThatOnlyTakesTooLongNeverFailsAJob(t *testing.T) {
+	b := newBench(t)
+	slow := b.job(jobs.Waiting)
+	b.h.slow = map[string]bool{b.last(slow): true}
+	for n := range 8 {
+		b.job(jobs.Normal) // these go out
+		b.sender.round(t.Context())
+		b.exec(`update processing.dispatches set due = now(), last_failed = last_failed - interval '1 minute' where job = $1`, slow)
+		if got := b.state(slow); got != "checking" {
+			t.Fatalf("after %d times: %s", n+1, got)
+		}
+	}
+	b.h.slow, b.h.refuse[b.last(slow)] = nil, true
+	b.job(jobs.Normal)
+	b.sender.round(t.Context())
+	if got := b.state(slow); got != "checking" {
+		t.Fatalf("a single refusal after them: %s", got)
+	}
+	b.h.refuse = map[string]bool{}
+	b.exec(`update processing.dispatches set due = now() where job = $1`, slow)
+	b.sender.round(t.Context())
+	if n := b.text(`select count(*)::text from processing.dispatches where job = $1 and run is not null`, slow); n != "1" {
+		t.Errorf("when Hatchet has time again: %s runs", n)
+	}
+}
+
+// What the SDK takes for a trouble of Hatchet's it tries again by itself, until our time is over: we never hear that this
+// one was refused.
+func TestAStartThatIsNeverAnsweredComesToAnEnd(t *testing.T) {
+	b := newBench(t)
+	job := b.job(jobs.Waiting)
+	b.h.slow = map[string]bool{b.last(job): true}
+	b.exec(`update processing.dispatches set created = created - interval '1 hour' where job = $1`, job)
+	rounds := 0
+	for ; b.state(job) == "checking" && rounds < 20; rounds++ {
+		b.job(jobs.Normal)
+		b.sender.round(t.Context())
+		b.exec(`update processing.dispatches set due = now(), last_failed = last_failed - interval '1 minute' where job = $1`, job)
+	}
+	if got := b.state(job); got != "failed processing_failed t" || rounds != 6 { // the first says nothing yet about whose fault it is
+		t.Errorf("after an hour and %d rounds: %s", rounds, got)
+	}
+}
+
+// Without it a job waits for the round that comes every 10 s, and the tests on a slow server would not notice.
+func TestTheSenderHearsTheSignal(t *testing.T) {
+	if l := newBench(t).sender.Loop(); l.Listen != jobs.Signal {
+		t.Errorf("it listens to %q", l.Listen)
 	}
 }
 
@@ -504,13 +561,13 @@ func TestAfterOurOwnAbsenceSilenceSaysNothing(t *testing.T) {
 		b.hearing(time.Hour)
 		b.rec.last = b.rec.last.Add(-2 * time.Minute) // or our database is back, or we lead again
 		b.rec.round(t.Context())
-		b.hearing(silence - 10*time.Second)
+		b.hearing(jobs.Silence - 10*time.Second)
 		b.rec.round(t.Context())
 		if sent() != "1" || b.state(job) != "checking" {
 			t.Fatalf("Hatchet says %d: %s, and the node could not tell us that it is at work", says, b.state(job))
 		}
 	}
-	b.hearing(silence)
+	b.hearing(jobs.Silence)
 	b.rec.round(t.Context())
 	if sent() != "2" {
 		t.Error("it could have reported for 2 minutes, and nobody works on it: not sent again")

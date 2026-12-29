@@ -2,13 +2,13 @@
 
 import fcntl
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 import pytest
 
-from tests.local import ROOT, WORKER, eventually, worker_settings
+from tests.local import PATIENCE, ROOT, WORKER, eventually, worker_settings
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -32,6 +32,22 @@ def alone() -> Iterator[TextIO]:
         yield lock
 
 
+@pytest.fixture
+def start(alone: TextIO) -> Iterator[Callable[..., Any]]:
+    """Starts nodes that the running backend knows (tests/test_path.py, `node`), and ends them whatever happens."""
+    from tests.test_path import node  # not above: pytest looks into this file before it can explain that one's failures
+
+    made: list[Any] = []
+
+    def started(name: str, folder: Path, **more: Any) -> Any:
+        made.append(node(name, folder, **more))
+        return made[-1]
+
+    yield started
+    for one in reversed(made):
+        one.end()
+
+
 @pytest.fixture(scope="session")
 def worker(alone: TextIO, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     """A worker that is connected, with the workers' token, by its log."""
@@ -46,7 +62,8 @@ def worker(alone: TextIO, tmp_path_factory: pytest.TempPathFactory) -> Iterator[
     finally:
         process.terminate()
         try:
-            process.wait(20)
+            process.wait(20 * PATIENCE)
         except subprocess.TimeoutExpired:
             process.kill()
+            process.wait()
         print(log.read_text())  # pytest shows it when a test failed

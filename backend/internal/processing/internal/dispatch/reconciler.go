@@ -17,8 +17,7 @@ import (
 
 const (
 	lookEvery = 15 * time.Second
-	silence   = 2 * time.Minute // after which nobody works on an Attempt any more: the queries say it too
-	gap       = time.Minute     // without a round of ours: the database was away, or another copy led, or none
+	gap       = time.Minute // without a round of ours: the database was away, or another copy led, or none
 )
 
 // Reconciler looks after the runs that were started. A run id means sent, not done: Hatchet can take a run and lose it,
@@ -52,7 +51,7 @@ func (r *Reconciler) round(ctx context.Context) db.Next {
 	if begin.Sub(r.last) > gap {
 		r.since = begin
 	}
-	err := r.look(ctx, begin.Sub(r.since) < silence)
+	err := r.look(ctx, begin.Sub(r.since) < jobs.Silence)
 	r.last = time.Now()
 	if err != nil && !r.failing && ctx.Err() == nil {
 		r.log.WarnContext(ctx, "cannot look after the runs", "error", err)
@@ -65,7 +64,7 @@ func (r *Reconciler) round(ctx context.Context) db.Next {
 // of the others is asked for by itself before anything is concluded. An error ends the round, and the next one goes on
 // behind what brought it: so one that can never be asked about keeps nobody else from it.
 func (r *Reconciler) look(ctx context.Context, deaf bool) error {
-	if err := limited(ctx, checkLimit, r.hatchet.CheckEngine); err != nil {
+	if err := limited(ctx, callLimit, r.hatchet.CheckEngine); err != nil {
 		return err
 	}
 	for {

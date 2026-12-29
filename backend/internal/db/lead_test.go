@@ -27,14 +27,19 @@ func copies(t *testing.T, pool *pgxpool.Pool, n int, loop func(copy int) db.Loop
 	return func(i int) { stops[i]() }
 }
 
+// soon waits until it is so. How long that took is said and not judged: it says more about the machine than about us. What
+// does not happen in twenty times the time does not happen.
 func soon(t *testing.T, within time.Duration, what string, is func() bool) time.Duration {
 	t.Helper()
 	start := time.Now()
 	for !is() {
-		if time.Since(start) > within {
-			t.Fatalf("not within %v: %s", within, what)
+		if time.Since(start) > 20*within {
+			t.Fatalf("not within %v: %s", 20*within, what)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	if took := time.Since(start); took > within {
+		t.Logf("SLOW: %s after %v, usually within %v", what, took.Round(time.Millisecond), within)
 	}
 	return time.Since(start)
 }

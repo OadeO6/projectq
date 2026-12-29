@@ -263,7 +263,7 @@ func (c *Client) CheckEngine(ctx context.Context) error {
 		first, cancel := part(ctx)
 		defer cancel()
 		err := c.now.Load().check(first)
-		if away(err) {
+		if away(err) && ctx.Err() == nil { // no time left, perhaps from waiting for the lock: that says nothing about Hatchet
 			c.lost = c.reach(ctx) != nil // where a connection of our own gets through, the SDK's will by itself
 		}
 		return err

@@ -15,13 +15,14 @@ import (
 const atWork = `-- name: AtWork :one
 select exists (
   select from processing.attempts a join processing.dispatches d on d.id = a.dispatch
-  where a.ended is null and ($1::boolean or a.heard > statement_timestamp() - interval '2 minutes')
-    and (d.id = $2 or d.stopped is not null
-      and (d.job = $3 or d.work = $4 or d.rendering = $5)))
+  where a.ended is null and ($1::boolean or a.heard > statement_timestamp() - make_interval(secs => $2::float8))
+    and (d.id = $3 or d.stopped is not null
+      and (d.job = $4 or d.work = $5 or d.rendering = $6)))
 `
 
 type AtWorkParams struct {
 	Deaf      bool
+	Silence   float64
 	ID        uuid.UUID
 	Job       *uuid.UUID
 	Work      *uuid.UUID
@@ -29,10 +30,11 @@ type AtWorkParams struct {
 }
 
 // Is a node working on what this Dispatch is for? On this one, or on one that was replaced because its node was silent, and
-// the node is back. It reports at least every 30 s. deaf: no report could reach us, so silence says nothing.
+// the node is back. silence: seconds. deaf: no report could reach us, so silence says nothing.
 func (q *Queries) AtWork(ctx context.Context, arg AtWorkParams) (bool, error) {
 	row := q.db.QueryRow(ctx, atWork,
 		arg.Deaf,
+		arg.Silence,
 		arg.ID,
 		arg.Job,
 		arg.Work,
@@ -88,11 +90,13 @@ func (q *Queries) LastFailure(ctx context.Context, arg LastFailureParams) (Attem
 }
 
 const oldestToSend = `-- name: OldestToSend :one
-select coalesce(extract(epoch from statement_timestamp() - min(due)), 0)::float8 from processing.dispatches
-where run is null and stopped is null and due <= statement_timestamp()
+select coalesce(extract(epoch from statement_timestamp() - min(case when last_failed is null then due else least(due, created) end)), 0)::float8
+from processing.dispatches
+where run is null and stopped is null and (due <= statement_timestamp() or last_failed is not null)
 `
 
-// For how many seconds the oldest Dispatch that is to be sent has been due; 0 when there is none.
+// For how many seconds the oldest Dispatch that is to be sent has waited for it, 0 when there is none. One whose start has
+// failed counts from when it was made, also between two tries: each failure moves due on, and it would never look late.
 func (q *Queries) OldestToSend(ctx context.Context) (float64, error) {
 	row := q.db.QueryRow(ctx, oldestToSend)
 	var column_1 float64
@@ -177,19 +181,21 @@ func (q *Queries) Sent(ctx context.Context, arg SentParams) (int64, error) {
 
 const startFailed = `-- name: StartFailed :one
 update processing.dispatches set last_failed = statement_timestamp(),
-  failed_starts = failed_starts + case when $1::boolean then 1 else 0 end,
+  failed_starts = failed_starts + case when $1::boolean
+    and ($2::boolean or created < statement_timestamp() - interval '1 hour') then 1 else 0 end,
   due = case when $1::boolean then statement_timestamp() + interval '1 minute' else due end
-where id = $2
+where id = $3
 returning failed_starts
 `
 
 type StartFailedParams struct {
 	ItsOwnFault bool
+	Answered    bool
 	ID          uuid.UUID
 }
 
 func (q *Queries) StartFailed(ctx context.Context, arg StartFailedParams) (int32, error) {
-	row := q.db.QueryRow(ctx, startFailed, arg.ItsOwnFault, arg.ID)
+	row := q.db.QueryRow(ctx, startFailed, arg.ItsOwnFault, arg.Answered, arg.ID)
 	var failed_starts int32
 	err := row.Scan(&failed_starts)
 	return failed_starts, err

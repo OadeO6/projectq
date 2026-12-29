@@ -278,7 +278,7 @@ type CaptionFileFormat string
 
 // CaptionsOutput Everything after sources is present once the state is completed.
 type CaptionsOutput struct {
-	// Files The caption file of each Source, by its id. A file never changes under its address.
+	// Files The address of each Source's caption file, by its id. The file never changes. Until a CDN stands in front of the files the address works for a day: read the job again, or get the captions, for a new one.
 	Files  *map[string]string `json:"files,omitempty"`
 	MadeBy *MadeBy            `json:"made_by,omitempty"`
 
@@ -393,13 +393,13 @@ type Job struct {
 	State JobState `json:"state"`
 	Times JobTimes `json:"times"`
 
-	// Upload Where the file goes. Present while the job waits for it.
+	// Upload Where the file goes. Present while the job waits for it and the address still works: an hour from its creation. Putting the file twice is harmless.
 	Upload *UploadAddress `json:"upload,omitempty"`
 }
 
 // JobRequest Exactly one of file (to be uploaded) and audio (an Audio we already have); neither is refused too. A field we do not know is refused: a misspelled option must not be ignored.
 type JobRequest struct {
-	// AllowOtherMode Run it on the other mode when the chosen one cannot serve.
+	// AllowOtherMode Run it on the other mode when the chosen one cannot serve. Without it, a mode that nobody serves is refused (mode_unavailable).
 	AllowOtherMode *bool `json:"allow_other_mode,omitempty"`
 
 	// Audio Sorts by time.
@@ -542,7 +542,7 @@ type SurahRecited struct {
 // Time UTC, always with milliseconds and Z.
 type Time = string
 
-// UploadAddress Where the file goes. Present while the job waits for it.
+// UploadAddress Where the file goes. Present while the job waits for it and the address still works: an hour from its creation. Putting the file twice is harmless.
 type UploadAddress struct {
 	// Expires UTC, always with milliseconds and Z.
 	Expires Time `json:"expires"`

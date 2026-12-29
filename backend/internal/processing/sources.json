@@ -1,0 +1,19 @@
+{
+  "main": "yusuf_ali",
+  "sources": [
+    {
+      "id": "yusuf_ali",
+      "language": "en",
+      "direction": "ltr",
+      "translator": "Abdullah Yusuf Ali",
+      "credit": "Translation: Abdullah Yusuf Ali, The Holy Quran: Text, Translation and Commentary (1934)."
+    },
+    {
+      "id": "pickthall",
+      "language": "en",
+      "direction": "ltr",
+      "translator": "Mohammed Marmaduke William Pickthall",
+      "credit": "Translation: Mohammed Marmaduke William Pickthall, The Meaning of the Glorious Koran (1930)."
+    }
+  ]
+}

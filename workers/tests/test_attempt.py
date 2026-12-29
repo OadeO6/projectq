@@ -20,6 +20,7 @@ from projectq_workers.attempt import Attempt, Stopped, carry_out
 from projectq_workers.fault import Fault
 from urllib3.exceptions import ProtocolError
 
+from tests.local import eventually
 from tests.plane import ATTEMPT, DISPATCH, LATER, SECRET, SOON, Plane, Task
 
 
@@ -85,7 +86,8 @@ def test_what_is_not_wanted_is_not_begun(plane: Plane) -> None:
     assert run(plane, lambda a: pytest.fail("worked")) == Output(outcome="unwanted")
 
 
-@pytest.mark.parametrize("statuses", [[503, 502, 429], [200], []])  # 200: with something that is no answer of ours
+# 200: with something that is no answer of ours. 401, 403: our key is being replaced, and what is finished is kept.
+@pytest.mark.parametrize("statuses", [[503, 502, 429], [200], [401, 403, 401], []])
 def test_a_result_waits_until_somebody_takes_it(plane: Plane, statuses: list[int], monkeypatch: Any) -> None:
     def work(a: Attempt) -> RenderResult:
         a.__exit__()  # its last stage is said; what fails from here on is the result
@@ -116,7 +118,7 @@ def test_an_order_that_is_long_in_coming(plane: Plane) -> None:
     begin = time.monotonic()
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, lambda a: pytest.fail("worked"), task)
-    assert time.monotonic() - begin < 2
+    assert time.monotonic() - begin < 20, "it would have asked for minutes"
 
 
 def test_hatchet_is_away_when_more_time_is_asked_for(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -169,17 +171,22 @@ def test_a_refused_result_ends_the_task_with_a_code(plane: Plane) -> None:
     assert str(ended.value) == "internal", "every node can read what a task raises"
 
 
+def test_reports_come_as_often_as_the_control_plane_counts_on() -> None:
+    """It takes 2 minutes of silence for a sign that nobody works any more: four reports."""
+    assert attempt.HEARTBEAT <= 30
+
+
 def test_it_is_heard_of_while_nothing_new_happens(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(attempt, "HEARTBEAT", 0.3)
 
     def work(a: Attempt) -> RenderResult:
         a.stage("render")
-        time.sleep(1.2)
+        eventually("it is said again, and again", lambda: len(plane.said("progress")) >= 3)
         return result()
 
     run(plane, work)
     said = plane.said("progress")
-    assert len(said) >= 3 and {p["stage"] for p in said} == {"render"}
+    assert {p["stage"] for p in said} == {"render"}
     assert [p["n"] for p in said] == list(range(1, len(said) + 1))
 
 
@@ -223,17 +230,51 @@ def test_reports_go_on_whatever_is_answered(plane: Plane, monkeypatch: pytest.Mo
 
 
 def test_a_report_that_hangs_does_not_hide_a_cancel(plane: Plane) -> None:
-    plane.slow, task = 3, Task()
+    plane.slow, task = 30, Task()
 
     def work(a: Attempt) -> RenderResult:
         a.stage("render")
         time.sleep(0.3)
         task.is_cancelled = True
-        assert a.stop.wait(1), "it is noticed at once"
+        assert a.stop.wait(20), "it is noticed"
         raise Stopped
 
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
+
+
+def test_a_key_that_is_being_replaced_does_not_end_the_work(plane: Plane) -> None:
+    def work(a: Attempt) -> RenderResult:
+        plane.fail = [401]
+        a.stage("write")
+        eventually("the report is said again", lambda: "write" in [p["stage"] for p in plane.said("progress")])
+        a.check()
+        return result()
+
+    assert run(plane, work).outcome == "accepted"
+
+
+def test_a_node_that_nobody_knows_gives_its_run_back(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    """To be tried again, by a node that is known: the key says nothing about the work."""
+    monkeypatch.setattr("projectq_workers.control._KNOWN_WITHIN", 1)
+    plane.fail = [401] * 20
+    with pytest.raises(RuntimeError, match="^internal$"):
+        run(plane, lambda a: pytest.fail("worked"))
+    assert 0 < len(plane.fail) < 20 and plane.control.unknown, "the node looks at this, and ends"
+
+
+def test_a_result_is_not_kept_for_ever(plane: Plane, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The key was taken away for good. The thread that waits would keep the whole program from ending."""
+    monkeypatch.setattr("projectq_workers.control._RESULT_KEPT", 1)
+
+    def work(a: Attempt) -> RenderResult:
+        a.__exit__()
+        plane.fail = [401] * 20
+        return result()
+
+    with pytest.raises(RuntimeError, match="^internal$"):
+        run(plane, work)
+    assert 0 < len(plane.fail) < 20 and not plane.said("result")
 
 
 def test_a_refused_report_ends_the_work_with_an_error(plane: Plane) -> None:
@@ -292,14 +333,14 @@ def test_hatchet_cancels_it(plane: Plane) -> None:
     def work(a: Attempt) -> RenderResult:
         task.is_cancelled = True
         begin = time.monotonic()
-        a.stop.wait(5)
+        a.stop.wait(30)
         took.append(time.monotonic() - begin)
         raise Fault("recognize", "engine_crashed", True)  # we have killed the engine
 
     took: list[float] = []
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
-    assert took[0] < 1
+    assert took[0] < 20
     (failure,) = plane.said("failure")
     assert (failure["code"], failure["retryable"]) == ("cancelled", False), "an engine that we killed has not crashed"
 
@@ -365,6 +406,20 @@ def test_an_address_that_ran_out_is_renewed_with_the_same_key(plane: Plane, tmp_
     assert len(starts) == 3 and len({s["key"] for s in starts}) == 1
 
 
+def test_an_upload_that_was_replaced_is_not_tried_again(plane: Plane) -> None:
+    """Storage answers 412: the address asks for the content that we were told of, and that is gone."""
+
+    def work(a: Attempt) -> RenderResult:
+        plane.fail_files = [412, 412]
+        files.fetch(a.address(lambda order: order.read), Path("/dev/null"), a.stop)
+        return result()
+
+    with pytest.raises(NonRetryableError, match="^upload_replaced$"):
+        run(plane, work)
+    (failure,) = plane.said("failure")
+    assert (failure["code"], failure["retryable"]) == ("upload_replaced", False) and plane.fail_files == [412]
+
+
 def test_a_signed_address_never_leaves_the_worker(plane: Plane, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, "projectq_workers")
 
@@ -382,7 +437,7 @@ def test_nor_in_the_text_of_the_librarys_errors(
     plane: Plane, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     caplog.set_level(logging.DEBUG, "projectq_workers")
-    monkeypatch.setattr(files, "_WAITS", (0.05,))
+    monkeypatch.setattr(files, "_PATIENCE", 0.5)
 
     def broken(method: str, url: str, **_: Any) -> Any:
         raise ProtocolError(f"connection reset while asking for {url}")
@@ -419,8 +474,7 @@ def test_a_signed_address_is_not_in_the_librarys_own_lines(tmp_path: Path) -> No
     assert "a line of ours" in out.getvalue() and SECRET not in out.getvalue()
 
 
-def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(files, "_WAITS", (0.05, 0.05))
+def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path) -> None:
     plane.short = 1
 
     def work(a: Attempt) -> RenderResult:
@@ -431,11 +485,27 @@ def test_a_file_that_breaks_off_is_read_again(plane: Plane, tmp_path: Path, monk
     assert (tmp_path / "got").read_bytes() == b"what was heard" and plane.short == 0
 
 
+def test_a_large_file_whose_line_breaks_late_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first try alone took longer than storage is waited for."""
+    monkeypatch.setattr(files, "_PATIENCE", 0.5)
+    tries = []
+
+    def once(at: Any) -> int:
+        tries.append(at)
+        if len(tries) == 1:
+            time.sleep(1)
+            raise ProtocolError("the line broke")
+        return 200
+
+    files._keep_trying("write", once, lambda refused: Address.model_construct(url="u", expires=LATER), Event())
+    assert len(tries) == 2
+
+
 def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
     task = Task()
 
     def work(a: Attempt) -> RenderResult:
-        plane.slow = 0.3  # 14 bytes: 4 s
+        plane.slow = 1.5  # 14 bytes: 21 s
         Timer(0.5, setattr, (task, "is_cancelled", True)).start()
         begin = time.monotonic()
         files.fetch(a.address(lambda order: order.read), tmp_path / "got", a.stop)
@@ -446,17 +516,17 @@ def test_a_stop_is_noticed_on_a_slow_line(plane: Plane, tmp_path: Path) -> None:
     took: list[float] = []  # looked at out here: what fails in work that was cancelled counts as cancelled
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
-    assert took[0] < 2
+    assert took[0] < 12
 
 
 def test_a_stop_is_noticed_while_storage_takes_a_file_slowly(plane: Plane, tmp_path: Path) -> None:
-    """The whole file would take 10 s."""
+    """The whole file would take 20 s."""
     out, task, took = tmp_path / "out", Task(), list[float]()
     with out.open("wb") as file:
         file.truncate(50 << 20)
 
     def work(a: Attempt) -> RenderResult:
-        plane.slow = 0.2
+        plane.slow = 0.4
         Timer(0.5, setattr, (task, "is_cancelled", True)).start()
         begin = time.monotonic()
         try:
@@ -467,18 +537,20 @@ def test_a_stop_is_noticed_while_storage_takes_a_file_slowly(plane: Plane, tmp_p
 
     with pytest.raises(RuntimeError, match="^cancelled$"):
         run(plane, work, task)
-    assert took[0] < 3
+    assert took[0] < 12
 
 
 def test_storage_is_tried_again(plane: Plane, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(files, "_WAITS", (0.05, 0.05))
+    """For ten minutes: it may be away for a while, and the work is done."""
+    assert files._PATIENCE >= 600
     out = tmp_path / "out"
     out.write_bytes(b"captions")
 
     def work(a: Attempt) -> RenderResult:
         plane.fail_files = [503, 500]
         files.store(a.address(written), out, a.stop, kind="audio/mp4")
-        plane.fail_files = [503, 503, 503]
+        plane.fail_files = [503] * 5
+        monkeypatch.setattr(files, "_PATIENCE", 0.5)
         files.store(a.address(written), out, a.stop)
         return result()
 

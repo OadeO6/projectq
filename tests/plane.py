@@ -28,6 +28,7 @@ class Plane:
         self.wanted = True
         self.ours = ""  # how the Dispatches of this test end: others are not wanted, as with the real control plane
         self.fail: list[int] = []  # the next answers of the control plane, instead of 200
+        self.code = "unknown_attempt"  # what they say
         self.fail_files: list[int] = []
         self.slow = 0.0  # seconds before each answer to a report, and before each byte of a file
         self.short = 0  # so many files break off in the middle
@@ -54,7 +55,7 @@ class Plane:
                 body = self._body()
                 if plane.fail:
                     status = plane.fail.pop(0)
-                    error = {"error": {"code": "unknown_attempt", "message": "never heard of it", "retryable": False}}
+                    error = {"error": {"code": plane.code, "message": "never heard of it", "retryable": False}}
                     return self._say(status, json.dumps(error).encode())
                 if self.path.endswith("/progress"):
                     time.sleep(plane.slow)

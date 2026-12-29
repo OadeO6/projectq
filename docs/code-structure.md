@@ -58,26 +58,28 @@ backend/
   cmd/qctl/         an operator's command line, when one is needed (e.g. mark a build replaced)
   internal/
     processing/     module: Audio, Uploads, Jobs, Work, Recognitions, Renderings (the control plane)
-      service.go    what other modules and the entry points may call
+      service.go    what other modules and the entry points may call; callers.go for the API, nodes.go for the workers
       internal/     invisible outside processing/
         jobs/         every change to uploads, jobs, Work, Recognitions, Renderings and Dispatches: the rules of data-model.md
         queries/      the SQL of this module, and the Go code sqlc makes of it
+        uploads/      notices that a job's file has arrived, and ends jobs whose file never came
         dispatch/     sending to Hatchet, the reconciler, the GPU spending cap
         checker/      the checks of operations.md
     httpapi/        the public HTTP API: chi routes generated from the contract, middleware; each module mounts its own group
     apidocs/        the page that shows what the backend answers now: /docs on the internal side (api.md)
-    nodeapi/        HTTP for workers: progress, results
+    nodeapi/        HTTP for workers: orders, progress, results
+    keys/           who is calling: the lists of keys, for callers and for nodes
     contract/       what is exchanged with the workers: tasks, reports, the Recognition; read against the schemas
     health/         /healthz and /readyz (operations.md)
     alerts/         where alerts go
     store/          object storage: keys and signed addresses
     db/             the pool, transactions, migrations, the leader lock
     tracing/  metrics/   set up once; each package makes its own spans and registers its own metrics (operations.md)
-    config/  logging/  fault/  dbtest/ (a database of its own for each test)
+    config/  logging/  fault/  dbtest/ (a database of its own for each test)  jsontest/
   (later) internal/accounts/, internal/videos/, internal/feed/, ...: each shaped like processing/
 ```
 
-The exact folders follow the code; these are the expected ones. Uploads and Renderings were planned as packages of their own; they are not, because one move changes several of them in one transaction: a finished Rendering completes jobs, a prepared upload starts Work.
+The exact folders follow the code; these are the expected ones. The rules of Uploads and Renderings were planned as packages of their own; they are in `jobs/`, because one move changes several of them in one transaction: a finished Rendering completes jobs, a prepared upload starts Work. `uploads/` only looks into storage, and then calls `jobs/`.
 
 **Modules.**
 - A module exports one service; its insides sit in its own `internal/`, which Go forbids other modules to import.

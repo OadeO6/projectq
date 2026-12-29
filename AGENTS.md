@@ -14,6 +14,7 @@ Then, when the work touches it:
 - `docs/adr/README.md`: why a choice was made, before questioning or changing it.
 - `docs/code-structure.md`: before writing, moving or reviewing code, or adding a folder.
 - `plans/README.md`: before starting the next piece of the build, and when one is done.
+- `plans/later.md`: before postponing anything (it says what may not be), and at the end of each milestone.
 - `docs/recognition-format.md`: before writing or reading a result, or changing what a caption file contains.
 - `docs/data-model.md`: before touching what is stored, reused, shared or cancelled.
 - `docs/api.md`: before touching what a caller sends or gets back.
@@ -53,7 +54,7 @@ Done means: a new agent reading only these files would reach your conclusion and
 ## Commands
 
 - `make up`: our Postgres, Hatchet, a trace receiver and the backend, on 127.0.0.1. Ends when everything the backend needs answers, and prints the addresses, among them the backend's docs page and the one where traces are shown (Jaeger). Safe to run again: it rebuilds the backend and keeps the data.
-- `make check`: every test and lint, about 25 s once built (the first time it builds tools). It needs `make up`, again after a change to the backend: the tests across parts talk to the running one, and refuse one older than the code. Nothing is good to go while it is red.
+- `make check`: every test and lint, about 5 minutes when this server is busy (measured 2026-12-27; longer the first time, when it builds tools): run it in the background. It needs `make up`, again after a change to the backend: the tests across parts talk to the running one, and refuse one older than the code. Nothing is good to go while it is red.
 - `make generate`: after changing `packages/contracts/openapi/api.json`. How to change any contract: `packages/contracts/README.md`.
 - `make down` stops the setup and keeps its data; `make reset` deletes its data and secrets.
 - **Each git worktree has a setup of its own.** The first time in another worktree: `make up SLOT=1` (0 to 4; ports 18100 + 20 × the slot).
@@ -63,6 +64,6 @@ Done means: a new agent reading only these files would reach your conclusion and
 
 - The machine is shared: other projects' containers and processes run on it. Stop only what you started, by name or id; bind ports to localhost; check `vmstat` before trusting a timing.
 - Secrets stay in ignored `.env` files.
-- **Every part of the work is reviewed by a subagent before it counts as done** (R38). Give a fresh subagent the change, the docs it must follow, and what done means for that part. It checks correctness against the design and the requirements, the standards of `docs/code-structure.md` and decision 0016, whether the tests prove what they claim, security, and simplicity. Fix what it finds and review again until nothing real is left; say in your report what the review found. The `code-review` skill reviews along two axes at once, the standards and the spec.
+- **Every part of the work is reviewed by a subagent before it counts as done** (R38). Give a fresh subagent the change, the docs it must follow, and what done means for that part. It checks correctness against the design and the requirements, the standards of `docs/code-structure.md` and decision 0016, whether the tests prove what they claim, security, simplicity, and whether any rule, conversion or check is written twice, across modules and across Go and Python (the contract types in both languages are the one intended exception: the shared schemas hold them together). Fix what it finds and review again until nothing real is left; say in your report what the review found. The `code-review` skill reviews along two axes at once, the standards and the spec.
 - Commit locally at the end of each design step, with explicit paths (the owner wants everything "locked into file"). Push only when asked.
 - At the end of a session, update `docs/status.md`: replace what is no longer true instead of adding below it.

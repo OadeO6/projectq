@@ -20,7 +20,7 @@ from projectq_contracts.tasks import Output
 from pydantic import BaseModel
 
 from projectq_workers.about import about
-from projectq_workers.control import Away, Control, Refused
+from projectq_workers.control import ONE_QUESTION, Away, Control, Refused
 from projectq_workers.fault import Fault
 from projectq_workers.logs import now
 
@@ -32,7 +32,6 @@ _LOOK = 0.1  # how soon a cancel is noticed
 _PAUSE = 2.0  # before a report is said again
 _RENEW = 60.0  # an address that lives for less than this is not begun with
 _AFTER_US = 60.0  # Hatchet's limit comes so much later than ours
-_ONE_QUESTION = 40.0  # the longest that one question to the control plane takes (control.py)
 
 Given = PrepareOrder | RecognizeOrder | RenderOrder
 
@@ -88,6 +87,10 @@ class Attempt:
             self._n += 1
             self.now = name
             self._to_say.append(Progress(n=self._n, at=now(), stage=name, part=part))
+
+    def within(self, seconds: float) -> None:
+        """From here on the work may take so long, and never longer than it was allowed at first."""
+        self._end = min(self._end, time.monotonic() + seconds)
 
     def check(self) -> None:
         if self.stop.is_set():
@@ -213,7 +216,7 @@ def _carry_out(
 
     def meanwhile(wait: float) -> None:
         """Nobody gives the order: the run waits here, and Hatchet does not count it as a try that failed."""
-        _more_time(task, wait + _ONE_QUESTION)
+        _more_time(task, wait + ONE_QUESTION)
         end = time.monotonic() + wait
         while time.monotonic() < end:
             if task.is_cancelled:

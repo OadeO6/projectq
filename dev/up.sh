@@ -60,8 +60,25 @@ token HATCHET_CONTROL_TOKEN control runs:trigger,runs:read,runs:manage # manage:
 token HATCHET_WORKER_TOKEN workers worker
 set -a; . "$ENV"; set +a
 
+# The key of the API, and one for each node that this machine may run: who may call us (backend/internal/keys).
+if [ -z "${API_KEY:-}" ]; then
+  echo "API_KEY=pq_dev_$(openssl rand -hex 16)" >> "$ENV"
+  set -a; . "$ENV"; set +a
+fi
+NODES="light-1 light-2 cpu-1 cpu-2"
+listed() { printf '%s %s\n' "$1" "$(printf '%s' "$2" | sha256sum | cut -d' ' -f1)"; } # a name and its key, as the backend reads them
+
 # The backend's settings, as environment variables; the secrets as files (backend/internal/config/config.go).
 (umask 077; mkdir -p "$RUN/secrets"
+printf '%s' "$API_KEY" > "$RUN/secrets/api_key"
+listed dev "$API_KEY" > "$RUN/secrets/callers.new"
+for node in $NODES; do
+  [ -s "$RUN/secrets/node_$node" ] || openssl rand -hex 32 | tr -d '\n' > "$RUN/secrets/node_$node"
+  listed "$node" "$(cat "$RUN/secrets/node_$node")"
+done > "$RUN/secrets/nodes.new"
+# In one step each: the backend that still runs reads them at every request, and must never see half a list.
+mv "$RUN/secrets/callers.new" "$RUN/secrets/callers"
+mv "$RUN/secrets/nodes.new" "$RUN/secrets/nodes"
 printf '%s' "$DATABASE_PASSWORD" > "$RUN/secrets/database_password"
 printf '%s' "$HATCHET_CONTROL_TOKEN" > "$RUN/secrets/hatchet_control_token"
 printf '%s' "$HATCHET_WORKER_TOKEN" > "$RUN/secrets/hatchet_worker_token")
@@ -78,6 +95,8 @@ HATCHET_TLS=false
 STORAGE_CREDENTIALS_FILE=$HOME/.env.r2
 STORAGE_BUCKET=projectq-dev
 TRACES_ENDPOINT=http://127.0.0.1:$TRACES_PORT/v1/traces
+KEYS_CALLERS_FILE=$PWD/$RUN/secrets/callers
+KEYS_NODES_FILE=$PWD/$RUN/secrets/nodes
 EOF
 
 # The backend runs here and not in a container: the R2 credentials file is replaced when the owner rotates it (R33), and
@@ -103,7 +122,7 @@ done
 cat "$RUN/readyz.json"; echo
 curl -sf -o /dev/null "http://127.0.0.1:$INTERNAL_PORT/readyz" || { echo "not ready after a minute: see $RUN/backend.log" >&2; exit 1; }
 cat <<EOF
-API          http://127.0.0.1:$PUBLIC_PORT/healthz
+API          http://127.0.0.1:$PUBLIC_PORT/v1/   (its key: $RUN/secrets/api_key)
 Docs         http://127.0.0.1:$INTERNAL_PORT/docs/
 Internal     http://127.0.0.1:$INTERNAL_PORT/readyz and /metrics
 Traces       http://127.0.0.1:$TRACES_UI_PORT

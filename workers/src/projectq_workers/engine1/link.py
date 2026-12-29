@@ -1,32 +1,49 @@
-"""Our side of engine1-fork: its processes, started, asked, killed and started again."""
+"""Our side of engine1-fork: how its processes are started and what is asked of them. How they are kept is kept.py."""
 
-import itertools
 import json
 import logging
 import os
-import queue
-import subprocess
+import signal
 import time
-from collections import deque
-from collections.abc import Callable
 from pathlib import Path
-from threading import Event, Lock, Thread
-from typing import Any
+from threading import Event
 
 from projectq_contracts.recognition import Recognition
 
 from projectq_workers.attempt import Stopped
 from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
-from projectq_workers.processes import Process, begin, kill
+from projectq_workers.kept import Died, Kept, Said
+from projectq_workers.node import NodeSettings
+from projectq_workers.processes import Process, begin
 
 log = logging.getLogger(__name__)
 
 _INSIDE = str(Path(__file__).with_name("inside.py"))
-_POLL = 0.1  # how soon a stop is noticed
-GONE = 300.0
-"""Seconds after which an engine that is not loaded does not come back. It takes 70 to 90, also after every cancel."""
-Said = dict[str, Any]
+LOADING = 3600.0
+"""Seconds after which an engine that still loads counts as gone. Nothing is stopped then, and if it loads after all,
+that is forgotten: its worker ends kept.GONE later, and the next one would begin from nothing. It takes 70 s on a quiet
+server, and took 1391 on a starved one (2026-12-28)."""
+ROOM, AGAIN = 600.0, 30.0
+"""Seconds in which a recording for which too little memory is free is asked again, and how often. engine1-fork says so
+before it listens: given back at once, its three tries would be over in a moment, and so would those of all that waits
+behind it. It is part of the time for listening (cpu.listening)."""
+RENDERER_LOADING = 200.0
+"""The same for the renderer: 4 on a quiet server, 158 the slowest seen, at a load of 144. With kept.GONE and
+kept.LONGER it stays within the time that rendering may take (light.py). So one that hangs costs each run that waits for
+it one try, not three."""
+
+
+class Engine1Settings(NodeSettings):
+    """For the workers that have engine1-fork in them, until the engine package takes its place (M3)."""
+
+    engine1_root: Path
+    """engine1-fork at one commit, named in its file COMMIT."""
+    engine1_python: str = "/usr/bin/python3"
+    quran: Path = Path("data/quran/tanzil-uthmani-1.1.txt")
+
+    def engine1(self) -> "Engine1":
+        return Engine1(self.engine1_root, self.engine1_python, self.quran)
 
 
 class Engine1:
@@ -48,142 +65,6 @@ class Engine1:
         return begin([self.python, *arguments], self._environment, self.root)
 
 
-def _close(process: Process) -> None:
-    for pipe in (process.stdin, process.stdout, process.stderr):
-        if pipe is not None:
-            try:
-                pipe.close()
-            except OSError:  # a question that never got through
-                pass
-
-
-class Died(Exception):
-    """The process ended in the middle of a question."""
-
-
-class Kept:
-    """A process that stays, loaded, and answers one question at a time. One thread owns it for as long as the node
-    lives: it starts it, reads it, and starts it again when it has ended or was killed.
-
-    Each question has a number, and only what carries that number is its answer: an engine also prints other things, and
-    the answer to one question must never be taken for that to the next."""
-
-    def __init__(self, name: str, begin: Callable[[], Process], ready: Callable[[Said], bool]) -> None:
-        self.name, self._begin, self._is_ready = name, begin, ready
-        self._process: Process | None = None
-        self._said: queue.Queue[Said | None] = queue.Queue()  # None: it has ended
-        self._ready, self._asking, self._numbers = Event(), Lock(), itertools.count(1)
-        self._pause = 1.0  # before the next start, when the last one came to nothing
-        Thread(target=self._keep, name=name, daemon=True).start()
-
-    def loaded(self) -> bool:
-        return self._ready.is_set()
-
-    def wait(self, stop: Event) -> None:
-        end = time.monotonic() + GONE
-        while not self._ready.wait(_POLL):
-            if stop.is_set():
-                raise Stopped
-            if time.monotonic() > end:
-                raise Fault("load", "internal", True, f"{self.name} does not load")
-
-    def ask(self, question: Said, stop: Event) -> Said:
-        """What it answers. A stop kills it, and it is loaded again at once, for whoever comes next."""
-        while not self._asking.acquire(timeout=_POLL):
-            if stop.is_set():
-                raise Stopped
-        try:
-            return self._ask(question | {"id": next(self._numbers)}, stop)
-        finally:
-            self._asking.release()
-
-    def _ask(self, question: Said, stop: Event) -> Said:
-        self.wait(stop)
-        process = self._process
-        assert process is not None and process.stdin is not None
-        while not self._said.empty():  # what an earlier question left behind
-            self._said.get_nowait()
-        try:
-            process.stdin.write(json.dumps(question) + "\n")
-            process.stdin.flush()
-        except (OSError, ValueError):  # it ended just now, and its pipe is closed
-            raise Died from None
-        while True:
-            if stop.is_set():
-                self._ready.clear()
-                kill(process)
-                raise Stopped
-            try:
-                said = self._said.get(timeout=_POLL)
-            except queue.Empty:
-                continue
-            if said is None:
-                raise Died
-            if said.get("id") == question["id"]:
-                return said
-
-    def _keep(self) -> None:
-        while True:
-            try:
-                loaded = self._one_life()
-            except Exception:  # it could not even be started, for want of memory for example
-                log.exception("an engine could not be kept", extra={"engine": self.name})
-                loaded = False
-            self._ready.clear()
-            self._said.put(None)
-            if loaded:
-                self._pause = 1.0
-            else:  # not again and again at once
-                time.sleep(self._pause)
-                self._pause = min(2 * self._pause, 60)
-
-    def _one_life(self) -> bool:
-        """From its start to its end. Was it ever loaded?"""
-        began, loaded = time.monotonic(), False
-        process = self._process = self._begin()
-        last: deque[str] = deque(maxlen=5)
-        beside = Thread(target=lambda: last.extend(process.stderr or ()), daemon=True)
-        beside.start()
-        try:
-            assert process.stdout is not None
-            for line in process.stdout:
-                said = _answer(line)
-                if said is None:
-                    continue
-                if loaded:
-                    self._said.put(said)
-                elif self._is_ready(said):
-                    took = round((time.monotonic() - began) * 1000)
-                    log.info("an engine is loaded", extra={"engine": self.name, "took": took})
-                    loaded = True
-                    self._ready.set()
-        finally:
-            self._ready.clear()
-            status = _status(process)
-            kill(process)  # whatever it had started, too
-            beside.join(1)
-            _close(process)
-        more = {"engine": self.name, "status": status, "loaded": loaded, "said": [line.strip()[:300] for line in last]}
-        log.warning("an engine ended", extra=more)
-        return loaded
-
-
-def _answer(line: str) -> Said | None:
-    try:
-        said = json.loads(line)
-    except ValueError:
-        return None
-    return said if isinstance(said, dict) else None
-
-
-def _status(process: Process) -> int | None:
-    """What it ended with by itself. None: it has only closed its output."""
-    try:
-        return process.wait(1)
-    except subprocess.TimeoutExpired:
-        return None
-
-
 class Renderer:
     """engine.md's `render`: a Recognition and a Source to the body of a caption file."""
 
@@ -191,8 +72,8 @@ class Renderer:
         if not engine.quran.is_file():
             raise FileNotFoundError(f"the text of the Quran is not at {engine.quran}")
         begin = lambda: engine.begin(_INSIDE, str(engine.root), str(engine.quran))  # noqa: E731
-        self._process = Kept("render", begin, lambda said: "ready" in said)
-        self.loaded = self._process.loaded
+        self._process = Kept("render", begin, lambda said: "ready" in said, RENDERER_LOADING)
+        self.loaded, self.gone_since = self._process.loaded, self._process.gone_since
 
     def render(self, recognised: Recognition, source: str, stop: Event) -> Said:
         if recognised.text.model_dump() != TEXT:  # its word numbers are those of another text
@@ -214,20 +95,21 @@ class Listener:
     def __init__(self, engine: Engine1, name: str = "listen") -> None:
         self._engine = engine
         begin = lambda: engine.begin(str(engine.root / "quran_worker.py"))  # noqa: E731
-        self._process = Kept(name, begin, lambda said: said.get("event") == "ready")
-        self.loaded = self._process.loaded
+        self._process = Kept(name, begin, lambda said: said.get("event") == "ready", LOADING)
+        self.loaded, self.gone_since = self._process.loaded, self._process.gone_since
 
     def listen(self, sound: Path, stop: Event) -> Recognition:
         out = sound.with_suffix(".json")
         question = {"src": str(sound), "out": str(out), "preview": None, "device": "cpu", "backend": "local"}
-        try:
-            said = self._process.ask(question, stop)
-        except Died:
-            raise Fault("recognize", "engine_crashed", True, "the engine's process ended") from None
+        said, since = self._ask(question, stop), time.monotonic()
+        if _no_room(said):
+            why = {"cause": str(said.get("error"))}
+            log.error("this node has too little memory: a recording waits for some (docs/engine.md)", extra=why)
+        while _no_room(said) and time.monotonic() < since + ROOM:
+            if stop.wait(AGAIN):
+                raise Stopped
+            said = self._ask(question, stop)
         if said.get("event") != "done":
-            code = said.get("code")
-            if code == "audio_too_long":
-                raise Fault("recognize", "too_long", False)
             crashed = bool(said.get("fatal"))
             raise Fault("recognize", "engine_crashed" if crashed else "engine_failed", True, str(said.get("error")))
         made_by = {"engine": "0", "build": self._engine.build, "models": "engine1-fork", "mode": "cpu"}
@@ -235,3 +117,18 @@ class Listener:
         if any(note.code == "third_ear_skipped_low_memory" for note in heard.notes):
             log.error("this node has too little memory: a model was left out, and words may be wrong (docs/engine.md)")
         return heard
+
+    def _ask(self, question: Said, stop: Event) -> Said:
+        try:
+            return self._process.ask(question, stop)
+        except Died as died:
+            # Killed, and not by us: that is the kernel, for want of memory, whoever uses it. When the engine alone has
+            # 90 % of what the machine has, its own watchdog ends it and says so: that is a crash.
+            code = "engine_failed" if died.status == -signal.SIGKILL else "engine_crashed"
+            raise Fault("recognize", code, True, f"the engine's process ended with {died.status}") from None
+
+
+def _no_room(said: Said) -> bool:
+    """Its name for it is about the memory that is free at this moment, and is no verdict on the recording: one that is
+    longer than we accept is refused by `prepare`."""
+    return said.get("code") == "audio_too_long"

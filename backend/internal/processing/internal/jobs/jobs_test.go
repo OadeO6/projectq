@@ -1,7 +1,6 @@
 package jobs
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -45,7 +44,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Parallel()
 	pool := dbtest.New(t)
-	return &world{T: t, j: New(pool), pool: pool}
+	return &world{T: t, j: New(pool, true), pool: pool}
 }
 
 func (w *world) ok(err error) {
@@ -76,7 +75,7 @@ func (w *world) create(change func(*Request)) uuid.UUID {
 func (w *world) job(name string, change func(*Request)) uuid.UUID {
 	w.Helper()
 	id := w.create(change)
-	w.ok(w.j.Uploaded(w.Context(), id))
+	w.ok(w.j.Uploaded(w.Context(), id, "tag"))
 	w.says(accepted)(w.j.Prepared(w.Context(), w.start(w.only("job", id), "light").Attempt, sound(name, 30020)))
 	return id
 }
@@ -194,15 +193,15 @@ func TestAJobFromItsUploadToItsCaptions(t *testing.T) {
 	if n := len(w.sent("job", job)); n != 0 {
 		t.Errorf("%d Dispatches before there is a file", n)
 	}
-	w.ok(w.j.Uploaded(ctx, job))
-	w.ok(w.j.Uploaded(ctx, job)) // said twice
+	w.ok(w.j.Uploaded(ctx, job, "tag"))
+	w.ok(w.j.Uploaded(ctx, job, "tag")) // said twice
 	w.is(job, "checking")
 	prepare := w.only("job", job)
 	if got := w.text(`select traceparent from processing.dispatches where id = $1`, prepare); got != trace {
 		t.Errorf("sent in the trace %q", got)
 	}
 	o := w.start(prepare, "light")
-	want := Order{Step: "prepare", Attempt: o.Attempt, Read: "uploads/" + made.Upload.String(), Write: "work/" + o.Attempt.String() + ".flac", Track: "sound/" + made.Upload.String()}
+	want := Order{Step: "prepare", Attempt: o.Attempt, Read: "uploads/" + made.Upload.String(), Tag: "tag", Write: "work/" + o.Attempt.String() + ".flac", Track: "sound/" + made.Upload.String()}
 	if d := cmp.Diff(want, o); d != "" {
 		t.Error(d)
 	}
@@ -314,7 +313,7 @@ func TestAKnownSoundIsNotProcessedAgain(t *testing.T) {
 	w.exec(`update processing.engine_builds set status = 'replaced' where build = 'b2'`)
 	uses(made, "that build was replaced")
 	person := uuid.New()
-	w.exec(`insert into processing.recognitions (id, audio, made_by, key, created) select $1, audio, 'person', 'x', '2020-01-01' from processing.recognitions where id = $2`, person, made)
+	w.exec(`insert into processing.recognitions (id, audio, made_by, key, captions, created) select $1, audio, 'person', 'x', 1, '2020-01-01' from processing.recognitions where id = $2`, person, made)
 	uses(person, "a person corrected it")
 }
 
@@ -386,10 +385,10 @@ func TestCancellingTheLastStopsTheWork(t *testing.T) {
 
 	never := w.create(nil) // before there is a file, and before it is prepared
 	w.ok(w.j.Cancel(t.Context(), never))
-	w.ok(w.j.Uploaded(t.Context(), never))
+	w.ok(w.j.Uploaded(t.Context(), never, "tag"))
 	w.is(never, "cancelled")
 	soon := w.create(nil)
-	w.ok(w.j.Uploaded(t.Context(), soon))
+	w.ok(w.j.Uploaded(t.Context(), soon, "tag"))
 	at := w.start(w.only("job", soon), "light")
 	w.ok(w.j.Cancel(t.Context(), soon))
 	if d := w.sent("job", soon); d[0].Live || d[0].Cancel { // not sent: nothing to cancel in Hatchet
@@ -430,12 +429,14 @@ func (w *world) listening() (signals func() int) {
 	w.Cleanup(conn.Release)
 	_, err = conn.Exec(w.Context(), "listen "+Signal)
 	w.ok(err)
-	return func() (n int) {
+	return func() (n int) { // Postgres passes signals on in the order of their commits: behind the mark there is none left
+		w.Helper()
+		mark := uuid.NewString()
+		w.exec(`select pg_notify($1, $2)`, Signal, mark)
 		for {
-			ctx, cancel := context.WithTimeout(w.Context(), 200*time.Millisecond)
-			_, err := conn.Conn().WaitForNotification(ctx)
-			cancel()
-			if err != nil {
+			s, err := conn.Conn().WaitForNotification(w.Context())
+			w.ok(err)
+			if s.Payload == mark {
 				return n
 			}
 			n++
@@ -592,7 +593,7 @@ func TestWaitingForALock(t *testing.T) {
 
 	job := w.create(nil)
 	release := hold(`select from processing.jobs where id = $1 for update`, job)
-	done := waits("the upload", 1, func() error { return w.j.Uploaded(t.Context(), job) })
+	done := waits("the upload", 1, func() error { return w.j.Uploaded(t.Context(), job, "tag") })
 	at := release()
 	done()
 	if w.text(`select (uploaded > $2 and since > $2)::text from processing.jobs where id = $1`, job, at) != "true" {
@@ -630,7 +631,7 @@ func TestWaitingForALock(t *testing.T) {
 
 	// A cancel reads that no Audio is known, and waits for the job. When the job has one after all, the Audio's lock comes first.
 	soon := w.create(nil)
-	w.ok(w.j.Uploaded(t.Context(), soon))
+	w.ok(w.j.Uploaded(t.Context(), soon, "tag"))
 	know := hold(`update processing.jobs set audio = $2, state = 'queued' where id = $1`, soon, audio)
 	done = waits("the cancel", 1, func() error { return w.j.Cancel(t.Context(), soon) })
 	release = hold(`select from processing.audios where id = $1 for no key update`, audio)
@@ -647,7 +648,7 @@ func TestWaitingForALock(t *testing.T) {
 func TestTheFirstResultCounts(t *testing.T) {
 	w := newWorld(t)
 	job := w.create(nil)
-	w.ok(w.j.Uploaded(t.Context(), job))
+	w.ok(w.j.Uploaded(t.Context(), job, "tag"))
 	d := w.only("job", job)
 	one, two := w.start(d, "light"), w.start(d, "light")
 	w.says(accepted)(w.j.Prepared(t.Context(), one.Attempt, sound("a", 30020)))
@@ -686,7 +687,7 @@ func TestFailures(t *testing.T) {
 		w.says(accepted)(w.j.Failed(t.Context(), o.Attempt, contract.Failure{At: now(), Code: code, Retryable: retryable, Stage: "read", Detail: "x"}))
 	}
 	bad := w.create(nil)
-	w.ok(w.j.Uploaded(t.Context(), bad))
+	w.ok(w.j.Uploaded(t.Context(), bad, "tag"))
 	bads := w.start(w.only("job", bad), "light")
 	w.exec(`insert into processing.dispatches (job, priority) values ($1, 2)`, bad) // sent again meanwhile
 	fails(bads, "no_audio_stream", false)
@@ -768,7 +769,7 @@ func TestAnAudioThatWeHave(t *testing.T) {
 	w.exec(`update processing.works set state = 'cancelled', ended = now() where state = 'open'`)
 
 	newest := w.job("a", nil) // the same sound from another file: that is the one to go back to, today's decoder gives this sound of it
-	w.exec(`update processing.audios set sound_made = now() - interval '2 days'`)
+	w.exec(`update processing.audios set sound_made = now() - interval '7 days'`)
 	ask := w.ask(named)
 	made, err := w.j.Create(t.Context(), ask)
 	w.ok(err)
@@ -787,7 +788,7 @@ func TestAnAudioThatWeHave(t *testing.T) {
 	}
 
 	// Another decoder gives another sound for the same file. Both can be asked for again, also when their copies are gone.
-	old := func() { w.exec(`update processing.audios set sound_made = now() - interval '2 days'`) }
+	old := func() { w.exec(`update processing.audios set sound_made = now() - interval '7 days'`) }
 	w.exec(`update processing.works set state = 'cancelled', ended = now() where state = 'open'`)
 	old()
 	moved := w.create(named)
