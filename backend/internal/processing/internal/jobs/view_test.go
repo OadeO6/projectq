@@ -92,6 +92,24 @@ func TestARecognitionWithCaptionsHasNoSuchWarning(t *testing.T) {
 	}
 }
 
+// Captions that may not fit their file are looked at by a person. That is said of the job: the caption file belongs to
+// everybody who has the same sound.
+func TestSoundOutOfStepIsReviewed(t *testing.T) {
+	w := newWorld(t)
+	id := w.create(nil)
+	w.ok(w.j.Uploaded(t.Context(), id, "tag"))
+	found := sound("a", 30020)
+	found.Warnings = []string{"audio_very_short", outOfStep}
+	w.says(accepted)(w.j.Prepared(t.Context(), w.start(w.only("job", id), "light").Attempt, found))
+	w.finish(id, "b1")
+	if v := w.view(id); !v.Captions.Review.Needed || !slices.Equal(v.Captions.Review.Reasons, []string{outOfStep}) {
+		t.Errorf("%+v", v.Captions.Review)
+	}
+	if v := w.view(w.job("a", nil)); v.State != "completed" || v.Captions.Review.Needed {
+		t.Errorf("another file with the same sound: %+v", v)
+	}
+}
+
 // Warnings are about a file. A job that names an Audio is prepared again from the file somebody else sent, and must not
 // show what was wrong with that one.
 func TestTheWarningsOfAnothersFileAreNotShown(t *testing.T) {

@@ -59,6 +59,9 @@ type Output struct {
 // noRecitation is the warning on a job in whose recording nothing was recited: an ordinary answer, not a fault.
 const noRecitation = "no_recitation_found"
 
+// outOfStep is the warning that captions may not fit their file: a person should look before they are published.
+const outOfStep = "sound_out_of_step"
+
 // View reads a job of a product.
 func (j *Jobs) View(ctx context.Context, product string, id uuid.UUID) (View, error) {
 	q := queries.New(j.pool)
@@ -103,6 +106,9 @@ func (o *Output) completed(ctx context.Context, q *queries.Queries, r queries.Jo
 	o.Reused = r.Work == nil // it never waited for any
 	if o.Warnings = r.Warnings; r.Captions != nil && *r.Captions == 0 && !slices.Contains(o.Warnings, noRecitation) {
 		o.Warnings = append(o.Warnings, noRecitation)
+	}
+	if slices.Contains(o.Warnings, outOfStep) { // of this file: the caption file belongs to everybody who has the sound
+		o.Review = contract.Review{Needed: true, Reasons: append(o.Review.Reasons, outOfStep)}
 	}
 	return nil
 }

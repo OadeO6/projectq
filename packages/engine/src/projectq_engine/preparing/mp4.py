@@ -45,6 +45,11 @@ class Track:
     def seconds(self) -> float | None:
         return self.held / self.clock if self.held else None
 
+    @property
+    def plays(self) -> bool:
+        """Its edit list says what to play, and not only how long to wait before."""
+        return any(edit[1:] != (_SILENCE, _AS_RECORDED) for edit in self.edits)
+
     def edit(self, rate: int) -> Edit | None:
         """rate: samples a second of the sound in the file. None: the list has more in it than a silence and one stretch
         at the speed it was recorded, or leaves nothing to play."""

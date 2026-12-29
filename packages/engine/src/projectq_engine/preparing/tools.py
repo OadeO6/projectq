@@ -17,6 +17,9 @@ from pathlib import Path
 from threading import Thread
 from typing import IO, Any
 
+import numpy as np
+from numpy.typing import NDArray
+
 from projectq_engine.failure import EngineError, refused, trouble
 
 RATE = 16_000
@@ -63,6 +66,11 @@ _FILES_FOR_ANY = (("matroska", "audio/x-matroska"), ("mov", "audio/quicktime"))
 """The file that a copied track is put into, and that file's type: by its codec, then whatever holds it. Each can say
 that its sound begins late, as a plain MP3 or FLAC file cannot: without that the captions would not fit it. Vorbis has
 comments in a header of its own, and of these only Ogg writes that anew."""
+_SAYS_LATE = ("ipod", "mp4", "mov")
+"""Those that can say, before their first piece, that the sound begins late."""
+_BLOCKS = 500
+"""So many blocks a second at the most: 400 of the shortest that Opus has."""
+_TIMES = re.compile(rb"(?:(?:-?\d+\.\d+|N/A)\n\d+\n)++")  # ++: it keeps no way back, which took 270 bytes a block
 
 
 @dataclass(frozen=True)
@@ -93,7 +101,7 @@ def probe(file: Path) -> tuple[dict[str, Any] | None, str]:
     it gave up, as it does at the first stream that it cannot open, be it the pictures."""
     show = [
         "-show_entries",
-        "stream=index,codec_type,duration:stream_disposition=attached_pic:format=duration",
+        "stream=index,codec_type,duration:stream_disposition=attached_pic:format=duration,format_name,start_time",
         "-of",
         "json",
     ]
@@ -147,6 +155,22 @@ def _kinds_in_words(said: str) -> dict[int, str]:
     return {int(number): kind.lower() for number, kind in lines}
 
 
+def blocks(file: Path, stream: int, seconds: float, before: Sequence[str] = ()) -> NDArray[np.float64] | None:
+    """The blocks that a sound is decoded in: for each, when it is played (nan: the file does not say) and how many
+    samples it holds. None: they are so many that the file was made for it.
+
+    seconds: how long the sound is at the most. before: options for how the file is read."""
+    show = ["-show_entries", "frame=pts_time,nb_samples", "-of", "default=noprint_wrappers=1:nokey=1"]
+    most = int(seconds + 1) * _BLOCKS * len("12345.123456\n1024\n")
+    listed = ["ffprobe", "-v", "error", *before, *_LISTED, "-select_streams", str(stream)]
+    ended = _run([*listed, *show, _name(file)], most=most)
+    if len(ended.out) == most:
+        return None
+    if not ended.well or not _TIMES.fullmatch(ended.out):  # it has opened this very file before
+        raise trouble(f"ffprobe does not say when the sound is played: {ended.why}")
+    return np.fromstring(bytes(ended.out).replace(b"N/A", b"nan"), np.float64, sep=" ").reshape(-1, 2)
+
+
 def decode(file: Path, stream: int, most: int, *how: str, before: Sequence[str] = (), channels: int = 1) -> bytearray:
     """The samples of a sound, up to `most` of them for each channel. how, before: ffmpeg's options for what it writes
     and for how it reads."""
@@ -166,20 +190,38 @@ def store(samples: Buffer, sound: Path) -> None:
         raise trouble(f"the sound was not written: {ended.why}")
 
 
-def copy_track(file: Path, sound: Sound, track: Path) -> str | None:
+def copy_track(file: Path, sound: Sound, track: Path, begins: float | None, late: bool, missing: bool) -> str | None:
     """Copies the sound of a video into a file of its own, as it is (R29), and nothing else that the video tells: no
-    title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it."""
+    title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it.
+
+    begins: when the file begins, as the captions count (declared.py): ffmpeg by itself takes what comes first for that.
+    late: it begins after the video does. missing: a piece of it is missing further on."""
     with track.open("wb"):  # a place that cannot be written is our trouble, and no reason to go without
         most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats
-    bare = ["-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
-    files = [_FILES_FOR[sound.codec]] if sound.codec in _FILES_FOR else []
-    others = _FILES_FOR_ANY[::-1] if sound.codec.startswith("pcm_") else _FILES_FOR_ANY  # plain samples: as cameras do
-    for form, kind in (*files, *others):
-        copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, "-i", _name(file), *bare, "-f", form, _name(track)]
+    zero = [] if begins is None else ["-copyts"]
+    shift = [] if begins is None else ["-output_ts_offset", f"{-begins:.6f}"]
+    bare = [*shift, "-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
+    for form, kind in _files_for(sound.codec, late, missing):
+        copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, *zero, "-i", _name(file), *bare, "-f", form, _name(track)]
         if _run(copy, most_written=most).well and _can_be_heard(track):
             return kind
     track.unlink()
     return None
+
+
+def _files_for(codec: str, late: bool, missing: bool) -> list[tuple[str, str]]:
+    """The kinds of file that a track may be put into. The best one comes first: there it is played as in the video."""
+    plain = codec.startswith("pcm_")
+    if plain and missing:  # ffmpeg writes plain samples into a MOV one after the other, and the gap is lost
+        return [*_FILES_FOR_ANY]
+    files = [_FILES_FOR[codec]] if codec in _FILES_FOR else []
+    files += _FILES_FOR_ANY[::-1] if plain else _FILES_FOR_ANY  # plain samples: as cameras do
+    if not late or codec == "vorbis":
+        return files
+    # A player that hears a track alone may begin with its first packet, if nothing before that says that it is late.
+    if codec == "opus":
+        files.insert(0, ("mp4", "audio/mp4"))
+    return sorted(files, key=lambda file: file[0] not in _SAYS_LATE)
 
 
 def _can_be_heard(track: Path) -> bool:
