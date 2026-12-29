@@ -9,7 +9,7 @@ from numpy.typing import NDArray
 
 from projectq_engine.failure import EngineError, refused, trouble
 from projectq_engine.preparing import tools
-from projectq_engine.preparing.clock import SLACK, Silence, silences
+from projectq_engine.preparing.clock import SLACK, Silence, between, silences
 from projectq_engine.preparing.declared import Declared, look
 from projectq_engine.preparing.mp4 import Edit
 from projectq_engine.preparing.tools import RATE
@@ -19,6 +19,7 @@ Samples = NDArray[np.int16]
 _SECOND_CHANNEL_TURNED = "pan=mono|c0=0.5*c0-0.5*c1"
 _OFF = 1.0
 """Seconds that a word may be early or late before it is told."""
+_WITHOUT_ITS_LIST = ("-ignore_editlist", "1")
 
 
 @dataclass(frozen=True)
@@ -75,9 +76,7 @@ def _prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     copied = None
     if declared.sound.video:
         copied = tools.copy_track(file, declared.sound, track, declared.begins, heard.late > SLACK)
-    warnings = _warnings(len(samples) / RATE - heard.missing, declared, turned)
-    if heard.off > _OFF:
-        warnings.append("sound_out_of_step")
+    warnings = _warnings(heard, declared, turned)
     if declared.sound.video and not copied:  # the video itself is kept, and its sound can still be taken from it (R29)
         warnings.append("track_not_copied")
     return Prepared(
@@ -106,36 +105,40 @@ def _decode(file: Path, declared: Declared, turned: bool, most: int) -> _Heard:
     if len(samples) > most:
         raise refused("too_long")
     seconds = len(samples) / RATE
-    if edit and abs(edit.seconds - seconds) <= SLACK:  # ffmpeg has followed it, and there is no silence in it
-        return _Heard(samples)
-    silent, off, played = _silences(file, declared, seconds)
-    if edit and not (any(s.after for s in silent) and _followed(edit, *played)):  # it has not, or not the silence
-        cut = f"atrim=start_sample={edit.start}:end_sample={edit.start + edit.length},asetpts=PTS-STARTPTS"
-        samples = _samples(file, stream, most, [cut, *mix], "-ignore_editlist", "1")
-        silent, off = [Silence(0, edit.silence)], 0.0
+    silent, off = list[Silence](), 0.0
+    if edit and abs(edit.seconds - seconds) > SLACK:  # or else ffmpeg has followed it, and there is no silence in it
+        cut, silent, off = _played(file, declared, edit, most)
+        samples = _samples(file, stream, most, [cut, *mix], *_WITHOUT_ITS_LIST)
+    elif not edit and declared.begins is not None and (blocks := tools.blocks(file, stream, seconds)) is not None:
+        at, held = blocks.T
+        silent, off = silences(at - declared.begins, held * seconds / held.sum())  # whatever rate the file says it has
     if len(samples) + _total(silent) * RATE > most:  # asked before it is made: a small file may declare days of it
         raise refused("too_long")
     late = _total([s for s in silent if s.after <= SLACK])
-    if silent and declared.reliable and declared.seconds:  # the file says two things of its length
-        off = max(off, len(samples) / RATE + _total(silent) - declared.seconds)
     return _Heard(_with(samples, silent), late, _total(silent) - late, off)
 
 
-def _silences(file: Path, declared: Declared, seconds: float) -> tuple[list[Silence], float, tuple[float, float]]:
-    """By the clock of the file. With it: what `silences` says beside them, when the first block has been played, and
-    when the last one begins. seconds: of sound that was decoded."""
-    if declared.begins is None or (blocks := tools.blocks(file, declared.sound.stream, seconds)) is None:
-        return [], 0.0, (0.0, seconds)
-    at, held = blocks[:, 0] - declared.begins, blocks[:, 1]
-    lengths = held * seconds / held.sum()  # whatever rate the file says that it has
-    return *silences(at, lengths), (float(at[0] + lengths[0]), float(at[-1]))
+def _played(file: Path, declared: Declared, edit: Edit, most: int) -> tuple[str, list[Silence], float]:
+    """What an edit list plays: a filter that cuts it out of all the sound that the track holds, the silences that go
+    into it, and what `silences` says beside them. How ffmpeg follows a list is not asked: it leaves out the silence,
+    gives the last block whole, and in some files follows none.
 
-
-def _followed(edit: Edit, first: float, last: float) -> bool:
-    """Has ffmpeg played what the edit list says? first: when the first block has been played, last: when the last one
-    begins. A block is given whole, 128 ms of AAC at 8 kHz, so the list may begin and end within one; and of a file that
-    broke off the last one comes too soon."""
-    return first >= edit.silence - SLACK and last <= edit.seconds + SLACK
+    The list says by the clock of the track when to begin and when to end, and we cut by samples: a piece that is
+    missing before that place has none."""
+    rate = declared.sound.rate
+    start, end = edit.start, edit.start + edit.length
+    silent, off = list[Silence](), 0.0
+    if declared.begins is not None:
+        blocks = tools.blocks(file, declared.sound.stream, most / RATE, _WITHOUT_ITS_LIST)
+        if blocks is not None:
+            at, held = blocks.T
+            silent, off = silences(at, held / rate)
+            begun = (held.cumsum() - held)[at < end / rate]  # a slow clock ends before its sound does
+            silent, before = between(silent, start / rate, end / rate)
+            start -= round(before * rate)
+            end = max(end - round((before + _total(silent)) * rate), int(begun.max(initial=0)))
+    cut = f"atrim=start_sample={start}:end_sample={end},asetpts=PTS-STARTPTS"
+    return cut, [Silence(0, edit.silence), *silent], off
 
 
 def _total(silent: list[Silence]) -> float:
@@ -189,13 +192,19 @@ def _loudness(of: NDArray[np.float64]) -> float:
     return float(np.sqrt((of**2).mean()))
 
 
-def _warnings(seconds: float, declared: Declared, turned: bool) -> list[str]:
+def _warnings(heard: _Heard, declared: Declared, turned: bool) -> list[str]:
     found = []
-    missing = (declared.seconds or 0) - seconds
-    if declared.reliable and missing > max(1.0, 0.02 * (declared.seconds or 0)):
+    held = len(heard.samples) / RATE - heard.late - heard.missing
+    lost = (declared.seconds or 0) - heard.late - held
+    if declared.reliable and lost > max(1.0, 0.02 * (declared.seconds or 0)):
         found.append("audio_shorter_than_declared")
-    if seconds < 1:
+    if held < 1:
         found.append("audio_very_short")
     if turned:
         found.append("stereo_out_of_phase")
+    # A file in pieces may state the length of the first one alone, or leave out that its sound begins late.
+    stated = declared.whole is not None and declared.whole > held - _OFF
+    beyond = held + heard.missing - (declared.whole or 0) if stated else 0.0
+    if max(heard.off, beyond) > _OFF:
+        found.append("sound_out_of_step")
     return found

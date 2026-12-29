@@ -155,14 +155,15 @@ def _kinds_in_words(said: str) -> dict[int, str]:
     return {int(number): kind.lower() for number, kind in lines}
 
 
-def blocks(file: Path, stream: int, seconds: float) -> NDArray[np.float64] | None:
+def blocks(file: Path, stream: int, seconds: float, before: Sequence[str] = ()) -> NDArray[np.float64] | None:
     """The blocks that a sound is decoded in: for each, when it is played (nan: the file does not say) and how many
     samples it holds. None: they are so many that the file was made for it.
 
-    seconds: how long the sound is."""
+    seconds: how long the sound is at the most. before: options for how the file is read."""
     show = ["-show_entries", "frame=pts_time,nb_samples", "-of", "default=noprint_wrappers=1:nokey=1"]
     most = int(seconds + 1) * _BLOCKS * len("12345.123456\n1024\n")
-    ended = _run(["ffprobe", "-v", "error", *_LISTED, "-select_streams", str(stream), *show, _name(file)], most=most)
+    listed = ["ffprobe", "-v", "error", *before, *_LISTED, "-select_streams", str(stream)]
+    ended = _run([*listed, *show, _name(file)], most=most)
     if len(ended.out) == most:
         return None
     if not ended.well or not _TIMES.fullmatch(ended.out):  # it has opened this very file before
@@ -199,7 +200,7 @@ def copy_track(file: Path, sound: Sound, track: Path, begins: float | None, late
     with track.open("wb"):  # a place that cannot be written is our trouble, and no reason to go without
         most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats
     zero = [] if begins is None else ["-copyts"]
-    shift = [] if begins is None else ["-output_ts_offset", str(-begins)]
+    shift = [] if begins is None else ["-output_ts_offset", f"{-begins:.6f}"]
     bare = [*shift, "-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
     files = [_FILES_FOR[sound.codec]] if sound.codec in _FILES_FOR else []
     others = _FILES_FOR_ANY[::-1] if sound.codec.startswith("pcm_") else _FILES_FOR_ANY  # plain samples: as cameras do

@@ -17,6 +17,8 @@ class Declared:
     """How long it should be. Of many files this is a guess, and may be wrong several times over."""
     reliable: bool
     """The file states this length, and of this very sound: it is no guess, nor the length of a video around it."""
+    whole: float | None
+    """How long all of the file is, with its pictures. None: it does not state it."""
     edit: Edit | None
     begins: float | None
     """When the file begins, by its own clock. An edit list counts from 0, whatever comes first. None: its sound has no
@@ -37,7 +39,7 @@ def look(file: Path) -> Declared:
         raise refused("no_audio_stream")
     sound = tools.heard(file, streams)
     whole = (found or {}).get("format", {})
-    seconds, reliable = _length(sound, streams, whole, said)
+    seconds, reliable, of_file = _length(sound, streams, whole, said)
 
     track = sound_track(file, sound.number, sound.of)
     edit = track.edit(sound.rate) if track else None
@@ -47,17 +49,18 @@ def look(file: Path) -> Declared:
         seconds = track.seconds or seconds
     clocked = any(form in _CLOCKED for form in whole.get("format_name", "").split(","))
     begins = 0.0 if edit else float(whole.get("start_time", 0))
-    return Declared(sound, seconds, reliable, edit, begins if clocked else None)
+    return Declared(sound, seconds, reliable, of_file, edit, begins if clocked else None)
 
 
 def _length(
     sound: tools.Sound, streams: list[dict[str, Any]], whole: dict[str, Any], said: str
-) -> tuple[float | None, bool]:
-    """What ffprobe says of the length, and whether it has that from the file."""
+) -> tuple[float | None, bool, float | None]:
+    """What ffprobe says of the length, whether it has that from the file, and the length of the file if so."""
     own: dict[str, Any] = next((s for s in streams if s["index"] == sound.stream), {})
     of_sound, of_file = (float(of["duration"]) if "duration" in of else None for of in (own, whole))
     guessed = "Estimating duration from bitrate" in said
     contradicted = "filesize and duration do not match" in said  # ffprobe has seen itself that something is missing
     only_sound = all(s.get("codec_type") == "audio" for s in streams)
     stated = of_sound is not None or (of_file is not None and only_sound)
-    return of_sound or of_file, contradicted or (stated and not guessed)
+    known = contradicted or not guessed
+    return of_sound or of_file, contradicted or (stated and not guessed), of_file if known else None

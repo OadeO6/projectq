@@ -110,7 +110,7 @@ def test_how_far_a_word_may_still_be_off_is_told() -> None:
     assert off(clock()) == off(clock((0, 1.5), (100, 2))) == 0, "what is put in is right"
     assert off(clock((100, -2.5))) == 2.5, "nothing is taken away"
     assert off(clock((500, 2), rate=1.02)) == 0.2, "until the gap, and again after it"
-    assert off(clock(rate=1.1)) == 2, "too fast to be followed: here a packet in ten is lost"
+    assert off(clock(rate=1.1)) == 1.4, "too fast to be followed: the last 6 s are off by more"
     assert off(clock((400, 16.384), (600, -16.384))) == 0, "a jump that was taken back"
 
 

@@ -20,6 +20,9 @@ _FEW = 3
 """Blocks: fewer in a row do not make a clock. One damaged byte can set a single one hours ahead."""
 _DRIFT = 0.05
 """So much faster or slower than the sound a clock may run. One that stands still or races is none."""
+_LONG = 6.0
+"""Seconds of sound. What the clock says of more than that is no damaged byte: a piece of a file for which the time
+stands once is 5 s long, as ffmpeg writes it."""
 
 Seconds = NDArray[np.float64]
 
@@ -42,7 +45,7 @@ class _Stretch:
 
 
 def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
-    """Where the clock runs on and there is no sound. With it: by how many seconds a word may still be early or late.
+    """Where the clock runs on and there is no sound. With it: by how many seconds words may still be early or late.
 
     at: when each block is played, from where the file begins; nan where it does not say. At a jump the sound catches up
     with the clock, and so with what was lost little by little before it; there is never more silence than the clock is
@@ -51,13 +54,12 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
     after = np.concatenate([[0.0], np.cumsum(lengths)[:-1]])
     ahead = _filled(at - after)
     jumps = np.flatnonzero(np.abs(np.diff(ahead)) > SLACK) + 1
-    clock, off = [_Stretch(0.0, 0.0, 0.0)], 0.0
+    clock = [_Stretch(0.0, 0.0, 0.0)]
     for first, end in pairwise([0, *jumps.tolist(), len(at)]):
         one = _Stretch(float(after[first]), float(ahead[first]), float(ahead[end - 1]))
         if end - first < _FEW:
             continue
         if abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - one.after):
-            off = max(off, abs(one.ends - one.begins))
             continue
         if len(clock) > 1 and _same(clock[-2].ends, one.begins):
             clock.pop()
@@ -65,13 +67,39 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
             clock[-1] = _Stretch(clock[-1].after, clock[-1].begins, one.ends)
         else:
             clock.append(one)
-    found, put_in, off = [], 0.0, max(off, abs(clock[0].ends))
+    found, put_in, off = [], 0.0, abs(clock[0].ends)
     for before, now in pairwise(clock):
         if now.begins > before.ends and now.begins - put_in > SLACK:
             found.append(Silence(now.after, now.begins - put_in))
             put_in = now.begins
         off = max(off, abs(now.begins - put_in), abs(now.ends - put_in))
-    return found, off
+    return found, max(off, _for_long(np.abs(ahead - _put_in(found, after)), lengths))
+
+
+def between(silent: list[Silence], begins: float, ends: float) -> tuple[list[Silence], float]:
+    """What is heard of the silences from one time of the clock to another. With it: how much of them comes before."""
+    found, before, put_in = [], 0.0, 0.0
+    for one in silent:
+        since, until = one.after + put_in, one.after + put_in + one.seconds
+        put_in += one.seconds
+        before += max(0.0, min(until, begins) - since)
+        if (seconds := min(until, ends) - max(since, begins)) > 0:
+            found.append(Silence(one.after - (begins - before), seconds))
+    return found, before
+
+
+def _put_in(found: list[Silence], after: Seconds) -> Seconds:
+    """How much silence comes before each block."""
+    so_far = np.cumsum([0.0, *(one.seconds for one in found)])
+    return so_far[np.searchsorted([one.after for one in found], after, side="right")]
+
+
+def _for_long(off: Seconds, lengths: Seconds) -> float:
+    """By how much the blocks are off that are more so than all but _LONG of the sound. It asks nothing of the clock, so
+    it also tells of what was not believed above."""
+    most_first = np.argsort(-off)
+    long = np.flatnonzero(np.cumsum(lengths[most_first]) > _LONG)
+    return float(off[most_first[long[0]]]) if len(long) else 0.0
 
 
 def _same(one: float, other: float) -> bool:
