@@ -371,7 +371,7 @@ def _formula_read(name: str, units: Sequence[Interval], bar: _Bar, recording: Re
 
 def _timed(name: str, spot: Spot, recording: Recording) -> list[Word]:
     words = recording.quran.formulas[name]
-    return as_words(times(words, [len(recording.writing.letters(n)) for n in words], spot.rows), FORMULAS)
+    return as_words(times(words, [len(recording.letters_as_in_text([n])) for n in words], spot.rows), FORMULAS)
 
 
 def _right_before(basmala: Sequence[Word], units: Sequence[Interval]) -> list[Interval]:

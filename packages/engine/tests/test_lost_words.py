@@ -1,12 +1,16 @@
 """Words that the search lost at the edges of a chain or of the recording, and that the reading model judges."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from types import SimpleNamespace
+from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.passes.cut import with_cut_words
 from projectq_engine.listening.passes.judged import FILLER
-from projectq_engine.listening.passes.lost import with_lost_edges
+from projectq_engine.listening.passes.lost import _Tried, with_lost_edges
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import CUT, LOST, Word
 from voices import Answers, Voice, after, at_the_times_of, letters, new, without
@@ -49,6 +53,116 @@ def test_words_that_make_the_sound_likelier_are_added_to_a_chain(tables: Tables,
 def test_words_that_nobody_says_are_not_added(tables: Tables) -> None:
     voice = Voice(tables).hold(2).verse(36, 12, 2, 9).hold(2)
     assert not new(after(with_lost_edges, voice, voice.said, likely=never), LOST)
+
+
+def tried(tables: Tables, new: range, reads: str = "", **about: Any) -> _Tried:
+    """36:12:3-7 and what the main model says of these new words, which are clearly heard if nothing else is given."""
+    voice = Voice(tables).pause(1).verse(36, 12, 3, 7).hold(1.5).pause(1)
+    recording = Recording(tables, voice.heard, Answers(voice, reads=reads), voice.said, seed=1)
+    at_end, end = new[0] > voice.said[-1].number, voice.said[-1].end
+    start = end + 0.1 if at_end else voice.said[0].start - 0.6
+    usual = {"chain_stands_out": 9, "stands_out": 9, "gain": 0, "goes_on": 5, "letters": 5}
+    timed = [(number, start, start + 0.5) for number in new]
+    return _Tried(voice.said, new, at_end, (0.9, end + 1.4), timed, recording=recording, **{**usual, **about})
+
+
+def of_verse(tables: Tables, first: int, last: int) -> range:
+    start = tables.quran.start[(36, 12)] - 1
+    return range(start + first, start + last + 1)
+
+
+EIGHTH, FIRST_TWO, TO_THE_END = (8, 8), (1, 2), (8, 14)
+
+
+@pytest.mark.parametrize(
+    ("new", "about", "is_heard"),
+    [
+        (EIGHTH, {"gain": -3, "goes_on": 3}, True),
+        (EIGHTH, {"gain": -3.1, "goes_on": 3}, False),
+        (EIGHTH, {"gain": -3, "goes_on": 2.9}, False),
+        # Less is enough if the chain is a whole verse with them
+        (TO_THE_END, {"gain": -1, "goes_on": 0, "stands_out": 10.5}, True),
+        (FIRST_TWO, {"gain": -1, "goes_on": 0, "stands_out": 10.5}, True),
+        (EIGHTH, {"gain": -1, "goes_on": 0, "stands_out": 10.5}, False),
+        ((2, 2), {"gain": -1, "goes_on": 0, "stands_out": 10.5}, False),
+        (TO_THE_END, {"gain": -1.1, "goes_on": 0, "stands_out": 10.5}, False),
+        (TO_THE_END, {"gain": -1, "goes_on": 0, "stands_out": 10.4}, False),
+        # Or if they are read
+        (EIGHTH, {"gain": -5, "goes_on": 1.5, "reads": "نحى الموتى ونكتب ما قدموا وءاثارهم"}, True),
+        (EIGHTH, {"gain": -5.1, "goes_on": 1.5, "reads": "نحى الموتى ونكتب ما قدموا وءاثارهم"}, False),
+        (EIGHTH, {"gain": -5, "goes_on": 1.4, "reads": "نحى الموتى ونكتب ما قدموا وءاثارهم"}, False),
+        (EIGHTH, {"gain": -5, "goes_on": 1.5, "reads": "نحى الموتى ونكتب ما قدموا"}, False),
+        (EIGHTH, {"gain": -5, "goes_on": 1.5, "reads": "نحى الموتى ونكتب ما قدموا وءا"}, True),  # it stops half way
+        (EIGHTH, {"gain": -5, "goes_on": 1.5, "reads": "نحى الموتى ونكتب ما قدموا وكل"}, False),
+        (EIGHTH, {"gain": -5, "goes_on": 1.5, "reads": "وءاثارهم"}, False),  # nobody knows after what
+    ],
+)
+def test_when_the_words_at_an_edge_are_heard(
+    tables: Tables, new: tuple[int, int], about: dict[str, Any], is_heard: bool
+) -> None:
+    one = tried(tables, of_verse(tables, *new), **about)
+    unit = one.recording.unit_of(one.beside[-1].end, one.beside[-1].end)
+    assert one._is_heard(unit) is is_heard
+    assert not tried(tables, of_verse(tables, *EIGHTH), gain=-5, goes_on=1.5, reads="x")._is_heard(None)
+
+
+@pytest.mark.parametrize(
+    ("about", "room_after", "lost", "judged"),
+    [
+        ({}, 0.5, True, 0),
+        ({}, 0.03, False, 1),  # it is pressed against the end of the room, and only the judge may take it
+        ({"chain_stands_out": 5.9}, 0.5, False, 0),
+        ({"letters": 8}, 0.5, False, 0),  # half a second is too short for them
+        ({"gain": -15, "goes_on": 0}, 0.5, False, 1),
+        ({"gain": -15.1, "goes_on": 0}, 0.5, False, 0),
+    ],
+)
+def test_which_words_are_judged(
+    tables: Tables, about: dict[str, Any], room_after: float, lost: bool, judged: int
+) -> None:
+    one = tried(tables, of_verse(tables, *EIGHTH), **about)
+    one = replace(one, room=(one.room[0], one.timed[-1][2] + room_after))
+    edge, judge = one.beside[-1].end, Mock()
+    judge.holds.return_value = False
+    assert one.is_lost(edge, one.recording.unit_of(edge, edge), [], judge) is lost
+    assert judge.holds.call_count == judged
+
+
+@pytest.mark.parametrize(("count", "judged"), [(1, 1), (2, 1), (3, 0)])
+def test_the_model_judges_no_more_than_two_words(tables: Tables, count: int, judged: int) -> None:
+    one = tried(tables, of_verse(tables, 8, 7 + count), gain=-9, goes_on=0)
+    judge = Mock()
+    judge.holds.return_value = False
+    assert not one.is_lost(one.beside[-1].end, None, [], judge) and judge.holds.call_count == judged
+
+
+def test_words_without_a_sound_are_not_lost(tables: Tables) -> None:
+    one = tried(tables, of_verse(tables, *EIGHTH))
+    edge = one.beside[-1].end
+    in_the_pause = replace(one, timed=[(one.new[0], edge + 1.2, edge + 2.2)], room=(0.9, edge + 2.4))
+    judge: Any = SimpleNamespace(holds=lambda _: False)
+    assert one.is_lost(edge, None, [], judge) and not in_the_pause.is_lost(edge, None, [], judge)
+
+
+@pytest.mark.parametrize(
+    ("place", "after_edge", "length", "there"),
+    [
+        (8, 0.5, 0.5, True),  # in the same sound
+        (9, 0.5, 0.5, False),
+        (8, 2.9, 0.5, True),  # the next word in time
+        (8, 3.1, 0.5, False),
+        (9, 2, 0.5, False),
+        (8, -2, 0.3, True),  # said in the same sound before
+    ],
+)
+def test_a_word_that_is_there_is_not_lost(
+    tables: Tables, place: int, after_edge: float, length: float, there: bool
+) -> None:
+    one = tried(tables, of_verse(tables, *EIGHTH))
+    edge = one.beside[-1].end
+    (number,) = of_verse(tables, place, place)
+    other = Word(number, edge + after_edge, edge + after_edge + length)
+    assert one._is_there(edge, one.recording.unit_of(edge, edge), [other]) is there
 
 
 @pytest.mark.parametrize(("away", "there"), [(2, False), (4.5, True)])
