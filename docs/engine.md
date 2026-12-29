@@ -154,7 +154,7 @@ Seen, and kept as it is:
 |---|---|---|
 | `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | no difference in 5,000 cases, each of the six rules with 306 to 3,931 of them to change (12-28) |
 | `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | no difference in 1,427 to 1,440 cases for each of the four, 226 to 1,186 of them changed (12-28) |
-| `passes` | each pass, on such readings and made-up answers of the models that write words | not run yet |
+| `passes` | each pass, on such readings and made-up answers of the models that write words | a first look, 20 cases (seed 11, 12-29): no difference. Changed by it were B 14, W 10, E 10, U 7, G 5, R 3; D, S, O and LF had nothing to do, so of these it says nothing yet |
 | `rounds` | whole recordings from what the reference kept, up to the first words and through each pass: for the 21 recordings with a second round and all with a clearer copy. Also the samples of the copy, and all that is measured of the sound | not run yet in this form. Its forerunner was ended in the eleventh of 23 recordings, because the server was short of memory: in the ten before it the first words and the measures of the sound were the same, and the copy in two of four (below) |
 
 `readings` ran on a tree with changes that were not committed yet, `words` on build 2f50962.
@@ -172,7 +172,7 @@ Otherwise than in engine1-fork, on purpose:
 
 **What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, 23 s) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model.
 
-### The passes, as they are now [written 2026-12-28, not yet compared on recordings]
+### The passes, as they are now [compared 2026-12-29, but for LF]
 
 `listening/passes`; `order.py` says which there are and in which order they run. Ten of them so far, each with one kind of mistake to look for:
 
@@ -192,6 +192,19 @@ Otherwise than in engine1-fork, on purpose:
 What they share is written once: `recording.py` (what is known of the recording and what several passes ask of its words), `runs.py` (which words, one after the other, stand in a stretch), `readings.py` (what the two models that write words made of a part, each part read once), `texts.py` (a written text among the words of the Quran), `likelihood/spots.py` and `likelihood/fit.py` (how well letters fit a stretch).
 
 **How they are compared.** `steps` follows each of them in `passes.json` over the 149 recordings without a second round. `run_package --kept REFERENCE` puts what the models said for the reference in the place of the models, so it needs none of them but in one case: what the second model reads for a doubt (LF, and E from three missing words on) was never kept. With `--without-models` such a recording counts as failed, and does not ask. `side_by_side.py passes` and `rounds` give each pass of both engines the words that engine1-fork's pass before it left.
+
+**What the first comparison gave** (2026-12-29, build 9ea03da, engine1-fork's numbers and texts in the place of the models):
+
+| Of the 174 recordings | |
+|---|---|
+| 143 | the same words, with the same times to 0.01 s and found by the same pass, after each of the ten passes. They are 143 of the 149 without a second round, 194 minutes of sound |
+| 4 | refused, with the same codes |
+| 15 | with a second round, and the same all the same, after each pass |
+| 4 | not comparable: `clip-cut-out`, `fresh__quote_hold_01`, `prayer-baqarah-yasin`, `witr-muawwidhat`. The first words differ already, because engine1-fork kept those of its second round. `side_by_side.py rounds` is for them |
+| 7 | need a reading of the second model that was not kept: `video-newr4f5d`, `luhaidan-qiyamah`, `ho2__muqattaat2_01`, `v3_letters_1`, `t__x_diban-sad_0`, `sectionpause_1`, `fatir-b4` |
+| 1 | ended for its memory: `luhaidan-fatir`, 18 minutes, held 1.8 GB without any model, and 1.6 were allowed |
+
+In the 143, D changed 2 recordings, B 57, W 34, U 47, S 6, O 3, R 10, G 5 and E 17. LF changed none: its two recordings are among the seven. So `without_lone_fatiha` has not been compared where it does something.
 
 **Which ways occur in the fast set**, by engine1-fork's own diagnostics, so that it is known what a comparison over it says: D 3; B 154; W by the main model's times 46, spread over the sound 25, with the word before 2, named from anywhere 8; U 104; S 8; O 3; R 13; G 40; LF 2; E beyond the end 3, beyond the beginning 2, between two passages heard 29, spread 43. The rare ones are for `side_by_side.py passes`.
 
