@@ -55,6 +55,12 @@ def test_so_it_is_when_the_clock_is_a_little_fast_as_well() -> None:
     assert found(clock((400, 16.384), (650, -16.384), rate=1.0125)) == []
 
 
+def test_so_it_is_when_the_clock_trembles_as_well() -> None:
+    trembles = np.random.default_rng(1).uniform(0, 0.04, 1000)
+    for at in range(400, 420):
+        assert sum(seconds for _, seconds in found(clock((at, 16.384), (at + 250, -16.384)) + trembles)) < 0.1, at
+
+
 def test_a_clock_that_goes_back_and_forth() -> None:
     swings = [(n, 0.06 if n // 25 % 2 else -0.06) for n in range(25, 975, 25)]
     assert found(clock(*swings)) == []
@@ -88,7 +94,9 @@ def test_a_clock_that_is_a_little_fast_or_slow_is_caught_up_with_at_a_gap(rate: 
 
 
 def test_how_fast_a_clock_may_run_to_be_believed() -> None:
-    assert found(clock((500, 2), rate=1.045)) == [(10, 2.45)] and found(clock((500, 2), rate=1.06)) == []
+    """200 s, with 2 s of nothing in the middle."""
+    assert found(clock((5000, 2), many=10_000, rate=1.049)) == [(100, 6.9)]
+    assert found(clock((5000, 2), many=10_000, rate=1.052)) == []
 
 
 def test_a_clock_that_falls_behind_and_catches_up_makes_no_silence() -> None:
@@ -153,12 +161,21 @@ def test_so_are_blocks_that_say_nothing_one_by_one() -> None:
 
 def test_a_recorder_that_sends_almost_nothing_in_a_pause_is_right() -> None:
     """Opus does that: 4 s of voice, 4 s in which one block is sent every 0.4 s, and so on for 13 minutes. Those blocks
-    come too early, 16 s of them, but there is no word in them."""
+    come too early, 16 s of them, but there is no word in them. Nor is there when nobody speaks any more."""
     n = np.arange(100 * 400)
     in_turn = n % 400
     at = n[(in_turn < 200) | (in_turn % 20 == 19)] * STEP
     silent = found(at)
     assert len(silent) == 99 and all(abs(seconds - 3.8) < 0.03 for _, seconds in silent) and off(at) == 0
+    n = np.arange(50 * 400)
+    assert off(n[(n < 500) | (n % 20 == 19)] * STEP) == 0
+
+
+def test_words_that_come_one_by_one_before_a_silence_are_told() -> None:
+    """20 s, then 25 s of which two blocks in five arrive, and 20 s again: 10 s of words in one piece, then silence."""
+    n = np.arange(3250)
+    at = n[(n < 1000) | (n >= 2250) | (n % 5 < 2)].astype(np.float64) * STEP
+    assert len(found(at)) == 1 and off(at) > 5
 
 
 def test_what_is_heard_of_the_silences_between_two_times() -> None:

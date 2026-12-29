@@ -105,8 +105,9 @@ def _decode(file: Path, declared: Declared, turned: bool, most: int) -> _Heard:
     if len(samples) > most and not edit:  # a list may play a little of a long sound
         raise refused("too_long")
     seconds = len(samples) / RATE
+    followed = edit and len(samples) <= most and abs(edit.seconds - seconds) <= SLACK  # and there is no silence in it
     silent, off = list[Silence](), 0.0
-    if edit and abs(edit.seconds - seconds) > SLACK:  # or else ffmpeg has followed it, and there is no silence in it
+    if edit and not followed:
         cut, silent, off = _played(file, declared, edit, most)
         samples = _samples(file, stream, most, [cut, *mix], *_WITHOUT_ITS_LIST)
     elif not edit and declared.begins is not None and (blocks := tools.blocks(file, stream, seconds)) is not None:

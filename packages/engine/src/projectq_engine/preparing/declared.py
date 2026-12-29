@@ -53,8 +53,7 @@ def look(file: Path) -> Declared:
     forms = whole.get("format_name", "").split(",")
     clocked = any(form in _CLOCKED for form in forms)
     begins = 0.0 if track and track.edits else float(whole.get("start_time", 0))
-    stated = _MATROSKA in forms and "duration" in whole and not guessed
-    of_file = float(whole["duration"]) if stated else None
+    of_file = _duration(whole) if _MATROSKA in forms and not guessed else None
     return Declared(sound, seconds, reliable, of_file, edit, begins if clocked else None)
 
 
@@ -63,8 +62,12 @@ def _length(
 ) -> tuple[float | None, bool]:
     """What ffprobe says of the length, and whether it has that from the file."""
     own: dict[str, Any] = next((s for s in streams if s["index"] == sound.stream), {})
-    of_sound, of_file = (float(of["duration"]) if "duration" in of else None for of in (own, whole))
+    of_sound, of_file = _duration(own), _duration(whole)
     contradicted = "filesize and duration do not match" in said  # ffprobe has seen itself that something is missing
     only_sound = all(s.get("codec_type") == "audio" for s in streams)
     stated = of_sound is not None or (of_file is not None and only_sound)
     return of_sound or of_file, contradicted or (stated and not guessed)
+
+
+def _duration(of: dict[str, Any]) -> float | None:
+    return float(of["duration"]) if "duration" in of else None
