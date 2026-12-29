@@ -2,7 +2,18 @@
 
 from collections.abc import Iterable
 
-from projectq_engine.listening.words import EDGES, GAPS, LEAPS, READ, SEARCH, SUNG, UNITS, Word
+from projectq_engine.listening.words import (
+    EDGES,
+    FORMULAS,
+    GAPS,
+    LEAPS,
+    LETTERS,
+    READ,
+    SEARCH,
+    SUNG,
+    UNITS,
+    Word,
+)
 
 Traced = tuple[int, float, float, str]
 """The number of a word, when it begins and ends, and what found it."""
@@ -19,9 +30,21 @@ STEPS = {
     "with_sung_words": "G",
     "without_lone_fatiha": "LF",
     "with_edges_complete": "E",
+    "with_openings": "C",
+    "with_words_passed_over": "K",
 }
 """What engine1-fork calls each step."""
-FOUND_BY = {SEARCH: "q", LEAPS: "D", GAPS: "B", READ: "W", UNITS: "U", SUNG: "G", EDGES: "E"}
+FOUND_BY = {
+    SEARCH: "q",
+    LEAPS: "D",
+    GAPS: "B",
+    READ: "W",
+    UNITS: "U",
+    SUNG: "G",
+    EDGES: "E",
+    LETTERS: "C1",
+    FORMULAS: "C",
+}
 """And each finder of words."""
 
 

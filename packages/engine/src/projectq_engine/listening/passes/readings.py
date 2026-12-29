@@ -1,6 +1,6 @@
 """What the two models that write words made of parts of the recording, each part read once."""
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from functools import cache
 
 from projectq_engine.listening.models.together import Asked
@@ -59,6 +59,12 @@ class Readings:
     def of_unit_by_reading_model(self, unit: Interval) -> str:
         start, end = unit
         return self._quickly(start - AROUND, end + AROUND)
+
+    def of_unit_by_both(self, unit: Interval) -> Iterator[str]:
+        """The same, and then what the second model writes, whatever kind of unit it is. The second one is only asked
+        for if the first did not do."""
+        yield self.of_unit(unit)
+        yield self._by_second(unit[0] - AROUND, unit[1] + AROUND)
 
     def are_written(self, words: Sequence[int], doubted: Collection[int], start: float, end: float) -> bool:
         """Do both models write the doubted ones among these words, which are heard here?"""

@@ -124,6 +124,8 @@ PASSES: dict[str, Pass] = {
     "G": lambda r, an, lp, words, k: r.pass_G(an, lp, words, [], k),
     "LF": lambda r, an, lp, words, k: r.pass_lone_fatiha(an, lp, words, [], k, _WAV),
     "E": lambda r, an, lp, words, k: r.pass_E(an, lp, words, [], k=k, wav=_WAV),
+    "C": lambda r, an, lp, words, k: r.pass_C(an, lp, words, [], k, _WAV),
+    "K": lambda r, an, lp, words, k: r.pass_K(an, lp, words, [], k, _WAV),
 }
 """As `repair.repair` calls them, in its order. The empty list is for its diagnostics."""
 

@@ -92,14 +92,14 @@ class Voice:
     def verse(self, surah: int, ayah: int, first: int = 1, last: int | None = None, clear: float = 0.95) -> "Voice":
         return self.words(self.tables.quran.numbers((surah, ayah))[first - 1 : last], clear)
 
-    def formula(self, name: str) -> "Voice":
-        return self.words(self.tables.quran.formulas[name])
+    def formula(self, name: str, clear: float = 0.95) -> "Voice":
+        return self.words(self.tables.quran.formulas[name], clear)
 
-    def talk(self, text: str) -> "Voice":
+    def talk(self, text: str, clear: float = 0.95) -> "Voice":
         """What is not from the Quran."""
         for word in text.split():
             for symbol in [*self.tables.writing.letters_in(word).tolist(), self.tables.writing.gap]:
-                self._sound([symbol, 0, 0, 0, 0])
+                self._sound([symbol, 0, 0, 0, 0], clear)
         return self
 
     def hold(self, seconds: float) -> "Voice":
