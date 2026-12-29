@@ -133,11 +133,11 @@ def test_what_is_no_recognition_is_not_tried_again(plane: Plane, read: bytes) ->
 def test_what_the_engine_says_of_a_failure(plane: Plane, retryable: bool) -> None:
     """Tried again only when that may help: what it makes of a Recognition is the same each time."""
 
-    def fails(*_: Any) -> Captions:
+    def fails(recognised: Recognition, source: str) -> Captions:
         raise EngineError("internal" if retryable else "render_failed", "why", retryable=retryable)
 
     to_render(plane, example("repeated-verse.json")[0])
-    with pytest.raises(Fault if retryable else NonRetryableError):
+    with pytest.raises(RuntimeError if retryable else NonRetryableError):  # Hatchet tries only the first one again
         carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(nothing, fails, "0").render)
     (said,) = plane.said("failure")
     assert (said["code"], said["retryable"]) == ("internal" if retryable else "render_failed", retryable)
