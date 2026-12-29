@@ -63,9 +63,10 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
         counts[first:end] = True
         if abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - after[first]):
             continue
-        if len(clock) > 1 and _same(clock[-2].ends, one.begins):
+        taken_back = len(clock) > 1 and _same(clock[-1].begins - clock[-2].ends, clock[-1].ends - one.begins)
+        if taken_back:
             counts[clock.pop().first : first] = False
-        if _same(clock[-1].ends, one.begins):
+        if taken_back or _same(clock[-1].ends, one.begins):
             clock[-1] = _Stretch(clock[-1].first, clock[-1].begins, one.ends)
         else:
             clock.append(one)
@@ -75,7 +76,8 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
             found.append(Silence(float(after[now.first]), now.begins - put_in))
             put_in = now.begins
     off = np.abs(ahead - _put_in(found, after))
-    return found, max(float(off[counts].max(initial=0)), _for_long(off, lengths))
+    noise = _within(found, after + ahead)
+    return found, max(float(off[counts].max(initial=0)), _for_long(off[~noise], lengths[~noise]))
 
 
 def between(silent: list[Silence], begins: float, ends: float) -> tuple[list[Silence], float]:
@@ -94,6 +96,14 @@ def _put_in(found: list[Silence], after: Seconds) -> Seconds:
     """How much silence comes before each block."""
     so_far = np.cumsum([0.0, *(one.seconds for one in found)])
     return so_far[np.searchsorted([one.after for one in found], after, side="right")]
+
+
+def _within(found: list[Silence], at: Seconds) -> NDArray[np.bool]:
+    """Which blocks are played, by the clock, where silence was put in. A recorder that sends nothing in a pause still
+    sends one now and then, of the noise in the room: that one comes too early, and no word does."""
+    ends = np.cumsum([one.seconds for one in found]) + [one.after for one in found]
+    begins = ends - [one.seconds for one in found]
+    return np.searchsorted(begins, at, side="right") > np.searchsorted(ends, at, side="right")
 
 
 def _for_long(off: Seconds, lengths: Seconds) -> float:

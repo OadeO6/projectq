@@ -50,6 +50,11 @@ def test_a_time_that_is_wrong_for_a_while_moves_nothing(many: int, by: float) ->
     assert found(clock((400, by), (400 + many, -by), (900, 2))) == [(18, 2)]
 
 
+def test_so_it_is_when_the_clock_is_a_little_fast_as_well() -> None:
+    """One packet in 80 is lost: after a wrong piece of 5 s the clock is 60 ms from where it was before."""
+    assert found(clock((400, 16.384), (650, -16.384), rate=1.0125)) == []
+
+
 def test_a_clock_that_goes_back_and_forth() -> None:
     swings = [(n, 0.06 if n // 25 % 2 else -0.06) for n in range(25, 975, 25)]
     assert found(clock(*swings)) == []
@@ -80,6 +85,10 @@ def test_a_clock_that_is_a_little_fast_or_slow_is_caught_up_with_at_a_gap(rate: 
     silent = [(1000, ahead + 2)] if ahead > 0 else []
     assert found(clock((50_000, 2), many=100_000, rate=rate)) == silent
     assert found(clock((50_000, -0.1), many=100_000, rate=rate)) == [], "set back is no gap"
+
+
+def test_how_fast_a_clock_may_run_to_be_believed() -> None:
+    assert found(clock((500, 2), rate=1.045)) == [(10, 2.45)] and found(clock((500, 2), rate=1.06)) == []
 
 
 def test_a_clock_that_falls_behind_and_catches_up_makes_no_silence() -> None:
@@ -140,6 +149,16 @@ def test_so_are_blocks_that_say_nothing_one_by_one() -> None:
     """After every two of them 60 ms are lost, so there are never three between which the clock does not jump."""
     n = np.arange(1000)
     assert off((n + n // 2 * 3) * STEP) > 20
+
+
+def test_a_recorder_that_sends_almost_nothing_in_a_pause_is_right() -> None:
+    """Opus does that: 4 s of voice, 4 s in which one block is sent every 0.4 s, and so on for 13 minutes. Those blocks
+    come too early, 16 s of them, but there is no word in them."""
+    n = np.arange(100 * 400)
+    in_turn = n % 400
+    at = n[(in_turn < 200) | (in_turn % 20 == 19)] * STEP
+    silent = found(at)
+    assert len(silent) == 99 and all(abs(seconds - 3.8) < 0.03 for _, seconds in silent) and off(at) == 0
 
 
 def test_what_is_heard_of_the_silences_between_two_times() -> None:

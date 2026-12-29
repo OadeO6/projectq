@@ -299,7 +299,7 @@ def test_a_copy_that_cannot_be_heard_is_not_kept(tmp_path: Path, monkeypatch: py
 def test_a_file_may_begin_at_any_moment(tmp_path: Path) -> None:
     """A sample after 0, for example. ffmpeg does not take a number that is written as 2.1e-05."""
     video = make(tmp_path / "video.mp4", *VIDEO)
-    assert tools.copy_track(video, look(video).sound, tmp_path / "track", 1 / 48_000, late=False) == "audio/mp4"
+    assert tools.copy_track(video, look(video).sound, tmp_path / "track", 1 / 48_000, False, False) == "audio/mp4"
 
 
 def test_a_track_that_nothing_can_hold_does_not_fail_the_video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -426,10 +426,21 @@ def test_the_copied_sound_begins_as_late_as_what_is_heard(tmp_path: Path, name: 
     assert abs(first - again) <= BLOCK
 
 
-def test_so_it_does_when_the_pictures_begin_late_as_well(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("codec", "late"), [("aac", 1), ("flac", 1), ("pcm_s16le", 0)])
+def test_the_copied_sound_has_the_gaps_that_are_heard(tmp_path: Path, codec: str, late: int) -> None:
+    """ffmpeg writes plain samples into a MOV one after the other: there the copy lost them."""
+    time = f"PTS+{late}/TB+if(gte(PTS*TB,1),2/TB,0)"
+    made = prepared(make(tmp_path / "video.mkv", *PICTURE, "-c:a", codec, "-bsf:a", f"setts=pts='{time}':dts='{time}'"))
+    (tmp_path / "alone").mkdir()
+    alone = (tmp_path / "track").rename(tmp_path / "alone/video")
+    assert abs(made.duration - 4000 - late * 1000) <= 50 and abs(prepared(alone).duration - made.duration) <= 50
+
+
+@pytest.mark.parametrize("pieces", [(), ("-movflags", "frag_keyframe+empty_moov+delay_moov")])
+def test_so_it_does_when_the_pictures_begin_late_as_well(tmp_path: Path, pieces: tuple[str, ...]) -> None:
     """An MP4 counts from its own zero, and ffmpeg from what comes first: the copy began 1.5 s before the captions."""
     video = late_video(tmp_path / "late.mp4", "0")
-    both = make(tmp_path / "video.mp4", "-itsoffset", "1.5", "-i", str(video), "-map", "1", "-c", "copy")
+    both = make(tmp_path / "video.mp4", "-itsoffset", "1.5", "-i", str(video), "-map", "1", "-c", "copy", *pieces)
     made, heard = prepared(both), begins(both)
     (tmp_path / "alone").mkdir()
     alone = (tmp_path / "track").rename(tmp_path / "alone/video.mp4")
@@ -470,6 +481,21 @@ def test_a_clip_that_was_cut_out_after_a_gap(tmp_path: Path) -> None:
     assert clip.stat().st_size > 0.8 * long.stat().st_size, "all of the sound is in it"
     assert abs(begins(clip) - 4 * 16_000) <= 0.13 * 16_000, "played after 12 s, cut at 8"
     assert abs(prepared(clip).duration - 8000) <= 130
+
+
+def test_a_clip_that_ends_before_its_sound_does(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its list plays 5 s from 1 s on, and 2 s of these are a gap: so 3 s of sound, and not the next 2 as well. ffmpeg
+    does not follow it here, and all of the sound is longer than what is accepted."""
+    gap = "if(gte(PTS*TB,3),PTS+2/TB,PTS)"
+    how = ("-c:a", "aac", "-bsf:a", f"setts=pts='{gap}':dts='{gap}'")
+    song = make(tmp_path / "song.m4a", *how, voice="0.3*sin(2500*t)", seconds=10)
+    data = bytearray(song.read_bytes())
+    struct.pack_into(">Ii", data, data.index(b"elst") + 12, 5000, 1024 + 44_100)
+    song.write_bytes(data)
+    monkeypatch.setattr(tools, "_LISTED", [*tools._LISTED, "-ignore_editlist", "1"])
+    assert abs(prepared(song, longest=6000).duration - 5000) <= 1
+    loud = np.array([part.max() > 1000 for part in np.array_split(np.abs(samples(tmp_path / "sound")), 50)])
+    assert loud[:19].all() and not loud[21:39].any() and loud[41:].all(), "in tenths of a second"
 
 
 def test_a_clock_that_leaves_its_sound_is_told(tmp_path: Path) -> None:

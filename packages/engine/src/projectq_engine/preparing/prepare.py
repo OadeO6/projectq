@@ -75,7 +75,7 @@ def _prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     tools.store(samples, sound)
     copied = None
     if declared.sound.video:
-        copied = tools.copy_track(file, declared.sound, track, declared.begins, heard.late > SLACK)
+        copied = tools.copy_track(file, declared.sound, track, declared.begins, heard.late > SLACK, heard.missing > 0)
     warnings = _warnings(heard, declared, turned)
     if declared.sound.video and not copied:  # the video itself is kept, and its sound can still be taken from it (R29)
         warnings.append("track_not_copied")
@@ -102,7 +102,7 @@ def _decode(file: Path, declared: Declared, turned: bool, most: int) -> _Heard:
     mix = [_SECOND_CHANNEL_TURNED] if turned else []
     stream, edit = declared.sound.stream, declared.edit
     samples = _samples(file, stream, most, mix)
-    if len(samples) > most:
+    if len(samples) > most and not edit:  # a list may play a little of a long sound
         raise refused("too_long")
     seconds = len(samples) / RATE
     silent, off = list[Silence](), 0.0
@@ -203,7 +203,7 @@ def _warnings(heard: _Heard, declared: Declared, turned: bool) -> list[str]:
     if turned:
         found.append("stereo_out_of_phase")
     # Too long with the silence that was put in, but not without it: a length below that of the sound is wrong itself.
-    too_long = declared.whole is not None and held - _OFF < declared.whole < len(heard.samples) / RATE - _OFF
+    too_long = declared.of_file is not None and held - _OFF < declared.of_file < len(heard.samples) / RATE - _OFF
     if heard.off > _OFF or too_long:
         found.append("sound_out_of_step")
     return found

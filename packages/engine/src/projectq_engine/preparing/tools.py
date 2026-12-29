@@ -190,29 +190,38 @@ def store(samples: Buffer, sound: Path) -> None:
         raise trouble(f"the sound was not written: {ended.why}")
 
 
-def copy_track(file: Path, sound: Sound, track: Path, begins: float | None, late: bool) -> str | None:
+def copy_track(file: Path, sound: Sound, track: Path, begins: float | None, late: bool, missing: bool) -> str | None:
     """Copies the sound of a video into a file of its own, as it is (R29), and nothing else that the video tells: no
     title, no place, no chapters. Says the type of that file, or None when no kind of file can hold it.
 
     begins: when the file begins, as the captions count (declared.py): ffmpeg by itself takes what comes first for that.
-    late: it begins after the video does. Then a file is better that says so before its first packet (_SAYS_LATE): a
-    player that hears another one alone may begin with that packet, and the captions would not fit it."""
+    late: it begins after the video does. missing: a piece of it is missing further on."""
     with track.open("wb"):  # a place that cannot be written is our trouble, and no reason to go without
         most = 2 * file.stat().st_size + (1 << 20)  # what is copied is in the file already, unless the file cheats
     zero = [] if begins is None else ["-copyts"]
     shift = [] if begins is None else ["-output_ts_offset", f"{-begins:.6f}"]
     bare = [*shift, "-map", f"0:{sound.stream}", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
-    files = [_FILES_FOR[sound.codec]] if sound.codec in _FILES_FOR else []
-    others = _FILES_FOR_ANY[::-1] if sound.codec.startswith("pcm_") else _FILES_FOR_ANY  # plain samples: as cameras do
-    wanted = [*files, *others]
-    if late and sound.codec != "vorbis":
-        wanted = [("mp4", "audio/mp4")] * (sound.codec == "opus") + sorted(wanted, key=lambda f: f[0] not in _SAYS_LATE)
-    for form, kind in wanted:
+    for form, kind in _files_for(sound.codec, late, missing):
         copy = ["ffmpeg", "-v", "error", "-y", *_LISTED, *zero, "-i", _name(file), *bare, "-f", form, _name(track)]
         if _run(copy, most_written=most).well and _can_be_heard(track):
             return kind
     track.unlink()
     return None
+
+
+def _files_for(codec: str, late: bool, missing: bool) -> list[tuple[str, str]]:
+    """The kinds of file that a track may be put into. The best one comes first: there it is played as in the video."""
+    plain = codec.startswith("pcm_")
+    if plain and missing:  # ffmpeg writes plain samples into a MOV one after the other, and the gap is lost
+        return [*_FILES_FOR_ANY]
+    files = [_FILES_FOR[codec]] if codec in _FILES_FOR else []
+    files += _FILES_FOR_ANY[::-1] if plain else _FILES_FOR_ANY  # plain samples: as cameras do
+    if not late or codec == "vorbis":
+        return files
+    # A player that hears a track alone may begin with its first packet, if nothing before that says that it is late.
+    if codec == "opus":
+        files.insert(0, ("mp4", "audio/mp4"))
+    return sorted(files, key=lambda file: file[0] not in _SAYS_LATE)
 
 
 def _can_be_heard(track: Path) -> bool:
