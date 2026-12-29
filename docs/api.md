@@ -83,7 +83,7 @@ A finished job:
 **The exact form is `../packages/contracts/openapi/api.json`**, with examples in `../packages/contracts/examples/api.*`. Settled there on 2026-12-24, and why:
 - **Ids are plain UUIDs** (`uuidv7`), not `job_7Q…`: one form in the API, the files, the logs and the database, so an id can be searched everywhere as it is.
 - **`made_by` belongs to the output**: with a second kind of output (R3), each has its own maker. `engine` and `build` are two fields.
-- **`review` and `surahs` look as in the caption file**, so a caller reads one shape.
+- **`review` and `surahs` look as in the caption file**, so a caller reads one shape. The job's `review` is the one to go by: it also counts what is wrong with this file (`sound_out_of_step`), which the caption file cannot say, because everybody who sends the same sound gets the same one.
 - **`times.ended`** for every way a job can end, instead of one name per state.
 - **`remaining`** is a range, `low` and `high`: the usual time and the one nine in ten stay under (`operations.md`, "What a waiting user is told").
 - **The live stream sends the whole job each time**, so a client that reconnects has missed nothing and there is nothing to resume. It comes within half a second of the change, with a comment line every 15 s while nothing happens. It also ends when the backend is stopped, for example by a new release: connect again.
@@ -115,7 +115,7 @@ Each carries `since` and, once history allows it, `remaining` [not built: no est
 | `audio_very_short` | under a second of sound |
 | `stereo_out_of_phase` | the two channels cancelled each other, and one was turned round so that the voice is heard |
 | `track_not_copied` | the video's sound could not be stored beside it; the video still has it |
-| `sound_out_of_step` | the file's own clock and its sound are more than a second apart somewhere: captions may come early or late by as much |
+| `sound_out_of_step` | the file's own clock and its sound are more than a second apart somewhere, or its clock cannot be read with confidence: captions may come early or late. The job's `review` is needed then, with this code among its reasons |
 | `no_recitation_found` | nothing was recited |
 
 **No recitation in the file is a completed job** with no captions, `recitation_percent` 0 and the warning `no_recitation_found`. On a social platform that is an ordinary answer, not a fault.

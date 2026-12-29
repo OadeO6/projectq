@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path, PosixPath
 from typing import IO, Any, get_args
 
@@ -259,7 +260,12 @@ def test_damaged_pictures_do_not_change_which_sound_is_heard(tmp_path: Path, sou
     data[header + 26] ^= 0xFF
     video.write_bytes(data)
     alone = subprocess.run(["ffprobe", "-v", "error", "-show_streams", str(video)], capture_output=True)
-    assert alone.returncode and prepared(video) == whole
+    assert alone.returncode and prepared(video) == doubted(whole)
+
+
+def doubted(made: Prepared) -> Prepared:
+    """The same, but the clock could not be read: whether the captions fit is not certain, and that is told."""
+    return replace(made, warnings=(*made.warnings, "sound_out_of_step"))
 
 
 def test_neither_do_they_change_what_is_heard_of_it(tmp_path: Path) -> None:
@@ -271,7 +277,7 @@ def test_neither_do_they_change_what_is_heard_of_it(tmp_path: Path) -> None:
     video = make(tmp_path / "video.mp4", *PICTURE, *first, *late, *second, *pictures)
     whole = prepared(video)
     assert whole.warnings == ("stereo_out_of_phase",) and abs(whole.duration - 3500) < 50
-    assert prepared(damaged(video, b"hvcC", at=26)) == whole
+    assert prepared(damaged(video, b"hvcC", at=26)) == doubted(whole)
 
 
 def test_a_film_without_sound_is_that_also_with_damaged_pictures(tmp_path: Path) -> None:
@@ -409,9 +415,23 @@ def test_an_edit_list_counts_also_when_ffmpeg_does_not_follow_it(
 
 
 def test_an_ogg_file_is_heard_as_ffmpeg_reads_it(tmp_path: Path) -> None:
-    """It may hold several recordings, each with a clock that begins anywhere, and says of none that it is another."""
+    """It may hold several recordings, each with a clock that begins anywhere, and says of none that it is another. So
+    a gap is told, and not put in."""
     song = with_its_clock(tmp_path / "song.ogg", "if(gte(N,100),PTS+12/TB,PTS)")
-    assert prepared(song).duration == 6000 and np.array_equal(samples(tmp_path / "sound"), samples(song))
+    made = prepared(song)
+    assert (made.duration, made.warnings) == (6000, ("sound_out_of_step",))
+    assert np.array_equal(samples(tmp_path / "sound"), samples(song))
+    assert prepared(with_its_clock(tmp_path / "song.ogg", "PTS+30/TB")).warnings == (), "it begins anywhere"
+
+
+def test_an_edit_list_that_plays_several_pieces_is_told(tmp_path: Path) -> None:
+    """ffmpeg follows it, and the copied sound of a video may not be what is heard."""
+    video = late_video(tmp_path / "video.mp4", "1")
+    data = bytearray(video.read_bytes())
+    entries = data.index(b"elst", data.index(b"soun") - 300) + 12
+    struct.pack_into(">IiIIiI", data, entries, 500, 1024, 1 << 16, 500, 1024 + 44_100, 1 << 16)
+    video.write_bytes(data)
+    assert "sound_out_of_step" in prepared(video).warnings
 
 
 @pytest.mark.parametrize("name", ["video.webm", "video.mkv", "video.mp4"])
@@ -605,7 +625,8 @@ def test_a_file_of_nothing_but_tiny_blocks_is_heard_without_its_clock(
     """It could make us hold a list of any length."""
     monkeypatch.setattr(tools, "_BLOCKS", 1)
     song = with_its_clock(tmp_path / "song.webm", "if(gte(N,100),PTS+2/TB,PTS)")
-    assert prepared(song).duration == 6000
+    made = prepared(song)
+    assert (made.duration, made.warnings) == (6000, ("sound_out_of_step",)), "nobody knows, and that is told"
 
 
 def test_so_it_is_in_a_file_that_broke_off_at_its_very_end(tmp_path: Path) -> None:

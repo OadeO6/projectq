@@ -20,9 +20,6 @@ _FEW = 3
 """Blocks: fewer in a row do not make a clock. One damaged byte can set a single one hours ahead."""
 _DRIFT = 0.05
 """So much faster or slower than the sound a clock may run. One that stands still or races is none."""
-_SPARSE = 0.2
-"""Blocks that fill less than this of the time until the next one are no words. A recorder that sends nothing in a pause
-still sends one now and then, of the noise in the room: 20 ms after every 400, with Opus."""
 _LONG = 6.0
 """Seconds of sound. What the clock says of more than that is no damaged byte: a piece of a file for which the time
 stands once is 5 s long, as ffmpeg writes it."""
@@ -58,17 +55,15 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
     after = np.concatenate([[0.0], np.cumsum(lengths)[:-1]])
     ahead = _filled(at - after)
     jumps = np.flatnonzero(np.abs(np.diff(ahead)) > SLACK) + 1
-    clock, counts, noise = [_Stretch(0, 0.0, 0.0)], np.zeros(len(at), np.bool), np.zeros(len(at), np.bool)
+    clock, counts = [_Stretch(0, 0.0, 0.0)], np.zeros(len(at), np.bool)
     for first, end in pairwise([0, *jumps.tolist(), len(at)]):
         one = _Stretch(first, float(ahead[first]), float(ahead[end - 1]))
         if end - first < _FEW:
-            held = float(lengths[first:end].sum())
-            noise[first:end] = end < len(at) and held < _SPARSE * (held + ahead[end] - ahead[end - 1])
             continue
         counts[first:end] = True
         if abs(one.ends - one.begins) > SLACK + _DRIFT * (after[end - 1] - after[first]):
             continue
-        taken_back = len(clock) > 1 and _taken_back(clock[-2], clock[-1], one)
+        taken_back = len(clock) > 1 and abs(one.begins - clock[-2].ends) <= 2 * SLACK  # it may run or tremble a little
         if taken_back:
             counts[clock.pop().first : first] = False
         if taken_back or abs(one.begins - clock[-1].ends) <= SLACK:
@@ -81,7 +76,7 @@ def silences(at: Seconds, lengths: Seconds) -> tuple[list[Silence], float]:
             found.append(Silence(float(after[now.first]), now.begins - put_in))
             put_in = now.begins
     off = np.abs(ahead - _put_in(found, after))
-    return found, max(float(off[counts].max(initial=0)), _for_long(off[~noise], lengths[~noise]))
+    return found, max(float(off[counts].max(initial=0)), _for_long(off, lengths))
 
 
 def between(silent: list[Silence], begins: float, ends: float) -> tuple[list[Silence], float]:
@@ -94,11 +89,6 @@ def between(silent: list[Silence], begins: float, ends: float) -> tuple[list[Sil
         if (seconds := min(until, ends) - max(since, begins)) > 0:
             found.append(Silence(one.after - (begins - before), seconds))
     return found, before
-
-
-def _taken_back(before: _Stretch, between: _Stretch, now: _Stretch) -> bool:
-    """Does the clock jump back as far as it jumped forward? Of four times each may tremble."""
-    return abs((between.begins - before.ends) - (between.ends - now.begins)) <= 2 * SLACK
 
 
 def _put_in(found: list[Silence], after: Seconds) -> Seconds:

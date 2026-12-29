@@ -23,8 +23,13 @@ class Declared:
     edit: Edit | None
     begins: float | None
     """When the file begins, by its own clock. An edit list counts from 0, whatever comes first. None: its sound has no
-    clock that can be followed. An MP3, or AAC by itself, says nothing of when it is played; an Ogg file may hold
-    several recordings, each with a clock of its own."""
+    clock that is followed. An MP3, or AAC by itself, says nothing of when it is played."""
+    chained: bool
+    """An Ogg file: it may hold several recordings, each with a clock that begins anywhere. Nothing is put in for what
+    it says, but it is told."""
+    doubtful: bool
+    """Its clock is not read with confidence, whatever it says: its pictures are so damaged that ffprobe gives up, or an
+    edit list has more in it than a silence and one stretch."""
 
 
 _MATROSKA = "matroska"  # and WebM, which is one
@@ -54,7 +59,8 @@ def look(file: Path) -> Declared:
     clocked = any(form in _CLOCKED for form in forms)
     begins = 0.0 if track and track.edits else float(whole.get("start_time", 0))
     of_file = _duration(whole) if _MATROSKA in forms and not guessed else None
-    return Declared(sound, seconds, reliable, of_file, edit, begins if clocked else None)
+    doubtful = found is None or (track is not None and edit is None and track.plays)
+    return Declared(sound, seconds, reliable, of_file, edit, begins if clocked else None, "ogg" in forms, doubtful)
 
 
 def _length(

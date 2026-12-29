@@ -19,6 +19,8 @@ Samples = NDArray[np.int16]
 _SECOND_CHANNEL_TURNED = "pan=mono|c0=0.5*c0-0.5*c1"
 _OFF = 1.0
 """Seconds that a word may be early or late before it is told."""
+_NOBODY_KNOWS = float("inf")
+"""How far off the words are of a file whose clock cannot be read with confidence. It is told like one that is off."""
 _WITHOUT_ITS_LIST = ("-ignore_editlist", "1")
 
 
@@ -105,18 +107,28 @@ def _decode(file: Path, declared: Declared, turned: bool, most: int) -> _Heard:
     if len(samples) > most and not edit:  # a list may play a little of a long sound
         raise refused("too_long")
     seconds = len(samples) / RATE
-    followed = edit and len(samples) <= most and abs(edit.seconds - seconds) <= SLACK  # and there is no silence in it
     silent, off = list[Silence](), 0.0
-    if edit and not followed:
+    if edit and abs(edit.seconds - seconds) > SLACK:  # or else ffmpeg has followed it, and there is no silence in it
         cut, silent, off = _played(file, declared, edit, most)
         samples = _samples(file, stream, most, [cut, *mix], *_WITHOUT_ITS_LIST)
-    elif not edit and declared.begins is not None and (blocks := tools.blocks(file, stream, seconds)) is not None:
-        at, held = blocks.T
-        silent, off = silences(at - declared.begins, held * seconds / held.sum())  # whatever rate the file says it has
+    elif not edit and (declared.begins is not None or declared.chained):
+        silent, off = _clocked(file, declared, seconds)
+    if declared.doubtful:
+        off = _NOBODY_KNOWS
     if len(samples) + _total(silent) * RATE > most:  # asked before it is made: a small file may declare days of it
         raise refused("too_long")
     late = _total([s for s in silent if s.after <= SLACK])
     return _Heard(_with(samples, silent), late, _total(silent) - late, off)
+
+
+def _clocked(file: Path, declared: Declared, seconds: float) -> tuple[list[Silence], float]:
+    """What `silences` says of a sound that is played as ffmpeg gives it, `seconds` of it."""
+    if (blocks := tools.blocks(file, declared.sound.stream, seconds)) is None:
+        return [], _NOBODY_KNOWS
+    at, held = blocks.T
+    begins = at[0] if declared.begins is None else declared.begins
+    silent, off = silences(at - begins, held * seconds / held.sum())  # whatever rate the file says it has
+    return ([], max(off, _total(silent))) if declared.chained else (silent, off)
 
 
 def _played(file: Path, declared: Declared, edit: Edit, most: int) -> tuple[str, list[Silence], float]:
@@ -128,16 +140,17 @@ def _played(file: Path, declared: Declared, edit: Edit, most: int) -> tuple[str,
     missing before that place has none."""
     rate = declared.sound.rate
     start, end = edit.start, edit.start + edit.length
-    silent, off = list[Silence](), 0.0
-    if declared.begins is not None:
+    silent, off = list[Silence](), _NOBODY_KNOWS
+    blocks = None
+    if declared.begins is not None:  # or else ffprobe gives up on this file
         blocks = tools.blocks(file, declared.sound.stream, most / RATE, _WITHOUT_ITS_LIST)
-        if blocks is not None:
-            at, held = blocks.T
-            silent, off = silences(at, held / rate)
-            begun = (held.cumsum() - held)[at < end / rate]  # a slow clock ends before its sound does
-            silent, before = between(silent, start / rate, end / rate)
-            start -= round(before * rate)
-            end = max(end - round((before + _total(silent)) * rate), int(begun.max(initial=0)))
+    if blocks is not None:
+        at, held = blocks.T
+        silent, off = silences(at, held / rate)
+        begun = (held.cumsum() - held)[at < end / rate]  # a slow clock ends before its sound does
+        silent, before = between(silent, start / rate, end / rate)
+        start -= round(before * rate)
+        end = max(end - round((before + _total(silent)) * rate), int(begun.max(initial=0)))
     cut = f"atrim=start_sample={start}:end_sample={end},asetpts=PTS-STARTPTS"
     return cut, [Silence(0, edit.silence), *silent], off
 
