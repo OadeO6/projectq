@@ -402,12 +402,12 @@ def test_so_it_is_in_an_mp4_that_broke_off(tmp_path: Path) -> None:
 def test_an_edit_list_counts_also_when_ffmpeg_does_not_follow_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """And the sound has a gap, so its clock tells of silence too. Here it is told not to follow any."""
-    gap = "if(gte(PTS*TB,1),PTS+0.5/TB,PTS)"
+    """And the sound has a gap, 1 s after it begins, that is played as well. Here ffmpeg is told not to follow any."""
+    gap = "if(gte(PTS*TB,2),PTS+0.5/TB,PTS)"
     video = late_video(tmp_path / "video.mp4", "1", VOICE, "-bsf:a", f"setts=pts='{gap}':dts='{gap}'")
     at_once = begins(make(tmp_path / "voice.wav"))
     monkeypatch.setattr(tools, "_LISTED", [*tools._LISTED, "-ignore_editlist", "1"])
-    assert abs(begins(video) - at_once - 16_000) <= BLOCK
+    assert abs(begins(video) - at_once - 16_000) <= BLOCK and abs(prepared(video).duration - 3500) <= 50
 
 
 def test_an_ogg_file_is_heard_as_ffmpeg_reads_it(tmp_path: Path) -> None:
