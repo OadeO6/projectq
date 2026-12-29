@@ -35,7 +35,7 @@ The piece in the middle, **Work**, is what makes the rest simple. A job never ow
 
 **A job arrives and its Audio is known.** In this order:
 1. A person's corrected Recognition, else the newest one from an accepted build: done at once, whichever mode made it (R11).
-2. This build has crashed on this very sound before: the job fails at once with that code, instead of crashing three more engines. A new build tries again.
+2. This build has crashed on this very sound before: the job fails at once with that code, instead of crashing three more engines. A new build tries again. An engine that the kernel killed for want of memory has not crashed on it (`engine_failed`).
 3. Open Work for it: join. If that places it better, the Work is **sent again**:
    - the newcomer wants `gpu` and the Work is only on `cpu`: a copy for the GPU goes out beside the one there is. Whichever finishes first counts, and the other is stopped;
    - the newcomer is more urgent, and no node has begun: a more urgent copy takes the place of the one there is. When a node is at work already, nothing is sent: a second copy would do the same work beside the first and end later.

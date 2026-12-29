@@ -26,7 +26,7 @@ that is forgotten: its worker ends kept.GONE later, and the next one would begin
 server, and took 1391 on a starved one (2026-12-28)."""
 ROOM, AGAIN = 600.0, 30.0
 """Seconds in which a recording for which too little memory is free is asked again, and how often. engine1-fork says so
-before any work: given back at once, its three tries would be over in a moment, and so would those of all that waits
+before it listens: given back at once, its three tries would be over in a moment, and so would those of all that waits
 behind it. It is part of the time for listening (cpu.listening)."""
 RENDERER_LOADING = 200.0
 """The same for the renderer: 4 on a quiet server, 158 the slowest seen, at a load of 144. With kept.GONE and
@@ -122,8 +122,8 @@ class Listener:
         try:
             return self._process.ask(question, stop)
         except Died as died:
-            # Killed, and not by us: that is the kernel, for want of memory, and says nothing of the recording. When one
-            # needs too much, the engine's own guard says so before.
+            # Killed, and not by us: that is the kernel, for want of memory, whoever uses it. The engine's own guard
+            # acts only when the engine alone has 90 % of what the machine has.
             code = "engine_failed" if died.status == -signal.SIGKILL else "engine_crashed"
             raise Fault("recognize", code, True, f"the engine's process ended with {died.status}") from None
 
