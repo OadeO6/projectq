@@ -7,6 +7,8 @@
     words        made-up words and pauses, through the rules for times and places, the passages, and the likely surah
     readings     two readings of a real recording with words lost and exchanged at random, through what makes one of
                  them, looks for whole verses, and takes words from a clearer copy
+    search       the most likely way through each recording, from the reference's numbers and with pauses that are made
+                 up: its state in every row. The recordings of --only, or else all of the fast set
     passes       such words, real numbers, and made-up answers of the models that write words, through each pass
     rounds       whole recordings from what the reference kept, up to the first words and then through each pass, for
                  what `steps` cannot compare: engine1-fork may have listened twice and kept the second round only. All
@@ -47,7 +49,7 @@ from projectq_engine.listening.decoding.first import first_words
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
 from projectq_engine.listening.decoding.prior import likely_verses
-from projectq_engine.listening.decoding.search import Said, Stretch
+from projectq_engine.listening.decoding.search import Said, Stretch, best_way, network
 from projectq_engine.listening.decoding.spotted import Spotting
 from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
@@ -317,6 +319,26 @@ def _of_spans(analysis: dict[str, Any]) -> list[list[Timed]]:
     return [_timed(span["words"]) for span in analysis["spans"]]
 
 
+# The search
+
+
+def search(b: Beside, name: str) -> None:
+    """Among the verses that the package would look among. How these are found is for `readings` and `rounds`."""
+    numbers: Numbers = np.load(b.reference / "results" / name / MAIN_NUMBERS)
+    their_flow, our_flow = b.flows(len(numbers) * ROW)
+    heard = Heard(b.tables, numbers, our_flow)
+    verses, analysis = heard.verses(), b.frozen.analysis2
+    theirs = b.frozen.qdecode4.decode(
+        b.frozen.qdecode2.Sub(verses), heard.beside_formulas, analysis.pause_mask(their_flow, len(numbers))
+    )
+    ours = best_way(network(b.quran, b.writing, verses), b.writing, heard.beside_formulas, heard.paused())
+    states = [np.maximum(way, -1) for way in (theirs, ours)]  # engine1-fork writes -2 before the first way begins
+    where = np.flatnonzero(states[0] != states[1])[:9].tolist()
+    shown = [(len(way), [int(way[row]) for row in where]) for way in states]
+    inside = int((states[0] >= 0).sum())
+    b.tally.hold("the way in every row", shown[0], shown[1], shown[0] if not inside else None, f"{name}, rows {where}")
+
+
 # Each pass
 
 
@@ -454,23 +476,23 @@ def main() -> int:
     args = argparse.ArgumentParser(prog="python -m tests.parity.side_by_side")
     args.add_argument("reference", type=Path)
     args.add_argument("models", type=Path)
-    args.add_argument("what", choices=["words", "readings", "passes", "rounds"])
+    args.add_argument("what", choices=["words", "readings", "search", "passes", "rounds"])
     args.add_argument("--times", type=int, default=1000)
     args.add_argument("--seed", type=int, default=1)
     args.add_argument("--only", action="append", default=[], metavar="NAME")
     a = args.parse_args()
     b = Beside(a.reference, a.models, a.seed)
-    if a.what == "rounds":
-        names = a.only or not_in_steps(b)
+    if a.what in ("rounds", "search"):
+        names = a.only or (not_in_steps(b) if a.what == "rounds" else b.heard)
         recordings = [recording for recording in fast_set() if recording.name in names]
         if unknown := set(names) - {recording.name for recording in recordings}:
             args.error(f"not in the fast set: {', '.join(sorted(unknown))}")
         for recording in recordings:
             print(recording.name, flush=True)
             try:
-                rounds(b, recording)
+                rounds(b, recording) if a.what == "rounds" else search(b, recording.name)
             except Exception:  # the others are compared all the same
-                b.tally.failed("the first words")
+                b.tally.failed("the first words" if a.what == "rounds" else "the way in every row")
                 print(traceback.format_exc(), flush=True)
     else:
         check = {"words": words, "readings": readings, "passes": passes}[a.what]

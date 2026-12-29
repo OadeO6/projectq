@@ -3,16 +3,18 @@ tests.parity steps` (docs/engine.md)."""
 
 import json
 from collections.abc import Iterable
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from projectq_engine.listening.decoding.again import added
 from projectq_engine.listening.decoding.first import first_words
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
 from projectq_engine.listening.decoding.retrieval import consonants
-from projectq_engine.listening.decoding.search import Said, Stretch
+from projectq_engine.listening.decoding.search import Said, Stretch, _needed, _with_needed
 from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
 from projectq_engine.listening.failures import Failures
@@ -47,6 +49,44 @@ def test_what_is_recited_is_found_with_its_times(tables: Tables) -> None:
     assert places(voice, words) == "36:1:1-1 36:2:1-2 36:3:1-3"
     assert words[0].start == pytest.approx(1.0, abs=0.03) and {word.by for word in words} == {"search"}
     assert all(a.end <= b.start for a, b in zip(words, words[1:], strict=False))
+
+
+def test_a_long_recitation_is_followed_from_its_beginning(tables: Tables) -> None:
+    """The search lets go of ways every ten seconds, and must keep those that lead back to the first word."""
+    voice = Voice(tables)
+    for ayah in range(1, 13):
+        voice.verse(36, ayah).pause(0.6)
+    assert voice.now > 35
+    assert [word.number for word in found(voice)] == [word.number for word in voice.said]
+
+
+def test_the_way_back_needs_only_the_ways_that_are_kept() -> None:
+    """From every way of the last row, and from outside, through 60 rows of ways that are made up at random."""
+    random = np.random.default_rng(3)
+    rows, states, at_once = 60, 12, 7
+    ways = [np.sort(random.choice(states, random.integers(1, 9), replace=False)) for _ in range(rows)]
+    outside_came = np.array([-1, *(random.choice([-1, *before]) for before in ways[:-1])], np.int32)
+    came = [np.full(len(ways[0]), -1), *(random.choice([-1, *b], len(w)) for b, w in pairwise(ways))]
+
+    kept = np.empty(1, np.int32), np.empty(1, np.int32)
+    begins, asked = np.zeros(rows + 1, np.int64), np.full(states, -1, np.int32)
+    for first in range(0, rows, at_once):
+        last = range(first, min(rows, first + at_once))
+        late = [np.concatenate([of[row] for row in last]).astype(np.int32) for of in (ways, came)]
+        starts = np.cumsum([0, *(len(ways[row]) for row in last)])
+        needed = _needed(*late, starts, len(last), outside_came, first, asked)
+        kept = _with_needed(*kept, begins, first, *late, starts, len(last), needed)
+
+    assert begins[-1] < sum(map(len, ways)) * 0.8, "or nothing was let go"
+    for state in (-1, *ways[-1]):
+        for row in range(rows - 1, -1, -1):
+            if state == -1:
+                state = outside_came[row]
+                continue
+            there = kept[0][begins[row] : begins[row + 1]].tolist()
+            before = kept[1][begins[row] + there.index(state)]
+            assert before == came[row][ways[row].tolist().index(state)]
+            state = before
 
 
 def test_silence_and_talk_have_no_words(tables: Tables) -> None:

@@ -60,12 +60,13 @@ class Heard:
         if verses:
             quran, writing = self._tables.quran, self._tables.writing
             net = network(quran, writing, verses)
-            stretches = search(net, writing, self.beside_formulas, self._paused())
+            stretches = search(net, writing, self.beside_formulas, self.paused())
             found = passages(stretches, self.flow, quran)
             with_edges(found, self.beside_formulas, quran, writing)
         return sorted([*self._formula_passages(), *found], key=lambda passage: passage.start)
 
-    def _paused(self) -> np.ndarray[tuple[int], np.dtype[np.bool_]]:
+    def paused(self) -> np.ndarray[tuple[int], np.dtype[np.bool_]]:
+        """The rows in which no word goes on."""
         paused = np.zeros(len(self.numbers), bool)
         for pause in self.flow.pauses:
             if pause.length >= PAUSE:

@@ -35,6 +35,10 @@ _MOST_ENTRIES = 300
 _SILENT = np.float32(-0.03)
 """The logarithm of 0.97: a row in which nothing is so likely is not the beginning of a word."""
 
+_ROWS_AT_ONCE = 500
+"""After so many rows, 10 s, what no way needs any more is let go. All ways of all rows would be 24 kB for each row, and
+4 GB for an hour. But ways that differ now were mostly one a few seconds ago."""
+
 _NEVER = np.float32(-1e9)
 _AHEAD = 4
 
@@ -101,11 +105,16 @@ class Stretch:
 
 def search(net: Network, writing: Writing, numbers: Numbers, paused: NDArray[np.bool_]) -> list[Stretch]:
     """paused: rows in which the reciter pauses. There the way is outside or between two words."""
+    return _stretches(net, writing, numbers, best_way(net, writing, numbers, paused))
+
+
+def best_way(net: Network, writing: Writing, numbers: Numbers, paused: NDArray[np.bool_]) -> NDArray[np.int64]:
+    """For each row, twice the position of a symbol of the network, plus 1 for "nothing" after it; -1 is outside."""
     gaps = net.symbols == writing.gap
     before_gap = np.append(gaps[1:], False)
     last = np.zeros(len(gaps), bool)
     last[-1] = True
-    states = _way(
+    states: NDArray[np.int64] = _way(
         np.ascontiguousarray(numbers, dtype=np.float32),
         net.symbols,
         net.stops,
@@ -115,7 +124,7 @@ def search(net: Network, writing: Writing, numbers: Numbers, paused: NDArray[np.
         net.openings,
         paused,
     )
-    return _stretches(net, writing, numbers, states)
+    return states
 
 
 def _stretches(net: Network, writing: Writing, numbers: Numbers, states: NDArray[np.int64]) -> list[Stretch]:
@@ -140,8 +149,7 @@ def _stretches(net: Network, writing: Writing, numbers: Numbers, states: NDArray
 
 @njit(cache=True)
 def _way(numbers, symbols, stops, before_gap, may_pause, starts, openings, paused):  # type: ignore[no-untyped-def]
-    """The Viterbi algorithm. A state is twice the position of a symbol, plus 1 for "nothing" after it; -1 is outside.
-    For each row, the state of the best way."""
+    """The Viterbi algorithm, with the states as in `best_way`."""
     rows, kinds, count = numbers.shape[0], numbers.shape[1], symbols.shape[0]
     score = np.full(2 * count, _NEVER, np.float32)
     came = np.zeros(2 * count, np.int32)
@@ -149,10 +157,15 @@ def _way(numbers, symbols, stops, before_gap, may_pause, starts, openings, pause
     reached = np.zeros(5 * _MOST_WAYS + _MOST_ENTRIES + 16, np.int32)
     ways = np.zeros(0, np.int32)
     ways_score = np.zeros(0, np.float32)
-    # The ways of all rows, one row after the other, each with the state before it.
-    all_ways = np.zeros(rows * _MOST_WAYS, np.int32)
-    all_came = np.zeros(rows * _MOST_WAYS, np.int32)
+    # The ways of the last rows, one row after the other, each with the state before it.
+    late_ways = np.empty(_ROWS_AT_ONCE * _MOST_WAYS, np.int32)
+    late_came = np.empty(_ROWS_AT_ONCE * _MOST_WAYS, np.int32)
+    late_begins = np.zeros(_ROWS_AT_ONCE + 1, np.int64)
+    # Of all rows before them, those that a way of the last row came through.
+    all_ways = np.empty(_MOST_WAYS, np.int32)
+    all_came = np.empty(_MOST_WAYS, np.int32)
     begins = np.zeros(rows + 1, np.int64)
+    needed_in = np.full(2 * count, -1, np.int32)
     outside_came = np.full(rows, -2, np.int32)
     outside = np.float32(0.0)
     fits = np.zeros(starts.shape[0], np.float32)
@@ -221,12 +234,19 @@ def _way(numbers, symbols, stops, before_gap, may_pause, starts, openings, pause
                     kept[m], kept_score[m] = kept[i], kept_score[i]
                     m += 1
         ways, ways_score = np.sort(kept[:m]), np.empty(m, np.float32)
-        begin = begins[row]
+        late = row % _ROWS_AT_ONCE
+        begin = late_begins[late]
         for i in range(m):
             ways_score[i] = score[ways[i]] - highest
-            all_ways[begin + i], all_came[begin + i] = ways[i], came[ways[i]]
-        begins[row + 1] = begin + m
+            late_ways[begin + i], late_came[begin + i] = ways[i], came[ways[i]]
+        late_begins[late + 1] = begin + m
         outside = outside_now - highest
+        if late == _ROWS_AT_ONCE - 1 or row == rows - 1:
+            before = row - late
+            needed = _needed(late_ways, late_came, late_begins, late + 1, outside_came, before, needed_in)
+            all_ways, all_came = _with_needed(
+                all_ways, all_came, begins, before, late_ways, late_came, late_begins, late + 1, needed
+            )
 
     state, best = -1, outside
     for i in range(ways.shape[0]):
@@ -241,6 +261,52 @@ def _way(numbers, symbols, stops, before_gap, may_pause, starts, openings, pause
             first, end = begins[row], begins[row + 1]
             state = all_came[first + np.searchsorted(all_ways[first:end], state)]
     return states
+
+
+@njit(cache=True)
+def _needed(ways, came, begins, rows, outside_came, before, needed_in):  # type: ignore[no-untyped-def]
+    """Which of the ways of the last rows the way back can still go through, from any way of the very last one or from
+    outside. before: how many rows there are before these. needed_in: for each state, the last row that asked for it."""
+    needed = np.zeros(begins[rows], np.bool_)
+    needed[begins[rows - 1] :] = True
+    outside = True
+    for row in range(rows - 1, 0, -1):
+        earlier = before + row - 1
+        outside_earlier = False
+        if outside:
+            state = outside_came[before + row]
+            if state == -1:
+                outside_earlier = True
+            else:
+                needed_in[state] = earlier
+        for i in range(begins[row], begins[row + 1]):
+            if needed[i]:
+                if came[i] == -1:
+                    outside_earlier = True
+                else:
+                    needed_in[came[i]] = earlier
+        for i in range(begins[row - 1], begins[row]):
+            needed[i] = needed_in[ways[i]] == earlier
+        outside = outside_earlier
+    return needed
+
+
+@njit(cache=True)
+def _with_needed(all_ways, all_came, all_begins, before, ways, came, begins, rows, needed):  # type: ignore[no-untyped-def]
+    """The ways kept so far, and after them those of the last rows that are needed."""
+    n = all_begins[before]
+    room = n + needed.sum()
+    if room > all_ways.shape[0]:
+        more_ways, more_came = np.empty(2 * room, np.int32), np.empty(2 * room, np.int32)
+        more_ways[:n], more_came[:n] = all_ways[:n], all_came[:n]
+        all_ways, all_came = more_ways, more_came
+    for row in range(rows):
+        for i in range(begins[row], begins[row + 1]):
+            if needed[i]:
+                all_ways[n], all_came[n] = ways[i], came[i]
+                n += 1
+        all_begins[before + row + 1] = n
+    return all_ways, all_came
 
 
 @njit(cache=True)
