@@ -46,6 +46,12 @@ RIGHT_TO_LEFT = ("ar", "fa", "ur")
 LINK, PREPOSITION = 1, 2
 
 
+def free_to_show(tree: Path) -> list[str]:
+    """The Sources that engine1-fork has and may show without asking their owner."""
+    listed = json.loads((tree / "data/translation_sources.json").read_text(encoding="utf-8"))["sources"]
+    return [s["id"] for s in listed if s["status"] != "unavailable" and not s.get("planned")]
+
+
 def load(tree: Path) -> Any:
     sys.path[:0] = [str(tree), str(tree / "tools")]
     return importlib.import_module
@@ -189,8 +195,7 @@ def main() -> None:
         return one(tree, folder, name) if name != "inner" else surahs_and_inner(tree, folder)
     reference, sources = (Path(a).resolve() for a in sys.argv[1:3])
     tree = reference / "tree"
-    listed = json.loads((tree / "data/translation_sources.json").read_text(encoding="utf-8"))["sources"]
-    shown = [s["id"] for s in listed if s["status"] != "unavailable" and not s.get("planned")]
+    shown = free_to_show(tree)
     sources.mkdir(exist_ok=True)
     alone = [sys.executable, "-B", "-m", "tests.parity.make_sources", "--one", str(tree)]
     if not (sources / "inner.npy").exists():

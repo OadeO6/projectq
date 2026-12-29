@@ -1,6 +1,6 @@
 """engine1-fork's own captions of a list of Recognitions, for `python -m tests.parity captions` to compare with.
 
-    /usr/bin/python3 -B tests/parity/render_engine1.py REFERENCE FOLDER recordings|made-up [ID ...]
+    /usr/bin/python3 -B -m tests.parity.render_engine1 REFERENCE FOLDER recordings|made-up [ID ...]
 
 FOLDER/recognitions/NAME.json are the Recognitions, written by `python -m tests.parity recognitions`, those of
 recordings and the made-up ones. It writes FOLDER/ID/NAME.json, a caption file without its first three fields, for each
@@ -18,12 +18,15 @@ import time
 from pathlib import Path
 from typing import Any
 
+from tests.parity.make_sources import ROOT, free_to_show
+from tests.parity.quran import word_at
+
 
 class Renderer:
     """from_recognition of spikes/recognition-format/recognition.py and captions_1 of examples.py, which were tested on
     real results there. Until M3 this was what rendered in the light worker."""
 
-    def __init__(self, text: Path) -> None:
+    def __init__(self) -> None:
         import qjson2  # type: ignore[import-not-found]
         import sahih_split2  # type: ignore[import-not-found]
         import translation  # type: ignore[import-not-found]
@@ -38,7 +41,6 @@ class Renderer:
             ]
             for name in ("basmala", "istiadha")
         }
-        self.arabic = tanzil(text)
         self.failed: collections.Counter[str] = collections.Counter()
         """engine1-fork goes on without a word when it cannot divide a verse. That must be known here."""
         divide = sahih_split2.split_blocks_hybrid
@@ -81,7 +83,7 @@ class Renderer:
             out = {"start": c["start"], "end": c["end"]}
             if s["type"] == "verse":
                 out["verses"] = [{"surah": a, "ayah": b, "words": [x, y]} for a, b, x, y in parts]
-                out["arabic"] = " ".join(" ".join(self.arabic[(a, b)][x - 1 : y]) for a, b, x, y in parts)
+                out["arabic"] = " ".join(word_at(f"{a}:{b}:{n}") for a, b, x, y in parts for n in range(x, y + 1))
                 first = self.verse_start[tuple(parts[0][:2])] + parts[0][2] - 1
                 again = any(a <= first <= b for a, b in covered)
                 covered.append((first, self.verse_start[tuple(parts[-1][:2])] + parts[-1][3] - 1))
@@ -89,7 +91,9 @@ class Renderer:
                     surahs.setdefault(a, set()).add(b)
             else:
                 out["formula"], again = s["type"], False
-                out["arabic"] = " ".join(self.arabic[(1, 1)]) if s["type"] == "basmala" else s["ar"]
+                out["arabic"] = (
+                    " ".join(word_at(f"1:1:{n}") for n in range(1, 5)) if s["type"] == "basmala" else s["ar"]
+                )
             out["text"] = s["en"]
             out["words"] = [[w["start"], w["end"]] for w in s["ws"]]
             for name, on in (("uncertain", c.get("doubt")), ("quoted", c.get("quoted")), ("repeated", again)):
@@ -120,39 +124,10 @@ class Renderer:
         }
 
 
-def tanzil(path: Path) -> dict[tuple[int, int], list[str]]:
-    """The Arabic of every verse as words, from Tanzil's text: spikes/recognition-format/tanzil.py. In four places the
-    text writes two words where the numbering has one (record 0012)."""
-    joined, signs = {(2, 181): 3, (8, 6): 4, (13, 37): 8, (37, 130): 3}, set("ۖۗۘۙۚۛۜ۞۩")
-    out: dict[tuple[int, int], list[str]] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        parts = line.split("|")
-        if len(parts) != 3 or not parts[0].isdigit():
-            continue
-        verse, tokens = (int(parts[0]), int(parts[1])), parts[2].split()
-        words: list[str] = []
-        lead = ""
-        if verse[1] == 1 and verse[0] not in (1, 9):
-            tokens = tokens[4:]  # the basmala in front of a surah's first verse has places of its own
-        for token in tokens:
-            if token == "۞":
-                lead = token + " "
-            elif all(c in signs for c in token):
-                words[-1] += token
-            else:
-                words.append(lead + token)
-                lead = ""
-        if verse in joined:
-            i = joined[verse] - 1
-            words[i : i + 2] = [" ".join(words[i : i + 2])]
-        out[verse] = words
-    return out
-
-
 def one(tree: Path, folder: Path, which: str, source: str) -> None:
     os.environ["OPENBLAS_NUM_THREADS"] = "1"
     sys.path[:0] = [str(tree), str(tree / "tools")]
-    render = Renderer(Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt")
+    render = Renderer()
     began = time.monotonic()
     (folder / source).mkdir(exist_ok=True)
     made = 0
@@ -173,11 +148,9 @@ def main() -> None:
     reference, folder = (Path(a).resolve() for a in sys.argv[1:3])
     if (which := sys.argv[3]) not in ("recordings", "made-up"):
         raise SystemExit(__doc__)
-    listed = json.loads((reference / "tree/data/translation_sources.json").read_text(encoding="utf-8"))["sources"]
-    shown = [s["id"] for s in listed if s["status"] != "unavailable" and not s.get("planned")]
-    alone = [sys.executable, "-B", __file__, "--one", str(reference / "tree"), str(folder), which]
-    for source in sys.argv[4:] or shown:
-        subprocess.run([*alone, source], check=True)
+    alone = [sys.executable, "-B", "-m", "tests.parity.render_engine1", "--one"]
+    for source in sys.argv[4:] or free_to_show(reference / "tree"):
+        subprocess.run([*alone, str(reference / "tree"), str(folder), which, source], check=True, cwd=ROOT)
 
 
 if __name__ == "__main__":

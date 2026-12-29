@@ -1,7 +1,7 @@
 """Whole caption files: does our `render` write what engine1-fork writes, of the same Recognitions?
 
     python -m tests.parity recognitions REFERENCE FOLDER            writes the Recognitions of both kinds to FOLDER
-    /usr/bin/python3 -B tests/parity/render_engine1.py REFERENCE FOLDER recordings|made-up [ID ...]
+    /usr/bin/python3 -B -m tests.parity.render_engine1 REFERENCE FOLDER recordings|made-up [ID ...]
                                                                     engine1-fork's captions of them
     python -m tests.parity captions REFERENCE FOLDER SOURCES [--source ID ...]        ours beside them
 

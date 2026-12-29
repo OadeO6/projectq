@@ -479,13 +479,40 @@ def test_only_when_it_gets_its_own_words_by_that() -> None:
     assert share("no/0 fear/0 on them/0 | ", known) == "no fear on them | "
 
 
-def test_what_a_caption_shows_that_has_no_text_of_its_own() -> None:
-    known = verse("made/0 rivers/1 in/2 its/2 midst;/2 to live/0", count=4)
-    assert own_text(known, range(1, 2)) == "made rivers"  # with the word of its neighbour beside it
-    assert own_text(known, range(2, 3)) == "its midst;"
-    assert own_text(known, range(3, 4)) == "…"
-    only_light = verse("not/0 the/1 way/0 .")
-    assert own_text(only_light, range(1, 2)) == "not the way ."
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("made/0 rivers/1 flow/3", "made rivers"),  # with the word beside it, which the next Arabic word says
+        ("flow/3 rivers/1 made/0", "rivers made"),
+        ("flow/3 rivers/1 there/3", "rivers"),  # not one of a word further away
+        ("the/0 rivers/1 of/2", "rivers"),  # nor a light one
+        ("— rivers/1 , ; made/0", "rivers , ;"),  # but the marks behind it
+        ("made/0 in great/1 wide/1 calm/1 with it", "great wide calm"),
+        ("great/1 made/0 made/0 wide/1", "great made"),  # the tokens in one piece, around the best
+        ("not/0 the/1 way/0 .", "not the way ."),  # a light one when there is nothing else
+        ("the/1 great/1 way/0", "great way"),
+        ("made/0 flow/2", "…"),
+        ("made/0 —/1 flow/2", "…"),  # a mark is no text
+    ],
+)
+def test_what_a_caption_shows_that_has_no_text_of_its_own(text: str, shown: str) -> None:
+    assert own_text(verse(text, count=4), range(1, 2)) == shown
+
+
+@pytest.mark.parametrize(("its_own", "of_another", "shown"), [(1.0, 0.9, "rivers"), (0.9, 0.0, "…"), (2.0, 2.1, "…")])
+def test_a_token_is_a_captions_own_when_no_other_word_says_it_better(
+    its_own: float, of_another: float, shown: str
+) -> None:
+    known = verse("made/0 all rivers/1", count=4)
+    known.explained[2][:] = [of_another, its_own, -0.5, -0.5]
+    assert own_text(known, range(1, 2)) == shown
+
+
+@pytest.mark.parametrize(("said", "shown"), [(1.0, "made rivers"), (0.9, "rivers")])
+def test_a_word_that_its_neighbour_hardly_says_does_not_come_along(said: float, shown: str) -> None:
+    known = verse("made/0 rivers/1", count=4)
+    known.explained[0][0] = said
+    assert own_text(known, range(1, 2)) == shown
 
 
 # Brackets and quotation marks
@@ -499,6 +526,7 @@ def test_what_a_caption_shows_that_has_no_text_of_its_own() -> None:
         ("a) b (c", "(…a) b (c…)"),
         ("( a (b) c", "( a (b) c…)"),
         ("a (b) c", "a (b) c"),
+        ("(We said.", "(We said.…)"),  # after a sentence too: the translator goes on inside
     ],
 )
 def test_a_bracket_that_the_cut_left_open(text: str, shown: str) -> None:

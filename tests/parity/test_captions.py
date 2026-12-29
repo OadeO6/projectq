@@ -53,7 +53,10 @@ def test_a_difference_and_a_missing_file_are_counted(
         (tmp_path / f"recognitions/{name}.json").write_text(heard.to_json())
         body = render(heard, Sources(sources)["names"]).model_dump(by_alias=True, exclude_none=True)
         (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
-    compared = lambda: compare_captions(tmp_path, [], tmp_path, sources, [])  # noqa: E731
+
+    def compared() -> int:
+        return compare_captions(tmp_path, [], tmp_path, sources, [])
+
     assert compared() == 0 and "DIFFERENT: 0. MISSING: 0" in capsys.readouterr().out
     body["captions"][3]["text"] += "."
     (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
