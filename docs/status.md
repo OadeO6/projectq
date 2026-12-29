@@ -16,7 +16,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **M1 steps 1, 2, 3 and 5 are done** (2026-12-27 and 28; evidence in `plans/README.md`): what is stored, the rules a job follows, sending, storage on R2, and the API. A job can be made with a key (`make up` prints where it is), its file goes straight to storage, and the docs page shows every call. What is needed but not now, with the moment each must be done by: `plans/later.md`.
 
-**M1 step 4, the workers: a recording goes in and its caption file comes out,** with the real backend, storage, Hatchet, workers and listening engine (2026-12-28; `tests/test_path.py`, and `--drill path`: four recordings, the reference's words and times). engine1-fork listens and renders until our own engine takes its place (M3). The drills have passed: a node that freezes, a node whose network is cut, a restart with work under way, and the control plane away for 15 minutes (`plans/README.md`, step 4). **With that M1 is done (2026-12-29).**
+**M1 step 4, the workers: a recording goes in and its caption file comes out,** with the real backend, storage, Hatchet, workers and listening engine (2026-12-28; `tests/test_path.py`, and `--drill path`: four recordings, the reference's words and times). engine1-fork listens until our own engine takes its place (M3); our own `prepare` and `render` are in use. The drills have passed: a node that freezes, a node whose network is cut, a restart with work under way, and the control plane away for 15 minutes (`plans/README.md`, step 4). **With that M1 is done (2026-12-29).**
 
 **The order (the owner, 2026-12-29): first our own engine (M3), then the GPU (M2).**
 
@@ -31,9 +31,8 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 ## Not known yet
 
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
-- `render` against direct runs over the whole corpus; one recording was checked.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
-- engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. The new renderer shows the right ones.
+- engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. Our own `render`, which writes what a viewer sees, shows the right ones.
 - What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch.
 - Whether audio re-encoded on a phone changes words. Until measured, clients send the original audio track.
 - How outside callers of the processing API, if any, are told apart, and what each may do. The product modules inside the backend need no key (decision 0015).

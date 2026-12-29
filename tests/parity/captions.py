@@ -39,6 +39,9 @@ MENDED = {
 """Verses of two words. engine1-fork gives an Arabic word 8 words of a translation at most, and shows "The mutual
 rivalry for piling" for all of 102:1. The text of a caption that shows one of them is not compared, and the answer says
 so."""
+ROUNDING = 0.11
+"""Percent. A result adds up the captions' lengths before they are rounded, a caption file those that it shows. The most
+that this made was 0.1, in 21 of the 514 recordings of the census."""
 _TOGETHER = 40
 """Verses of one made-up recitation."""
 
@@ -168,7 +171,7 @@ def same_as_result(ours: dict[str, Any], found: dict[str, Any]) -> Iterator[Diff
     }
     yield from differences(said, from_result(found))
     percent = "recitation_percent"
-    if abs(ours[percent] - found["summary"][percent]) > 0.051:  # one is rounded further
+    if abs(ours[percent] - found["summary"][percent]) > ROUNDING:
         yield Difference(percent, found["summary"][percent], ours[percent])
     for n, (caption, segment) in enumerate(zip(ours["captions"], found["segments"], strict=True)):
         if not same_writing(caption["arabic"], segment["ar"]):
