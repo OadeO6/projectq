@@ -16,5 +16,5 @@ It works because caption cuts and times never depend on the Source that was aske
 
 ## Consequences
 - Nodes and providers need no translation data.
-- Correcting a Source or the rendering code means a new renderer version: files are remade on their next request, and no audio is touched.
-- The renderer is Python, because the alignment code and tables are. It keeps its tables in memory.
+- Correcting a Source or the rendering code means a new renderer version: files are remade on their next request, and no audio is touched. (Not built yet: `../../plans/later.md`.)
+- The renderer is Python, because the alignment code and tables are. Its tables are files that it looks into (`../engine.md`, "`render`, as it is now").
