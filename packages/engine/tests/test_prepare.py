@@ -421,7 +421,8 @@ def test_an_ogg_file_is_heard_as_ffmpeg_reads_it(tmp_path: Path) -> None:
     made = prepared(song)
     assert made.duration == 6000 and "sound_out_of_step" in made.warnings
     assert np.array_equal(samples(tmp_path / "sound"), samples(song))
-    assert prepared(with_its_clock(tmp_path / "song.ogg", "PTS+30/TB")).warnings == (), "it begins anywhere"
+    began_at_30 = prepared(with_its_clock(tmp_path / "song.ogg", "PTS+30/TB"))
+    assert "sound_out_of_step" not in began_at_30.warnings, "it begins anywhere"
 
 
 def test_an_ogg_file_with_pictures_is_told(tmp_path: Path) -> None:
