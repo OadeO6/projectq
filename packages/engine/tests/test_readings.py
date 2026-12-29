@@ -80,5 +80,6 @@ def test_doubted_words_must_be_written_beside_what_the_others_explain(tables: Ta
     without_last = " ".join(texts[n] for n in words[:-1])
     voice = Voice(tables).verse(112, 1)
     for text, written in ((whole, True), (without_last, False)):
-        readings = Readings(Answers(voice, reads=text), [], tables.writing)
-        assert readings.are_written(words, words[-1:], 0, 1) is written
+        asked = Answers(voice, reads=text)
+        assert Readings(asked, [], tables.writing).are_written(words, words[-1:], 0, 1) is written
+        assert asked.times["reading"] == written, "one model that does not write it is enough"

@@ -80,9 +80,10 @@ class Readings:
 
     def beyond_others(
         self, words: Sequence[int], doubted: Collection[int], start: float, end: float
-    ) -> tuple[float, float]:
-        """For each of the two models: the part of the letters of the doubted words that it writes here beyond what the
-        other words explain. So a word is not found in what was read of the same word beside it."""
+    ) -> Iterator[float]:
+        """For the second model and then the reading model: the part of the letters of the doubted words that it writes
+        here beyond what the other words explain. So a word is not found in what was read of the same word beside it.
+        A model is asked only when its answer is taken."""
         start, end = max(0.0, start - AROUND), end + AROUND
         every = self._writing.letters_of(words)
         others = self._writing.letters_of(word for word in words if word not in doubted)
@@ -92,4 +93,5 @@ class Readings:
             more = alike(every, written, _IN_A_ROW).count - alike(others, written, _IN_A_ROW).count
             return more / max(1, len(every) - len(others))
 
-        return beyond(self._by_second(start, end)), beyond(self.of_part(start, end))
+        yield beyond(self._by_second(start, end))
+        yield beyond(self.of_part(start, end))

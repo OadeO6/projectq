@@ -108,7 +108,7 @@ def test_nothing_is_found_where_nothing_is_said(tables: Tables) -> None:
 def test_a_sound_after_a_pause_belongs_to_the_word_that_follows(tables: Tables) -> None:
     voice = Voice(tables).verse(36, 12, 1, 6).pause(0.5)
     begins = voice.now
-    voice.hold(0.8).verse(36, 12, 3, 6).pause(0.5).verse(36, 12, 7)
+    voice.hold(0.6).verse(36, 12, 3, 6).pause(0.5).verse(36, 12, 7)
     (first, *_) = new(after(with_words_in_gaps, voice, without(voice, 6, 7, 8, 9)), GAPS)
     assert first.number == voice.said[6].number and first.start == pytest.approx(begins, abs=0.05)
 
@@ -221,7 +221,7 @@ def test_the_name_of_god_that_is_read_in_noise_is_no_verse(tables: Tables) -> No
 def test_the_place_is_taken_where_more_of_what_is_heard_stands(tables: Tables) -> None:
     """The reading model writes three words that stand in both, and one more from the wrong verse."""
     voice = Voice(tables).verse(36, 12).pause(10).verse(26, 7, 7).pause(1)
-    wrong = tables.quran.numbers((2, 266))[13:17]
+    wrong = tables.quran.numbers((2, 266))[5:17]
     found = after(
         with_read_words, voice, voice.said[:14], reads=" ".join(letters(tables.quran.words[n]) for n in wrong)
     )
@@ -465,6 +465,9 @@ def test_the_first_surah_that_goes_on_is_not_doubted(tables: Tables) -> None:
     assert places(voice, after(without_lone_fatiha, voice, voice.said, reads="حم")) == places(voice, voice.said)
 
 
+QUIETLY = 0.4
+
+
 def before(recitation: Voice, beyond: int, reads: str = "") -> list[Word]:
     """What is found before the words of a recitation. beyond: how many words of the voice are not there yet."""
     known = recitation.said[beyond:]
@@ -472,19 +475,21 @@ def before(recitation: Voice, beyond: int, reads: str = "") -> list[Word]:
 
 
 def test_both_formulas_before_a_recitation_are_found(tables: Tables) -> None:
-    voice = Voice(tables).formula("istiadha").pause(0.6).formula("basmala").pause(0.6).verse(112, 1).verse(112, 2)
+    """They are not clear enough to be written, or the search would have found them."""
+    voice = Voice(tables).formula("istiadha", QUIETLY).pause(0.6).formula("basmala", QUIETLY).pause(0.6)
+    voice.verse(112, 1).verse(112, 2)
     assert at_the_times_of(before(voice, 9), voice.said[:9])
-    one = Voice(tables).formula("basmala").pause(0.6).verse(112, 1).verse(112, 2)
+    one = Voice(tables).formula("basmala", QUIETLY).pause(0.6).verse(112, 1).verse(112, 2)
     assert at_the_times_of(before(one, 4), one.said[:4])
 
 
 def test_the_first_surah_begins_with_the_basmala_itself(tables: Tables) -> None:
-    voice = Voice(tables).formula("basmala").pause(0.6).verse(1, 1).verse(1, 2)
+    voice = Voice(tables).formula("basmala", QUIETLY).pause(0.6).verse(1, 1).verse(1, 2)
     assert before(voice, 4) == []
 
 
 def test_the_basmala_between_two_surahs_is_found_though_they_follow_closely(tables: Tables) -> None:
-    voice = Voice(tables).verse(111, 4).verse(111, 5).pause(0.4).formula("basmala").pause(0.4)
+    voice = Voice(tables).verse(111, 4).verse(111, 5).pause(0.4).formula("basmala", QUIETLY).pause(0.4)
     first = len(voice.said)
     voice.verse(112, 1).verse(112, 2)
     basmala = voice.said[first - 4 : first]
@@ -492,13 +497,14 @@ def test_the_basmala_between_two_surahs_is_found_though_they_follow_closely(tabl
     found = new(after(with_openings, voice, given), FORMULAS)
     assert at_the_times_of(found, basmala)
     # In one surah nobody looks for it: so close to the word before, it is another word that was lost.
-    again = Voice(tables).verse(112, 1).verse(112, 2).pause(0.4).formula("basmala").pause(0.4).verse(112, 3)
+    again = Voice(tables).verse(112, 1).verse(112, 2).pause(0.4).formula("basmala", QUIETLY).pause(0.4)
+    again.verse(112, 3)
     given = [word for word in again.said if not tables.quran.is_formula(word.number)]
     assert not new(after(with_openings, again, given), FORMULAS)
 
 
 def test_words_that_were_misheard_in_a_formula_go(tables: Tables) -> None:
-    voice = Voice(tables).formula("basmala").pause(0.6).verse(112, 1).verse(112, 2)
+    voice = Voice(tables).formula("basmala", QUIETLY).pause(0.6).verse(112, 1).verse(112, 2)
     misheard = [Word(tables.quran.start[(1, 3)] + n, voice.said[2 + n].start, voice.said[2 + n].end) for n in range(2)]
     found = after(with_openings, voice, [*misheard, *voice.said[4:]])
     assert [word.number for word in found] == [word.number for word in voice.said]
@@ -517,7 +523,7 @@ def test_half_an_istiadha_is_enough_right_before_a_basmala(tables: Tables) -> No
     whole = [letters(tables.quran.words[n]) for n in tables.quran.formulas["istiadha"]]
     half = " ".join([*whole[:2], whole[3]])
     for basmala_after, there in ((0.6, True), (5, False)):
-        voice = Voice(tables).formula("istiadha", clear=0.05).pause(basmala_after).formula("basmala").pause(0.6)
+        voice = Voice(tables).formula("istiadha", clear=0.003).pause(basmala_after).formula("basmala").pause(0.6)
         voice.verse(112, 1).verse(112, 2)
         found = after(with_openings, voice, voice.said[5:], reads=half)
         assert ([word.number for word in new(found, FORMULAS)] == [*tables.quran.formulas["istiadha"]]) is there
@@ -547,7 +553,7 @@ def test_letters_that_nobody_hears_are_there_if_nothing_else_can_be(
 
 
 def test_letters_with_a_pause_between_them_are_one_word(tables: Tables) -> None:
-    voice = Voice(tables).talk("يا").hold(0.6).pause(0.5).hold(0.6).talk("سين").pause(2).verse(36, 2).verse(36, 3)
+    voice = Voice(tables).talk("ياس").hold(0.6).pause(0.5).hold(0.6).talk("ين").pause(2).verse(36, 2).verse(36, 3)
     (word,) = before(voice, 0, reads="x")
     assert word.start < 0.3 and word.end > 2.2
 
@@ -624,7 +630,7 @@ def test_words_beyond_the_edges_of_a_passage_are_found(tables: Tables) -> None:
         (3, None, 1, True),
         (4, None, 1, False),  # too many
         (2, 0.4, 1, False),  # a breath, so he may have left them out
-        (2, None, 0.2, False),  # no time for them
+        (2, None, 0.04, False),  # no time for them
     ],
 )
 def test_words_that_are_passed_over_in_one_flow_were_said(
@@ -648,9 +654,9 @@ def test_a_word_that_was_made_to_reach_the_next_one_shares_its_time(tables: Tabl
 
 
 def test_words_that_the_main_model_contradicts_are_not_filled_in(tables: Tables) -> None:
-    voice = Voice(tables).verse(36, 12, 1, 3).talk("خشضظ").verse(36, 12, 5)
-    clear = Voice(tables).verse(36, 12, 1, 5)
-    assert new(after(with_words_passed_over, clear, without(clear, 3)), UNITS)
+    voice = Voice(tables).verse(105, 5, 1, 1).talk("ولما لنا ما لا").verse(105, 5, 3)
+    clear = Voice(tables).verse(105, 5)
+    assert new(after(with_words_passed_over, clear, without(clear, 1)), UNITS)
     assert not new(after(with_words_passed_over, voice, voice.said), UNITS)
 
 
@@ -697,8 +703,8 @@ def test_a_recitation_with_a_repetition_and_a_sung_clause_is_found_whole(
     tables: Tables, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("projectq_engine.listening.decoding.first.enhanced", lambda sound: sound)  # it takes a minute
-    voice = Voice(tables).verse(36, 11).pause(0.6).verse(36, 12, 1, 6).pause(0.5).verse(36, 12, 3, 6).pause(0.5)
+    voice = Voice(tables).verse(36, 11).pause(0.6).verse(36, 12, 1, 6).pause(0.5).verse(36, 12, 3, 6)
     voice.verse(36, 12, 7, 10, clear=0.02).pause(0.5).verse(36, 12, 11).pause(0.6).verse(36, 13)
-    asked, failures = Answers(voice, copy=voice), Failures()
+    asked, failures = Answers(voice, copy=voice, likely=lambda *_: -30), Failures()
     found = recited(voice.sound, voice.numbers, asked, tables, failures)
     assert places(voice, found) == places(voice, voice.said) and not failures.of

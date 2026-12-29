@@ -121,13 +121,17 @@ class Beside:
         self.reference, self.frozen, self.tally = reference, Frozen(reference / "tree"), Tally()
         self.quran = Quran(models / "quran.txt")
         self.writing = Writing(self.quran, models / "main/vocab.json", models / "spelling.json")
-        self.read_as = spelled(self.quran, models / "read_as.json")
+        self._models = models
         self.fit = Fit(self.writing.stream)
         self.made_up = MadeUp(self.quran, self.writing, seed)
 
     @cached_property
     def tables(self) -> Tables:
         return Tables(self.quran, self.writing, self.read_as)
+
+    @cached_property
+    def read_as(self) -> list[str]:
+        return spelled(self.quran, self._models / "read_as.json")
 
     @cached_property
     def heard(self) -> list[str]:

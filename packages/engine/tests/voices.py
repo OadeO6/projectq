@@ -24,6 +24,7 @@ from projectq_engine.quran import Quran
 TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
 SOME = [
     (1, 1, 7),
+    (2, 1, 2),
     (2, 253, 255),
     (2, 266, 268),
     (3, 88, 90),
