@@ -85,7 +85,7 @@ class _Written:
     """What is written in the sound of a group and beside it, against the words of the group."""
 
     def __init__(self, group: list[Word], groups: Sequence[list[Word]], recording: Recording) -> None:
-        quran, letters_of = recording.quran, recording.writing.letters_of
+        quran, letters_of = recording.quran, recording.letters_as_in_text
         self.first, self.last = group[0].number, group[-1].number
         self.start, self.end = group[0].start, group[-1].end
         room = max(0.0, self.start - _AROUND), self.end + _AROUND
@@ -103,10 +103,7 @@ class _Written:
         self.explains = explained / max(1, len(inside))
         """The part of the written letters that are the group's."""
 
-        unit = next(
-            ((a, b) for a, b in recording.flow.units(UNIT_PAUSE) if a - 0.05 <= self.start and self.end <= b + 0.05),
-            (self.start, self.end),
-        )
+        unit = recording.unit_of(self.start, self.end) or (self.start, self.end)
         others = [(other[0].start - 0.1, other[-1].end + 0.1) for other in groups if other is not group]
         surah = quran.places[self.first].surah
         before = [n for n in range(max(1, self.first - _NEIGHBOURS), self.first) if quran.places[n].surah == surah]

@@ -258,6 +258,9 @@ def test_the_word_that_is_missing_at_the_edge_of_a_unit_is_added(tables: Tables,
     assert at_the_times_of(new(found, UNITS), [voice.said[missing]], 0.2)
     (gave_back,) = [word for word in found if word.number == beside.number]
     assert at_the_times_of([gave_back], [beside], 0.2)
+    (given,), (added,) = gave_back.gave, new(found, UNITS)
+    assert added.took is given and given.before == (held.start, held.end)
+    assert given.after == (gave_back.start, gave_back.end)
 
 
 def test_in_noise_a_word_that_is_read_stands_beside_the_others(tables: Tables) -> None:
@@ -501,6 +504,21 @@ def test_the_basmala_between_two_surahs_is_found_though_they_follow_closely(tabl
     again.verse(112, 3)
     given = [word for word in again.said if not tables.quran.is_formula(word.number)]
     assert not new(after(with_openings, again, given), FORMULAS)
+
+
+def test_words_in_one_breath_with_a_formula_after_them_go(tables: Tables) -> None:
+    """A fault of engine1-fork's, kept while its code is moved."""
+    for pause in (0.4, 0):
+        voice = Voice(tables).verse(111, 4).pause(0.4).verse(111, 5)
+        if pause:
+            voice.pause(pause)
+        fifth = voice.said[-tables.quran.length[(111, 5)] :]
+        voice.formula("basmala", QUIETLY).pause(0.4).verse(112, 1).verse(112, 2)
+        given = [word for word in voice.said if not tables.quran.is_formula(word.number)]
+        found = after(with_openings, voice, given)
+        assert len(new(found, FORMULAS)) == 4
+        stay = [any(word.number == other.number for other in found) for word in fifth]
+        assert all(stay) if pause else not any(stay)
 
 
 def test_words_that_were_misheard_in_a_formula_go(tables: Tables) -> None:

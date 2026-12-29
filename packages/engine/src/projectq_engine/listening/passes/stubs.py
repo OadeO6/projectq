@@ -76,12 +76,15 @@ def _reach_on(word: Word, after: Word | None, recording: Recording) -> None:
     until = after.start if after else recording.length
     if after and after.number != word.number + 1 and until - word.end < _REACH:
         return  # he goes somewhere else: the sound between may be that of words that are missing
-    units = recording.flow.units(UNIT_PAUSE)
-    unit = next(((a, b) for a, b in units if a - 0.02 <= word.start and word.end <= b + 0.02), None)
+    unit = recording.unit_of(word.start, word.end, 0.02)
     start, held_from = word.start, word.end
     if unit is None:
         unit = next(
-            ((a, b) for a, b in units if -0.05 <= a - word.end <= _REACH and a < until - 0.2),
+            (
+                (a, b)
+                for a, b in recording.flow.units(UNIT_PAUSE)
+                if -0.05 <= a - word.end <= _REACH and a < until - 0.2
+            ),
             None,
         )
         if unit is None:
@@ -156,14 +159,12 @@ def _share_by_letters(before: Word, stubs: Sequence[Word], after: Word | None, r
 def _share_by_pace(before: Word, stubs: Sequence[Word], recording: Recording) -> None:
     """Each takes what a word of its length has at the usual pace, from the last one back."""
     since = max([before.end, *(pause.end for pause in recording.flow.pauses_in(before.end, stubs[0].start, BREATH))])
-    units = recording.flow.units(UNIT_PAUSE)
     until = stubs[-1].end
     taken: list[tuple[Word, Interval]] = []
     for word in reversed(stubs):
         wanted = len(recording.writing.letters(word.number)) / _USUAL
         start = max(since + 0.02, until - wanted)
-        in_one = any(a - 0.05 <= start and until <= b + 0.05 for a, b in units)
-        if until - start < max(0.5 * wanted, _SMALLEST) or not in_one:
+        if until - start < max(0.5 * wanted, _SMALLEST) or not recording.unit_of(start, until):
             break
         taken.append((word, (start, until)))
         until = start - 0.02

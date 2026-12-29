@@ -132,28 +132,21 @@ class _Way:
         return _ONE_WORD if len(self._runs[n]) == 1 else 0.0
 
     def _first(self, first: int) -> float:
-        return 0.0 if self._begins(first) else _NOT_AT_THE_BEGINNING
-
-    def _begins(self, number: int) -> bool:
-        return self._quran.places[number].word == 1
-
-    def _ends(self, number: int) -> bool:
-        place = self._quran.places[number]
-        return place.word == self._quran.length[place.verse]
+        return 0.0 if self._quran.begins_verse(first) else _NOT_AT_THE_BEGINNING
 
     def _step(self, n: int, before: int, first: int) -> float:
         """From the run before this one, if it begins there, to this one."""
         last = before + len(self._runs[n - 1]) - 1
-        if self._after_formula[n] and self._begins(first) and self._quran.places[first].ayah == 1:
+        if self._after_formula[n] and self._quran.begins_verse(first) and self._quran.places[first].ayah == 1:
             return 0.0
         if first == last + 1 and self._quran.same_surah(first, last):
             paused = self._runs[n][0].start - self._runs[n - 1][-1].end > _FLOW
-            proven = self._ends(last) or not (self._by_sound[n] and self._by_sound[n - 1])
+            proven = self._quran.ends_verse(last) or not (self._by_sound[n] and self._by_sound[n - 1])
             return _BREAK + _UNFINISHED if paused and not proven else 0.0
         missing = first - last - 1
         if self._quran.verse(first) == self._quran.verse(last) and 0 < missing <= _MANY:
             return _LEFT_OUT * min(missing, _FEW) + _ONE_MORE * max(0, missing - _FEW)
-        return _BREAK + (0.0 if self._ends(last) else _UNFINISHED) + self._first(first)
+        return _BREAK + (0.0 if self._quran.ends_verse(last) else _UNFINISHED) + self._first(first)
 
 
 class _Places:

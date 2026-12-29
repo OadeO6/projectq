@@ -255,13 +255,18 @@ class _Scene:
     our_flow: Flow
 
 
-def _scene(b: Beside) -> _Scene:
-    """One in which enough is recited."""
+def _scene(b: Beside, with_formula: bool = False) -> _Scene:
+    """One in which enough is recited. with_formula: and the basmala or the isti'adha is said."""
     quran, made_up = b.quran, b.made_up
     while True:
         name = made_up.random.choice(b.heard)
         numbers: Numbers = np.load(b.reference / "results" / name / MAIN_NUMBERS, mmap_mode="r")
         row = made_up.random.randrange(max(1, len(numbers) - round(_LENGTH / ROW)))
+        if with_formula:
+            formulas = [int(start / ROW) for number, start, _ in b.first_words(name) if quran.is_formula(number)]
+            if not formulas:
+                continue
+            row = max(0, made_up.random.choice(formulas) - made_up.random.randrange(round(_LENGTH / ROW)))
         since = row * ROW
         numbers = np.array(numbers[row : row + round(_LENGTH / ROW)])
         recited = [(n, start - since, end - since) for n, start, end in b.first_words(name)]
@@ -413,13 +418,16 @@ class _MadeUpModels:
 
 
 def passes(b: Beside) -> None:
-    scene, made_up = _scene(b), b.made_up
+    made_up = b.made_up
+    not_found = made_up.random.random() < 0.3  # by the search, so that it is left to the pass for openings
+    scene = _scene(b, with_formula=not_found)
     beside = scene.numbers.copy()
     for number, start, end in scene.recited:
-        if b.quran.is_formula(number):
+        if b.quran.is_formula(number) and not not_found:
             beside[int(start / ROW) : int(end / ROW) + 1] = -30.0
             beside[int(start / ROW) : int(end / ROW) + 1, 0] = 0.0
     said = sorted(made_up.misheard(scene.recited, made_up.random.choice([0, 0.1, 0.3, 0.6, 0.9])), key=_start)
+    said = [word for word in said if not (not_found and b.quran.is_formula(word[0]))]
     asked = _MadeUpModels(made_up.reader(scene.recited), scene.second, made_up.judge(scene.recited, b.read_as))
     models = stand_in(b.frozen, asked, scene.where)
     words = [word | {"src": b.quran.formula_of(word["g"]) or "q"} for word in b.theirs(said)]

@@ -73,7 +73,6 @@ def with_openings(words: list[Word], recording: Recording) -> list[Word]:
     known = [passage for passage in passages if passage.formula]
     parts = [part for passage in passages if not passage.formula for part in _by_surah(passage.words, quran)]
     parts = [part for part in parts if len(part) >= _ENOUGH]
-    own = {word for part in parts for word in part}
     found = list(words)
     end_before = 0.0
     surah_before = None
@@ -94,7 +93,7 @@ def with_openings(words: list[Word], recording: Recording) -> list[Word]:
             ]
             if units:
                 before = _Before(first, start, since, units, {formula.formula for formula in formulas})
-                found = _explained(before, found, own, recording)
+                found = _explained(before, found, recording)
         end_before, surah_before = part[-1].end, surah
     return in_time(found)
 
@@ -124,18 +123,16 @@ class _Before:
     """The formulas that were found in it before."""
 
 
-def _explained(before: _Before, words: list[Word], own: set[Word], recording: Recording) -> list[Word]:
-    """own: the words of the recitations. Others that were found in the sound of a formula go: they are misheard."""
+def _explained(before: _Before, words: list[Word], recording: Recording) -> list[Word]:
+    """Words that were found in the sound of a formula are misheard, and go. engine1-fork means to spare those of the
+    recitation before, and does not: they go too, if no pause is between them and the formula (docs/engine.md)."""
     quran = recording.quran
 
     def without_misheard(start: float, end: float) -> list[Word]:
         return [
             word
             for word in words
-            if quran.is_formula(word.number)
-            or word.by == LETTERS
-            or word in own
-            or not start - 0.2 <= word.start <= end
+            if quran.is_formula(word.number) or word.by == LETTERS or not start - 0.2 <= word.start <= end
         ]
 
     letters = _letters_before(before.first, quran)
@@ -341,7 +338,7 @@ class _Formula:
 
 def _formula_heard(name: str, rooms: Iterable[Interval], recording: Recording) -> _Formula | None:
     """Where the formula stands out most, if it is clear in one of these stretches."""
-    letters = recording.writing.letters_of(recording.quran.formulas[name])
+    letters = recording.letters_as_in_text(recording.quran.formulas[name])
     best = None
     for room in rooms:
         if _FORMULA_SHORTEST <= room[1] - room[0] <= _FORMULA_LONGEST:
@@ -355,7 +352,7 @@ def _formula_heard(name: str, rooms: Iterable[Interval], recording: Recording) -
 def _formula_read(name: str, units: Sequence[Interval], bar: _Bar, recording: Recording) -> _Formula | None:
     """In the last unit of which a model writes the formula."""
     formula = recording.quran.formulas[name]
-    letters = recording.writing.letters_of(formula)
+    letters = recording.letters_as_in_text(formula)
     for start, end in reversed(units):
         if end - start < _FORMULA_SHORTEST:
             continue

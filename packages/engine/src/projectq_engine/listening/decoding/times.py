@@ -52,7 +52,7 @@ def outside_pauses(words: Sequence[Word], flow: Flow, quran: Quran) -> list[Word
 
 
 def _first_of_verse(word: Word, quran: Quran) -> bool:
-    return not quran.is_formula(word.number) and quran.places[word.number].word == 1
+    return not quran.is_formula(word.number) and quran.begins_verse(word.number)
 
 
 def not_held_too_long(words: Sequence[Word], quran: Quran, writing: Writing) -> list[Word]:

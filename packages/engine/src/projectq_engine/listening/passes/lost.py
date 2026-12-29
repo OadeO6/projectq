@@ -12,7 +12,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from projectq_engine.listening.likelihood.fit import likelihoods
+from projectq_engine.listening.likelihood.fit import gained
 from projectq_engine.listening.likelihood.leaping import NO_LEAP, held
 from projectq_engine.listening.likelihood.spots import spotted
 from projectq_engine.listening.passes import judged
@@ -145,15 +145,15 @@ def _edge(
 ) -> _Edge | None:
     """With as many words as go on well, one after the other."""
     edge = chain[-1].end if at_end else chain[0].start
-    units = [(a, b) for a, b in recording.flow.units(UNIT_PAUSE) if a - 0.05 <= edge <= b + 0.05]
+    unit = recording.unit_of(edge, edge)
     if at_end:
         beside = chain[-_AT_THE_EDGE:]
         start, end = max(beside[0].start - _BEYOND, room[0]), min(edge + _ROOM, room[1], recording.length)
-        end = min(end, units[-1][1] + _QUIET) if units else end
+        end = min(end, unit[1] + _QUIET) if unit else end
     else:
         beside = chain[:_AT_THE_EDGE]
         start, end = max(room[0], edge - _ROOM), min(beside[-1].end + _BEYOND, room[1])
-        start = max(start, units[0][0] - _QUIET) if units else start
+        start = max(start, unit[0] - _QUIET) if unit else start
     if end - start < 0.5:
         return None
 
@@ -165,7 +165,7 @@ def _edge(
         tried = _tried(beside, new, at_end, (start, end), recording)
         if tried is None:
             break
-        if tried.is_lost(edge, units, others, judge):
+        if tried.is_lost(edge, unit, others, judge):
             best = tried
         elif best:
             break
@@ -194,14 +194,14 @@ class _Tried:
     """How much better than others would (`Fit.of_more`)."""
     recording: Recording
 
-    def is_lost(self, edge: float, units: Sequence[Interval], others: Sequence[Word], judge: "_Judge") -> bool:
-        """units: those in which the edge of the chain is."""
+    def is_lost(self, edge: float, unit: Interval | None, others: Sequence[Word], judge: "_Judge") -> bool:
+        """unit: the one in which the edge of the chain is."""
         placed = [timed for timed in self.timed if timed[0] in self.new]
         start, end = placed[0][1], placed[-1][2]
-        sounding = sum(max(0.0, min(b, end) - max(a, start)) for a, b in self.recording.flow.units(UNIT_PAUSE))
+        sounding = sum(b - a for a, b in self.recording.flow.units_within(start, end, UNIT_PAUSE))
         if (
             self.chain_stands_out < _SURE
-            or self._is_there(edge, units, others)
+            or self._is_there(edge, unit, others)
             or end - start < _A_LETTER * self.letters
             or sounding / max(0.05, end - start) < _SOUNDING
         ):
@@ -209,39 +209,35 @@ class _Tried:
         since, until = self.room
         # The reading model judges the sound and no place in it, so it is asked also about words at the limit.
         at_limit = end > until - _AT_THE_LIMIT if self.at_end else start < since + _AT_THE_LIMIT and since > 0
-        if not at_limit and self._is_heard(units):
+        if not at_limit and self._is_heard(unit):
             return True
         return self.gain >= _GAIN_IF_JUDGED and len(self.new) <= _MOST_JUDGED and judge.holds(self)
 
-    def _is_there(self, edge: float, units: Sequence[Interval], others: Sequence[Word]) -> bool:
+    def _is_there(self, edge: float, unit: Interval | None, others: Sequence[Word]) -> bool:
         """Was one of them found in the same sound, or as the next word in time?"""
-        if any(
-            word.number in self.new and abs(word.middle - edge) < _FAR and any(a <= word.middle <= b for a, b in units)
+        if unit and any(
+            word.number in self.new and abs(word.middle - edge) < _FAR and unit[0] <= word.middle <= unit[1]
             for word in others
         ):
             return True
         quran = self.recording.quran
-        near = _NEXT_VERSE if any(quran.places[number].word == 1 for number in self.new) else _NEXT
+        near = _NEXT_VERSE if any(quran.begins_verse(number) for number in self.new) else _NEXT
         if self.at_end:
             following = next((word for word in others if word.start >= edge - 0.05), None)
             return following is not None and following.number in self.new and abs(following.start - edge) <= near
         last = next((word for word in reversed(others) if word.end <= edge + 0.05), None)
         return last is not None and last.number in self.new and abs(last.end - edge) <= near
 
-    def _is_heard(self, units: Sequence[Interval]) -> bool:
+    def _is_heard(self, unit: Interval | None) -> bool:
         if self.gain >= _GAIN and self.goes_on >= _MORE_SO:
             return True
         quran = self.recording.quran
-        if self.at_end:
-            last = quran.places[self.new[-1]]
-            whole = last.word == quran.length[last.verse]
-        else:
-            whole = quran.places[self.new[0]].word == 1
+        whole = quran.ends_verse(self.new[-1]) if self.at_end else quran.begins_verse(self.new[0])
         if whole and self.gain >= _GAIN_TO_A_VERSE and self.stands_out - self.chain_stands_out >= _STANDS_OUT_MORE:
             return True
-        if self.gain < _GAIN_IF_READ or self.goes_on < _MORE_SO_IF_READ or not units:
+        if self.gain < _GAIN_IF_READ or self.goes_on < _MORE_SO_IF_READ or not unit:
             return False
-        text = self.recording.writing.letters_in(self.recording.readings.of_unit(units[0])).tolist()
+        text = self.recording.writing.letters_in(self.recording.readings.of_unit(unit)).tolist()
         return _read_beside(text, self, self.recording) >= _READ
 
 
@@ -266,7 +262,6 @@ def _tried(beside: list[Word], new: range, at_end: bool, room: Interval, recordi
             order, [len(writing.letters(number)) for number in order], [first + row for row in found]
         )
     ]
-    without, with_new = likelihoods(stretch, [letters, all_letters])
     return _Tried(
         beside,
         new,
@@ -276,7 +271,7 @@ def _tried(beside: list[Word], new: range, at_end: bool, room: Interval, recordi
         len(new_letters),
         recording.fit.stands_out(stretch, letters),
         recording.fit.stands_out(stretch, all_letters),
-        float((with_new - without) / len(new_letters)),
+        gained(stretch, letters, all_letters),
         recording.fit.of_more(stretch, letters, new_letters, at_end, least=1),
         recording,
     )
@@ -374,7 +369,7 @@ def _by_worth(edges: Sequence[_Edge], recording: Recording) -> list[_Edge]:
         groups.append([*(other for group in together for other in group), edge])
     worth: dict[int, tuple[float, float]] = {}
     for group in groups:
-        most = max(edge.gain for edge in group)
+        most = round(max(edge.gain for edge in group), 2)
         start = max(0.0, min(edge.new[0][1] for edge in group) - 0.1)
         end = max(edge.new[-1][2] for edge in group) + 0.1
         first, stop = rows(start, end)

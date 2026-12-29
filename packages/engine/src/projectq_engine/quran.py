@@ -99,6 +99,13 @@ class Quran:
             return None
         return range(first, first + count)
 
+    def begins_verse(self, number: int) -> bool:
+        return self.places[number].word == 1
+
+    def ends_verse(self, number: int) -> bool:
+        place = self.places[number]
+        return place.word == self.length[place.verse]
+
     def same_surah(self, one: int, other: int) -> bool:
         return self.places[one].surah == self.places[other].surah
 

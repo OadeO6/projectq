@@ -3,6 +3,8 @@
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 
+import numpy as np
+
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.likelihood.spots import Spots
@@ -12,7 +14,7 @@ from projectq_engine.listening.passes.readings import Readings
 from projectq_engine.listening.passes.runs import Runs
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Word, in_time
-from projectq_engine.listening.writing import ROW
+from projectq_engine.listening.writing import ROW, Symbols
 
 _AROUND = 0.12
 """Seconds on both sides of a word that are its own."""
@@ -67,6 +69,21 @@ class Recording:
     def read_as(self, numbers: Iterable[int]) -> str:
         """These words, as the reading model would write them."""
         return " ".join(self._read_as[number] for number in numbers)
+
+    def unit_of(self, start: float, end: float, within: float = 0.05) -> Interval | None:
+        """The unit of sound in which these seconds are. within: how far they may reach out of it."""
+        units = self.flow.units(UNIT_PAUSE)
+        return next(((a, b) for a, b in units if a - within <= start and end <= b + within), None)
+
+    def letters_as_in_text(self, numbers: Iterable[int]) -> Symbols:
+        """Of these words, but those of a formula with the alef that stands in the text (ٱ). The main model hardly ever
+        writes it: it writes ا. It is a fault of engine1-fork's in two passes, kept while its code is moved
+        (docs/engine.md)."""
+        formula = self.quran.is_formula
+        letters = [
+            self.writing.letters_in(self.quran.words[n]) if formula(n) else self.writing.letters(n) for n in numbers
+        ]
+        return np.concatenate([np.zeros(0, np.int32), *letters])
 
     def without_word(self, words: Iterable[Word], before: float, after: float, shortest: float) -> list[Interval]:
         """The stretches of sound without a word, in time. before, after: what belongs to a word around its times."""

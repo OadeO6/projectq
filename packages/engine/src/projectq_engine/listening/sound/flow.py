@@ -85,6 +85,11 @@ class Flow:
         units.append((since, len(self.level) * STEP))
         return [(start, end) for start, end in units if end - start > 0.15]
 
+    def units_within(self, start: float, end: float, shortest_pause: float, longer_than: float = 0.0) -> list[Interval]:
+        """The parts of them that are between these seconds."""
+        parts = [(max(a, start), min(b, end)) for a, b in self.units(shortest_pause)]
+        return [(a, b) for a, b in parts if b - a > longer_than]
+
     def explained(self, words: Iterable[Interval]) -> tuple[Frames, Frames]:
         """Where there is sound, and where a word is less than 0.3 s away."""
         count = len(self.level)

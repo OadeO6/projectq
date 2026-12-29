@@ -8,7 +8,7 @@ not write goes, if it writes another one of the group, so that the text is of th
 from collections.abc import Sequence
 
 from projectq_engine.listening.decoding.plausible import fast_places
-from projectq_engine.listening.likelihood.fit import likelihoods
+from projectq_engine.listening.likelihood.fit import gained
 from projectq_engine.listening.passes.recording import UNIT_PAUSE, WRITTEN, Recording
 from projectq_engine.listening.texts import shares
 from projectq_engine.listening.words import Word, in_time
@@ -124,11 +124,11 @@ def _wrong(
 def _until(group: Sequence[Word], recited: Sequence[Word], recording: Recording) -> float:
     """The end of its sound: the next word, or the end of the unit. The times of its own words may be wrong."""
     end = group[-1].end
-    unit = next((b for a, b in recording.flow.units(UNIT_PAUSE) if a - 0.05 <= end <= b + 0.05), None)
+    unit = recording.unit_of(end, end)
     after = next((word.start for word in recited if word.start >= end - 1e-6 and word not in group), None)
     if unit is None:
         return end
-    return max(end, unit if after is None else min(unit, after))
+    return max(end, unit[1] if after is None else min(unit[1], after))
 
 
 def _is_absent(n: int, recited: Sequence[Word], recording: Recording) -> bool:
@@ -145,8 +145,7 @@ def _is_absent(n: int, recited: Sequence[Word], recording: Recording) -> bool:
     together = letters_of(w.number for w in (*before, word, *after))
     if len(others) < 3 or len(stretch) < len(together):
         return False
-    without, with_it = likelihoods(stretch, [others, together])
-    return bool(float((with_it - without) / max(1, len(together) - len(others))) <= _ABSENT)
+    return gained(stretch, others, together) <= _ABSENT
 
 
 def _leaves_a_skip(

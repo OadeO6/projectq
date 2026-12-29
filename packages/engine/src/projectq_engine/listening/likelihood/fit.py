@@ -67,6 +67,13 @@ class Fit:
         return self._chance[key]
 
 
+def gained(numbers: Numbers, letters: Letters, more: Letters) -> float:
+    """How much more likely the numbers are with more letters than with these, for each one more. Letters that are in
+    the sound cost about nothing, and others 5 and more."""
+    alone, together = likelihoods(numbers, [letters, more])
+    return float((together - alone) / max(1, len(more) - len(letters)))
+
+
 def likelihoods(numbers: Numbers, candidates: Sequence[Letters]) -> NDArray[np.float32]:
     """For each candidate the logarithm of how likely the stretch is when exactly these symbols are in it, whatever
     their places (the CTC forward algorithm). 0 for one that has no room."""

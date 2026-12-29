@@ -238,7 +238,7 @@ def _spread(words: Sequence[int], stretch: Interval, recording: Recording) -> li
     """Nobody hears where they are: they share the sound, by their letters."""
     start, end = stretch
     letters = len(recording.writing.letters_of(words))
-    parts = [(max(a, start), min(b, end)) for a, b in recording.flow.units(0.12) if min(b, end) - max(a, start) > 0.05]
+    parts = recording.flow.units_within(start, end, 0.12, longer_than=0.05)
     sound = sum(b - a for a, b in parts) or max(0.3, end - start)
     speed = max(3.0, min(10.0, letters / sound))
     return by_letters(words, start + 0.1, min(sound, letters / speed), recording.writing)

@@ -67,7 +67,7 @@ def _between(last: Word, first: Word, recording: Recording) -> list[Word]:
     if not 1 <= count <= _MOST_MISSING or not _ROOM * count <= end - start <= _FURTHEST:
         return []
     missing = range(last.number + 1, first.number)
-    sound = [(max(a, start), min(b, end)) for a, b in flow.units(0.12) if min(b, end) > max(a, start)]
+    sound = flow.units_within(start, end, 0.12)
     if sum(b - a for a, b in sound) < _SOUND * count:
         return []
     begun = (0, 2, 3) if len(recording.writing.letters(missing[0])) >= 5 else (0,)
