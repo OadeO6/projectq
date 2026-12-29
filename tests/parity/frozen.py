@@ -3,7 +3,7 @@
 import sys
 import tempfile
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -46,6 +46,14 @@ class Window:
 
     start: float
     end: float
+    backwards: bool = False
+
+    def __getitem__(self, step: slice) -> "Window":
+        assert step == slice(None, None, -1), "nothing else is done with samples where a model stands in"
+        return replace(self, backwards=not self.backwards)
+
+    def copy(self) -> "Window":
+        return self
 
     def __len__(self) -> int:
         return int(max(0.0, self.end - max(0.0, self.start)) * RATE)
@@ -81,6 +89,14 @@ def stand_in(frozen: Frozen, asked: Asked, key: str) -> StoodIn:
     def transcribe(window: Window, beam_size: int, **_: Any) -> tuple[list[Any], None]:
         return [SimpleNamespace(text=asked.read(window.start, window.end, beam_size))], None
 
+    def read_whole(window: Window, _: int, beam_size: int, plain: list[str]) -> str:
+        text, whole = asked.read_whole(window.start, window.end, beam_size)
+        plain.append(text)
+        return whole
+
+    def likely(window: Window, texts: list[str], _: None, ctx: str) -> list[tuple[float, int]]:
+        return [(one, 0) for one in asked.likely(window.start, window.end, texts, ctx, window.backwards)]
+
     def by_second(window: Window, *_: Any) -> str:
         return asked.read_by_second(window.start, window.end)
 
@@ -91,12 +107,15 @@ def stand_in(frozen: Frozen, asked: Asked, key: str) -> StoodIn:
     frozen.analyze_video.second_read = made.noting(by_second)
     frozen.analyze_video.read_window = lambda wav, start, end, mono=False: (Window(start, end), RATE)
     frozen.analyze_video.whisper_model = lambda: SimpleNamespace(transcribe=made.noting(transcribe))
+    frozen.analyze_video.whisper_read = made.noting(read_whole)
+    frozen.wscore.score = made.noting(likely)
     repair = frozen.repair
     repair._CROOT = str(Path(tempfile.gettempdir()) / "projectq-side-by-side")
     repair._dump_unit_cache = lambda *_: None
     repair._UCACHE.clear()
     repair._WCACHE.clear()
-    repair._UCACHE[key], repair._WCACHE[key] = {}, {}
+    repair._SCACHE.clear()
+    repair._UCACHE[key], repair._WCACHE[key], repair._SCACHE[key] = {}, {}, {}
     return made
 
 
@@ -126,6 +145,15 @@ PASSES: dict[str, Pass] = {
     "E": lambda r, an, lp, words, k: r.pass_E(an, lp, words, [], k=k, wav=_WAV),
     "C": lambda r, an, lp, words, k: r.pass_C(an, lp, words, [], k, _WAV),
     "K": lambda r, an, lp, words, k: r.pass_K(an, lp, words, [], k, _WAV),
+    "H": lambda r, an, lp, words, k: r.pass_H(an, lp, words, [], k, wav=_WAV),
+    "X": lambda r, an, lp, words, k: r.pass_X(an, lp, words, [], k, _WAV),
+    "Q": lambda r, an, lp, words, k: r.pass_Q(an, lp, words, [], k, _WAV),
+    "V": lambda r, an, lp, words, k: r.pass_V(an, lp, words, []),
+    "F": lambda r, an, lp, words, k: r.pass_F(an, lp, words, []),
+    "M": lambda r, an, lp, words, k: r.pass_M(an, lp, words, []),
+    "T": lambda r, an, lp, words, k: r.pass_T(an, lp, words, [], k),
+    "N": lambda r, an, lp, words, k: r.pass_N(an, lp, words, []),
+    "NP": lambda r, an, lp, words, k: r._NA.pass_place(an, words, [], lp=an["lpraw"]),
 }
 """As `repair.repair` calls them, in its order. The empty list is for its diagnostics."""
 

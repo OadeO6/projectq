@@ -28,6 +28,9 @@ def outside_pauses(words: Sequence[Word], flow: Flow, quran: Quran) -> list[Word
     found: list[Word] = []
     for n, old in enumerate(ordered):
         word = replace(old)
+        if word.breathes:
+            found.append(word)
+            continue
         after = ordered[n + 1] if n + 1 < len(ordered) else None
         if found and after and _first_of_verse(word, quran) and word.start - found[-1].end < _TOUCHES:
             if not flow.pauses_in(found[-1].end, word.start, _SHORT_PAUSE) and after.number == word.number + 1:

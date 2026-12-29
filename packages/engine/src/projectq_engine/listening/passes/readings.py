@@ -32,6 +32,7 @@ class Readings:
         self._quickly = cache(lambda start, end: asked.read(start, end, _QUICKLY))
         self._asked = asked
         self._parts: dict[tuple[str, str], str] = {}
+        self._whole: dict[tuple[str, str], tuple[str, str]] = {}
 
     def of_part(self, start: float, end: float) -> str:
         """By the reading model, with care."""
@@ -40,6 +41,13 @@ class Readings:
         if name not in self._parts:
             self._parts[name] = self._asked.read(start, end, _CAREFULLY)
         return self._parts[name]
+
+    def whole_part(self, start: float, end: float) -> tuple[str, str]:
+        """The same text, and then without a part that is missing in it."""
+        name = f"{start:.2f}", f"{end:.2f}"
+        if name not in self._whole:
+            self._whole[name] = self._asked.read_whole(start, end, _CAREFULLY)
+        return self._parts.setdefault(name, self._whole[name][0]), self._whole[name][1]
 
     def of_unit(self, unit: Interval) -> str:
         """By the one of the two models that is better at a unit of sound like this."""

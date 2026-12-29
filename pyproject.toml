@@ -34,7 +34,7 @@ plugins = ["pydantic.mypy"]
 files = ["packages/contracts", "packages/engine", "workers", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["faster_whisper", "grpc", "numba", "onnxruntime", "scipy.*", "soundfile"] # they bring no types
+module = ["faster_whisper.*", "grpc", "numba", "onnxruntime", "scipy.*", "soundfile"] # they bring no types
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

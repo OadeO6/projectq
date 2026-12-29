@@ -56,7 +56,7 @@ from projectq_engine.listening.models.together import Asked, Models
 from projectq_engine.listening.recited import recited
 from projectq_engine.listening.sound import Samples, read
 from projectq_engine.listening.words import Word
-from projectq_engine.listening.writing import Writing
+from projectq_engine.listening.writing import Writing, spelled
 from projectq_engine.quran import Quran
 from projectq_engine.runtime.models import checked
 
@@ -137,6 +137,7 @@ class Watched:
     def __init__(self, asked: Asked, into: Listened) -> None:
         self._into = into
         self.second, self.read, self.read_by_second = asked.second, asked.read, asked.read_by_second
+        self.read_whole, self.likely = asked.read_whole, asked.likely
         self._of_copy = asked.of_copy
 
     def of_copy(self, copy: Samples) -> Numbers:
@@ -152,7 +153,7 @@ class Engine:
         self._models, self._kept, self._without_models = models, kept, without_models
         quran = Quran(models / "quran.txt")
         self._writing = Writing(quran, models / "main/vocab.json", models / "spelling.json")
-        self._tables = Tables(quran, self._writing)
+        self._tables = Tables(quran, self._writing, spelled(quran, models / "read_as.json"))
 
     # Each is imported when it is asked: with --kept nobody needs their libraries, which are large.
 

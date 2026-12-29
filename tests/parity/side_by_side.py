@@ -33,6 +33,7 @@ import json
 import sys
 import tempfile
 import traceback
+import zlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -59,12 +60,13 @@ from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.passes.order import PASSES
 from projectq_engine.listening.passes.recording import Recording as PassesRecording
+from projectq_engine.listening.recited import seed_of
 from projectq_engine.listening.sound import Samples, read
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured, measured
 from projectq_engine.listening.spelling import everyday
 from projectq_engine.listening.words import Passage, Word, in_time
-from projectq_engine.listening.writing import ROW, Writing
+from projectq_engine.listening.writing import ROW, Writing, spelled
 from projectq_engine.quran import Quran, Verse
 
 from tests.parity.frozen import PASSES as THEIR_PASSES
@@ -119,12 +121,13 @@ class Beside:
         self.reference, self.frozen, self.tally = reference, Frozen(reference / "tree"), Tally()
         self.quran = Quran(models / "quran.txt")
         self.writing = Writing(self.quran, models / "main/vocab.json", models / "spelling.json")
+        self.read_as = spelled(self.quran, models / "read_as.json")
         self.fit = Fit(self.writing.stream)
         self.made_up = MadeUp(self.quran, self.writing, seed)
 
     @cached_property
     def tables(self) -> Tables:
-        return Tables(self.quran, self.writing)
+        return Tables(self.quran, self.writing, self.read_as)
 
     @cached_property
     def heard(self) -> list[str]:
@@ -369,6 +372,7 @@ def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesR
 class _MadeUpModels:
     text: Callable[[float, float, str], str]
     numbers: Numbers
+    likelihood: Callable[[float, float, str, str], float]
 
     def of_copy(self, copy: Samples) -> Numbers:
         raise AssertionError("no pass asks for a clearer copy")
@@ -378,6 +382,16 @@ class _MadeUpModels:
 
     def read(self, start: float, end: float, ways: int) -> str:
         return self.text(start, end, f"reading with {ways}")
+
+    def read_whole(self, start: float, end: float, ways: int) -> tuple[str, str]:
+        plain = self.read(start, end, ways)
+        whole = self.text(start, end, "as a whole")
+        return plain, whole if len(whole) > len(plain) else plain
+
+    def likely(
+        self, start: float, end: float, texts: Sequence[str], after: str = "", backwards: bool = False
+    ) -> list[float]:
+        return [self.likelihood(start, end, "" if backwards else text, f"{text} {after}") for text in texts]
 
     def read_by_second(self, start: float, end: float) -> str:
         return everyday(self.text(start, end, "second"))
@@ -391,7 +405,7 @@ def passes(b: Beside) -> None:
             beside[int(start / ROW) : int(end / ROW) + 1] = -30.0
             beside[int(start / ROW) : int(end / ROW) + 1, 0] = 0.0
     said = sorted(made_up.misheard(scene.recited, made_up.random.choice([0, 0.1, 0.3, 0.6, 0.9])), key=_start)
-    asked = _MadeUpModels(made_up.reader(scene.recited), scene.second)
+    asked = _MadeUpModels(made_up.reader(scene.recited), scene.second, made_up.judge(scene.recited, b.read_as))
     models = stand_in(b.frozen, asked, scene.where)
     words = [word | {"src": b.quran.formula_of(word["g"]) or "q"} for word in b.theirs(said)]
     analysis = {
@@ -403,7 +417,7 @@ def passes(b: Beside) -> None:
     }
     before_passes(b.frozen, scene.where, words)
     heard: Any = SimpleNamespace(numbers=scene.numbers, beside_formulas=beside, flow=scene.our_flow)
-    recording = PassesRecording(b.tables, heard, asked, _words(said))
+    recording = PassesRecording(b.tables, heard, asked, _words(said), zlib.crc32(scene.where.encode()))
     _through_passes(b, Round(scene.where, analysis, words), models, recording, scene.where)
 
 
@@ -461,7 +475,8 @@ def rounds(b: Beside, recording: Recording) -> None:
         raise RuntimeError(f"failed: {failures.of}")
     b.tally.hold("the first words", _rounded(words_of(first.words)), traced(words), [], name)
     b.tally.hold("the samples of a clearer copy", _sums(models.copies), _sums(asked.copies), [], name)
-    _through_passes(b, first, models, PassesRecording(b.tables, heard, asked, words), name)
+    b.tally.hold("what chance begins with", zlib.crc32(key.encode()), seed_of(sound), None, name)
+    _through_passes(b, first, models, PassesRecording(b.tables, heard, asked, words, seed_of(sound)), name)
 
 
 def _rounded(words: Iterable[Traced]) -> list[Traced]:

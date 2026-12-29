@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 
 from projectq_engine.listening.models import THREADS, Numbers
 from projectq_engine.listening.sound import RATE, Samples
+from projectq_engine.listening.sound.quiet import quiet_place
 from projectq_engine.listening.spelling import everyday
 
 _WINDOW, _STEP, _EDGE = 30 * RATE, 28 * RATE, 1.0
@@ -62,7 +63,7 @@ class SecondModel:
         if len(sound) < _SHORTEST_READ:
             return ""
         while len(sound) - cuts[-1] > _READ_AT_ONCE:
-            cuts.append(_quiet_place(sound, cuts[-1] + _READ_AT_ONCE - _CUT_WITHIN, _CUT_WITHIN))
+            cuts.append(quiet_place(sound, cuts[-1] + _READ_AT_ONCE - _CUT_WITHIN, _CUT_WITHIN))
         parts = [sound[first:end] for first, end in zip(cuts, [*cuts[1:], len(sound)], strict=True)]
         return everyday(" ".join(self._written(part) for part in parts if len(part) >= _SHORTEST_PART))
 
@@ -109,17 +110,6 @@ class SecondModel:
         energy = torch.log(self._bands @ spectrum.abs().pow(2) + 2.0**-24)
         level, spread = energy.mean(1, keepdim=True), energy.std(1, keepdim=True)
         return np.asarray(((energy - level) / (spread + 1e-5)).numpy(), np.float32)
-
-
-def _quiet_place(sound: Samples, at: int, within: int) -> int:
-    """The sample in the middle of the quietest 0.1 s, near this one."""
-    step = int(0.02 * RATE)
-    first, end = max(0, at - within), min(len(sound), at + within)
-    loud = np.array([float(np.mean(sound[n : n + step] ** 2)) for n in range(first, max(first, end - step), step)])
-    if len(loud) < 6:
-        return at
-    around = np.convolve(loud, np.ones(5) / 5, mode="same")[2:-2]
-    return first + (int(np.argmin(around)) + 2) * step + step // 2
 
 
 def _columns(symbols: dict[str, int], own: list[str]) -> list[int | None]:

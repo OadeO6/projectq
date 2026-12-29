@@ -3,12 +3,15 @@
 from collections.abc import Iterable
 
 from projectq_engine.listening.words import (
+    CUT,
     EDGES,
     FORMULAS,
     GAPS,
     LEAPS,
     LETTERS,
+    LOST,
     READ,
+    RETURNS,
     SEARCH,
     SUNG,
     UNITS,
@@ -32,6 +35,15 @@ STEPS = {
     "with_edges_complete": "E",
     "with_openings": "C",
     "with_words_passed_over": "K",
+    "with_lost_edges": "H",
+    "with_cut_words": "X",
+    "without_words_too_fast": "Q",
+    "without_leaps_on": "V",
+    "without_speech": "F",
+    "without_doubles": "M",
+    "with_own_sound": "T",
+    "without_overlaps": "N",
+    "at_likely_places": "NP",
 }
 """What engine1-fork calls each step."""
 FOUND_BY = {
@@ -44,6 +56,9 @@ FOUND_BY = {
     EDGES: "E",
     LETTERS: "C1",
     FORMULAS: "C",
+    LOST: "H",
+    CUT: "X",
+    RETURNS: "V",
 }
 """And each finder of words."""
 

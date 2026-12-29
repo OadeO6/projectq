@@ -9,6 +9,7 @@ MODELS then holds, by the names the package gives them:
     reading/       the reading model, and the tokens that it writes in
     quran.txt      the text of the Quran, a copy of projectq's
     spelling.json  a link too: each word of it in the everyday spelling that the main model writes
+    read_as.json   each word as the reading model was trained to write it, with the marks of the vowels
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
     models.json    the sha256 of each file. Its own sha256 names the set: `made_by.models` in a Recognition
 
@@ -70,6 +71,16 @@ def word_facts(tree: Path) -> dict[str, list[str]]:
     return facts
 
 
+def spelling_of_reading(tree: Path) -> dict[str, list[str]]:
+    """Quran.com's imlaei text, which engine1-fork has beside each word."""
+    text: dict[str, Any] = json.loads((tree / "data/quran.json").read_text(encoding="utf-8"))
+    return {
+        f"{surah}:{verse['ayah']}": [word["im"] for word in verse["words"]]
+        for surah, of_surah in text.items()
+        for verse in of_surah["verses"]
+    }
+
+
 def main() -> None:
     reference, models = (Path(a).resolve() for a in sys.argv[1:])
     for name, source in LINKED.items():
@@ -80,9 +91,11 @@ def main() -> None:
     (tokens,) = TOKENS_KEPT.glob("*/tokenizer.json")
     shutil.copyfile(tokens, models / TOKENS)
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
+    read_as = json.dumps(spelling_of_reading(reference / "tree"), ensure_ascii=False, indent=0)
+    (models / "read_as.json").write_text(read_as + "\n", encoding="utf-8")
     shutil.copyfile(QURAN, models / "quran.txt")
     sums = {}
-    for name in sorted([*LINKED, TOKENS, "quran.txt", "words.json"]):
+    for name in sorted([*LINKED, TOKENS, "quran.txt", "read_as.json", "words.json"]):
         with (models / name).open("rb") as file:
             sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
     (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")

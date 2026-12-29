@@ -16,7 +16,7 @@ from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE
 from projectq_engine.listening.passes.runs import FASTEST
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import InText
-from projectq_engine.listening.words import LAST_LETTER, READ, UNITS, Word, in_time
+from projectq_engine.listening.words import LAST_LETTER, READ, UNITS, Given, Word, in_time
 from projectq_engine.listening.writing import ROW
 
 _SHORTEST = 1.0
@@ -162,8 +162,10 @@ def _added(new: range, beside: Word, unit: Interval, words: Sequence[Word], reco
     if placed is _Not.CLEAR and not _alone_beside(unit, at_start, words, recording):
         placed = _beside(new, beside, unit, recording) or placed
     if isinstance(placed, _Placed):
+        given = Given((beside.start, beside.end), placed.beside)
+        beside.gave += (given,)
         beside.start, beside.end = placed.beside
-        return [Word(*timed, UNITS) for timed in placed.new]
+        return [Word(*timed, UNITS, given) for timed in placed.new]
     return [Word(*timed, UNITS) for timed in _cut_in_half(new, beside, unit, recording)]
 
 

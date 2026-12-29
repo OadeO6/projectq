@@ -12,6 +12,7 @@ model reads for a doubt was never kept, and is counted, not compared.
 
 import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -42,6 +43,22 @@ class Again(Kept):
         kept = super().read(start, end, ways)
         now = self._reading.read(part(self._samples, start, end), ways)
         self._hold(f"the reading model, {ways} ways", kept, now, start, end)
+        return kept
+
+    def read_whole(self, start: float, end: float, ways: int) -> tuple[str, str]:
+        kept = super().read_whole(start, end, ways)
+        _, now = self._reading.read_whole(part(self._samples, start, end), ways)
+        self._hold("the reading model, as a whole", kept[1], now, start, end)
+        return kept
+
+    def likely(
+        self, start: float, end: float, texts: Sequence[str], after: str = "", backwards: bool = False
+    ) -> list[float]:
+        kept = super().likely(start, end, texts, after, backwards)
+        sound = part(self._samples, start, end)
+        now = self._reading.likely(sound[::-1].copy() if backwards else sound, texts, after)
+        before, after_it = (" ".join(f"{one:.3f}" for one in likely) for likely in (kept, now))
+        self._hold("the reading model, as a judge", before, after_it, start, end)
         return kept
 
     def read_by_second(self, start: float, end: float) -> str:

@@ -6,9 +6,10 @@ the package asks about a part of a recording about which engine1-fork never aske
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import cached_property
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from projectq_engine.listening.models import Numbers
@@ -37,7 +38,8 @@ class Kept:
         about = json.loads((self._folder / "result.json").read_text(encoding="utf-8"))["about"]
         work, key = results.parent / "tree/work", about["key"]
         self._of_second = work / "ear2p" / f"{key}.npy"
-        self._units, self._parts = (_texts(work / kind / f"{key}.json") for kind in ("whisper_u1", "whisper_regions"))
+        self._units, self._parts = (_kept(work / kind / f"{key}.json") for kind in ("whisper_u1", "whisper_regions"))
+        self._likely = _kept(work / "whisper_scores" / f"{key}.json")
 
     def main(self) -> Numbers:
         return kept_numbers(self._folder / MAIN_NUMBERS, self._sound)
@@ -58,7 +60,21 @@ class Kept:
         texts, key = (self._units, _unit(start, end)) if ways == 1 else (self._parts, f"{start:.2f}-{end:.2f}")
         if key not in texts:
             raise NotKept(f"the reference never read {key} s with {ways} ways")
-        return texts[key]
+        return str(texts[key])
+
+    def read_whole(self, start: float, end: float, ways: int) -> tuple[str, str]:
+        plain, key = self.read(start, end, ways), f"{start:.2f}-{end:.2f}:full"
+        if key not in self._parts:
+            raise NotKept(f"the reference never read {start:.2f}-{end:.2f} s as a whole")
+        return plain, self._parts[key]
+
+    def likely(
+        self, start: float, end: float, texts: Sequence[str], after: str = "", backwards: bool = False
+    ) -> list[float]:
+        about = f"{'R' if backwards else ''}{start:.2f}-{end:.2f}|{after}|"
+        if missing := [text for text in texts if about + text not in self._likely]:
+            raise NotKept(f"the reference never judged {len(missing)} of {len(texts)} texts for {about}")
+        return [self._likely[about + text] for text in texts]
 
     def read_by_second(self, start: float, end: float) -> str:
         key = f"fc:{_unit(start, end)}"
@@ -74,9 +90,9 @@ def _unit(start: float, end: float) -> str:
     return f"{start + AROUND:.2f}-{end - AROUND:.2f}"
 
 
-def _texts(file: Path) -> dict[str, str]:
-    texts: dict[str, str] = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
-    return texts
+def _kept(file: Path) -> dict[str, Any]:
+    kept: dict[str, Any] = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+    return kept
 
 
 def kept_numbers(file: Path, sound: Samples) -> Numbers:

@@ -26,6 +26,15 @@ def rows(start: float, end: float) -> tuple[int, int]:
     return max(0, int(start / ROW)), int(end / ROW) + 1
 
 
+def spelled(quran: Quran, spelling: Path) -> list[str]:
+    """Every word of the Quran in another spelling. spelling: the words of each verse."""
+    verses: dict[str, list[str]] = json.loads(spelling.read_text(encoding="utf-8"))
+    words = [word for surah, ayah in quran.verses for word in verses[f"{surah}:{ayah}"]]
+    if len(words) != quran.count:
+        raise ValueError(f"{spelling} has {len(words)} words, and the text {quran.count}")
+    return words
+
+
 class Writing:
     def __init__(self, quran: Quran, symbols: Path, spelling: Path) -> None:
         """symbols: the main model's own list of them. spelling: each verse in the everyday spelling it was trained on,
@@ -40,11 +49,8 @@ class Writing:
         for number, sign in self.signs.items():
             self.is_letter[number] = len(sign) == 1 and unicodedata.category(sign).startswith("L")
 
-        spelled: dict[str, list[str]] = json.loads(spelling.read_text(encoding="utf-8"))
-        words = [word for surah, ayah in quran.verses for word in spelled[f"{surah}:{ayah}"]]
+        words = spelled(quran, spelling)
         words += [word.replace("ٱ", "ا") for _, formula in FORMULAS.values() for word in formula]
-        if len(words) != len(quran.words):
-            raise ValueError(f"{spelling} has {len(words)} words, and the text {len(quran.words)}")
         self._written = [self._symbols_of(word) for word in words]
         self._letters = [written[self.is_letter[written]] for written in self._written]
         self.stream = np.concatenate(self._letters[: quran.count])

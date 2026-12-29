@@ -4,17 +4,21 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.passes.order import Pass
+from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import Word
-from projectq_engine.listening.writing import ROW, Writing
+from projectq_engine.listening.writing import ROW, Writing, spelled
 from projectq_engine.quran import Quran
 
 TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
@@ -54,7 +58,8 @@ def make_folder(folder: Path) -> Path:
 
 def make_tables(folder: Path) -> Tables:
     quran = Quran(folder / "quran.txt")
-    return Tables(quran, Writing(quran, folder / "symbols.json", folder / "spelling.json"))
+    writing = Writing(quran, folder / "symbols.json", folder / "spelling.json")
+    return Tables(quran, writing, spelled(quran, folder / "spelling.json"))
 
 
 def letters(word: str) -> str:
@@ -80,13 +85,15 @@ class Voice:
     def now(self) -> float:
         return len(self.symbols) * ROW
 
-    def words(self, numbers: Iterable[int], clear: float = 0.95) -> "Voice":
+    def words(self, numbers: Iterable[int], clear: float = 0.95, fast: bool = False) -> "Voice":
+        """fast: a letter in 0.06 s."""
+        held = [0, 0] if fast else [0, 0, 0, 0]
         for number in numbers:
             start = self.now
             for symbol in self.tables.writing.written(number).tolist():
-                self._sound([symbol, 0, 0, 0, 0], clear)
+                self._sound([symbol, *held], clear)
             self.said.append(Word(number, start, self.now))
-            self._sound([self.tables.writing.gap, 0, 0, 0, 0], clear)
+            self._sound([self.tables.writing.gap, *held], clear)
         return self
 
     def verse(self, surah: int, ayah: int, first: int = 1, last: int | None = None, clear: float = 0.95) -> "Voice":
@@ -148,10 +155,20 @@ class Voice:
 class Answers:
     """What the models say when they are asked about this voice."""
 
-    def __init__(self, voice: Voice, second: Voice | None = None, copy: Voice | None = None, reads: str = "") -> None:
+    def __init__(
+        self,
+        voice: Voice,
+        second: Voice | None = None,
+        copy: Voice | None = None,
+        reads: str = "",
+        whole: str = "",
+        likely: Callable[[str, bool], float] | None = None,
+    ) -> None:
         """second: as the second model hears it, if not in the same way. copy: a clearer copy, if one may be made.
-        reads: what both models that write words make of every part, if not the words that are said there."""
+        reads: what both models that write words make of every part, if not the words that are said there. whole: and
+        the reading model, when it must leave nothing out. likely: how likely it finds a text, backwards or not."""
         self._voice, self._second, self._copy, self._reads = voice, second or voice, copy, reads
+        self._whole, self._likely = whole, likely
         self.times = Counter[str]()
         """How often each model was asked."""
 
@@ -167,6 +184,17 @@ class Answers:
     def read(self, start: float, end: float, ways: int) -> str:
         self.times["reading"] += 1
         return self._text(start, end)
+
+    def read_whole(self, start: float, end: float, ways: int) -> tuple[str, str]:
+        plain = self.read(start, end, ways)
+        return plain, self._whole or plain
+
+    def likely(
+        self, start: float, end: float, texts: Sequence[str], after: str = "", backwards: bool = False
+    ) -> list[float]:
+        assert self._likely, "nobody is asked to judge here"
+        self.times["judge"] += 1
+        return [self._likely(text, backwards) for text in texts]
 
     def read_by_second(self, start: float, end: float) -> str:
         self.times["reading by second"] += 1
@@ -191,3 +219,29 @@ def places(voice: Voice, words: Iterable[Word]) -> str:
 
 def _verse(voice: Voice, number: int) -> tuple[int, int]:
     return voice.tables.quran.verse(number)
+
+
+# What a pass makes of it
+
+
+def after(one: Pass, voice: Voice, words: Iterable[Word], **answers: Any) -> list[Word]:
+    """The words after this pass. words: those before it. answers: see Answers."""
+    words = list(words)
+    recording = Recording(voice.tables, voice.heard, Answers(voice, **answers), words, seed=1)
+    return one([replace(word) for word in words], recording)
+
+
+def without(voice: Voice, *said: int) -> list[Word]:
+    """The words of the voice but some, by their places in what was said."""
+    gone = {range(len(voice.said))[n] for n in said}
+    return [word for n, word in enumerate(voice.said) if n not in gone]
+
+
+def new(words: Iterable[Word], by: str) -> list[Word]:
+    return [word for word in words if word.by == by]
+
+
+def at_the_times_of(words: Sequence[Word], said: Sequence[Word], within: float = 0.15) -> bool:
+    return [w.number for w in words] == [s.number for s in said] and all(
+        abs(w.start - s.start) <= within and abs(w.end - s.end) <= within for w, s in zip(words, said, strict=True)
+    )

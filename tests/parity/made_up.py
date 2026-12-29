@@ -215,6 +215,21 @@ class MadeUp:
 
         return text
 
+    def judge(self, words: Sequence[Timed], read_as: Sequence[str]) -> Callable[[float, float, str, str], float]:
+        """A model that says how likely a text is there: the first text is judged, and the second one is the name of the
+        question, so that the answer is always the same. A little less than nothing for what is said, -30 for the rest,
+        and often something between."""
+        seed = self.random.random()
+
+        def likely(start: float, end: float, text: str, name: str) -> float:
+            chance = random.Random(f"{seed} {start:.2f} {end:.2f} {name}")
+            said = {read_as[n] for n, since, until in words if n < len(read_as) and until > start and since < end}
+            parts = text.split()
+            there = sum(part in " ".join(said).split() for part in parts) / max(1, len(parts))
+            return -30 + 30 * there * chance.uniform(0.6, 1) - chance.uniform(0, 4)
+
+        return likely
+
     def dull(self, numbers: Numbers) -> Numbers:
         """As a model that hears worse: half of the time not at all worse."""
         if self.random.random() < 0.5:

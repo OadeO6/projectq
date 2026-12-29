@@ -13,7 +13,7 @@ from functools import cached_property
 import numpy as np
 
 from projectq_engine.listening.writing import Symbols, Writing
-from projectq_engine.quran import Quran
+from projectq_engine.quran import Quran, firm_letters
 
 _SEED = 3
 _BAND = 6
@@ -58,6 +58,37 @@ class Texts:
             if self._quran.run(first, 3):
                 places[tuple(letters[first : first + 3])].append(first)
         return places
+
+    @cached_property
+    def _written(self) -> dict[bytes, list[int]]:
+        """Where each word stands that is written so."""
+        places = defaultdict(list)
+        for number in range(self._quran.count):
+            places[self._writing.letters(number).tobytes()].append(number)
+        return places
+
+    @cached_property
+    def _heard(self) -> dict[str, list[int]]:
+        """The same, when nobody hears the weak letters."""
+        places = defaultdict(list)
+        for number, letters in enumerate(self._firm):
+            places[letters].append(number)
+        return places
+
+    @cached_property
+    def _firm(self) -> list[str]:
+        return [firm_letters(word) for word in self._quran.words[: self._quran.count]]
+
+    def written_as(self, word: int) -> list[int]:
+        """All words with the same letters, also this one."""
+        return self._written[self._writing.letters(word).tobytes()]
+
+    def heard_as(self, word: int) -> list[int]:
+        """All words that differ only in weak letters, also this one."""
+        return self._heard[self._firm[word]]
+
+    def same_when_heard(self, one: int, other: int) -> bool:
+        return self._firm[one] == self._firm[other]
 
     def elsewhere(self, words: Sequence[int]) -> list[int]:
         """All words of the Quran from which the same first three words are written, also this one."""
@@ -144,3 +175,13 @@ def alike(letters: Symbols, text: Symbols, shortest: int = 1) -> Alike:
     same = [block for block in blocks if block.size >= shortest]
     count = sum(block.size for block in same)
     return Alike(count, count / max(1, len(letters)), same[0].b - same[0].a if same else 0)
+
+
+def shares(parts: Sequence[Symbols], text: Symbols) -> list[float]:
+    """The same for several words together: the part of each one's letters that stands in the text."""
+    together = np.concatenate(parts)
+    there = np.zeros(len(together), bool)
+    for block in SequenceMatcher(None, together.tolist(), text.tolist(), autojunk=False).get_matching_blocks():
+        there[block.a : block.a + block.size] = True
+    ends = np.cumsum([len(part) for part in parts]).tolist()
+    return [int(there[end - len(part) : end].sum()) / max(1, len(part)) for part, end in zip(parts, ends, strict=True)]

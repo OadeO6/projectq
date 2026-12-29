@@ -43,11 +43,11 @@ class Fit:
             found.append(float((likelihood / len(letters) - mean) / max(deviation, 0.05)))
         return found
 
-    def of_more(self, numbers: Numbers, letters: Letters, more: Letters, at_end: bool) -> float:
+    def of_more(self, numbers: Numbers, letters: Letters, more: Letters, at_end: bool, least: int = 2) -> float:
         """How much better these letters go on with more ones, at their end or before their beginning, than with others
-        from anywhere in the Quran."""
+        from anywhere in the Quran. least: with fewer more it is not asked."""
         count = len(more)
-        if count < 2 or len(letters) < 2 or len(numbers) < len(letters) + count:
+        if count < least or len(letters) < 2 or len(numbers) < len(letters) + count:
             return NOT_THERE
         starts = np.random.RandomState(11 + count).randint(0, len(self._stream) - count - 1, size=40)
         others = [self._stream[start : start + count] for start in starts]

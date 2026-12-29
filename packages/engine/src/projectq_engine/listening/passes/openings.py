@@ -11,15 +11,13 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from projectq_engine.listening.likelihood.spots import Spot
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import UNIT_PAUSE, WRITTEN, Recording
 from projectq_engine.listening.passes.runs import by_letters
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import (
     FORMULAS,
     LETTERS,
-    READ,
-    UNITS,
     Word,
     as_passages,
     as_words,
@@ -31,8 +29,6 @@ from projectq_engine.quran import Quran
 
 # The first word of the first surah, alone
 
-_BY_READING = {READ, UNITS}
-"""Words that are there because a model wrote them."""
 _SOON, _AFTER_BASMALA = 1.5, 6.0
 """Seconds. No reason is known for the two."""
 
@@ -48,7 +44,7 @@ def without_lone_fatiha(words: list[Word], recording: Recording) -> list[Word]:
     wrong = set()
     for n, word in enumerate(recited):
         after = recited[n + 1] if n + 1 < len(recited) else None
-        if word.number != al_hamdu or word.by in _BY_READING:
+        if word.number != al_hamdu or word.by in WRITTEN:
             continue
         if after and after.number == al_hamdu + 1 and after.start - word.end <= _SOON:
             continue

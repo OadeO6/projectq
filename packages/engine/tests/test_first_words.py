@@ -72,10 +72,10 @@ def test_the_way_back_needs_only_the_ways_that_are_kept() -> None:
     begins, asked = np.zeros(rows + 1, np.int64), np.full(states, -1, np.int32)
     for first in range(0, rows, at_once):
         last = range(first, min(rows, first + at_once))
-        late = [np.concatenate([of[row] for row in last]).astype(np.int32) for of in (ways, came)]
+        late, late_came = (np.concatenate([of[row] for row in last]).astype(np.int32) for of in (ways, came))
         starts = np.cumsum([0, *(len(ways[row]) for row in last)])
-        needed = _needed(*late, starts, len(last), outside_came, first, asked)
-        kept = _with_needed(*kept, begins, first, *late, starts, len(last), needed)
+        needed = _needed(late, late_came, starts, len(last), outside_came, first, asked)
+        kept = _with_needed(kept[0], kept[1], begins, first, late, late_came, starts, len(last), needed)
 
     assert begins[-1] < sum(map(len, ways)) * 0.8, "or nothing was let go"
     for state in (-1, *ways[-1]):

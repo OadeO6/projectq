@@ -164,13 +164,18 @@ def _twins(verses: dict[Verse, list[str]]) -> dict[Verse, list[Verse]]:
         plain = [_plain_letters(word) for word in words]
         written[" ".join(plain)].append(verse)
         if len(plain) >= _LONG_ENOUGH:
-            heard[" ".join("".join(c for c in word if c not in _WEAK) for word in plain)].append(verse)
+            heard[" ".join(firm_letters(word) for word in words)].append(verse)
     twins: dict[Verse, list[Verse]] = {}
     for alike in [*written.values(), *heard.values()]:
         for verse in alike if len(alike) > 1 else ():
             known = twins.setdefault(verse, [])
             known += [other for other in alike if other != verse and other not in known]
     return twins
+
+
+def firm_letters(word: str) -> str:
+    """Those that every reciter pronounces."""
+    return "".join(c for c in _plain_letters(word) if c not in _WEAK)
 
 
 def _plain_letters(word: str) -> str:

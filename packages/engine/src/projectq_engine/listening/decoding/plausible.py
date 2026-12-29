@@ -21,13 +21,19 @@ def too_long(words: Sequence[Word], writing: Writing) -> bool:
     return any(w.length > max(_SHORT_WORD, _LONGEST_LETTER * len(writing.letters(w.number))) for w in words)
 
 
-def too_fast(words: Sequence[Word], writing: Writing) -> bool:
-    """Are three words after one another faster than anybody recites? Then a long text was squeezed over a held note."""
+def fast_places(words: Sequence[Word], writing: Writing) -> list[int]:
+    """Where three words after one another are faster than anybody recites: the place of the first of them."""
     counts = [len(writing.letters(word.number)) for word in words]
-    return any(
-        sum(counts[n : n + 3]) / max(words[n + 2].end - words[n].start, 0.05) > _FASTEST_THREE_WORDS
+    return [
+        n
         for n in range(len(words) - 2)
-    )
+        if sum(counts[n : n + 3]) / max(words[n + 2].end - words[n].start, 0.05) > _FASTEST_THREE_WORDS
+    ]
+
+
+def too_fast(words: Sequence[Word], writing: Writing) -> bool:
+    """Was a long text squeezed over a held note?"""
+    return bool(fast_places(words, writing))
 
 
 def out_of_place(

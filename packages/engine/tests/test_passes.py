@@ -1,7 +1,6 @@
 """Each pass by itself, on a made-up voice and words with a mistake that the pass is for. That real recordings give
 engine1-fork's words is shown by `python -m tests.parity steps` and `side_by_side.py` (docs/engine.md)."""
 
-from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 import pytest
@@ -15,7 +14,7 @@ from projectq_engine.listening.passes.edges import with_edges_complete
 from projectq_engine.listening.passes.gaps import with_words_in_gaps
 from projectq_engine.listening.passes.leaps import without_leaps
 from projectq_engine.listening.passes.openings import with_openings, without_lone_fatiha
-from projectq_engine.listening.passes.order import Pass, corrected
+from projectq_engine.listening.passes.order import corrected
 from projectq_engine.listening.passes.read import with_read_words
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.room import with_half_read_words
@@ -25,31 +24,7 @@ from projectq_engine.listening.passes.sung import with_sung_words
 from projectq_engine.listening.passes.units import with_whole_units
 from projectq_engine.listening.recited import recited
 from projectq_engine.listening.words import EDGES, FORMULAS, GAPS, LEAPS, LETTERS, READ, SEARCH, SUNG, UNITS, Word
-from voices import Answers, Voice, letters, places
-
-
-def after(one: Pass, voice: Voice, words: Iterable[Word], reads: str = "", second: Voice | None = None) -> list[Word]:
-    """The words after this pass. words: those before it. reads, second: see Answers."""
-    words = list(words)
-    recording = Recording(voice.tables, voice.heard, Answers(voice, second, reads=reads), words)
-    return one([replace(word) for word in words], recording)
-
-
-def without(voice: Voice, *said: int) -> list[Word]:
-    """The words of the voice but some, by their places in what was said."""
-    gone = {range(len(voice.said))[n] for n in said}
-    return [word for n, word in enumerate(voice.said) if n not in gone]
-
-
-def new(words: Iterable[Word], by: str) -> list[Word]:
-    return [word for word in words if word.by == by]
-
-
-def at_the_times_of(words: Sequence[Word], said: Sequence[Word], within: float = 0.15) -> bool:
-    return [w.number for w in words] == [s.number for s in said] and all(
-        abs(w.start - s.start) <= within and abs(w.end - s.end) <= within for w, s in zip(words, said, strict=True)
-    )
-
+from voices import Answers, Voice, after, at_the_times_of, letters, new, places, without
 
 # What several passes ask
 
@@ -73,7 +48,7 @@ def test_a_word_is_said_twice_only_with_a_breath_between(
         if breath:
             voice.pause(breath)
         voice.hold(apart).words([word])
-    recording = Recording(tables, voice.heard, Answers(voice), [])
+    recording = Recording(tables, voice.heard, Answers(voice), [], seed=1)
     assert recording.said_beside([word], voice.said, start, end) is beside
     assert not recording.said_beside([word + 1], voice.said, start, end)
 
@@ -231,8 +206,26 @@ def test_the_reading_model_is_asked_24_times_in_ten_minutes(tables: Tables) -> N
     for _ in range(26):
         voice.verse(36, 12, 1, 1).pause(0.5).hold(1).pause(0.5)
     asked = Answers(voice, reads="x")
-    with_read_words([replace(word) for word in voice.said], Recording(tables, voice.heard, asked, voice.said))
+    with_read_words([replace(word) for word in voice.said], Recording(tables, voice.heard, asked, voice.said, seed=1))
     assert asked.times["reading"] == 24
+
+
+def test_the_name_of_god_that_is_read_in_noise_is_no_verse(tables: Tables) -> None:
+    """The reading model writes the basmala wherever a recitation could begin. Here somebody says other words of it."""
+    voice = Voice(tables).verse(36, 12).pause(10).verse(1, 1, 2).pause(1)
+    basmala = " ".join(letters(tables.quran.words[n]) for n in tables.quran.numbers((1, 1)))
+    found = after(with_read_words, voice, voice.said[:14], reads=basmala)
+    assert places(voice, found) == places(voice, voice.said[:14])
+
+
+def test_the_place_is_taken_where_more_of_what_is_heard_stands(tables: Tables) -> None:
+    """The reading model writes three words that stand in both, and one more from the wrong verse."""
+    voice = Voice(tables).verse(36, 12).pause(10).verse(26, 7, 7).pause(1)
+    wrong = tables.quran.numbers((2, 266))[13:17]
+    found = after(
+        with_read_words, voice, voice.said[:14], reads=" ".join(letters(tables.quran.words[n]) for n in wrong)
+    )
+    assert places(voice, found) == places(voice, voice.said)
 
 
 def test_the_word_before_what_is_read_is_there_if_its_letters_are(tables: Tables) -> None:
@@ -270,10 +263,10 @@ def test_the_word_that_is_missing_at_the_edge_of_a_unit_is_added(tables: Tables,
 def test_in_noise_a_word_that_is_read_stands_beside_the_others(tables: Tables) -> None:
     """Its letters are too weak to say where it is. It gets the room, or some of the time of the word beside it. But if
     a short sound stands alone next to it, the word is there."""
-    for alone in (False, True):
+    for alone in (0, 0.8, 0.9, 1.0, 1.2, 1.4):
         voice = Voice(tables).verse(36, 11).pause(0.6)
         if alone:
-            voice.hold(0.8).pause(0.6)
+            voice.hold(alone).pause(0.6)
         voice.words(tables.quran.numbers((36, 12))[:1], clear=0).verse(36, 12, 2)
         missing = tables.quran.length[(36, 11)]
         whole = " ".join(letters(tables.quran.words[n]) for n in tables.quran.numbers((36, 12)))
@@ -286,6 +279,15 @@ def test_a_word_that_was_read_of_a_longer_stretch_goes_if_the_unit_does_not_have
     end = voice.said[5].end
     given = [*voice.said, Word(voice.said[5].number + 1, end + 0.1, end + 0.5, READ)]
     assert places(voice, after(with_whole_units, voice, given)) == places(voice, voice.said)
+
+
+@pytest.mark.parametrize("whole", [True, False])
+def test_in_a_text_with_much_else_the_new_word_must_be_read_well(tables: Tables, whole: bool) -> None:
+    voice = Voice(tables).verse(36, 11).pause(0.6).verse(36, 12, 4, 8).pause(0.6)
+    *others, last = (letters(tables.quran.words[word.number]) for word in voice.said[-5:])
+    read = " ".join(["خشضظ" * 9, *others, last if whole else last[:4] + "ظظظظ"])
+    found = new(after(with_whole_units, voice, without(voice, -1), reads=read), UNITS)
+    assert [word.number for word in found] == ([voice.said[-1].number] if whole else [])
 
 
 def test_a_word_that_the_recording_cuts_in_half_is_known_by_the_reading_alone(tables: Tables) -> None:
@@ -309,7 +311,7 @@ def test_a_word_that_stands_right_before_the_breath_is_not_added_after_it(
     asked = Answers(voice)
     monkeypatch.setattr(asked, "_text", lambda start, end: read if start > begins - 0.5 else "")
     words = [replace(word) for word in voice.said]
-    found = with_whole_units(words, Recording(tables, voice.heard, asked, voice.said))
+    found = with_whole_units(words, Recording(tables, voice.heard, asked, voice.said, seed=1))
     assert places(voice, found) == places(voice, voice.said) and sum(asked.times.values()) >= 2
 
 
@@ -416,6 +418,23 @@ def test_what_only_the_second_model_hears_must_be_near_the_others(tables: Tables
     voice = recitation(0)
     found = after(with_sung_words, voice, without(voice, 5, 6, 7, 8), second=recitation(0.9))
     assert bool(new(found, SUNG)) is there
+
+
+@pytest.mark.parametrize("fast", [True, False])
+def test_what_only_the_second_model_hears_is_never_too_fast(tables: Tables, fast: bool) -> None:
+    def recitation(clear: float) -> Voice:
+        voice = Voice(tables).verse(36, 12, 1, 5).pause(0.6)
+        return voice.words(tables.quran.numbers((36, 12))[5:9], clear, fast).hold(1).pause(0.6)
+
+    voice = recitation(0)
+    found = after(with_sung_words, voice, without(voice, 5, 6, 7, 8), second=recitation(0.9))
+    assert bool(new(found, SUNG)) is not fast
+
+
+def test_words_in_a_part_of_a_long_sound_are_found_there(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 5).pause(0.6).verse(36, 12, 6, 9, clear=0.05).hold(4).pause(0.6)
+    found = new(after(with_sung_words, voice, without(voice, 5, 6, 7, 8)), SUNG)
+    assert at_the_times_of(found, voice.said[5:9], 0.3)
 
 
 def test_a_long_sound_without_letters_gets_no_words(tables: Tables) -> None:
@@ -651,7 +670,7 @@ def test_a_pass_that_fails_leaves_the_words_as_they_were(
 
     monkeypatch.setattr(order, "PASSES", [fails, adds])
     voice, failures, seen = Voice(tables).verse(36, 12), Failures(), []
-    recording = Recording(tables, voice.heard, Answers(voice), voice.said)
+    recording = Recording(tables, voice.heard, Answers(voice), voice.said, seed=1)
     words = [replace(word) for word in voice.said]
     found = corrected(words, recording, failures, lambda step, words: seen.append((step, len(words))))
     assert at_the_times_of(found[:-1], voice.said, 0) and found[-1].number == 7
@@ -671,7 +690,7 @@ def test_trouble_of_the_machine_is_no_failure_of_a_pass(
     monkeypatch.setattr(order, "PASSES", [fails])
     voice = Voice(tables).verse(36, 12)
     with pytest.raises(type(trouble)):
-        corrected([], Recording(tables, voice.heard, Answers(voice), []), Failures())
+        corrected([], Recording(tables, voice.heard, Answers(voice), [], seed=1), Failures())
 
 
 def test_a_recitation_with_a_repetition_and_a_sung_clause_is_found_whole(

@@ -11,7 +11,7 @@ from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.passes.readings import Readings
 from projectq_engine.listening.passes.runs import Runs
 from projectq_engine.listening.sound.flow import Interval
-from projectq_engine.listening.words import GAPS, SEARCH, Word, in_time
+from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Word, in_time
 from projectq_engine.listening.writing import ROW
 
 _AROUND = 0.12
@@ -23,12 +23,16 @@ BREATH = 0.2
 """Seconds. The shortest pause after which a reciter may say again what was just said."""
 _SOON = 8.0
 """Seconds. No reason is known for the number."""
+WRITTEN = {READ, UNITS}
+"""Words that are there because a model wrote them."""
 HEARD_BY_MAIN = {SEARCH, GAPS}
 """Words that the main model heard clearly enough to stand on their own."""
 
 
 class Recording:
-    def __init__(self, tables: Tables, heard: Heard, asked: Asked, first_words: Iterable[Word]) -> None:
+    def __init__(self, tables: Tables, heard: Heard, asked: Asked, first_words: Iterable[Word], seed: int) -> None:
+        """seed: for what a pass takes by chance. It comes from the sound: the same sound gives the same words."""
+        self.seed = seed
         self.quran, self.writing, self.texts = tables.quran, tables.writing, tables.texts
         self.candidates = tables.candidates
         self.flow = heard.flow
@@ -40,12 +44,13 @@ class Recording:
         self.runs = Runs(self.quran, self.writing, self.spots)
         times = [(word.start, word.end) for word in self.recited(first_words)]
         self.readings = Readings(asked, times, self.writing)
-        self._asked = asked
+        self.asked = asked
+        self._read_as = tables.read_as
 
     @property
     def second(self) -> Numbers:
         """What the second model says, for the same rows."""
-        return self._asked.second()
+        return self.asked.second()
 
     @property
     def length(self) -> float:
@@ -58,6 +63,10 @@ class Recording:
     def surah_of(self, words: Sequence[Word]) -> int:
         """The one that most of them are of."""
         return Counter(self.quran.verse(word.number)[0] for word in words).most_common(1)[0][0]
+
+    def read_as(self, numbers: Iterable[int]) -> str:
+        """These words, as the reading model would write them."""
+        return " ".join(self._read_as[number] for number in numbers)
 
     def without_word(self, words: Iterable[Word], before: float, after: float, shortest: float) -> list[Interval]:
         """The stretches of sound without a word, in time. before, after: what belongs to a word around its times."""

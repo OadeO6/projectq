@@ -12,8 +12,18 @@ LAST_LETTER = 0.06
 """Seconds that a word goes on after the row of its last letter."""
 
 SEARCH, LEAPS, GAPS, READ, UNITS, SUNG, EDGES = "search", "leaps", "gaps", "read", "units", "sung", "edges"
-LETTERS, FORMULAS = "letters", "formulas"
+LETTERS, FORMULAS, LOST, CUT = "letters", "formulas", "lost", "cut"
+RETURNS = "returns"
 """What finds words: the search, and the passes after it that put words in (`passes/order.py`)."""
+
+
+@dataclass(eq=False, frozen=True, slots=True)
+class Given:
+    """Time that a word gave to new ones beside it, which take it with them if they go again."""
+
+    before: tuple[float, float]
+    """When the word began and ended before that."""
+    after: tuple[float, float]
 
 
 @dataclass(eq=False, slots=True)
@@ -26,6 +36,11 @@ class Word:
     """Seconds."""
     by: str = SEARCH
     """What found it, or the name of the formula that it is a word of."""
+    took: "Given | None" = None
+    """Of the word beside it, when it was put in."""
+    gave: tuple["Given", ...] = ()
+    breathes: bool = False
+    """It goes on after a pause: the reciter takes a breath inside it."""
 
     @property
     def middle(self) -> float:

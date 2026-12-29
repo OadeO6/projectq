@@ -1,6 +1,6 @@
 """All models on one recording."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from functools import cached_property
 from typing import TYPE_CHECKING, Protocol
@@ -28,7 +28,16 @@ class Asked(Protocol):
     def read(self, start: float, end: float, ways: int) -> str:
         """What the reading model writes of these seconds (`ReadingModel.read`)."""
 
+    def read_whole(self, start: float, end: float, ways: int) -> tuple[str, str]:
+        """The same, and then without a part that is missing in it (`ReadingModel.read_whole`)."""
+
     def read_by_second(self, start: float, end: float) -> str: ...
+
+    def likely(
+        self, start: float, end: float, texts: Sequence[str], after: str = "", backwards: bool = False
+    ) -> list[float]:
+        """How likely the reading model finds each of these texts (`ReadingModel.likely`). backwards: for the sound from
+        its end to its beginning, as loud and as high, but no word is in it."""
 
 
 class Models:
@@ -57,9 +66,20 @@ class Models:
         with _trouble_if_it_fails("reading model"):
             return self._reading.read(part(self._sound, start, end), ways)
 
+    def read_whole(self, start: float, end: float, ways: int) -> tuple[str, str]:
+        with _trouble_if_it_fails("reading model"):
+            return self._reading.read_whole(part(self._sound, start, end), ways)
+
     def read_by_second(self, start: float, end: float) -> str:
         with _trouble_if_it_fails("second model"):
             return self._second.read(part(self._sound, start, end))
+
+    def likely(
+        self, start: float, end: float, texts: Sequence[str], after: str = "", backwards: bool = False
+    ) -> list[float]:
+        sound = part(self._sound, start, end)
+        with _trouble_if_it_fails("reading model"):
+            return self._reading.likely(sound[::-1].copy() if backwards else sound, texts, after)
 
 
 @contextmanager

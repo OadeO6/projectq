@@ -32,8 +32,9 @@ _ALMOST_NEVER = -30.0
 class Tables:
     """What is known of the Quran and of the main model's writing, the same for all recordings."""
 
-    def __init__(self, quran: Quran, writing: Writing) -> None:
-        self.quran, self.writing = quran, writing
+    def __init__(self, quran: Quran, writing: Writing, read_as: Sequence[str]) -> None:
+        """read_as: every word as the reading model was trained to write it."""
+        self.quran, self.writing, self.read_as = quran, writing, read_as
         self.retrieval = Retrieval(quran)
         self.candidates = Candidates(quran, writing, self.retrieval)
         self.texts = Texts(quran, writing)
