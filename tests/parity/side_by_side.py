@@ -73,7 +73,7 @@ from tests.parity.frozen import PASSES as THEIR_PASSES
 from tests.parity.frozen import Frozen, Round, StoodIn, Theirs, before_passes, first_round, stand_in, words_of
 from tests.parity.kept import Kept, NotKept
 from tests.parity.made_up import MadeUp, Timed
-from tests.parity.names import FOUND_BY, STEPS, Traced, traced
+from tests.parity.names import FOUND_BY, STEPS, Traced, apart, traced
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, fast_set
 from tests.parity.results import COPY_NUMBERS, MAIN_NUMBERS
@@ -496,7 +496,8 @@ def rounds(b: Beside, recording: Recording) -> None:
     words = first_words(sound, heard, asked, b.tables, failures)
     if failures.of:
         raise RuntimeError(f"failed: {failures.of}")
-    b.tally.hold("the first words", _rounded(words_of(first.words)), traced(words), [], name)
+    theirs, ours = _rounded(words_of(first.words)), traced(words)
+    b.tally.hold("the first words", theirs, ours if apart(theirs, ours) else theirs, [], name)
     b.tally.hold("the samples of a clearer copy", _sums(models.copies), _sums(asked.copies), [], name)
     b.tally.hold("what chance begins with", zlib.crc32(key.encode()), seed_of(sound), None, name)
     _through_passes(b, first, models, PassesRecording(b.tables, heard, asked, words, seed_of(sound)), name)

@@ -1,6 +1,6 @@
 """What engine1-fork calls the steps and the finders of words, to compare both step by step."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from projectq_engine.listening.words import (
     CUT,
@@ -19,7 +19,7 @@ from projectq_engine.listening.words import (
 )
 
 Traced = tuple[int, float, float, str]
-"""The number of a word, when it begins and ends, and what found it."""
+"""The number of a word, when it begins and ends, and which step found it."""
 
 STEPS = {
     "first_words": "decode",
@@ -63,6 +63,33 @@ FOUND_BY = {
 """And each finder of words."""
 
 
+_ROUNDED = 0.005 + 1e-6
+"""Seconds. The reference keeps times to a hundredth, so the time itself is no further away."""
+
+
 def traced(words: Iterable[Word]) -> list[Traced]:
-    """As the reference keeps the words after a step."""
-    return sorted((w.number, round(w.start, 2), round(w.end, 2), FOUND_BY.get(w.by, w.by)) for w in words)
+    """The words after a step, in the order in which the reference keeps them. The times are not rounded as there:
+    engine1-fork has some as numbers of numpy, and `round` makes 217.30 of 217.295 there, and 217.29 of Python's."""
+    kept = [(w.number, round(w.start, 6), round(w.end, 6), FOUND_BY.get(w.by, w.by)) for w in words]
+    return sorted(kept, key=lambda w: (w[0], round(w[1], 2), round(w[2], 2), w[3]))
+
+
+def is_kept_as(ours: Traced, theirs: Traced) -> bool:
+    """theirs: of the reference. Is it this word, each time rounded up or down?"""
+    (number, start, end, by), (their_number, their_start, their_end, their_by) = ours, theirs
+    near = abs(start - their_start) <= _ROUNDED and abs(end - their_end) <= _ROUNDED
+    return number == their_number and by == their_by and near
+
+
+def apart(theirs: Sequence[Traced], ours: Sequence[Traced]) -> tuple[list[Traced], list[Traced]] | None:
+    """The words that only the reference has after a step, and those that only we have. None if they are the same."""
+    if len(theirs) == len(ours) and all(map(is_kept_as, ours, theirs)):
+        return None
+    gone, came = [], list(ours)
+    for word in theirs:
+        same = next((other for other in came if is_kept_as(other, word)), None)
+        if same is None:
+            gone.append(word)
+        else:
+            came.remove(same)
+    return gone, came

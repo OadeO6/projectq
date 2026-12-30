@@ -6,8 +6,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from projectq_engine.listening.words import Word
 
 from tests.parity.__main__ import main
+from tests.parity.names import traced
 from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, OWN
 from tests.parity.steps import Followed, Together, follow
@@ -121,7 +123,10 @@ def test_an_engine_that_is_not_finished_is_followed_as_far_as_it_goes_and_that_i
         ),
         ({"trace": changed(1, [[10, 0.5, 1.0, "q"], [12, 1.0, 1.5, "q"]])}, 3, "D: 1 words gone, 1 new, the first at"),
         ({"trace": changed(1, [[10, 0.5, 1.0, "q"], [11, 1.0, 1.52, "q"]])}, 3, "D: 1 words gone, 1 new"),
+        ({"trace": changed(1, [[10, 0.5, 1.0, "q"], [11, 1.0, 1.5051, "q"]])}, 3, "D: 1 words gone, 1 new"),
+        ({"trace": changed(1, [[10, 0.5, 1.0, "q"], [11, 0.9949, 1.5, "q"]])}, 3, "D: 1 words gone, 1 new"),
         ({"trace": changed(1, [[10, 0.5, 1.0, "q"], [11, 1.0, 1.5, "D"]])}, 3, "D: 1 words gone, 1 new"),
+        ({"trace": changed(1, [*WORDS, WORDS[1]])}, 3, "D: 0 words gone, 1 new"),
         ({"trace": changed(1, WORDS[::-1])}, 3, "D: the same words in another order"),
         ({"trace": changed(4, WORDS)}, 6, "clamp again: 0 words gone, 1 new"),
         ({"trace": [TRACE[0], *TRACE[2:]]}, 3, "D, where the new engine has clamp"),
@@ -137,6 +142,14 @@ def test_the_first_step_that_differs_is_named(
     package(tmp_path, **made | new)
     assert on_one(tmp_path).steps == steps and says in on_one(tmp_path).parts_at, on_one(tmp_path)
     assert followed(tmp_path).answer.startswith("THEY PART on 1 recordings")
+
+
+@pytest.mark.parametrize(("kept_there", "same"), [(217.29, True), (217.3, True), (217.28, False), (217.31, False)])
+def test_a_time_may_be_rounded_up_or_down_there(tmp_path: Path, kept_there: float, same: bool) -> None:
+    """217.295 is a little less in binary. Python rounds it down; numpy, of which engine1-fork has some times, up."""
+    reference(tmp_path, [["B", [[9, 217, kept_there, "q"], [10, kept_there, 218, "q"]]]])
+    package(tmp_path, [["B", traced([Word(10, 217.295, 218), Word(9, 217, 217.295)])]], recognition=HEARD)
+    assert (on_one(tmp_path).parts_at == "") is same
 
 
 @pytest.mark.parametrize(

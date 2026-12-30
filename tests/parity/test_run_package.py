@@ -78,7 +78,7 @@ def test_what_is_kept_of_each_recording(recordings: list[Recording], results: Pa
     assert result["copy"] is True and (np.load(results / "2s/logprobs-enhanced.npy") == 0.25).all()
     assert json.loads((results / "3s/result.json").read_text())["copy"] is False
     assert not (results / "3s/logprobs-enhanced.npy").exists()
-    words = [[99, 1, 1.12, "basmala"], [100, 0, 0.12, "B"]]  # as the reference keeps them
+    words = [[99, 1, 1.123456, "basmala"], [100, 0, 0.123456, "B"]]  # the reference rounds to two places
     assert json.loads((results / "2s/passes.json").read_text()) == {"trace": [["B", words]]}
     assert not (results / "under-way").exists()
     refused = read(results / "empty/result.json")

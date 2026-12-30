@@ -22,12 +22,10 @@ import numpy as np
 from numpy.typing import NDArray
 
 from tests.parity.compare import clock
+from tests.parity.names import Traced, apart
 from tests.parity.recordings import Recording
 from tests.parity.results import COPY_NUMBERS, KEPT, MADE_BY, MAIN_NUMBERS, check_apart
 from tests.parity.run_engine1 import why_not
-
-Word = tuple[int, float, float, str]
-"""Its number, when it begins and ends, and which step put it there."""
 
 PREPARE, MAIN, COPY = "prepare", "main model", "clearer copy"
 """The steps before the words: what `prepare` made, and the main model's numbers for it and for the clearer copy of a
@@ -232,10 +230,13 @@ def _numbers(before: NDArray[np.float32], now: NDArray[np.float32]) -> str:
     return f"{len(rows)} of {len(before)} rows differ, by up to {most:.2g}, the first at {clock(int(rows[0]) * 20)}"
 
 
-def _words(before: list[Word], now: list[Word]) -> str:
-    gone, came = [w for w in before if w not in now], [w for w in now if w not in before]
+def _words(before: list[Traced], now: list[Traced]) -> str:
+    differ = apart(before, now)
+    if differ is None:
+        return ""
+    gone, came = differ
     if not gone and not came:
-        return "" if before == now else "the same words in another order"
+        return "the same words in another order"
     first = min(w[1] for w in gone + came)
     return (
         f"{len(gone)} words gone, {len(came)} new, the first at {clock(round(first * 1000))}: {gone[:3]} -> {came[:3]}"
