@@ -11,15 +11,7 @@ from projectq_engine.quran import Quran
 from projectq_engine.rendering.sources import Known
 
 from tests.parity import captions
-from tests.parity.captions import (
-    compare_captions,
-    differences,
-    made_up,
-    same_as_result,
-    showing,
-    with_the_fault,
-    wrongly_mended,
-)
+from tests.parity.captions import _every_way, compare_captions, cut_off, differences, made_up, same_as_result, showing
 from tests.parity.quran import TEXT
 
 
@@ -52,8 +44,15 @@ def test_the_made_up_recitations_have_every_verse_and_every_oddity() -> None:
         said = [quran.number(word.ref) for word in heard.words]
         back += sum(b < a < quran.count for a, b in zip(said, said[1:], strict=False))
     assert len(verses) == 6236 and min(crossing, left_out, back) > 100
-    ways = [name for name in made if name.startswith("made-up-94-7-")]  # of three words
-    assert len(ways) == 11 and len({made[way].to_json() for way in ways}) == 11
+
+
+def test_the_short_verses_are_recited_in_every_way() -> None:
+    once = [[[0]], [[0], [1]], [[0, 1]], [[1]]]
+    ways = _every_way(range(2))
+    assert sorted(ways[:4]) == once and len(ways) == 20 and [[1], [0], [1]] in ways and [[0, 1], [0]] in ways
+    made = [heard for name, heard in made_up().items() if name.startswith("made-up-short-")]
+    of_three = {tuple(word.ref for word in heard.words if word.ref.startswith("94:7:")) for heard in made}
+    assert len(made) == len(_every_way(range(3))) == 156 and ("94:7:3", "94:7:1", "94:7:3") in of_three
 
 
 def test_a_difference_and_a_missing_file_are_counted(
@@ -64,9 +63,8 @@ def test_a_difference_and_a_missing_file_are_counted(
     monkeypatch.setitem(captions.LOSES_THE_END, "names", {(102, 1)})
     (tmp_path / "names").mkdir()
     source = Sources(sources)["names"]
-    faulty, _ = with_the_fault(source)
     for name, recognised in two.items():
-        body = render(recognised, faulty).model_dump(by_alias=True, exclude_none=True)
+        body = render(recognised, source).model_dump(by_alias=True, exclude_none=True)
         (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
 
     def compared(*only: str) -> int:
@@ -83,57 +81,23 @@ def test_a_difference_and_a_missing_file_are_counted(
     (tmp_path / f"names/{name}.json").unlink()
     assert compared("names") == 1 and "DIFFERENT: 0. MISSING: 1" in capsys.readouterr().out
     name, recognised = next((n, r) for n, r in two.items() if any(word.ref == "102:1:2" for word in r.words))
-    mended = render(recognised, source).to_json()  # it is not engine1-fork's text, and may not pass for it
-    (tmp_path / f"names/{name}.json").write_text(mended)
-    assert compared("names") == 2 and "102:1:2" in capsys.readouterr().out
-    (tmp_path / f"names/{name}.json").write_text(render(recognised, faulty).to_json())
+    (tmp_path / f"names/{name}.json").write_text(render(recognised, source).to_json())
     assert compared("names") == 1
-    with monkeypatch.context() as unmended:  # `render` with engine1-fork's fault does not pass for ours
-        unmended.setattr(Known, "recited_to", lambda known, _: known)
-        assert compared("names") == 2 and "text, mended" in capsys.readouterr().out
+    with monkeypatch.context() as cut:  # with engine1-fork's fault it does not pass
+        cut.setattr(Known, "recited_to", lambda known, _: known)
+        assert compared("names") == 2 and "102:1:2" in capsys.readouterr().out
     monkeypatch.setitem(captions.LOSES_THE_END, "names", set())
     assert compared("names") == 2 and "other verses than before: [(102, 1)]" in capsys.readouterr().out
 
 
 def test_the_verses_that_engine1_cuts_off(sources: Path) -> None:
     source = Sources(sources)["names"]
-    faulty, short = with_the_fault(source)
-    assert short == {(102, 1)}
-    known, there = source.known((102, 1)), faulty.known((102, 1))
-    assert (known.recited_to(2).ends, known.recited_to(1).ends, there.recited_to(2).ends) == ([1, 2], [1, 1], [1, 1])
+    assert (short := cut_off(source)) == {(102, 1)}
+    known = source.known((102, 1))
+    assert (known.recited_to(2).ends, known.recited_to(1).ends) == ([1, 2], [1, 1])
     shown = [[(102, 1)], [(102, 2)], [(1, 1), (102, 1)]]
     bodies = [{"verses": [{"surah": surah, "ayah": ayah} for surah, ayah in verses]} for verses in shown]
     assert showing({"captions": [*bodies, {"formula": "basmala"}]}, short) == [0, 2]
-
-
-@pytest.mark.parametrize(
-    ("captions", "wrong"),
-    [
-        ([([(1, 1, 2)], "102:1:1 102:1:2")], 0),
-        ([([(1, 1, 2)], "102:1:1")], 1),
-        ([([(1, 1, 1)], "102:1:1"), ([(1, 2, 2)], "102:1:2")], 0),
-        ([([(1, 1, 1)], "102:1:1"), ([(1, 2, 2)], "102:1:1 102:1:2")], 1),  # shown twice
-        ([([(1, 1, 1)], "as there")], 0),  # it stops before the last word
-        ([([(1, 1, 1)], "102:1:1")], 1),
-        ([([(1, 2, 2)], "(\u2026102:1:2)")], 0),
-        ([([(1, 2, 2)], "102:1:1")], 1),
-        ([([(1, 1, 2), (2, 1, 1)], "102:1:1 102:1:2 102:2:1")], 0),
-        ([([(1, 1, 2), (2, 1, 1)], "102:1:1 102:2:1")], 1),
-        ([([(1, 2, 2), (2, 1, 1)], "102:2:1")], 0),  # known, and as in engine1-fork
-        ([([(2, 1, 1)], "anything")], 0),
-    ],
-)
-def test_what_ours_must_say_of_the_verses_that_engine1_cuts_off(
-    sources: Path, captions: list[tuple[list[tuple[int, int, int]], str]], wrong: int
-) -> None:
-    body = {
-        "captions": [
-            {"text": text, "verses": [{"surah": 102, "ayah": ayah, "words": [a, b]} for ayah, a, b in shown]}
-            for shown, text in captions
-        ]
-    }
-    found = wrongly_mended(body, ["as there"] * len(captions), Sources(sources)["names"], {(102, 1)})
-    assert len(list(found)) == wrong
 
 
 def test_a_recognition_that_cannot_be_rendered_is_counted(
@@ -167,13 +131,21 @@ def result(**summary: Any) -> dict[str, Any]:
     return {"summary": said, "segments": [{"en": "one", "ar": "قُلْ"}, {"en": "one", "ar": "قُلْ", "repeat": 1}]}
 
 
+def test_a_text_that_is_cut_off_in_a_result_is_not_held_against_it() -> None:
+    """It is compared in the caption file, where engine1-fork was given the end."""
+    verses = [{"surah": 102, "ayah": 1}]
+    ours = OURS | {"captions": [OURS["captions"][0] | {"verses": verses, "text": "one and all"}, OURS["captions"][1]]}
+    assert list(same_as_result(ours, result(), {(102, 1)})) == []
+    assert [found.at for found in same_as_result(ours, result(), set())] == ["texts[0]"]
+
+
 def test_what_a_result_of_engine1_says_as_well() -> None:
     """What it says of the uploaded file is not in a caption file: `prepare` says it."""
-    assert list(same_as_result(OURS, result())) == []
-    assert len(list(same_as_result(OURS, result(recitation_percent=50.3)))) == 1
-    assert len(list(same_as_result(OURS, result(review_reasons=[])))) == 2  # needed, and why
-    assert len(list(same_as_result(OURS, result(surahs=[])))) == 1
+    assert list(same_as_result(OURS, result(), set())) == []
+    assert len(list(same_as_result(OURS, result(recitation_percent=50.3), set()))) == 1
+    assert len(list(same_as_result(OURS, result(review_reasons=[]), set()))) == 2  # needed, and why
+    assert len(list(same_as_result(OURS, result(surahs=[]), set()))) == 1
     for name, other in (("en", "two"), ("ar", "قَالَ"), ("repeat", 0)):
         found = result()
         found["segments"][1][name] = other
-        assert len(list(same_as_result(OURS, found))) == 1, name
+        assert len(list(same_as_result(OURS, found, set()))) == 1, name

@@ -40,16 +40,34 @@ class Renderer:
         }
         self.failed: collections.Counter[str] = collections.Counter()
         """engine1-fork goes on without a word when it cannot divide a verse. That must be known here."""
-        divide = sahih_split2.split_blocks_hybrid
+        self.source = ""
+        self.mended: set[tuple[int, int]] = set()
+        """The verses whose end it would have lost."""
+        self._has_the_end = True
+        """Whether the last word is among those that are divided now. A caption by itself counts as if it were."""
+        divide, align = sahih_split2.split_blocks_hybrid, sahih_split2.align_verse_tr
 
-        def watched(*args: Any, **named: Any) -> Any:
+        def watched(surah: int, ayah: int, blocks: list[tuple[int, int]], *args: Any, **named: Any) -> Any:
+            self._has_the_end = max(last for _, last in blocks) == len(self.q[str(surah)]["verses"][ayah - 1]["words"])
             try:
-                return divide(*args, **named)
+                return divide(surah, ayah, blocks, *args, **named)
             except Exception as error:
-                self.failed[f"{args[:3]}: {type(error).__name__}: {error}"] += 1
+                self.failed[f"{surah}:{ayah} {blocks}: {type(error).__name__}: {error}"] += 1
                 raise
+            finally:
+                self._has_the_end = True
 
-        sahih_split2.split_blocks_hybrid = watched
+        def to_the_end(surah: int, ayah: int, source: str | None = None) -> tuple[list[str], list[int]]:
+            """The one thing that is not as engine1-fork has it: it gives an Arabic word 8 words of a translation at
+            most, and shows "The mutual rivalry for piling" for all of 102:1 in Yusuf Ali. `render` gives the last word
+            all that is left, on purpose (docs/engine.md), and so it is done here: all else can be compared as it is."""
+            tokens, ends = align(surah, ayah, source)
+            if source != self.source or not self._has_the_end or ends[-1] == len(tokens):
+                return tokens, ends
+            self.mended.add((surah, ayah))
+            return tokens, [*ends[:-1], len(tokens)]
+
+        sahih_split2.split_blocks_hybrid, sahih_split2.align_verse_tr = watched, to_the_end
 
     def place(self, ref: str) -> int:
         at = ref.split(":")
@@ -58,7 +76,7 @@ class Renderer:
         return int(self.verse_start[(int(at[0]), int(at[1]))]) + int(at[2]) - 1
 
     def __call__(self, recognition: dict[str, Any], source: str) -> dict[str, Any]:
-        r, segments = recognition, []
+        r, segments, self.source = recognition, [], source
         for c in r["captions"]:
             words = [
                 {"g": self.place(w["ref"]), "start": w["start"], "end": w["end"]}
@@ -135,7 +153,11 @@ def one(tree: Path, folder: Path, which: str, source: str) -> None:
             half.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
             half.rename(out)
             made += 1
-    print(f"{source}: {made} in {time.monotonic() - began:.0f} s, not divided: {dict(render.failed)}", flush=True)
+    print(
+        f"{source}: {made} in {time.monotonic() - began:.0f} s, not divided: {dict(render.failed)}, "
+        f"with the end that it loses: {sorted(render.mended)}",
+        flush=True,
+    )
 
 
 def main() -> None:

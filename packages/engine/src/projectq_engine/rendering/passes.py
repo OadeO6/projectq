@@ -56,7 +56,7 @@ def caption_texts(source: Source, captions: Sequence[Caption]) -> list[str]:
     """For each caption, what the Source says for its words; "" for a formula."""
     found = [_by_itself(source, caption) if caption else "" for caption in captions]
     pieces: dict[tuple[int, int], str] = {}
-    for verse, passes in passes_of(captions).items():
+    for verse, passes in _passes(captions).items():
         pieces |= _of_verse(source, verse, passes, captions, found)
     for n, caption in enumerate(captions):
         own = [pieces[n, k] for k in range(len(caption)) if (n, k) in pieces]
@@ -65,7 +65,7 @@ def caption_texts(source: Source, captions: Sequence[Caption]) -> list[str]:
     return found
 
 
-def passes_of(captions: Sequence[Caption]) -> dict[Verse, list[Pass]]:
+def _passes(captions: Sequence[Caption]) -> dict[Verse, list[Pass]]:
     """How often each verse is recited, and in which captions: a new pass begins where the reciter goes back."""
     found: defaultdict[Verse, list[Pass]] = defaultdict(list)
     now: Verse | None = None

@@ -616,19 +616,10 @@ def test_the_end_of_a_translation_goes_with_the_last_word_when_that_is_recited()
     assert recite(replace(known, ends=[1, 7]), (0, 0)) == ["earth"]
 
 
-def test_a_cut_past_the_next_one_is_not_taken() -> None:
-    """As in 77:4 in Hindi: the numbers end before the token up to which the first word would say more."""
-    known = verse("earth/0 sun/0 up/0 mercy/0 glory/1 praise/1", ends=[2, 3])
-    parts = stretches(2, runs((0, 0), (1, 1)))
-    assert divided(known, KINDS, parts) == [0, 2, 3]
-    assert divided(replace(known, ends=[2, 6]), KINDS, parts) == [0, 4, 6]
-
-
-def test_nor_brought_back_by_what_stands_after_it() -> None:
-    """When the second word is not recited there is no caption to lose, and the first one keeps what it says."""
+def test_a_cut_past_the_last_one_is_not_brought_back() -> None:
+    """The second word is not recited, and has no caption to lose: the first one keeps all that it says."""
     known = verse("earth/0 sun/0 up/0 hai/1 glory/1 praise/1", ends=[1, 2])
-    parts = stretches(2, runs((0, 0)))
-    assert show(known, after_no_bound_word(Made({}), known, parts, [0, 3, 2])) == "earth sun up | "
+    assert recite(known, (0, 0)) == ["earth sun up"]
 
 
 def test_a_caption_that_comes_from_the_verse_before_has_a_text_for_such_a_verse() -> None:

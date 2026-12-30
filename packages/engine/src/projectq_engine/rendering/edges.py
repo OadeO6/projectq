@@ -144,7 +144,7 @@ class _Edge:
         if (
             self._before.shown
             and self._at - 1 > self._low
-            and rest  # none, when the cut is past the next one (`_no_caption_lost`)
+            and rest  # none, when the last word is not recited and the cut is past the end of its tokens (`Known.ends`)
             and known.letters[self._at] in auxiliary
             and all(known.letters[token] in auxiliary or not has_word(tokens[token]) for token in rest)
         ):

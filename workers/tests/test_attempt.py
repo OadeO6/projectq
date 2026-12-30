@@ -222,7 +222,7 @@ def test_reports_go_on_whatever_is_answered(plane: Plane, monkeypatch: pytest.Mo
     def work(a: Attempt) -> RenderResult:
         plane.fail = [200]  # with something that is no answer of ours
         a.stage("render")
-        time.sleep(1)
+        eventually("the third report", lambda: len(plane.said("progress")) >= 3)
         return result()
 
     run(plane, work)

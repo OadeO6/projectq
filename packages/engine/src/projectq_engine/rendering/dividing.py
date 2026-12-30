@@ -186,7 +186,7 @@ def divided(known: Known, kinds: Kinds, parts: Sequence[Stretch]) -> Cuts:
         fills = any(ordered[n] == ordered[n + 1] for n in shown) and not any(trial[n] == trial[n + 1] for n in shown)
         if (gain >= _CLEARLY or fills) and _harmless(known, parts, ordered, trial, touched, fills):
             taken[first:at] = free[first:at]
-    return taken if _no_caption_lost(parts, ordered, taken) else ordered
+    return taken if _none_shrunk(parts, ordered, taken) else ordered
 
 
 def _harmless(known: Known, parts: Sequence[Stretch], ordered: Cuts, trial: Cuts, touched: range, fills: bool) -> bool:
@@ -216,11 +216,10 @@ def _harmless(known: Known, parts: Sequence[Stretch], ordered: Cuts, trial: Cuts
     return True
 
 
-def _no_caption_lost(parts: Sequence[Stretch], ordered: Cuts, taken: Cuts) -> bool:
-    """None lost all of its text, and none of several words was left with a single token. In the few verses whose last
-    tokens go with no word (`Known.ends`) a cut may go past the next one: that caption has less than none."""
+def _none_shrunk(parts: Sequence[Stretch], ordered: Cuts, taken: Cuts) -> bool:
+    """No caption of several words was left with a single token. That none became empty, `_harmless` has seen to."""
     for n, part in enumerate(parts):
         had, has = ordered[n + 1] - ordered[n], taken[n + 1] - taken[n]
-        if part.shown and (has <= 0 < had or len(part.words) > 1 and has <= 1 and had >= 2):
+        if part.shown and len(part.words) > 1 and has <= 1 and had >= 2:
             return False
     return True
