@@ -14,6 +14,7 @@ from projectq_engine.listening.captions.notes import Told
 from projectq_engine.listening.captions.phrasing import Phrasing
 from projectq_engine.listening.captions.times import Shown, shown
 from projectq_engine.listening.decoding.labels import place_verses
+from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import Passage, Word
 
@@ -37,7 +38,8 @@ class Captioned:
     notes: list[Told]
 
 
-def captioned(passages: Sequence[Passage], recording: Recording, phrasing: Phrasing) -> Captioned:
+def captioned(passages: Sequence[Passage], recording: Recording, phrasing: Phrasing, failures: Failures) -> Captioned:
+    """failures: what failed until the passages were there."""
     placed = [Placed(replace(word), n) for n, passage in enumerate(passages) for word in passage.words]
     placed.sort(key=lambda one: one.word.start)
     words = [one.word for one in placed]
@@ -63,6 +65,8 @@ def captioned(passages: Sequence[Passage], recording: Recording, phrasing: Phras
     quotations = notes.quoted(seen, recording)
     told += [Told("quoted_in_speech", group[0].words[0].start, group[-1].words[-1].end) for group in quotations]
     quoted = {one for group in quotations for one in group}
+    if failures.of:
+        told.append(Told("correction_failed"))
     return Captioned(
         [Caption(one.words, one.start, one.end, why, one in quoted) for one, why in zip(seen, doubted, strict=True)],
         sound,

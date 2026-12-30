@@ -20,6 +20,7 @@ from projectq_engine.listening.captions.notes import Told
 from projectq_engine.listening.captions.phrasing import Phrasing
 from projectq_engine.listening.captions.times import Shown, shown
 from projectq_engine.listening.decoding.heard import Heard, Tables
+from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound import RATE
 from projectq_engine.listening.sound.flow import Flow
@@ -456,7 +457,7 @@ def phrasing(tables: Tables, tmp_path: Path, trees: Path) -> Phrasing:
 
 def test_a_recitation_gets_its_captions(tables: Tables, phrasing: Phrasing) -> None:
     voice = Voice(tables).formula("basmala").pause(1).verse(36, 12, 1, 7).pause(1.2).verse(36, 12, 8).pause(1)
-    found = captioned(as_passages(voice.said, tables.quran), recording_of(voice), phrasing)
+    found = captioned(as_passages(voice.said, tables.quran), recording_of(voice), phrasing, Failures())
     assert [places(voice, one.words) for one in found.captions] == ["0:1:1-4", "36:12:1-7", "36:12:8-14"]
     assert not found.notes and not any(one.doubts or one.quoted for one in found.captions)
     assert found.unexplained == 0 < found.sound < voice.now
@@ -467,14 +468,21 @@ def test_a_recitation_gets_its_captions(tables: Tables, phrasing: Phrasing) -> N
 def test_a_verse_in_a_talk_is_quoted(tables: Tables, phrasing: Phrasing) -> None:
     talk = "شكرا جزيلا لكم جميعا على حضوركم في هذا المكان"
     voice = Voice(tables).talk(talk).talk(talk).talk(talk).verse(24, 4, 1, 6).talk(talk).talk(talk).talk(talk)
-    found = captioned(as_passages(voice.said, tables.quran), recording_of(voice), phrasing)
+    found = captioned(as_passages(voice.said, tables.quran), recording_of(voice), phrasing, Failures())
     assert found.captions and all(one.quoted for one in found.captions)
     assert "quoted_in_speech" in [one.code for one in found.notes]
 
 
 def test_nothing_recited_is_no_caption(tables: Tables, phrasing: Phrasing) -> None:
-    found = captioned([], recording_of(Voice(tables).hold(12)), phrasing)
+    found = captioned([], recording_of(Voice(tables).hold(12)), phrasing, Failures())
     assert found.captions == [] and [one.code for one in found.notes] == ["no_recitation_found"]
+
+
+def test_what_failed_is_told_and_not_by_our_names_for_it(tables: Tables, phrasing: Phrasing) -> None:
+    voice, failures = Voice(tables).verse(36, 12), Failures()
+    failures.of += ["with_lost_edges", "clearer copy"]
+    found = captioned(as_passages(voice.said, tables.quran), recording_of(voice), phrasing, failures)
+    assert found.notes == [Told("correction_failed")] and len(found.captions) > 0
 
 
 def test_a_word_of_a_formula_has_no_facts(phrasing: Phrasing, tables: Tables) -> None:
@@ -499,6 +507,6 @@ def test_passages_stay_as_they_are(tables: Tables, phrasing: Phrasing) -> None:
         replace(w, number=w.number - first + twin) if tables.quran.verse(w.number) == (24, 5) else w for w in voice.said
     ]
     passages: list[Passage] = as_passages(words, tables.quran)
-    found = captioned(passages, recording_of(voice), phrasing)
+    found = captioned(passages, recording_of(voice), phrasing, Failures())
     assert {tables.quran.verse(word.number)[0] for one in found.captions for word in one.words} == {24}
     assert any(tables.quran.verse(word.number)[0] == 3 for passage in passages for word in passage.words)

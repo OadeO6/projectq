@@ -471,7 +471,7 @@ def _captions(b: Beside, first: Round, passages: list[list[Timed]], recording: P
         return chances[: len(measures)]
 
     phrasing: Any = SimpleNamespace(trees=SimpleNamespace(likely=likely), **b.facts)
-    ours = captioned([Passage(_words(passage)) for passage in passages], recording, phrasing)
+    ours = captioned([Passage(_words(passage)) for passage in passages], recording, phrasing, Failures())
     if len(theirs.measures):
         differ: list[Any] = [measured.shape]
         if theirs.measures.shape == measured.shape:
