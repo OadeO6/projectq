@@ -2,9 +2,11 @@
 name. So a caption's text says by itself whether it is the right one. How a real translation is divided is in
 test_dividing.py, and that it is divided as engine1-fork does in tests/parity/captions.py."""
 
+import copy
 import hashlib
 import json
 import shutil
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +14,9 @@ import numpy as np
 import pytest
 from made_source import make
 from projectq_contracts.captions import Captions
-from projectq_contracts.recognition import Recognition
+from projectq_contracts.recognition import Note, Recognition
 from projectq_engine import EngineError, Source, Sources, render
+from projectq_engine.rendering.sources import letters
 
 from tests.parity.quran import TEXT
 from tests.parity.sums import write_sums
@@ -109,6 +112,16 @@ def test_the_doubts_of_a_recognition_reach_the_reader(names: Source) -> None:
     assert (made.review.needed, made.review.reasons) == (True, ["low_confidence"])
 
 
+def test_which_notes_ask_for_a_review(names: Source) -> None:
+    """Each of them alone. One that is lost here is a caption that nobody looks at."""
+    for code in (
+        *("mostly_unexplained", "no_recitation_found", "sound_not_captioned", "third_ear_skipped_low_memory"),
+        *("verse_open_end", "verse_open_start", "words_inferred", "words_missing"),
+    ):
+        asked = render(heard("112:1:1-4").model_copy(update={"notes": [Note(code=code)]}), names).review
+        assert (asked.needed, asked.reasons) == (True, [code])
+
+
 def test_only_some_notes_ask_for_a_review(names: Source) -> None:
     notes = [{"code": code} for code in ("words_missing", "quoted_in_speech", "mostly_unexplained", "words_missing")]
     asked = render(heard("112:1:1-4", notes=notes), names).review
@@ -201,26 +214,68 @@ def test_numbers_that_are_not_those_of_the_text(folder: Path, tmp_path: Path) ->
 
 def test_each_number_comes_from_its_own_table(names: Source, folder: Path, tmp_path: Path) -> None:
     """In the made-up Source one token goes with each word, so both are counted alike."""
-    copy, quran, chance = tmp_path / "names", names.shared.quran, np.random.default_rng(1)
-    shutil.copytree(folder / "names", copy)
+    own, quran, chance = tmp_path / "names", names.shared.quran, np.random.default_rng(1)
+    shutil.copytree(folder / "names", own)
     cells = {name: chance.random(sum(n * n for n in quran.length.values())) for name in ("explained", "through")}
     for name, values in cells.items():
-        np.save(copy / f"{name}.npy", values)
+        np.save(own / f"{name}.npy", values)
     of_words = ("key", "strength", "joins", "object_of", "grammar", "leads", "ends", "word_leads", "meanings")
     small = {name: chance.integers(0, 2 if name in ("joins", "grammar") else 9, quran.count) for name in of_words}
     small["meaning"] = chance.integers(0, 999, small["meanings"].sum())
-    np.savez(copy / "numbers.npz", allow_pickle=False, **small)
-    source, verse = Source(copy, names.shared), (2, 255)
+    np.savez(own / "numbers.npz", allow_pickle=False, **small)
+    verse = (2, 255)
     words, length = quran.numbers(verse), quran.length[verse]
+    texts, about = (json.loads((own / f"{name}.json").read_text()) for name in ("verses", "about"))
+    texts[quran.verses.index(verse)] = "[((Mercy, ko) THE " + "glory " * (length - 3)
+    (own / "verses.json").write_text(json.dumps(texts))
+    about |= {"brackets": ["(", ")"]}
+    about["words"] |= {"cannot_start": ["ko"], "light": ["the"]}
+    (own / "about.json").write_text(json.dumps(about))
+    shared = copy.copy(names.shared)
+    shared.inner = chance.integers(0, 99, quran.count).tolist()
+    shared.often = chance.integers(0, 2, quran.count).astype(bool).tolist()
+    source = Source(own, shared)
     before = sum(quran.length[other] ** 2 for other in quran.verses[: quran.verses.index(verse)])
     known = source.known(verse)
     for name, values in cells.items():
         assert getattr(known, name) == values[before : before + length**2].reshape(length, length).tolist(), name
     for name in of_words[:-1]:
         meant = small[name][words.start : words.stop].tolist()
-        if name in ("strength", "ends"):  # nothing is bound at the end; and the last word has all that is left
-            meant = [*meant, 0] if name == "strength" else [*meant[:-1], length]
-        assert getattr(known, name) == meant, name
+        assert getattr(known, name) == ([*meant, 0] if name == "strength" else meant), name  # none is bound at the end
     first = small["meanings"][: words.start].sum()
     assert [len(keys) for keys in known.meaning] == small["meanings"][words.start : words.stop].tolist()
     assert sum(known.meaning, []) == small["meaning"][first : first + sum(map(len, known.meaning))].tolist()
+    assert (known.inner, known.often) == (
+        shared.inner[words.start : words.stop],
+        shared.often[words.start : words.stop],
+    )
+    others = length - 3
+    assert known.letters == ["mercy", "ko", "the", *["glory"] * others]
+    assert known.attaches == [False, True, False, *[False] * others]
+    assert known.light == [False, False, True, *[False] * others]
+    assert known.depth == [0, 2, 1, 1, *[1] * others]
+
+
+@pytest.mark.parametrize(
+    ("token", "word"),
+    [
+        ("(Mercy,", "mercy"),
+        ("Don\u2019t", "don't"),
+        ("2:255", "2255"),
+        ("\u2014", ""),
+        ("\u0939\u0942\u0901\u0964", "\u0939\u0942\u0901"),  # Hindi: the marks are part of the word
+        ("\u0643\u062a\u0627\u0628\u064a", "\u06a9\u062a\u0627\u0628\u06cc"),  # Arabic kaf and ya in a Persian word
+        ("\ufedb\ufe98\ufe8e\ufe8f", "\u06a9\u062a\u0627\u0628"),  # a typesetter's shapes
+        ("\u0640\u0627", "\u0627"),  # a letter drawn long
+    ],
+)
+def test_what_a_word_is_known_by(token: str, word: str) -> None:
+    assert letters(token) == word
+
+
+def test_a_word_is_known_well_enough_when_the_quran_has_it_three_times(names: Source) -> None:
+    skeletons, often = names.shared.quran.skeletons, names.shared.often
+    times = Counter(skeletons[: names.shared.quran.count])
+    for count, enough in ((1, False), (2, False), (3, True), (9, True)):
+        word = next(word for word, known in times.items() if known == count)
+        assert often[skeletons.index(word)] is enough

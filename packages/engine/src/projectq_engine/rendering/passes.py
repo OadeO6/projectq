@@ -84,7 +84,7 @@ def _by_itself(source: Source, caption: Caption) -> str:
     """The text of one caption without a look at the others: what stands when a pass is divided no other way."""
     found = []
     for verse, words in caption:
-        known = source.known(verse)
+        known = source.known(verse).recited_to(words.stop)
         run = _with_text(known, words)
         found.append(text(known, run.start, run.stop))
     return closed(source, " ".join(found), [part.verse for part in caption])
@@ -135,6 +135,7 @@ class _Division(NamedTuple):
 
 def _divide(source: Source, known: Known, blocks: Sequence[range], settled: dict[int, tuple[int, int]]) -> _Division:
     """settled: captions, by their place, that keep the tokens they once got. Their neighbours take what is left."""
+    known = known.recited_to(blocks[-1].stop)
     parts = stretches(len(known.ends), blocks)
     ordered = all_in_order(known, parts)
     first = divided(known, source.kinds, parts)

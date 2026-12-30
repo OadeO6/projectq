@@ -6,11 +6,19 @@ from typing import Any
 
 import pytest
 from made_source import make
-from projectq_engine import Sources, render
+from projectq_engine import EngineError, Sources, render
 from projectq_engine.quran import Quran
 
 from tests.parity import captions
-from tests.parity.captions import compare_captions, differences, made_up, same_as_result, showing, with_the_fault
+from tests.parity.captions import (
+    compare_captions,
+    differences,
+    made_up,
+    not_whole,
+    same_as_result,
+    showing,
+    with_the_fault,
+)
 from tests.parity.quran import TEXT
 
 
@@ -53,7 +61,7 @@ def test_a_difference_and_a_missing_file_are_counted(
     monkeypatch.setitem(captions.LOSES_THE_END, "names", {(102, 1)})
     (tmp_path / "names").mkdir()
     source = Sources(sources)["names"]
-    faulty, _ = with_the_fault(source, sources / "names")
+    faulty, _ = with_the_fault(source)
     for name, recognised in two.items():
         body = render(recognised, faulty).model_dump(by_alias=True, exclude_none=True)
         (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
@@ -81,13 +89,40 @@ def test_a_difference_and_a_missing_file_are_counted(
 
 def test_the_verses_that_engine1_cuts_off(sources: Path) -> None:
     source = Sources(sources)["names"]
-    faulty, short = with_the_fault(source, sources / "names")
+    faulty, short = with_the_fault(source)
     assert short == {(102, 1)}
-    assert (source.known((102, 1)).ends, faulty.known((102, 1)).ends) == ([1, 2], [1, 1])
-    assert source.known((102, 2)) == faulty.known((102, 2))
+    known, there = source.known((102, 1)), faulty.known((102, 1))
+    assert (known.recited_to(2).ends, known.recited_to(1).ends, there.recited_to(2).ends) == ([1, 2], [1, 1], [1, 1])
     shown = [[(102, 1)], [(102, 2)], [(1, 1), (102, 1)]]
     bodies = [{"verses": [{"surah": surah, "ayah": ayah} for surah, ayah in verses]} for verses in shown]
     assert showing({"captions": [*bodies, {"formula": "basmala"}]}, short) == [0, 2]
+
+
+def test_the_whole_of_such_a_verse_has_all_of_its_translation(sources: Path) -> None:
+    """Its text is not that of engine1-fork, so it is held against the translation."""
+    source = Sources(sources)["names"]
+    verses = [{"surah": 102, "ayah": 1, "words": [1, 2]}], [{"surah": 102, "ayah": 1, "words": [2, 2]}]
+    crossing = [*verses[0], {"surah": 102, "ayah": 2, "words": [1, 1]}]
+    shown = [("102:1:1 102:1:2", verses[0]), ("102:1:1", verses[0]), ("102:1:2", verses[1]), ("102:1:2", crossing)]
+    body = {"captions": [{"text": text, "verses": of} for text, of in shown]}
+    assert [found.at for found in not_whole(body, source, [0, 1, 2, 3])] == ["captions[1].text, mended"]
+
+
+def test_a_recognition_that_cannot_be_rendered_is_counted(
+    sources: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(*_: Any) -> None:
+        raise EngineError("render_failed", "ValueError: min() of nothing", retryable=False)
+
+    two = dict(list(made_up().items())[-2:])
+    monkeypatch.setattr(captions, "made_up", lambda: two)
+    monkeypatch.setitem(captions.LOSES_THE_END, "names", {(102, 1)})
+    monkeypatch.setattr(captions, "render", fails)
+    (tmp_path / "names").mkdir()
+    for name in two:
+        (tmp_path / f"names/{name}.json").write_text("{}")
+    assert compare_captions(tmp_path, [], tmp_path, sources, ["names"]) == 2
+    assert "min() of nothing" in capsys.readouterr().out
 
 
 OURS: dict[str, Any] = {

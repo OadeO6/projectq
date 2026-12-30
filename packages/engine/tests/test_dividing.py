@@ -5,6 +5,7 @@ verses are divided as engine1-fork divides them is another test: tests/parity/ca
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -602,6 +603,17 @@ def test_a_quotation_that_the_cut_left_open(text: str, shown: str) -> None:
 
 
 # All captions of a recitation
+
+
+def test_the_end_of_a_translation_goes_with_the_last_word_when_that_is_recited() -> None:
+    """In 85:3 the tables stop before it. Without the last word that end is nobody's, and does not hold back what the
+    first word says: with it, "earth" would be all that is shown of it."""
+    known = verse("earth/0 bears/0 witness/0 to/0 mercy/0 by/1 glory/1", ends=[1, 1])
+    known.explained[2][0] = -0.1
+    assert recite(known, (0, 0)) == ["earth bears witness to mercy"]
+    assert recite(known, (0, 0), (1, 1)) == ["earth bears witness to mercy", "by glory"]
+    assert recite(known, (0, 1)) == ["earth bears witness to mercy by glory"]
+    assert recite(replace(known, ends=[1, 7]), (0, 0)) == ["earth"]
 
 
 def test_captions_share_a_verse_without_a_gap() -> None:

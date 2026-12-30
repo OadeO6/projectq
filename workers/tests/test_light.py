@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -121,7 +122,11 @@ def test_render_stores_the_caption_file_and_what_the_job_shows(plane: Plane) -> 
     assert (said["surahs"], said["review"]) == (want["surahs"], want["review"])
 
 
-@pytest.mark.parametrize("read", [b"no gzip", gzip.compress(b"{}"), gzip.compress(b"[")])
+DAMAGED = bytearray(gzip.compress(b"{}" * 99))
+DAMAGED[10] ^= 0xFF  # the first byte after the head
+
+
+@pytest.mark.parametrize("read", [b"no gzip", gzip.compress(b"{}"), gzip.compress(b"["), bytes(DAMAGED)])
 def test_what_is_no_recognition_is_not_tried_again(plane: Plane, read: bytes) -> None:
     to_render(plane, read)
     with pytest.raises(NonRetryableError, match="^render_failed$"):
@@ -251,3 +256,24 @@ def test_real_captions_are_those_of_the_contract(plane: Plane) -> None:
         carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, light.render)
         CaptionFile.model_validate_json(plane.files["/captions"])
         assert json.loads(plane.files["/captions"]) == want | {"renderer": RENDERER}, file.name
+
+
+def test_a_damaged_folder_of_sources_is_said_in_the_log(tmp_path: Path) -> None:
+    (tmp_path / "sources.json").write_text('{"quran.txt": "0"}')
+    (tmp_path / "token").write_text("a.b.c")
+    given = {"SOURCES": str(tmp_path), "NODE_NAME": "n", "BUILD": "b", "LISTEN_INTERNAL": "127.0.0.1:0"}
+    given |= {
+        "CONTROL_PLANE": "http://127.0.0.1:9",
+        "HATCHET_TOKEN_FILE": str(tmp_path / "token"),
+        "NODE_TOKEN_FILE": str(tmp_path / "token"),
+    }
+    ended = subprocess.run(
+        [sys.executable, "-m", "projectq_workers.light"],
+        env=os.environ | given,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    (said,) = [json.loads(line) for line in ended.stdout.splitlines()]
+    assert (ended.returncode, said["level"], said["msg"]) == (1, "ERROR", "the Sources cannot be read")
+    assert "quran.txt" in said["error"]

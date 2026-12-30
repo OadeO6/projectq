@@ -34,7 +34,7 @@ FORMULAS = {
 """\"I seek refuge in God from Satan the accursed" and "in the name of God, the Merciful, the Compassionate"."""
 
 _SECTION = "۞"
-_SIGNS = set("ۖۗۘۙۚۛۜ۩")
+SIGNS = set("ۖۗۘۙۚۛۜ۩")
 """Of a pause or a prostration. Tanzil writes them after a space, as if they were words."""
 _COUNT_AS_ONE = {(2, 181): 3, (8, 6): 4, (13, 37): 8, (37, 130): 3}
 """In these verses this word and the next one, which Tanzil writes apart, have one number (decision 0012)."""
@@ -127,7 +127,7 @@ def _words_of(verse: Verse, text: str) -> tuple[list[str], list[str]]:
     shown: list[str] = []
     before = ""
     for part in text.split():
-        if words and set(part) <= _SIGNS:
+        if words and set(part) <= SIGNS:
             words[-1] += f" {part}"
             shown[-1] += part
         elif part == _SECTION:

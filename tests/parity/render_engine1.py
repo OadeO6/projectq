@@ -1,5 +1,6 @@
 """engine1-fork's own captions of a list of Recognitions, for `python -m tests.parity captions` to compare with.
 
+    export PYTHONPATH=packages/engine/src:packages/contracts/src
     /usr/bin/python3 -B -m tests.parity.render_engine1 REFERENCE FOLDER recordings|made-up [ID ...]
 
 FOLDER/recognitions/NAME.json are the Recognitions, written by `python -m tests.parity recognitions`, those of

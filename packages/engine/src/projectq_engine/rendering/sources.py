@@ -9,7 +9,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
@@ -89,8 +89,9 @@ class Known:
     meaning: list[list[int]]
     """For each Arabic word, the numbers of what it means word by word, where that is known."""
     ends: list[int]
-    """For each Arabic word: up to which token the translation goes along with it, if it kept the Arabic order. The last
-    word has all that is left, so that each token goes along with one."""
+    """For each Arabic word: up to which token the translation goes along with it, if it kept the Arabic order. The
+    numbers were made with 8 tokens a word at most, so a verse of two words that is translated by nineteen has tokens
+    left at its end that go along with none (`recited_to`)."""
     inner: list[int]
     """The same in the inner English text."""
     strength: list[int]
@@ -117,6 +118,14 @@ class Known:
     def says(self, token: int) -> bool:
         """Whether it has a meaning that can be that of an Arabic word."""
         return self.key[token] != 0 and not self.light[token]
+
+    def recited_to(self, word: int) -> "Known":
+        """The same for a recitation that stops before this word. With the last word goes all that is left of the
+        translation, or its end would be shown nowhere (102:1). Without it that end belongs to nobody, and the words
+        that are recited may have what fits them."""
+        if word < len(self.ends) or self.ends[-1] == len(self.tokens):
+            return self
+        return replace(self, ends=[*self.ends[:-1], len(self.tokens)])
 
 
 class Shared:
@@ -192,9 +201,7 @@ class Source:
             through=self._through[cells].reshape(shape).tolist(),
             key=numbers["key"][of_tokens].tolist(),
             meaning=[numbers["meaning"][a:b].tolist() for a, b in pairwise(from_)],
-            # The last word goes along with all that is left. The numbers were made with 8 tokens a word at most, and
-            # end early in a verse of two words that is translated by nineteen (102:1).
-            ends=[*numbers["ends"][of_words].tolist()[:-1], len(tokens)],
+            ends=numbers["ends"][of_words].tolist(),
             inner=self.shared.inner[of_words],
             strength=[*numbers["strength"][of_tokens].tolist(), 0],
             joins=numbers["joins"][of_tokens].astype(bool).tolist(),

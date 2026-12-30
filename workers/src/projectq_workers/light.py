@@ -9,7 +9,9 @@ import gzip
 import hashlib
 import json
 import logging
+import sys
 import tempfile
+import zlib
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -95,7 +97,7 @@ class Light:
             a.check()
             try:
                 recognised = Recognition.model_validate_json(gzip.decompress(file.read_bytes()))
-            except (OSError, EOFError, ValidationError) as error:
+            except (OSError, EOFError, zlib.error, ValidationError) as error:
                 raise Fault("render", "render_failed", False, f"not a Recognition: {type(error).__name__}") from error
             a.stage("render")
             try:
@@ -163,7 +165,11 @@ def _file(name: str) -> Callable[[Given], Address]:
 
 def main() -> None:
     settings = LightSettings()
-    sources = Sources(settings.sources)
+    try:
+        sources = Sources(settings.sources)
+    except Exception:  # damaged, not there, or not what it says: a new start does not help
+        log.exception("the Sources cannot be read")
+        sys.exit(1)
     log.info("the Sources are read", extra={"sources": sources.ids, "set": sources.name, "renderer": RENDERER})
     light = Light(preparing.prepare, lambda recognised, source: render(recognised, sources[source]), RENDERER)
     controls = [settings.control(settings.build), settings.control(RENDERER)]

@@ -2,7 +2,7 @@
 
     python -m tests.parity recognitions REFERENCE FOLDER            writes the Recognitions of both kinds to FOLDER
     /usr/bin/python3 -B -m tests.parity.render_engine1 REFERENCE FOLDER recordings|made-up [ID ...]
-                                                                    engine1-fork's captions of them
+                                                                    engine1-fork's captions of them (see there)
     python -m tests.parity captions REFERENCE FOLDER SOURCES [--source ID ...]        ours beside them
 
 The real ones are the reference's results, of the fast set or with `--census` of the census. In the Source that these
@@ -11,20 +11,19 @@ without any code of ours in between. The made-up ones take every verse of the Qu
 do what the real ones do seldom or never: go back in the middle of a verse, leave words out, go on into the next verse
 within one caption. Whatever a caption file holds is compared, and nothing may differ, but for one thing: engine1-fork
 loses the end of a few short verses with a long translation, and `render` does not. The text of a caption that shows one
-of them must be the one that `render` gives when it has that fault too (`with_the_fault`), and the answer names them.
+of them must be the one that `render` gives when it has that fault too (`with_the_fault`), and the answer names them. A
+caption of ours that shows such a verse alone and whole must have all of its translation.
 """
 
 import copy
 import json
 import random
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import numpy as np
 from projectq_contracts.recognition import Recognition
-from projectq_engine import Sources, render
+from projectq_engine import EngineError, Sources, render
 from projectq_engine.quran import Quran, Verse
 from projectq_engine.rendering.sources import Known, Source
 from projectq_workers.engine1.recognition import ABOUT_THE_FILE, recognition
@@ -154,20 +153,27 @@ def differences(ours: Any, other: Any, at: str = "") -> Iterator[Difference]:
         yield Difference(at, other, ours)
 
 
-def with_the_fault(source: Source, folder: Path) -> tuple[Source, set[Verse]]:
+class _WithTheFault(Known):
+    def recited_to(self, _: int) -> Known:
+        return self
+
+
+def with_the_fault(source: Source) -> tuple[Source, set[Verse]]:
     """The same Source as engine1-fork divides it, and the verses of which it loses the end: it gives an Arabic word 8
-    words of a translation at most, and shows "The mutual rivalry for piling" for all of 102:1 in Yusuf Ali. The tables
-    in the folder have its numbers, and `render` mends them as it reads them."""
-    ends, quran = np.load(folder / "numbers.npz")["ends"], source.shared.quran
-    last = {verse: int(ends[quran.numbers(verse)[-1]]) for verse in quran.verses}
-
-    def known(verse: Verse) -> Known:
-        mended = source.known(verse)
-        return replace(mended, ends=[*mended.ends[:-1], last[verse]])
-
+    words of a translation at most, and shows "The mutual rivalry for piling" for all of 102:1 in Yusuf Ali."""
     faulty = copy.copy(source)
-    faulty.known = known  # type: ignore[assignment]
-    return faulty, {verse for verse, text in source.texts.items() if last[verse] < len(text.split())}
+    faulty.known = lambda verse: _WithTheFault(**vars(source.known(verse)))  # type: ignore[assignment]
+    return faulty, {verse for verse in source.texts if (known := source.known(verse)).ends[-1] < len(known.tokens)}
+
+
+def not_whole(body: dict[str, Any], source: Source, captions: list[int]) -> Iterator[Difference]:
+    """Those of these captions of ours that show one verse alone and whole, and not all of its translation."""
+    for n in captions:
+        shown = [(verse["surah"], verse["ayah"], *verse["words"]) for verse in body["captions"][n]["verses"]]
+        surah, ayah, first, last = shown[0]
+        whole = len(shown) == 1 and (first, last) == (1, source.shared.quran.length[surah, ayah])
+        if whole and body["captions"][n]["text"] != source.texts[surah, ayah]:
+            yield Difference(f"captions[{n}].text, mended", source.texts[surah, ayah], body["captions"][n]["text"])
 
 
 def showing(body: dict[str, Any], verses: set[Verse]) -> list[int]:
@@ -222,7 +228,7 @@ def compare_captions(
             print(f"{id_}: MISSING: it has no tables")
             wrong += 1
             continue
-        faulty, short = with_the_fault(tables[id_], sources / id_)
+        faulty, short = with_the_fault(tables[id_])
         if other := short ^ LOSES_THE_END.get(id_, set()):
             print(f"{id_}: engine1-fork loses the end of other verses than before: {sorted(other)}")
             wrong += 1
@@ -232,14 +238,20 @@ def compare_captions(
             if not file.exists():
                 absent += 1
                 continue
-            ours = render(recognised, tables[id_]).model_dump(by_alias=True, exclude_none=True)
+            try:
+                ours = render(recognised, tables[id_]).model_dump(by_alias=True, exclude_none=True)
+                again = showing(ours, short)
+                as_there = render(recognised, faulty).captions if again else []
+            except EngineError as error:
+                print(f"  {id_} {name}: {error}")
+                differ += 1
+                continue
             captions += len(ours["captions"])
-            if whole := showing(ours, short):
-                mended += len(whole)
-                as_there = render(recognised, faulty).captions
-                for n in whole:
-                    ours["captions"][n]["text"] = as_there[n].text
-            found = list(differences(ours, json.loads(file.read_text(encoding="utf-8"))))
+            mended += len(again)
+            found = list(not_whole(ours, tables[id_], again))
+            for n in again:
+                ours["captions"][n]["text"] = as_there[n].text
+            found += differences(ours, json.loads(file.read_text(encoding="utf-8")))
             if name in of_result and of_result[name]["translation"]["id"] == id_:
                 with_result += 1
                 found += same_as_result(ours, of_result[name])

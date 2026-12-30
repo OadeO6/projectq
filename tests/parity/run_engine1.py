@@ -61,24 +61,24 @@ def load(module: str) -> Any:
     return importlib.import_module(module)
 
 
-def look_in(tree: Path) -> None:
-    """From here on `load` finds the modules of engine1-fork, those of this copy."""
-    sys.path[:0] = [str(tree), str(tree / "tools")]
-
-
 INHERITED = ("QURAN_", "V2_", "VF_", "MKL_", "OMP_", "TORCH", "HF_", "TRANSFORMERS_")
 """What engine1-fork and its libraries read from the environment. A switch left on in somebody's shell must not reach
 them."""
+
+
+def look_in(tree: Path) -> None:
+    """From here on `load` finds the modules of engine1-fork, those of this copy, and they find no switch."""
+    for name in [n for n in os.environ if n.startswith(INHERITED)]:
+        del os.environ[name]
+    sys.path[:0] = [str(tree), str(tree / "tools")]
 
 
 class Engine1:
     """The frozen engine, and what it computed for the recording under way besides the result it returns."""
 
     def __init__(self, tree: Path, logprobs: Path | None) -> None:
-        for name in [n for n in os.environ if n.startswith(INHERITED)]:
-            del os.environ[name]
-        os.environ.update(SETTINGS)
         look_in(tree)
+        os.environ.update(SETTINGS)
         self.tree, self.saved = tree, logprobs
         self.numpy: Any = load("numpy")
         self.soundfile: Any = load("soundfile")

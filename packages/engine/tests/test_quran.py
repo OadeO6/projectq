@@ -1,9 +1,11 @@
 """The text of the Quran and its letters. All of it is read, because every word's number counts on the words before."""
 
+import hashlib
+
 import pytest
 from projectq_engine.quran import Place, Quran, skeleton, skeleton_at
 
-from tests.parity.quran import TEXT, word_at
+from tests.parity.quran import TEXT
 
 
 @pytest.fixture(scope="module")
@@ -50,10 +52,15 @@ def test_a_caption_shows_the_signs_with_their_words(quran: Quran) -> None:
     assert (quran.words[pause], quran.shown[pause]) == ("رَيْبَ ۛ", "رَيْبَۛ")
     assert quran.shown[section] == f"۞ {quran.words[section]}"
     assert len(quran.shown) == len(quran.words)
-    for number, (word, shown) in enumerate(zip(quran.words, quran.shown, strict=True)):
-        assert shown == word_at(quran.ref(number))
+    for word, shown in zip(quran.words, quran.shown, strict=True):
         if not {" ", "۞"} & set(word + shown):
             assert word == shown
+
+
+def test_every_word_of_a_caption_is_as_it_was(quran: Quran) -> None:
+    """All of them, as they were when a second program that read the text by itself had the same (2026-12-30)."""
+    found = hashlib.sha256("\n".join(quran.shown).encode()).hexdigest()
+    assert found == "b1f9d53a7e987b052e76842c3984c2c88d6a357edab566818cea7657119bd417"
 
 
 @pytest.mark.parametrize(("verse", "word"), [((2, 181), 3), ((8, 6), 4), ((13, 37), 8), ((37, 130), 3)])

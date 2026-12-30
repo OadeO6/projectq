@@ -1,5 +1,6 @@
 """Makes the folder of Sources that the engine package's `render` reads, from the frozen engine1-fork.
 
+    export PYTHONPATH=packages/engine/src:packages/contracts/src
     /usr/bin/python3 -B -m tests.parity.make_sources REFERENCE SOURCES [ID ...]
 
 ID: only these Sources; without one, all that engine1-fork may show without asking its owner (its
@@ -38,13 +39,13 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from projectq_engine.rendering.sources import LIST
 
 from tests.parity.quran import TEXT
 from tests.parity.run_engine1 import load, look_in
 from tests.parity.sums import write_sums
 
 ROOT = Path(__file__).parents[2]
-LIST = "sources.json"
 MAKER = 1
 """Goes up when this program would give other numbers of the same reference."""
 RIGHT_TO_LEFT = ("ar", "fa", "ur")
@@ -123,7 +124,7 @@ def one(name: str, folder: Path, inner: Path) -> None:
         assert other is not None
         through.append(np.array(other, dtype=np.float64).ravel())
         strength, record = split._chunk_flags(surah, ayah, name), parsed[f"{surah}:{ayah}"]
-        assert len(record) == count and len(strength) == count + 1 and strength[-1] == 0
+        assert len(record) == count and len(strength) == count + 1 and strength[0] == strength[-1] == 0
         grammar = chunks.func_tokens(surah, ayah, name)
         of_tokens["key"] += [number(k) for k in key]
         of_tokens["strength"] += strength[:-1]
