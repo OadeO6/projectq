@@ -151,6 +151,12 @@ def test_a_text_too_long_for_its_captions_is_not_divided() -> None:
     assert divided(known, KINDS, stretches(2, runs((0, 0), (1, 1)))) == [0, 61, 122]
 
 
+def test_tokens_at_the_end_that_go_with_no_word() -> None:
+    """As in 102:1 in the tables of engine1-fork, before `Source` mends them."""
+    known = verse("fear/0 mercy/1 glory/1 praise/2", ends=[1, 1, 1])
+    assert divided(known, KINDS, stretches(3, runs((0, 0), (1, 1), (2, 2))))[:3] == [0, 1, 3]
+
+
 # The repairs of a cut
 
 

@@ -206,7 +206,9 @@ def _harmless(known: Known, parts: Sequence[Stretch], ordered: Cuts, trial: Cuts
                 continue
             row = known.explained[token]
             if token in new:
-                if not parts[owner[token]].shown and best(row, words) <= 0.0:
+                # In the tables as they were made, some last tokens have no owner; `Source` gives them one. The
+                # comparison with engine1-fork divides without that (tests/parity/captions.py, `with_the_fault`).
+                if not parts[owner.get(token, n)].shown and best(row, words) <= 0.0:
                     return False
             elif not fills and best(row, words) >= _BELONGS:
                 near = max(row) - _NEARLY
