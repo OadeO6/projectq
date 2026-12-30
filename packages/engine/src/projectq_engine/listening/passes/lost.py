@@ -8,7 +8,6 @@ open the reading model is asked, as a judge of given words and not as a writer.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
-from itertools import pairwise
 
 import numpy as np
 
@@ -19,7 +18,7 @@ from projectq_engine.listening.passes import judged
 from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import alike
-from projectq_engine.listening.words import LAST_LETTER, LOST, Timed, Word, in_time, times
+from projectq_engine.listening.words import LAST_LETTER, LOST, Timed, Word, in_time, runs_of, times
 from projectq_engine.listening.writing import ROW, rows
 
 _CHAIN = 1.5
@@ -85,14 +84,10 @@ def _spikes(words: Sequence[Word]) -> set[Word]:
 
 
 def _chains(words: Sequence[Word], recording: Recording) -> list[list[Word]]:
-    chains: list[list[Word]] = [[words[0]]] if words else []
-    for last, word in pairwise(words):
-        follows = word.number == last.number + 1 and recording.quran.same_surah(word.number, last.number)
-        if follows and word.start - last.end <= _CHAIN:
-            chains[-1].append(word)
-        else:
-            chains.append([word])
-    return chains
+    def goes_on(last: Word, word: Word) -> bool:
+        return recording.quran.same_surah(word.number, last.number) and word.start - last.end <= _CHAIN
+
+    return runs_of(words, goes_on)
 
 
 # Which words are lost

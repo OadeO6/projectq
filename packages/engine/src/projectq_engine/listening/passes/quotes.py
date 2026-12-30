@@ -9,7 +9,7 @@ from collections.abc import Iterable, Sequence
 
 from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
 from projectq_engine.listening.quotations import HOLE, TOGETHER, quotations
-from projectq_engine.listening.words import Passage, Word, in_time
+from projectq_engine.listening.words import Passage, Word, in_time, runs_of
 
 _HEARD, _AROUND = 2.0, 0.05
 _IN_A_ROW = 2
@@ -38,14 +38,10 @@ def without_unheard_quotations(words: list[Word], recording: Recording) -> list[
 
 
 def _runs(recited: Sequence[Word], recording: Recording) -> list[list[Word]]:
-    runs: list[list[Word]] = []
-    for word in recited:
-        last = runs[-1][-1] if runs else None
-        if last and _is_next(last, word, recording) and word.start - last.end <= TOGETHER:
-            runs[-1].append(word)
-        else:
-            runs.append([word])
-    return runs
+    def goes_on(last: Word, word: Word) -> bool:
+        return recording.quran.same_surah(word.number, last.number) and word.start - last.end <= TOGETHER
+
+    return runs_of(recited, goes_on)
 
 
 def _is_next(word: Word, after: Word, recording: Recording) -> bool:

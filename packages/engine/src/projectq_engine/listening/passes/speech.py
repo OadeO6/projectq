@@ -15,7 +15,7 @@ from projectq_engine.listening.likelihood.fit import likelihoods
 from projectq_engine.listening.passes.recording import SPEECH, UNIT_PAUSE, Recording
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import alike
-from projectq_engine.listening.words import Word, in_time
+from projectq_engine.listening.words import Word, in_time, runs_of
 from projectq_engine.listening.writing import ROW, Symbols, read, rows
 
 _TOGETHER = 0.8
@@ -41,20 +41,14 @@ def without_speech(words: list[Word], recording: Recording) -> list[Word]:
 
 
 def _groups(words: Sequence[Word], recording: Recording) -> list[list[Word]]:
-    groups: list[list[Word]] = []
-    for word in words:
-        last = groups[-1][-1] if groups else None
-        if (
-            last
-            and word.number == last.number + 1
-            and recording.quran.same_surah(word.number, last.number)
+    def goes_on(last: Word, word: Word) -> bool:
+        return (
+            recording.quran.same_surah(word.number, last.number)
             and word.start - last.end < _TOGETHER
             and not recording.flow.pauses_in(last.end, word.start, UNIT_PAUSE)
-        ):
-            groups[-1].append(word)
-        else:
-            groups.append([word])
-    return groups
+        )
+
+    return runs_of(words, goes_on)
 
 
 @dataclass(frozen=True)

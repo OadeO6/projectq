@@ -9,7 +9,7 @@ from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
 from projectq_engine.listening.quotations import quotations
 from projectq_engine.listening.sound.flow import left_over, seconds_of
 from projectq_engine.listening.sound.measured import STEP
-from projectq_engine.listening.words import Passage, Timed, Word
+from projectq_engine.listening.words import Passage, Timed, Word, runs_of
 
 _MUCH_SOUND, _RECORDING, _HARDLY_ANY = 10.0, 2.0, 1.0
 """Seconds of sound in which a recitation is expected, of a recording that should have some, and of sound that is none.
@@ -182,13 +182,8 @@ def of_words(code: str, noted: Iterable[Timed], captions: Sequence[Shown], quran
             for number, start, end in noted
         )
     }
-    runs: list[list[Word]] = []
-    for start, number, end in sorted(kept):
-        last = runs[-1][-1] if runs else None
-        if last and number == last.number + 1 and start - last.end <= _TOGETHER:
-            runs[-1].append(Word(number, start, end))
-        else:
-            runs.append([Word(number, start, end)])
+    words = [Word(number, start, end) for start, number, end in sorted(kept)]
+    runs = runs_of(words, lambda last, word: word.start - last.end <= _TOGETHER)
     return [
         Told(code, run[0].start, run[-1].end, words=tuple(word.number for word in run[:_MOST_NAMED])) for run in runs
     ]

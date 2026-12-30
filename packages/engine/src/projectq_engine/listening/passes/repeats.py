@@ -17,7 +17,7 @@ from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
 from projectq_engine.listening.sound import RATE
 from projectq_engine.listening.sound.flow import Interval, seconds_of, together
 from projectq_engine.listening.sound.likeness import FRAME, Same
-from projectq_engine.listening.words import REPEATED, Word, in_time
+from projectq_engine.listening.words import REPEATED, Word, in_time, runs_of
 
 Example = list[Word]
 
@@ -154,14 +154,8 @@ class _Repeats:
         return found
 
     def _chains(self, words: Sequence[Word]) -> list[list[Word]]:
-        chains: list[list[Word]] = []
-        for word in in_time(self._recording.recited(words)):
-            last = chains[-1][-1] if chains else None
-            if last and word.number == last.number + 1 and word.start - last.end <= _CHAIN:
-                chains[-1].append(word)
-            else:
-                chains.append([word])
-        return chains
+        recited = in_time(self._recording.recited(words))
+        return runs_of(recited, lambda last, word: word.start - last.end <= _CHAIN)
 
     def _may_be_cut(self, word: Word, after: Word) -> bool:
         return after.start - word.end >= _PHRASE or self._recording.quran.begins_verse(after.number)

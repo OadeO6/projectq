@@ -9,7 +9,7 @@ from collections.abc import Sequence
 
 from projectq_engine.listening.likelihood.fit import gained, likelihoods
 from projectq_engine.listening.passes.recording import Recording, Removed
-from projectq_engine.listening.words import EXPECTED, LAST_LETTER, Word, in_time
+from projectq_engine.listening.words import EXPECTED, LAST_LETTER, Word, in_time, runs_of
 from projectq_engine.listening.writing import rows
 
 _RUN, _RUNS_FURTHER = 3, 4
@@ -37,13 +37,7 @@ def without_look_alikes(words: list[Word], recording: Recording) -> list[Word]:
     words = in_time(words)
     recited = recording.recited(words)
     place = {word: n for n, word in enumerate(recited)}
-    runs: list[list[Word]] = []
-    for word in recited:
-        if runs and word.number == runs[-1][-1].number + 1:
-            runs[-1].append(word)
-        else:
-            runs.append([word])
-    runs = [run for run in runs if len(run) >= _RUN]
+    runs = [run for run in runs_of(recited) if len(run) >= _RUN]
     gone, found = set[Word](), list[Word]()
     for n, before in enumerate(runs):
         for after in runs[n + 1 : n + 1 + _RUNS_FURTHER]:

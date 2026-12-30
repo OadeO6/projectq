@@ -8,7 +8,15 @@ from projectq_engine.listening.decoding.plausible import FASTEST, SLOWEST, out_o
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, Evidence
 from projectq_engine.listening.likelihood.fit import likelihoods
 from projectq_engine.listening.sound.flow import Flow
-from projectq_engine.listening.words import Passage, Word, follow_each_other, in_time, one_after_the_other, without
+from projectq_engine.listening.words import (
+    Passage,
+    Word,
+    follow_each_other,
+    in_time,
+    one_after_the_other,
+    runs_of,
+    without,
+)
 from projectq_engine.listening.writing import Writing, rows
 from projectq_engine.quran import Quran, Verse
 
@@ -182,14 +190,7 @@ def _differences(free: Sequence[Word], bound: Sequence[Word]) -> list[_Differenc
 
 
 def _runs_in_a_verse(words: Sequence[Word], quran: Quran) -> list[list[Word]]:
-    runs: list[list[Word]] = []
-    for word in words:
-        last = runs[-1][-1] if runs else None
-        if last and word.number == last.number + 1 and quran.verse(word.number) == quran.verse(last.number):
-            runs[-1].append(word)
-        else:
-            runs.append([word])
-    return runs
+    return runs_of(words, lambda last, word: quran.verse(word.number) == quran.verse(last.number))
 
 
 def _continue_their_neighbours(new: Sequence[Word], words: Sequence[Word]) -> bool:

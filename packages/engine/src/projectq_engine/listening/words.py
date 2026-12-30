@@ -1,6 +1,6 @@
 """What was recited and when, while it is being worked out."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from projectq_engine.listening.writing import ROW
@@ -94,16 +94,22 @@ def as_passages(words: Iterable[Word], quran: Quran) -> list[Passage]:
     return passages
 
 
-def one_after_the_other(words: Iterable[Word]) -> list[list[Word]]:
-    """The words, in time, as runs of words that belong together."""
+def runs_of(words: Iterable[Word], goes_on: Callable[[Word, Word], bool] = lambda *_: True) -> list[list[Word]]:
+    """The words, in the order in which they are given, as runs in which each one is the next in the Quran. goes_on:
+    what else must be true of a word and the one after it."""
     runs: list[list[Word]] = []
-    for word in in_time(words):
+    for word in words:
         last = runs[-1][-1] if runs else None
-        if last and word.number == last.number + 1 and word.start - last.end <= CONTINUES:
+        if last and word.number == last.number + 1 and goes_on(last, word):
             runs[-1].append(word)
         else:
             runs.append([word])
     return runs
+
+
+def one_after_the_other(words: Iterable[Word]) -> list[list[Word]]:
+    """The words, in time, as runs of words that belong together."""
+    return runs_of(in_time(words), lambda last, word: word.start - last.end <= CONTINUES)
 
 
 def follow_each_other(words: Sequence[Word]) -> bool:

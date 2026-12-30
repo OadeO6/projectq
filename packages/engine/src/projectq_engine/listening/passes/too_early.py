@@ -11,7 +11,7 @@ from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.passes.hearing import Hearing
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.runs import FASTEST
-from projectq_engine.listening.words import Timed, Word, in_time
+from projectq_engine.listening.words import Timed, Word, in_time, runs_of
 
 _UNEXPLAINED = 3.0
 """Seconds of sound without a word after the last one. A chain has no longer gap, or it is two."""
@@ -43,19 +43,10 @@ def with_early_words_later(words: list[Word], recording: Recording) -> list[Word
 
 
 def _chains(recited: Sequence[Word], recording: Recording) -> list[list[Word]]:
-    chains: list[list[Word]] = []
-    for word in recited:
-        last = chains[-1][-1] if chains else None
-        if (
-            last
-            and word.number == last.number + 1
-            and recording.quran.same_surah(word.number, last.number)
-            and word.start - last.end < _UNEXPLAINED
-        ):
-            chains[-1].append(word)
-        else:
-            chains.append([word])
-    return chains
+    def goes_on(last: Word, word: Word) -> bool:
+        return recording.quran.same_surah(word.number, last.number) and word.start - last.end < _UNEXPLAINED
+
+    return runs_of(recited, goes_on)
 
 
 def _placed(chain: list[Word], words: Sequence[Word], room: float, recording: Recording) -> list[tuple[Word, Timed]]:

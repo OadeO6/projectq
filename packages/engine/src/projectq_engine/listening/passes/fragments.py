@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from projectq_engine.listening.decoding.labels import place_phrases
 from projectq_engine.listening.likelihood.fit import gained
 from projectq_engine.listening.passes.recording import Recording
-from projectq_engine.listening.words import Word, in_time
+from projectq_engine.listening.words import Word, in_time, runs_of
 from projectq_engine.listening.writing import rows
 
 _MOST = 5
@@ -27,12 +27,9 @@ def without_unproven_fragments(words: list[Word], recording: Recording) -> list[
     recited = recording.recited(words)
     gone: set[Word] = set()
     first = 0
-    while first < len(recited):
-        end = first + 1
-        while end < len(recited) and _goes_on(recited[end - 1], recited[end], recording):
-            end += 1
+    for fragment in runs_of(recited, lambda last, word: _goes_on(last, word, recording)):
+        end = first + len(fragment)
         around = recited[max(0, first - _LOOKED_AT) : first] + recited[end : end + _LOOKED_AT]
-        fragment = recited[first:end]
         if _stands_alone(fragment, around, recording) and not _is_proven(fragment, recording):
             gone |= {*fragment}
         first = end
@@ -41,8 +38,7 @@ def without_unproven_fragments(words: list[Word], recording: Recording) -> list[
 
 def _goes_on(last: Word, word: Word, recording: Recording) -> bool:
     quran = recording.quran
-    same = word.number == last.number + 1 and quran.verse(word.number) == quran.verse(last.number)
-    return same and word.start - last.end < _TOGETHER
+    return quran.verse(word.number) == quran.verse(last.number) and word.start - last.end < _TOGETHER
 
 
 def _stands_alone(fragment: Sequence[Word], around: Sequence[Word], recording: Recording) -> bool:
