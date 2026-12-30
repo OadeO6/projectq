@@ -1,6 +1,6 @@
 """Goes on where a chain of words stops in the middle of what is said, and before its first word in the same way."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.passes.hearing import Hearing
@@ -13,7 +13,7 @@ from projectq_engine.listening.passes.holes import (
     too_fast,
     with_holes_filled,
 )
-from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.passes.recording import Judge, Recording
 from projectq_engine.listening.passes.runs import FASTEST
 from projectq_engine.listening.passes.too_early import MOST_FOR_THIRD
 from projectq_engine.listening.sound.flow import Interval
@@ -31,8 +31,6 @@ _SOON, _APART = 6.0, 3.5
 _AS_GOOD, _AS_GOOD_BY = 0.5, 0.05
 """Words that nobody said take 2 and more from how much a run stands out. So of runs that differ by less than this, or
 this part of it, the longest is right."""
-
-_Judge = Callable[[Sequence[int], float, float], float]
 
 
 def with_missing_words(words: list[Word], recording: Recording) -> list[Word]:
@@ -78,10 +76,7 @@ def _beyond(word: Word, words: Sequence[Word], at_end: bool, room: Interval, rec
     if not runs:
         return []
 
-    def judged(numbers: Sequence[int], start: float, end: float) -> float:
-        if recording.is_hard:
-            return recording.stands_out(numbers, start, end, _ENOUGH)
-        return recording.main_hearing.stands_out(numbers, start, end)
+    judged = recording.judge(_ENOUGH)
 
     main = recording.main_hearing
     placed = [_placed(word, run, at_end, room, main, judged, _ENOUGH, recording) for run in runs]
@@ -144,7 +139,7 @@ def _placed(
     at_end: bool,
     room: Interval,
     hearing: Hearing,
-    judged: _Judge,
+    judged: Judge,
     enough: float,
     recording: Recording,
 ) -> tuple[float, list[Timed], float] | None:

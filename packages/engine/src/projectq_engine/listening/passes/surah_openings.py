@@ -11,15 +11,11 @@ from dataclasses import dataclass
 
 from projectq_engine.listening.decoding.times import outside_pauses
 from projectq_engine.listening.likelihood.evidence import LESS_SURE
+from projectq_engine.listening.passes.openings import is_letters
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import Interval, of_these, seconds_of, together
 from projectq_engine.listening.words import OPENING, Timed, Word, in_time
 
-_WITH_LETTERS = {
-    *(2, 3, 7, 10, 11, 12, 13, 14, 15, 19, 20, 26, 27, 28, 29),
-    *(30, 31, 32, 36, 38, 40, 41, 42, 43, 44, 45, 46, 50, 68),
-}
-"""The surahs that open with the names of letters."""
 _SHORT_VERSE = 3
 """Words of a first verse that counts as the opening of the second one."""
 
@@ -82,7 +78,7 @@ def _before(
     if last and quran.same_surah(last.number, word.number) and last.end <= word.start:
         return None
     missing = range(quran.start[(surah, 1)], word.number)
-    basmala = _basmala(word, last, shown, recording) if _are_letters(missing, surah, recording) else None
+    basmala = _basmala(word, last, shown, recording) if all(is_letters(n, quran) for n in missing) else None
     bar = _LETTERS if basmala else _VERSE if whole_verse else _WORDS
 
     taken = [(w.start, w.end) for w in shown]
@@ -117,12 +113,6 @@ def _before(
 
 
 # Only the names of letters
-
-
-def _are_letters(missing: range, surah: int, recording: Recording) -> bool:
-    start = recording.quran.start
-    names = [start[(surah, 1)], start[(42, 2)]] if surah == 42 else [start[(surah, 1)]]
-    return surah in _WITH_LETTERS and all(number in names for number in missing)
 
 
 def _basmala(word: Word, last: Word | None, shown: Sequence[Word], recording: Recording) -> Word | None:

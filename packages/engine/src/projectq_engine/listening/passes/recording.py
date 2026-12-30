@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from copy import copy
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, partial
 
 import numpy as np
 
@@ -142,6 +142,10 @@ class Recording:
             return by_main
         return max(by_main, self.second_hearing.stands_out(words, start, end) - LESS_SURE)
 
+    def judge(self, enough: float) -> "Judge":
+        """The same by the main model alone, unless the recording is hard."""
+        return partial(self.stands_out, enough=enough) if self.is_hard else self.main_hearing.stands_out
+
     @property
     def length(self) -> float:
         return len(self.numbers) * ROW
@@ -261,6 +265,8 @@ class Recording:
         return False
 
 
+Judge = Callable[[Sequence[int], float, float], float]
+"""How well the letters of these words fit these seconds."""
 Find = Callable[[Interval, Sequence[Word], Recording], list[Word]]
 """Words in a stretch of sound without one, given those around it."""
 

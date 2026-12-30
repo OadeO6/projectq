@@ -12,7 +12,7 @@ from enum import Enum, auto
 from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.likelihood.evidence import LESS_SURE
 from projectq_engine.listening.passes.hearing import Hearing
-from projectq_engine.listening.passes.recording import LONG_PAUSE, Recording
+from projectq_engine.listening.passes.recording import LONG_PAUSE, Judge, Recording
 from projectq_engine.listening.passes.runs import FASTEST
 from projectq_engine.listening.passes.too_early import MOST_FOR_THIRD
 from projectq_engine.listening.sound.flow import Interval, of_these, seconds_of, together
@@ -122,9 +122,7 @@ def by_ear() -> Fill:
     return fill
 
 
-def _heard(
-    hole: Hole, hearing: Hearing, judged: Callable[[Sequence[int], float, float], float], recording: Recording
-) -> Filled | _Not:
+def _heard(hole: Hole, hearing: Hearing, judged: Judge, recording: Recording) -> Filled | _Not:
     """Together with the words on both sides. The one before gives back the time that its own letters do not need."""
     before, after, writing = hole.before, hole.after, recording.writing
     everything = [before.number, *hole.missing, after.number]

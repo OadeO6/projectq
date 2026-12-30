@@ -5,11 +5,11 @@ with them for twenty more. Nothing is missing then: the words are there, too ear
 none.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 
 from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.passes.hearing import Hearing
-from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.passes.recording import Judge, Recording
 from projectq_engine.listening.passes.runs import FASTEST
 from projectq_engine.listening.words import Timed, Word, in_time, runs_of
 
@@ -24,8 +24,6 @@ MOST_FOR_THIRD = 45.0
 """Seconds. The third model is not asked about longer parts."""
 _SOON, _APART = 6.0, 3.5
 """Seconds to the first word that is placed, and between two of them."""
-
-_Judge = Callable[[Sequence[int], float, float], float]
 
 
 def with_early_words_later(words: list[Word], recording: Recording) -> list[Word]:
@@ -52,10 +50,7 @@ def _chains(recited: Sequence[Word], recording: Recording) -> list[list[Word]]:
 def _placed(chain: list[Word], words: Sequence[Word], room: float, recording: Recording) -> list[tuple[Word, Timed]]:
     """So many words from the end of the chain as gain most, each with its new time."""
 
-    def judged(numbers: Sequence[int], start: float, end: float) -> float:
-        if recording.is_hard:
-            return recording.stands_out(numbers, start, end, _WELL)
-        return recording.main_hearing.stands_out(numbers, start, end)
+    judged = recording.judge(_WELL)
 
     runs: list[tuple[list[Word], float]] = []
     """And from when on there is room for them."""
@@ -81,7 +76,7 @@ def _placed(chain: list[Word], words: Sequence[Word], room: float, recording: Re
 
 
 def _best(
-    runs: Sequence[tuple[list[Word], float]], room: float, hearing: Hearing, judged: _Judge, recording: Recording
+    runs: Sequence[tuple[list[Word], float]], room: float, hearing: Hearing, judged: Judge, recording: Recording
 ) -> list[tuple[Word, Timed]]:
     best: list[tuple[Word, Timed]] = []
     most = 0.0
