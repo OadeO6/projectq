@@ -10,6 +10,9 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
+- **The main listening model's terms** (found 2026-12-30): its author forbade commercial use on 2026-12-10. Our copy is from before, under Apache 2.0. Recommended: ask the author in writing, build on with our copy meanwhile, and train one of our own before launch if the answer is no (`licences.md`, "The main listening model").
+- **Where the 34 captioned videos are from** on which the engine learned where people cut captions (`licences.md`, "To replace before launch").
+- **Yusuf Ali as printed in 1934, or as it is read today:** our copy has "Allah" and "messenger" throughout, which somebody put in later, and mistakes (`licences.md`).
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
@@ -33,7 +36,7 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
 - engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. Our own `render`, which writes what a viewer sees, shows the right ones.
-- What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch.
+- What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch. **Under way since 2026-12-30**, branch `licences` in `/home/ubuntu/projectq-licences`: three tables are ready (both spellings from Tanzil, the grammar marks from MASAQ). They are put in, one at a time, when `listen` is equal to engine1-fork. The rest is to do: the inner English reference, the model of cuts, the word by word meanings, and the texts of Yusuf Ali and Pickthall.
 - Whether audio re-encoded on a phone changes words. Until measured, clients send the original audio track.
 - How outside callers of the processing API, if any, are told apart, and what each may do. The product modules inside the backend need no key (decision 0015).
 

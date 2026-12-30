@@ -12,17 +12,47 @@ The aim (R28): nothing in the product that we could be asked to take out.
 
 Every caption file carries the credits for its Arabic and its translation, so that a caller has them at hand.
 
+## The main listening model: waits for the owner
+
+The model that hears nearly everything is `rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final`, from Hugging Face. **Its author changed its terms on 2026-12-10 from Apache 2.0 to CC BY-NC 4.0, which forbids commercial use** (found 2026-12-30).
+
+- **Our copy is from before.** It was fetched on 2026-11-14, when the page said Apache 2.0: our README is the one of revision `b03a268`, to the letter. The model itself has not changed since: the same sha256 (`bf65674a26eb4ef7`) before and after. Apache 2.0 calls its permission perpetual and irrevocable (its section 2), so by its words we may go on using that revision.
+- **What speaks against relying on it.** The recordings it learned from, `rabah2026/Quran-Ayah-Corpus`, say Apache 2.0 in the header of their page and CC BY-NC-SA 4.0 in its text, and come from EveryAyah and Al-Quran.cloud, with no word on the reciters' permission. On 2026-12-04 the maker of another paid app asked the author on the model's page whether it may be used so. There was no answer by 2026-12-30, but the terms changed six days after the question.
+- **It cannot simply be exchanged.** engine1-fork tried others in its place (its `docs/MODEL_SWAP.md`): the second model found 6,354 words instead of 7,239, and 126 wrong ones instead of 13.
+- **Recommended:** ask the author in writing for permission to use revision `b03a268` in a paid product, and go on building with it meanwhile. If the answer is no, or none comes, train one of our own before launch, with the same letters, from the same beginning (`jonatasgrosman/wav2vec2-large-xlsr-53-arabic`, Apache 2.0) on recordings with clear terms. What that costs and how good it gets is not known.
+
 ## To replace before launch
 
-None of these is shown to a user. They sit inside the engine and influence where captions are cut and how a translation is divided among them. Replacing one can change results, so each is done with the engine's move here (`engine.md`), one at a time, and read against the old output.
+None of these but the last is shown to a user. The others sit inside the engine and influence where captions are cut and how a translation is divided among them. Replacing one can change results, so each is done after `listen` is equal to engine1-fork, one at a time, and read against the old output (`engine.md`).
 
-| Inside the engine | Now from | Trouble | Replace by |
+| Inside the engine | Now from | Trouble | Replacement |
 |---|---|---|---|
-| Everyday spelling of the Arabic words | Quran.com | same terms as the text | Tanzil's "Simple" text, same licence |
-| Word by word meanings in English, Hindi, Urdu and Indonesian, used to divide those translations. In our own engine: no word of them, only which of them recur in the translation, as numbers | Quran.com | same | Learning from the verses alone. The engine already does that for Persian and Russian |
-| Saheeh International, used as the inner reference for cutting. In our own engine never the text, only numbers derived from it (`engine.md`): `words.json` in the folder of models, two digits for each word; and in the folder of Sources `inner.npy`, how many of its words go with each Arabic word, and the tables `through.npy`, which were learned through it | Quran.com | in copyright, no permission found | A public-domain translation; or cut for each language apart (`recognition-format.md`), which also cures the empty captions |
-| Arabic grammar table | a changed copy of the Quranic Arabic Corpus | no licence on the copy; GPL and "no changes" on the original | MASAQ, a grammar data set built on Tanzil's text, CC BY 3.0 according to its article. Not tried |
-| Our copies of Yusuf Ali and Pickthall | Quran.com | the copy, not the translation | The same texts from a public-domain library |
+| Everyday spelling of the Arabic words, `spelling.json` in the folder of models: the letters that are looked for in what the main model hears | the file `quran_text.txt` beside the main model, whose page does not say where it is from. Laid along the words by Quran.com's word division | no terms of its own | **ready:** Tanzil's text "Simple Plain" |
+| The same as the reading model was trained to write it, `read_as.json` in the folder of models | Quran.com (its field `imlaei`) | its terms restrict storing it and passing it on | **ready:** Tanzil's text "Simple", with the signs of a pause |
+| Arabic grammar table. In our own engine only `bound.json` in the folder of models, a mark for each word: is it a verb, and the next word its subject? It cannot simply go: without it "let" / "a party stand" (4:102) and "let every" / "soul look" (59:18) are torn into two captions | a changed copy of the Quranic Arabic Corpus | no licence on the copy; GPL and "no changes" on the original | **ready:** MASAQ, version 5 (`data/grammar/README.md`) |
+| Saheeh International, used as the inner reference for cutting. In our own engine never the text, only numbers derived from it (`engine.md`): `words.json` in the folder of models, two digits for each word; and in the folder of Sources `inner.npy`, how many of its words go with each Arabic word, and the tables `through.npy`, which were learned through it | Quran.com | in copyright, no permission found | to do: a public-domain translation; or cut for each language apart (`recognition-format.md`), which also cures the empty captions |
+| The model of where people cut captions, 300 trees of questions about a word and the next one: `cuts.npz` in the folder of models, plain arrays made from engine1-fork's `data/break_model_v2.pkl`. **And two sets of numbers in our code that were found on the same videos:** how many captions of each length people made (`_CUT_BY_PEOPLE` in `listening/captions/cuts.py`), and the weights in `rendering/dividing.py` | engine1-fork, learned from 34 videos that somebody else had edited and captioned: where their captions end, 1,386 places between two words | One of its 48 measures is the punctuation of Saheeh International (the third in weight, 0.045 of 1). And no document says who made the 34 videos, whose recitations they show, or on what terms they may be learned from | to do: the same trees, trained anew without that measure or with it from a text that we may use. What the 34 videos were measured at is still there in engine1-fork (`work/analysis2`, `data/stage1`). Whether they may be learned from: for the owner, who knows where they are from |
+| Word by word meanings in English, Hindi, Urdu and Indonesian, used to divide those translations. In our own engine: no word of them, only which of them recur in the translation, as numbers | Quran.com | its terms, as above | to do: learning from the verses alone. The engine already does that for Persian and Russian |
+| Our copies of Yusuf Ali and Pickthall, **which viewers read** | Quran.com | the copy, not the translation. **And both have mistakes** (below) | to do: the text of a printed edition of 1934 and of 1930 |
+
+**The two English copies are not what was printed** [compared 2026-12-30 with Project Gutenberg's e-book 16955, which has both]. 6,184 and 6,161 of the 6,236 verses have the same words there; in the others one of the two copies has a slip, sometimes ours and sometimes theirs.
+- **Pickthall:** somebody replaced "God" by "Allah" everywhere, also where it means any god. So about fifty verses say "there is no Allah save Him" (2:163) or "Is there any Allah beside Allah?" (27:62). Gutenberg has "God" in 40 of these places, and the same mistake in others (7:59).
+- **Yusuf Ali:** slips such as "the mothers shall give *such* to their offspring" for "suck" (2:233), "grant them until" for "grant them exemption until" (9:43), and a piece missing in 41:47. And it is not the wording of 1934: the printed book says "God" and "Apostle" (4,230 and 263 times in its first half, by the machine-read scan), and ours "Allah" and "messenger". "An messenger" in six verses (17:15) shows that a program replaced them.
+- So Gutenberg's file, "public domain in the USA" by its page, is a help and no replacement by itself: it says that its text is from "a file whose origins we don't know". Each verse is to be held against a scan of the printed book, and those are there: Pickthall 1930 ([archive.org](https://archive.org/details/in.ernet.dli.2015.216140), on Wikimedia Commons as public domain) and Yusuf Ali 1934, in parts ([I to XV](https://archive.org/details/in.ernet.dli.2015.216160), [XI to XX](https://archive.org/details/in.ernet.dli.2015.216161), [XXI to XXX](https://archive.org/details/in.ernet.dli.2015.217736)). A corrected text is a new Source folder with tables of its own (`engine.md`), and a new `renderer`.
+
+engine1-fork's `fuzzy_index.pkl` and `qgraph.pkl` are not among them: our engine makes both kinds of table itself, from the text and the spelling.
+
+### The replacements that are ready [compared with the tables in use, 2026-12-30; not yet heard with]
+
+`python -m tests.parity.free_tables MASAQ.csv TABLES --beside MODELS` makes all three in the form that `listen` reads, with an entry for each of the 77,429 words, and lists every word that is other than in the folder MODELS. **To swap one:** a new folder of models with that one file from TABLES in the place of the old, its sums written anew (`sums.py`), and a run of the fast set from the saved numbers. In the same change `make_models.py` makes the file so from then on.
+
+| Table | Other than the one in use | What to expect |
+|---|---|---|
+| `spelling.json` | no word: Tanzil's "Simple Plain" is the main model's own text, letter by letter, in all 6,236 verses | nothing changes, so no run is needed. It can be the first |
+| `read_as.json` | 59 words in seven verses. In 60:1 the table in use is wrong: from the second word on each has the spelling of its neighbour (48 words). The others: 71:2 (5), 4:171 (2), and one each in 5:31, 17:32, 27:26 and 39:56 | hardly anything. Of the 691 recordings of the reference four have one of these verses (71:2 three times, 17:32 once). Where 60:1 is recited it gets better |
+| `bound.json` | 501 marks: 487 are gone and 14 are new. By MASAQ's grammar nearly all that are gone were wrong: the next word is what is said ("he said" / "O Moses"), an object, or the beginning of something new ("if you are patient" / "it is better for you", 4:25), and there a caption may well end. Two right ones are lost with them, 5:11:9 and 11:107:4, where MASAQ writes the verb otherwise | a few more cuts. A mark that is gone lets a caption end where it does not today, if the trees find that likely: 45 places in the fast set and 285 in the other recordings, of 14,168 captions in all. Each new cut is read and heard |
+
+**MASAQ's terms are not simple either.** Version 5 (2024-11-11) is published under CC BY 4.0; version 6, a month later, with the same files, under CC BY-NC 3.0; the article that describes it says CC BY 3.0. A Creative Commons licence cannot be taken back from who has it, so we use version 5 and name it. Mendeley's site does not let a program fetch the file: ours is from a copy on GitHub, and has the sha256 that Mendeley lists for version 5. Of its columns we use the grammar only: its English meanings are Quran.com's in 98 of 100 words.
 
 ## Translations
 
@@ -51,8 +81,18 @@ Its tables come from these texts and from:
 
 ## Models
 
-The second and third listening models are published under CC BY 4.0 and MIT. For the third, the licences of the recordings it was trained on have not been checked.
+As each page on Hugging Face said on 2026-12-30. The pages, with their histories, are kept in `/home/ubuntu/projectq-licence-data/models`, not in git: terms change, as those of the main model did.
+
+| Model | Terms | Learned from |
+|---|---|---|
+| main: `rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final`, revision `b03a268` | **Apache 2.0 then, CC BY-NC 4.0 now:** see above | `Quran-Ayah-Corpus` (above); before that `jonatasgrosman/wav2vec2-large-xlsr-53-arabic`, Apache 2.0 |
+| second: `mrmuminov/quran-fastconformer-ctc-ar` | CC BY 4.0. Its author and NVIDIA are to be named | recordings of 28 reciters, whose names match EveryAyah's; their terms are not given |
+| third: `uabbas79/quran-phoneme-w2v-bert` | MIT | `obadx/muaalem-annotated-v3` (MIT), `tarteel-ai/tlog` (CC BY 4.0), `fawazahmed0/quran-audio` (CC0, from EveryAyah and the King Fahd Complex); before that `facebook/w2v-bert-2.0`, MIT |
+| reading: `OdyAsh/faster-whisper-base-ar-quran` | Apache 2.0 | made from `tarteel-ai/whisper-base-ar-quran`, Apache 2.0, which learned from `tlog` and `tarteel-ai/everyayah` ("Licensing of the individual recordings is not documented. Use at your own risk"), and `openai/whisper-base`, Apache 2.0 |
+| the reading model's list of tokens: `openai/whisper-tiny` | Apache 2.0 | |
+
+**For the lawyer:** all four learned from recordings of known reciters, and nobody says that these agreed. Whether that touches a model which gives out letters and no sound is not for us to say.
 
 ## Sources read
 
-[Tanzil's terms](https://tanzil.net/docs/text_license) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · [MASAQ](https://data.mendeley.com/datasets/9yvrzxktmr/5) · [Yusuf Ali at Sacred Texts](https://sacred-texts.com/isl/quran/index.htm) · [Quran Foundation developer terms](https://api-docs.quran.foundation/legal/developer-terms/) (read by the previous agent)
+[Tanzil's terms](https://tanzil.net/docs/text_license) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) · [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0.txt) · [the main model](https://huggingface.co/rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final) with its [history](https://huggingface.co/rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final/commits/main) and the [question of the other app](https://huggingface.co/rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final/discussions/2) · [its recordings](https://huggingface.co/datasets/rabah2026/Quran-Ayah-Corpus) · MASAQ [version 5](https://data.mendeley.com/datasets/9yvrzxktmr/5), [version 6](https://data.mendeley.com/datasets/9yvrzxktmr/6) and [its article](https://pmc.ncbi.nlm.nih.gov/articles/PMC11741905/) · [Project Gutenberg 16955](https://www.gutenberg.org/ebooks/16955) · [Yusuf Ali at Sacred Texts](https://sacred-texts.com/isl/quran/index.htm) · [Quran Foundation developer terms](https://api-docs.quran.foundation/legal/developer-terms/) (read by the previous agent)

@@ -1,0 +1,9 @@
+# Which verbs have their subject right behind them
+
+`bound.json`: for each verse of the Quran a string with a digit for each of its words, as Tanzil's text counts them (decision 0012): 1 for a verb whose subject is the next word, 0 for every other word. The engine does not like to end a caption between the two (`docs/licences.md`, "The replacements").
+
+**Derived from** MASAQ, the Morphologically-Analyzed and Syntactically-Annotated Quran Dataset, **version 5** (2024-11-11), by Majdi Sawalha, Sane Yagi, Faisal Alshargi, Bassam Hammo and Abdallah Alshdaifat, https://doi.org/10.17632/9yvrzxktmr.5, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: only this one mark for each word was taken from it, by `tests/parity/free_tables.py`, which says how.
+
+**Name version 5, and take no other.** Version 6 has the same files (the same sha256) under CC BY-NC 3.0, which forbids commercial use. **Nor its column `Gloss`:** 98 of 100 of those English meanings are Quran.com's word for word.
+
+The file it was made from, `MASAQ.csv`, sha256 `777d0cc8f24f4c17d07ad83a522056fe7ebd5c83dbbae86161f1fdc95aaca900` as Mendeley lists it, is not in git (18 MB).
