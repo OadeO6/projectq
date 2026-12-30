@@ -125,21 +125,12 @@ class Way:
     made_by: str
     numbers_kept: bool = False
     """The new engine did not run the main model, but took the numbers that the reference kept."""
-    two_rounds: bool = False
-    """The reference asked its reading model for more verses. If it named any, the words were searched again among them,
-    and only the second round was kept."""
 
 
 def together(reference: Way, new: Way) -> Together:
     one, other = dict(reference.steps), dict(new.steps)
     not_compared = []
     if _was_heard(reference):
-        if reference.two_rounds and not new.finished:
-            not_compared.append("the words after each step, of a second round that the new engine does not have yet")
-            if COPY in one and COPY not in other:
-                not_compared.append("the clearer copy, which the reference may have made for that round only")
-                one.pop(COPY)
-            one, other = ({k: made for k, made in way.items() if k in BEFORE_WORDS} for way in (one, other))
         if new.numbers_kept:
             not_compared.append("what the models said, which was taken from the reference")
             one.pop(MAIN, None)
@@ -174,13 +165,10 @@ def _was_heard(way: Way) -> bool:
 
 def _way(folder: Path) -> Way:
     document = json.loads((folder / "result.json").read_text(encoding="utf-8"))
-    two_rounds = False
     if "json" in document:
         said, sound = document["json"], document["about"].get("sound")
         error, finished = said["error"]["code"] if "error" in said else None, True
         made_by = f"{MADE_BY['models']} {MADE_BY['build']}"
-        asked = folder.parents[1] / "tree/work/whisper_verses" / f"{document['about'].get('key')}.json"
-        two_rounds = asked.exists()
     else:
         sound, error = document["sound"], document["error"]
         finished = bool(document["recognition"])
@@ -199,7 +187,7 @@ def _way(folder: Path) -> Way:
     trace = json.loads(passes.read_text(encoding="utf-8")).get("trace") if passes.exists() else None
     for step, words in trace or []:
         steps[_once(step, steps)] = [tuple(w) for w in words]
-    return Way(steps, finished, made_by, document.get("numbers") == KEPT, two_rounds)
+    return Way(steps, finished, made_by, document.get("numbers") == KEPT)
 
 
 def _is_of_the_package(folder: Path) -> bool:

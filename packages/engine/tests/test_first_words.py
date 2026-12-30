@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 from projectq_engine.listening.decoding.again import added
-from projectq_engine.listening.decoding.first import first_words
+from projectq_engine.listening.decoding.first import First, FirstWords
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
 from projectq_engine.listening.decoding.retrieval import consonants
@@ -31,7 +31,11 @@ from voices import Answers, Voice, places
 
 def found(voice: Voice, second: Voice | None = None, copy: Voice | None = None) -> list[Word]:
     """second: as the second model hears it, if not in the same way. copy: a clearer copy, if one may be made."""
-    return first_words(voice.sound, voice.heard, Answers(voice, second, copy), voice.tables, Failures())
+    return first(voice, Answers(voice, second, copy), Failures()).words
+
+
+def first(voice: Voice, asked: Any, failures: Failures) -> First:
+    return FirstWords(voice.heard, asked, voice.tables, failures).found()
 
 
 def test_a_spelling_that_lacks_a_word_is_refused(tables: Tables, folder: Path) -> None:
@@ -182,7 +186,7 @@ def test_the_verse_that_holds_the_istiadha_is_looked_for_only_where_it_is_recite
     text = read(Voice(tables).verse(16, 98).numbers, tables.writing)
     assert (16, 98) in tables.candidates.of(text, consonants(text), formulas=[])
     voice = Voice(tables).formula("istiadha").pause(1).verse(36, 1).pause(0.5).verse(36, 2).verse(36, 3).verse(36, 4)
-    assert (16, 98) not in Heard(tables, voice.numbers, voice.flow).verses()
+    assert (16, 98) not in Heard(tables, voice.sound, voice.numbers, voice.flow).verses()
     assert "16:98" not in places(voice, found(voice))
 
 
@@ -305,7 +309,7 @@ def test_the_second_model_hears_a_recording_once_however_often_it_is_asked(
 
     asked: Any = Models(voice.sound, len(voice.numbers), None, Second(), None)  # type: ignore[arg-type]
     asked.of_copy = lambda copy: voice.numbers
-    first_words(voice.sound, voice.heard, asked, tables, Failures())
+    first(voice, asked, Failures())
     assert heard == [len(voice.numbers)]
 
 
@@ -319,7 +323,7 @@ def test_a_clearer_copy_that_fails_leaves_the_words_as_they_were(
     voice, failures = Voice(tables).verse(36, 12), Failures()
     for ayah in range(13, 18):
         voice.pause(0.5).verse(36, ayah, clear=0)
-    words = first_words(voice.sound, voice.heard, Answers(voice), tables, failures)
+    words = first(voice, Answers(voice), failures).words
     assert places(voice, words) == f"36:12:1-{tables.quran.length[(36, 12)]}"
     assert failures.of == ["clearer copy"] and "clearer copy" in caplog.text
 

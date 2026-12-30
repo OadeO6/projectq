@@ -61,7 +61,7 @@ class Passage:
 
     words: list[Word]
     formula: str = ""
-    """Which one, if it was found as a formula."""
+    """Which one, if it is one."""
 
     @property
     def start(self) -> float:

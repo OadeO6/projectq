@@ -165,7 +165,8 @@ def test_each_pass_gets_the_words_that_the_one_before_left_in_engine1_fork(
         stood_in.failed.append(NotKept("5-6 s"))
         return []
 
-    monkeypatch.setattr(side_by_side, "PASSES", [with_leaps, with_gaps, with_read, with_read])
+    monkeypatch.setattr(side_by_side, "FIRST", [with_leaps, with_gaps])
+    monkeypatch.setattr(side_by_side, "LAST", [with_read])
     monkeypatch.setattr(side_by_side, "STEPS", {"with_leaps": "D", "with_gaps": "B", "with_read": "W"})
     theirs = {
         "D": lambda r, an, lp, words, k: [*words, {"g": 8, "start": 5, "end": 6, "src": "D"}],

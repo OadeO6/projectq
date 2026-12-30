@@ -2,9 +2,11 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 
 import numpy as np
 
+from projectq_engine.listening.decoding.first import First
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.likelihood.spots import Spots
@@ -15,6 +17,7 @@ from projectq_engine.listening.passes.runs import Runs
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Word, in_time
 from projectq_engine.listening.writing import ROW, Symbols
+from projectq_engine.quran import Verse
 
 _AROUND = 0.12
 """Seconds on both sides of a word that are its own."""
@@ -32,8 +35,19 @@ HEARD_BY_MAIN = {SEARCH, GAPS}
 
 
 class Recording:
-    def __init__(self, tables: Tables, heard: Heard, asked: Asked, first_words: Iterable[Word], seed: int) -> None:
-        """seed: for what a pass takes by chance. It comes from the sound: the same sound gives the same words."""
+    def __init__(
+        self,
+        tables: Tables,
+        heard: Heard,
+        asked: Asked,
+        first_words: Iterable[Word],
+        seed: int,
+        of_one: Sequence[Verse] = (),
+        is_hard: bool = False,
+    ) -> None:
+        """seed: for what a pass takes by chance. It comes from the sound: the same sound gives the same words.
+        of_one, is_hard: see `First`."""
+        self.surah, self.is_hard = of_one[0][0] if of_one else None, is_hard
         self.seed = seed
         self.quran, self.writing, self.texts = tables.quran, tables.writing, tables.texts
         self.candidates = tables.candidates
@@ -44,10 +58,19 @@ class Recording:
         """The same, with nothing in them where a formula is said."""
         self.fit, self.spots = Fit(self.writing.stream), Spots(self.writing.stream)
         self.runs = Runs(self.quran, self.writing, self.spots)
-        times = [(word.start, word.end) for word in self.recited(first_words)]
-        self.readings = Readings(asked, times, self.writing)
+        self.readings = Readings(asked, self._times(first_words), self.writing)
         self.asked = asked
         self._read_as = tables.read_as
+
+    def after(self, first: First) -> "Recording":
+        """For another round of the passes, which begins with other words. What is known of the sound stays known."""
+        again = copy(self)
+        again.surah, again.is_hard = first.of_one[0][0] if first.of_one else None, first.is_hard
+        again.readings = self.readings.after(self._times(first.words))
+        return again
+
+    def _times(self, words: Iterable[Word]) -> list[Interval]:
+        return [(word.start, word.end) for word in self.recited(words)]
 
     @property
     def second(self) -> Numbers:

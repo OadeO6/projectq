@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ALMOST_NEVER, Numbers
 from projectq_engine.quran import FORMULAS, Quran
 
 ROW = 0.02
@@ -24,6 +24,12 @@ Symbols = NDArray[np.int32]
 def rows(start: float, end: float) -> tuple[int, int]:
     """The first of these seconds, and the one after the last. A recording may have fewer."""
     return max(0, int(start / ROW)), int(end / ROW) + 1
+
+
+def silence(numbers: Numbers, where: slice | NDArray[np.bool_]) -> None:
+    """Makes these rows as if there were no letter in them."""
+    numbers[where] = ALMOST_NEVER
+    numbers[where, NOTHING] = 0.0
 
 
 def spelled(quran: Quran, spelling: Path) -> list[str]:

@@ -44,6 +44,10 @@ STEPS = {
     "with_own_sound": "T",
     "without_overlaps": "N",
     "at_likely_places": "NP",
+    "outside_pauses": "clamp",
+    "with_time_given_back": "GB",
+    "without_unproven_fragments": "FR",
+    "without_words_in_formulas": "F2",
 }
 """What engine1-fork calls each step."""
 FOUND_BY = {

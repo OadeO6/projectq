@@ -1,6 +1,5 @@
 """The passes that change the times of words, or say that they stand somewhere else in the Quran."""
 
-from collections.abc import Iterable
 from dataclasses import replace
 
 import pytest
@@ -10,28 +9,12 @@ from projectq_engine.listening.passes.places import _Way, at_likely_places
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.stubs import with_own_sound
 from projectq_engine.listening.words import READ, RETURNS, SEARCH, Word, in_time
-from voices import Answers, Voice, after, at_the_times_of, places, without
+from voices import Answers, Said, Voice, after, as_said, at_the_times_of, here, places, there, without
 
 
 def at(voice: Voice, n: int, start: float, end: float) -> list[Word]:
     """The words of the voice, one of them at another time."""
     return [replace(word, start=start, end=end) if m == n else word for m, word in enumerate(voice.said)]
-
-
-Said = tuple[tuple[int, int, int], float, float]
-"""A word of the Quran by its place, and when it is said."""
-
-
-def as_said(tables: Tables, said: Iterable[Said]) -> list[Word]:
-    return [Word(tables.quran.start[place[:2]] + place[2] - 1, start, end) for place, start, end in said]
-
-
-def here(n: int, start: float, end: float) -> Said:
-    return (36, 12, n), start, end
-
-
-def there(n: int, start: float, end: float) -> Said:
-    return (2, 254, n), start, end
 
 
 # stubs

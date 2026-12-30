@@ -11,7 +11,7 @@ import onnxruntime
 import torch
 from numpy.typing import NDArray
 
-from projectq_engine.listening.models import THREADS, Numbers
+from projectq_engine.listening.models import ALMOST_NEVER, THREADS, Numbers
 from projectq_engine.listening.sound import RATE, Samples
 from projectq_engine.listening.sound.quiet import quiet_place
 from projectq_engine.listening.spelling import everyday
@@ -25,7 +25,6 @@ _ROW = 0.04
 """Seconds. Twice that of the main model."""
 _LATE = 3
 """Rows of 20 ms by which the model writes a letter later than the main one (measured on 58 beginnings of words)."""
-_ALMOST_NEVER = -30.0
 _SHORTEST_READ, _READ_AT_ONCE, _CUT_WITHIN = int(0.4 * RATE), 28 * RATE, 4 * RATE
 _SHORTEST_PART = int(0.2 * RATE)
 """Samples. A longer sound than 28 s is read in parts, each cut at the quietest place of 8 s."""
@@ -83,7 +82,7 @@ class SecondModel:
             heard = list(several.map(lambda start: self._hear(sound[start : start + _WINDOW]), starts))
 
         count = int(np.ceil(len(sound) / RATE / _ROW))
-        numbers = np.full((count, heard[0].shape[1]), _ALMOST_NEVER, np.float32)
+        numbers = np.full((count, heard[0].shape[1]), ALMOST_NEVER, np.float32)
         numbers[:, -1] = 0.0  # "nothing" is its last symbol
         edge = int(_EDGE / _ROW)
         for n, (start, window) in enumerate(zip(starts, heard, strict=True)):
@@ -124,7 +123,7 @@ def _columns(symbols: dict[str, int], own: list[str]) -> list[int | None]:
 
 
 def _with_columns(numbers: Numbers, columns: list[int | None]) -> Numbers:
-    found = np.full((len(numbers), len(columns)), _ALMOST_NEVER, np.float32)
+    found = np.full((len(numbers), len(columns)), ALMOST_NEVER, np.float32)
     for at, column in enumerate(columns):
         if column is not None:
             found[:, at] = numbers[:, column]

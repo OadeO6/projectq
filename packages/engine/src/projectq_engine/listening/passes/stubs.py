@@ -4,12 +4,13 @@ The search puts a word where its last letters are. Of a sung word a few hundredt
 rest of its sound is explained by nothing, or a stub stands in a pause where nothing sounds at all.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from projectq_engine.listening.likelihood.spots import spotted
+from projectq_engine.listening.passes.overlaps import SHORTEST
 from projectq_engine.listening.passes.recording import BREATH, UNIT_PAUSE, Recording
 from projectq_engine.listening.sound.flow import Interval
-from projectq_engine.listening.words import LAST_LETTER, Word, in_time, times
+from projectq_engine.listening.words import LAST_LETTER, Passage, Word, in_time, times
 from projectq_engine.listening.writing import rows
 
 _FEWEST_LETTERS = 4
@@ -61,6 +62,17 @@ def _is_no_word(n: int, recited: Sequence[Word], recording: Recording) -> bool:
     goes_on = before is not None and before.number == word.number - 1 and word.start - before.end <= _NEXT_TO
     leads = after is not None and after.number == word.number + 1 and after.start - word.end <= _NEXT_TO
     return not (goes_on or leads) or bool(after and same_follows and after.start - word.end < _BEFORE_ITSELF)
+
+
+def without_lone_stubs(passages: Iterable[Passage], recording: Recording) -> list[Passage]:
+    """At the end of a round, a stub that is a passage by itself is not shown."""
+    return [
+        passage
+        for passage in passages
+        if passage.formula
+        or len(passage.words) > 1
+        or not (passage.words[0].length < SHORTEST or _is_stub(passage.words[0], recording))
+    ]
 
 
 # Its sound is after it

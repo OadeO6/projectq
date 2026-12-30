@@ -1,6 +1,6 @@
 """One copy of a recording as the main model heard it, and the words it finds when it looks for given verses."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 import numpy as np
 
@@ -10,10 +10,11 @@ from projectq_engine.listening.decoding.search import network, search
 from projectq_engine.listening.decoding.stretches import passages, with_edges
 from projectq_engine.listening.likelihood.aligned import aligned
 from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.texts import Texts
 from projectq_engine.listening.words import Passage, Word
-from projectq_engine.listening.writing import NOTHING, ROW, Writing, read
+from projectq_engine.listening.writing import ROW, Writing, read, silence
 from projectq_engine.quran import Quran, Verse
 
 PAUSE = 0.45
@@ -26,7 +27,6 @@ _AROUND = 10
 _FURTHER = 0.4
 """Seconds. If a formula ends so much earlier than the word it is written in, the rest is not its own."""
 _ALIGNED_AROUND = 12
-_ALMOST_NEVER = -30.0
 
 
 class Tables:
@@ -41,8 +41,9 @@ class Tables:
 
 
 class Heard:
-    def __init__(self, tables: Tables, numbers: Numbers, flow: Flow) -> None:
-        self.numbers, self.flow = numbers, flow
+    def __init__(self, tables: Tables, sound: Samples, numbers: Numbers, flow: Flow) -> None:
+        """numbers: what the main model hears in the sound."""
+        self.sound, self.numbers, self.flow = sound, numbers, flow
         self.text = read(numbers, tables.writing)
         """What the model wrote by itself."""
         self._tables = tables
@@ -51,9 +52,9 @@ class Heard:
         self.beside_formulas = self._without_formulas()
         """The numbers with nothing in them where a formula is said, so that no verse is found there."""
 
-    def verses(self) -> list[Verse]:
-        """Those that this could be."""
-        return self._tables.candidates.of(self.text, self._consonants, self._formulas)
+    def verses(self, named: Collection[Verse] = ()) -> list[Verse]:
+        """Those that this could be. named: others that it could be too."""
+        return self._tables.candidates.of(self.text, self._consonants, self._formulas, named)
 
     def words(self, verses: Sequence[Verse]) -> list[Passage]:
         """What was recited, if it was of these verses, in the order of time."""
@@ -89,8 +90,7 @@ class Heard:
                 first = own_first - _AROUND
             if (end - own_end - _AROUND) * ROW > _FURTHER:
                 end = own_end + _AROUND
-            numbers[first:end] = _ALMOST_NEVER
-            numbers[first:end, NOTHING] = 0.0
+            silence(numbers, slice(first, end))
         return numbers
 
     def _paused_between(self, start: float, end: float) -> bool:

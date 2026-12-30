@@ -39,6 +39,7 @@ class Kept:
         work, key = results.parent / "tree/work", about["key"]
         self._of_second = work / "ear2p" / f"{key}.npy"
         self._units, self._parts = (_kept(work / kind / f"{key}.json") for kind in ("whisper_u1", "whisper_regions"))
+        self._stretches = _kept(work / "whisper_verses" / f"{key}.json")
         self._likely = _kept(work / "whisper_scores" / f"{key}.json")
 
     def main(self) -> Numbers:
@@ -58,8 +59,10 @@ class Kept:
 
     def read(self, start: float, end: float, ways: int) -> str:
         texts, key = (self._units, _unit(start, end)) if ways == 1 else (self._parts, f"{start:.2f}-{end:.2f}")
+        if ways == 1 and key not in texts:  # of what no word explains
+            texts, key = self._stretches, f"{start + 0.5:.2f}-{end - 0.5:.2f}"
         if key not in texts:
-            raise NotKept(f"the reference never read {key} s with {ways} ways")
+            raise NotKept(f"the reference never read {start:.2f}-{end:.2f} s with {ways} ways")
         return str(texts[key])
 
     def read_whole(self, start: float, end: float, ways: int) -> tuple[str, str]:

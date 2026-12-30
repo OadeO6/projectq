@@ -115,8 +115,9 @@ class Voice:
         return self._sound([0] * round(seconds / ROW))
 
     def pause(self, seconds: float) -> "Voice":
+        first = len(self.loud)
         self._sound([0] * round(seconds / ROW))
-        self.loud[-round(seconds / ROW) :] = [False] * round(seconds / ROW)
+        self.loud[first:] = [False] * (len(self.loud) - first)
         return self
 
     def _sound(self, symbols: list[int], clear: float = 0.95) -> "Voice":
@@ -145,7 +146,7 @@ class Voice:
 
     @property
     def heard(self) -> Heard:
-        return Heard(self.tables, self.numbers, self.flow)
+        return Heard(self.tables, self.sound, self.numbers, self.flow)
 
     @property
     def flow(self) -> Flow:
@@ -246,3 +247,21 @@ def at_the_times_of(words: Sequence[Word], said: Sequence[Word], within: float =
     return [w.number for w in words] == [s.number for s in said] and all(
         abs(w.start - s.start) <= within and abs(w.end - s.end) <= within for w, s in zip(words, said, strict=True)
     )
+
+
+# Words that are only written down
+
+Said = tuple[tuple[int, int, int], float, float]
+"""A word of the Quran by its place, and when it is said."""
+
+
+def as_said(tables: Tables, said: Iterable[Said]) -> list[Word]:
+    return [Word(tables.quran.start[place[:2]] + place[2] - 1, start, end) for place, start, end in said]
+
+
+def here(n: int, start: float, end: float) -> Said:
+    return (36, 12, n), start, end
+
+
+def there(n: int, start: float, end: float) -> Said:
+    return (2, 254, n), start, end

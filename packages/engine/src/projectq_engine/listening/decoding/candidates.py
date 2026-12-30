@@ -1,7 +1,7 @@
 """Which verses could be recited. Only words of these can be found by the search, so it is better to name too many."""
 
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 
 import numpy as np
 
@@ -40,7 +40,7 @@ _BEST_PLACES = 24
 
 class Candidates:
     def __init__(self, quran: Quran, writing: Writing, retrieval: Retrieval) -> None:
-        self._quran, self._writing, self._retrieval = quran, writing, retrieval
+        self._quran, self._writing, self.retrieval = quran, writing, retrieval
         self._at = {verse: n for n, verse in enumerate(quran.verses)}
         self._word = np.repeat(np.arange(quran.count), [len(writing.letters(n)) for n in range(quran.count)])
         """For each letter of the Quran, the number of its word."""
@@ -50,45 +50,56 @@ class Candidates:
             places[letters[at : at + _SEED].tobytes()].append(at)
         self._places = {seed: at for seed, at in places.items() if len(at) <= _TOO_COMMON}
 
-    def of(self, text: Sequence[Written], consonants: Consonants, formulas: Sequence[Formula]) -> list[Verse]:
-        """The verses that this text could be from, in the order of the Quran."""
-        found = self._voted(self._retrieval.windows(consonants.letters, 8))
+    def of(
+        self,
+        text: Sequence[Written],
+        consonants: Consonants,
+        formulas: Sequence[Formula],
+        named: Collection[Verse] = (),
+    ) -> list[Verse]:
+        """The verses that this text could be from, in the order of the Quran. named: others that it could be from."""
+        found = self.by_consonants(consonants, formulas)
+        is_that_verse = _SEEKS_REFUGE in found
+        verses = self.with_neighbours(found | self._by_letters(text) | {*named})
+        if is_that_verse:
+            verses = sorted([*verses, _SEEKS_REFUGE], key=self._at.__getitem__)
+        return verses
+
+    def by_consonants(self, consonants: Consonants, formulas: Sequence[Formula], most: int = _MOST) -> set[Verse]:
+        """The same without their neighbours. most: how many are taken by their votes."""
+        found = self._voted(self.retrieval.windows(consonants.letters, 8), most)
         words_of_that_verse = 0
-        for passage in self._retrieval.passages(consonants, formulas):
+        for passage in self.retrieval.passages(consonants, formulas):
             if passage.formula:
                 continue
             first, last = self._quran.verse(passage.first), self._quran.verse(passage.last)
             found |= {first, last}
             if first == last == _SEEKS_REFUGE:
                 words_of_that_verse = max(words_of_that_verse, passage.last - passage.first + 1)
-        is_that_verse = words_of_that_verse >= _REALLY_THAT_VERSE
-        if not is_that_verse:
+        if words_of_that_verse < _REALLY_THAT_VERSE:
             found.discard(_SEEKS_REFUGE)
-        verses = self.with_neighbours(found | self._by_letters(text))
-        if is_that_verse:
-            verses = sorted([*verses, _SEEKS_REFUGE], key=self._at.__getitem__)
-        return verses
+        return found
 
     def with_neighbours(self, verses: Iterable[Verse]) -> list[Verse]:
         near = {n + step for n in map(self._at.__getitem__, verses) for step in range(-_NEIGHBOURS, _NEIGHBOURS + 1)}
         all_verses = self._quran.verses
         return [all_verses[n] for n in sorted(near) if 0 <= n < len(all_verses) and all_verses[n] != _SEEKS_REFUGE]
 
-    def _voted(self, windows: Sequence[Window]) -> set[Verse]:
+    def _voted(self, windows: Sequence[Window], most: int) -> set[Verse]:
         votes: Counter[Verse] = Counter()
         parts: defaultdict[int, Counter[Verse]] = defaultdict(Counter)
         for window in windows:
             for offset, count in window.offsets:
-                verse = self._quran.verse(self._retrieval.word_in_the_middle(window, offset))
+                verse = self._quran.verse(self.retrieval.word_in_the_middle(window, offset))
                 votes[verse] += count
                 for part in range(max(0, (window.first - _PART) // _PART_STEP + 1), window.first // _PART_STEP + 1):
                     parts[part][verse] += count
         if not votes:
             return set()
         enough = max(_LEAST_VOTES, _NEARLY_BEST * max(votes.values()))
-        found = {verse for verse, count in votes.most_common(_MOST) if count >= _LEAST_VOTES}
+        found = {verse for verse, count in votes.most_common(most) if count >= _LEAST_VOTES}
         found |= {verse for verse, count in votes.most_common(_MOST_OF_THOSE) if count >= enough}
-        if sum(count >= _LEAST_VOTES for count in votes.values()) > _MOST:
+        if most >= _MOST and sum(count >= _LEAST_VOTES for count in votes.values()) > _MOST:
             for part_votes in parts.values():
                 enough = max(_LEAST_VOTES, _HALF * max(part_votes.values()))
                 found |= {verse for verse, count in part_votes.most_common(_MOST_OF_PART) if count >= enough}

@@ -144,6 +144,8 @@ def listening(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def recited(sound: Any, numbers: Any, asked: Any, tables: Any, failures: Any, watch: Any) -> list[Word]:
         words = [Word(len(asked.of_copy(2 * sound)), 0, float(asked.second()[0, 0]))]
+        watch("first_words", [])  # of a first round, of which nothing is kept
+        watch("without_leaps", [])
         watch("first_words", words)
         words += [Word(len(asked.read(0.1, 0.2, 5)), 1, 2, READ), Word(len(asked.read_by_second(0, 9)), 3, 4, UNITS)]
         watch("with_edges_complete", words)
@@ -220,9 +222,13 @@ def test_the_kept_numbers_must_fit_the_sound(listening: None, reference: Path) -
 def test_what_was_read_is_found_by_the_names_that_the_reference_gave_it(reference: Path) -> None:
     units = {"0.50-1.25": "a unit", "fc:0.50-1.25": "by the second"}
     (reference.parent / "tree/work/whisper_u1/key.json").write_text(json.dumps(units))
+    (reference.parent / "tree/work/whisper_verses").mkdir()
+    stretches = reference.parent / "tree/work/whisper_verses/key.json"
+    stretches.write_text(json.dumps({"4.02-9.40": "a stretch"}))
     kept = Kept(reference, "a", np.zeros(16000, np.float32), None)
     assert kept.read(0.1, 0.2, 5) == "read" and kept.read(0.5 - 0.3, 1.25 + 0.3, 1) == "a unit"
     assert kept.read_by_second(0.5 - 0.3, 1.25 + 0.3) == "by the second"
+    assert kept.read(4.02 - 0.5, 9.4 + 0.5, 1) == "a stretch"
     with pytest.raises(NotKept, match="never read 0.10-0.30 s with 5 ways"):
         kept.read(0.1, 0.3, 5)
 

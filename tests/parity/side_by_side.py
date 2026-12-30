@@ -11,8 +11,8 @@
                  up: its state in every row. The recordings of --only, or else all of the fast set
     passes       such words, real numbers, and made-up answers of the models that write words, through each pass
     rounds       whole recordings from what the reference kept, up to the first words and then through each pass, for
-                 what `steps` cannot compare: engine1-fork may have listened twice and kept the second round only. All
-                 that is measured of the sound is compared too, and the samples of a clearer copy. The recordings of
+                 what `steps` cannot compare: where engine1-fork listened twice it kept the second round only. All that
+                 is measured of the sound is compared too, and the samples of a clearer copy. The recordings of
                  --only, or else those 21 of the fast set and two more with a clearer copy
 
 Each pass of both engines gets the words that engine1-fork's pass before it left. So one that differs says nothing about
@@ -46,7 +46,7 @@ import numpy as np
 from projectq_engine import prepare
 from projectq_engine.listening.decoding.again import Understood, added
 from projectq_engine.listening.decoding.compared import Comparison
-from projectq_engine.listening.decoding.first import first_words
+from projectq_engine.listening.decoding.first import FirstWords
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.decoding.labels import place_phrases, place_verses, place_words
 from projectq_engine.listening.decoding.prior import likely_verses
@@ -58,14 +58,14 @@ from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import Evidence
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.passes.order import PASSES
+from projectq_engine.listening.passes.order import FIRST, LAST
 from projectq_engine.listening.passes.recording import Recording as PassesRecording
 from projectq_engine.listening.recited import seed_of
 from projectq_engine.listening.sound import Samples, read
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured, measured
 from projectq_engine.listening.spelling import everyday
-from projectq_engine.listening.words import Passage, Word, in_time
+from projectq_engine.listening.words import Given, Passage, Word, in_time
 from projectq_engine.listening.writing import ROW, Writing, spelled
 from projectq_engine.quran import Quran, Verse
 
@@ -349,7 +349,7 @@ def search(b: Beside, name: str) -> None:
     """Among the verses that the package would look among. How these are found is for `readings` and `rounds`."""
     numbers: Numbers = np.load(b.reference / "results" / name / MAIN_NUMBERS)
     their_flow, our_flow = b.flows(len(numbers) * ROW)
-    heard = Heard(b.tables, numbers, our_flow)
+    heard = Heard(b.tables, np.zeros(0, np.float32), numbers, our_flow)
     verses, analysis = heard.verses(), b.frozen.analysis2
     theirs = b.frozen.qdecode4.decode(
         b.frozen.qdecode2.Sub(verses), heard.beside_formulas, analysis.pause_mask(their_flow, len(numbers))
@@ -368,12 +368,29 @@ def search(b: Beside, name: str) -> None:
 _FINDERS = {theirs: ours for ours, theirs in FOUND_BY.items()}
 
 
+def _as_ours(theirs: Theirs) -> list[Word]:
+    """With what the words that whole units added took from others (`Given`), and whether a breath is inside a word."""
+    given = {r["tag"]: Given(tuple(r["old"]), tuple(r["new"])) for w in theirs for r in w.get("u_rec", [])}
+    return [
+        Word(
+            int(w["g"]),
+            float(w["start"]),
+            float(w["end"]),
+            _FINDERS.get(str(w.get("src", "q")), str(w.get("src", "q"))),
+            given.get(w.get("u_tag")),
+            tuple(given[r["tag"]] for r in w.get("u_rec", [])),
+            bool(w.get("span_ok")),
+        )
+        for w in theirs
+    ]
+
+
 def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
-    ours_by_name = {STEPS[one.__name__]: one for one in PASSES}
+    ours_by_name = {STEPS[one.__name__]: one for one in [*FIRST, *LAST]}
     theirs = first.words
     for name, their_pass in THEIR_PASSES.items():
         before = words_of(theirs)
-        given = [Word(n, start, end, _FINDERS.get(by, by)) for n, start, end, by in before]
+        given = _as_ours(theirs)
         try:
             numbers = np.asarray(first.analysis["lpq"])
             theirs = their_pass(b.frozen.repair, first.analysis, numbers, theirs, first.key)
@@ -490,17 +507,24 @@ def rounds(b: Beside, recording: Recording) -> None:
     found = measured(sound)
     measures = _sums([found.level, found.pitch, found.steadiness])
     b.tally.hold("what is measured of the sound", _sums(features[k] for k in ("db", "f0", "per")), measures, [], name)
-    heard = Heard(b.tables, numbers, Flow(found))
+    heard = Heard(b.tables, sound, numbers, Flow(found))
     failures = Failures()
     asked.copies = []
-    words = first_words(sound, heard, asked, b.tables, failures)
+    ours_first = FirstWords(heard, asked, b.tables, failures).found()
+    words = ours_first.words
     if failures.of:
         raise RuntimeError(f"failed: {failures.of}")
     theirs, ours = _rounded(words_of(first.words)), traced(words)
     b.tally.hold("the first words", theirs, ours if apart(theirs, ours) else theirs, [], name)
     b.tally.hold("the samples of a clearer copy", _sums(models.copies), _sums(asked.copies), [], name)
     b.tally.hold("what chance begins with", zlib.crc32(key.encode()), seed_of(sound), None, name)
-    _through_passes(b, first, models, PassesRecording(b.tables, heard, asked, words, seed_of(sound)), name)
+    _through_passes(
+        b,
+        first,
+        models,
+        PassesRecording(b.tables, heard, asked, words, seed_of(sound), ours_first.of_one, ours_first.is_hard),
+        name,
+    )
 
 
 def _rounded(words: Iterable[Traced]) -> list[Traced]:

@@ -165,7 +165,7 @@ Seen, and kept as it is:
 |---|---|---|
 | `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | no difference in 5,000 cases, each of the six rules with 306 to 3,931 of them to change (12-28) |
 | `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | no difference in 1,427 to 1,440 cases for each of the four, 226 to 1,186 of them changed (12-28) |
-| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29). Changed by it were D 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The eleven after them: below |
+| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. GB, FR and F2: not run yet (it needs 1.3 GB) |
 | `rounds` | whole recordings from what the reference kept, up to the first words and through each pass: for the 21 recordings with a second round and all with a clearer copy. Also the samples of the copy, and all that is measured of the sound | not run yet in this form. Its forerunner was ended in the eleventh of 23 recordings, because the server was short of memory: in the ten before it the first words and the measures of the sound were the same, and the copy in two of four (below) |
 
 `readings` ran on a tree with changes that were not committed yet, `words` on build 2f50962.
@@ -183,9 +183,9 @@ Otherwise than in engine1-fork, on purpose:
 
 **What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, 23 s) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model.
 
-### The passes, as they are now [the first ten compared 2026-12-29]
+### The passes, as they are now [the first round compared 2026-12-30]
 
-`listening/passes`; `order.py` says which there are and in which order they run. Twenty-one of about 35 so far, each with one kind of mistake to look for. The last column is of engine1-fork, over the whole fast set:
+`listening/passes`; `order.py` says which there are and in which order they run. Each has one kind of mistake to look for. The first twenty-one run once for each round of listening, and the others once at the end. The last column is of engine1-fork, over the whole fast set:
 
 | Pass | In engine1-fork | What it is for | Recordings it changes |
 |---|---|---|---|
@@ -210,29 +210,32 @@ Otherwise than in engine1-fork, on purpose:
 | `with_own_sound` | T | a word that was left hardly any time | 51 |
 | `without_overlaps` | N | two words over one sound | 6 |
 | `at_likely_places` | NP | a phrase that sounds the same in several places of the Quran | 3 |
+| `with_time_given_back` | GB | the time that a new word took from the one beside it, when the new one is gone again | 2 |
+| `without_unproven_fragments` | FR | a few words of a verse that stand alone and are not heard | 5 |
+| `without_words_in_formulas` | F2 | words in the sound of the basmala or the isti'adha; and phrases once more, by the words that follow them now | 2 |
 
 What they share is written once: `recording.py` (what is known of the recording and what several passes ask of its words), `runs.py` (which words, one after the other, stand in a stretch), `readings.py` (what the two models that write words made of a part, each part read once), `texts.py` (a written text among the words of the Quran), `likelihood/spots.py` and `likelihood/fit.py` (how well letters fit a stretch), `likelihood/leaping.py` (which of some words a stretch holds, when words may be left out), `judged.py` (how likely the reading model finds given words beside known ones).
 
-After these, the first round of engine1-fork is over: it holds the words to the pauses (`clamp`, our `outside_pauses`), but only to see how much sound is left without a word, and so whether to listen a second time. The passes after them get the words as `at_likely_places` left them. So the clamp is no pass here, and comes with the second round. `with_whole_units` notes what time it takes from the word beside a new one (`Given`), because the first pass of the next slice gives it back when the new word is gone.
+**The second round** (`recited.py`, `named.py`). When the first round is over, its words are held to the pauses, and what is left of the sound without a word is looked at. Of each stretch of 2 s or more in which the main model hears letters, the reading model writes the text. If that is a verse, or a few that resemble it, and one of them was not among those that the words were looked for, the whole recording is searched again with these added, and all passes run again on what comes out. Only the last round counts. What was learned of the recording stays: the surah, whether it is talk, the clearer copy, and what the models wrote of its parts. In the fast set 21 recordings were looked at like that. The passes at the end get the words as `at_likely_places` left them, not held to the pauses (engine1-fork's `clamp`, our `outside_pauses`): that is done again after them.
 
-**How they are compared.** `steps` follows each of them in `passes.json` over the 149 recordings without a second round. `run_package --kept REFERENCE` puts what the models said for the reference in the place of the models, so it needs none of them but in one case: what the second model reads for a doubt (LF, and E from three missing words on) was never kept. With `--without-models` such a recording counts as failed, and does not ask. `side_by_side.py passes` and `rounds` give each pass of both engines the words that engine1-fork's pass before it left.
+`with_whole_units` notes what time it takes from the word beside a new one (`Given`), and `with_time_given_back` needs it.
 
-**What the first comparison gave** (2026-12-29, build 9ea03da, engine1-fork's numbers and texts in the place of the models):
+**How they are compared.** `steps` follows each of them in `passes.json`. Where there was a second round, both engines keep the steps of that one only. A time of the reference may be ours rounded up or down: numpy rounds 217.295 up, and Python rounds it down. `run_package --kept REFERENCE` puts what the models said for the reference in the place of the models, so it needs none of them but in one case: what the second model reads for a doubt (LF, and E from three missing words on) was never kept. With `--without-models` such a recording counts as failed, and does not ask. `side_by_side.py passes` and `rounds` give each pass of both engines the words that engine1-fork's pass before it left.
+
+**The first twenty-one, over the fast set** (2026-12-30, build dceee32, which had no second round yet; engine1-fork's numbers and texts in the place of the models):
 
 | Of the 174 recordings | |
 |---|---|
-| 143 | the same words, with the same times to 0.01 s and found by the same pass, after each of the ten passes. They are 143 of the 149 without a second round, 194 minutes of sound |
+| 147 | the same words, with the same times and found by the same pass, after each of the twenty-one. They are 147 of the 149 without a second round. In one of them, `dev__montage_dev_01__hard_combo`, a time was rounded otherwise (above) |
+| 2 | need a reading that was not kept, and wait for a run with the models: `v3_letters_1`, `ho2__muqattaat2_01`. They are the two that LF changes, so `without_lone_fatiha` has not been compared where it does something |
 | 4 | refused, with the same codes |
-| 15 | with a second round, and the same all the same, after each pass |
-| 4 | not comparable: `clip-cut-out`, `fresh__quote_hold_01`, `prayer-baqarah-yasin`, `witr-muawwidhat`. The first words differ already, because engine1-fork kept those of its second round. `side_by_side.py rounds` is for them |
-| 7 | need a reading of the second model that was not kept: `video-newr4f5d`, `luhaidan-qiyamah`, `ho2__muqattaat2_01`, `v3_letters_1`, `t__x_diban-sad_0`, `sectionpause_1`, `fatir-b4` |
-| 1 | ended for its memory: `luhaidan-fatir`, 18 minutes, held 1.8 GB without any model, and 1.6 were allowed |
+| 21 | with a second round: of 19 the sound and the clearer copy are the same, and the words are not compared yet; `fatir-b4` waits for the second model, and `luhaidan-fatir` has not been run |
 
-In the 143, D changed 2 recordings, B 57, W 34, U 47, S 6, O 3, R 10, G 5 and E 17. LF changed none: its two recordings are among the seven. So `without_lone_fatiha` has not been compared where it does something.
+And with the models themselves, asked again about the very parts that the passes ask about (`heard_again`): the second model and the reading model wrote and judged the same for `video-c9fa606b`, `video-5000a54a`, `video-newr4f5d`, `ho2__s_ghamadi_062__mp3_24k` and `t__x_diban-sad_0`, 92 answers of all kinds, none of them different.
 
-**Which ways occur in the fast set**, by engine1-fork's own diagnostics, so that it is known what a comparison over it says: D 3; B 154; W by the main model's times 46, spread over the sound 25, with the word before 2, named from anywhere 8; U 104; S 8; O 3; R 13; G 40; LF 2; E beyond the end 3, beyond the beginning 2, between two passages heard 29, spread 43. The rare ones are for `side_by_side.py passes`.
+**The three after the second round** are written and tested, and not compared over the fast set yet.
 
-**Less to go by** [from the reference, 688 recordings]. Four passes that are still to come changed one recording each:
+**Less to go by** [from the reference, 688 recordings]. Four passes changed one recording each:
 
 | Pass | The recording | What it did |
 |---|---|---|
@@ -300,7 +303,7 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 16 | D takes the words of a wrong passage out by number and time. If a word that it puts in has the same number and begins in the same thousandth of a second, it goes too | the passage's own words | read in the code; no recording is known |
 | 17 | What D put in is forgotten by the next pass, and counts as heard by the search | it is remembered | read in the code. Later passes doubt a word by what found it |
 | 18 | A word that is cut at the edge of a stretch gets at least 0.06 s: in B and E from the edge on, in G and W from where it was heard, up to 0.02 s earlier | from the edge on | read in the code; it is seen only by who compares both |
-| 19 | The search keeps up to 3,000 ways for each row of a recording until it has reached the end: 24 kB a row | it keeps what all ways that are still followed have in common once, and gives the rest back as it goes. To be tried; the words must not change | memory. In `prayer-baqarah-yasin` (12.5 minutes) it was full: 861 MB, of 1,459 MB at the peak without any model (measured 12-29); an hour can take 4 GB for that moment. It decides how many engines fit on a server |
+| 19 | The search keeps up to 3,000 ways for each row of a recording until it has reached the end: 24 kB a row | **done 2026-12-29:** it keeps what all ways that are still followed have in common once, and gives the rest back as it goes | memory. In `prayer-baqarah-yasin` (12.5 minutes) it was full: 861 MB, of 1,459 MB at the peak without any model (measured 12-29); an hour can take 4 GB for that moment. It decides how many engines fit on a server. The most likely way is the same, row by row, in the 168 recordings of the fast set that have one (`side_by_side.py search`: all but `luhaidan-fatir`, 0 differ). What it holds now has not been measured |
 | 20 | C takes out the words that begin in the sound of a formula that it finds. It means to spare those of a recitation, but compares copies of them, so it spares none: when the basmala follows the end of a surah in one breath, the last words of that surah go | they stay | read in the code. No recording is known |
 | 21 | H judges the new words at an edge together: how much likelier the sound becomes is divided by all their letters. Two long words that were said carry a third one that was not | each word pays for itself | made up: 36:12:10 is added after 8 and 9 where the voice stops after 9 |
 | 22 | C and F spell the two formulas with the alef of the text (`ٱ`), which the main model hardly ever writes: it writes `ا`. So their letters fit less well than they could, and the second word of a basmala begins a letter too early | the letters that the model writes, as in the search | found by `side_by_side.py passes` (seed 31): `ho2__muqattaat2_03__hard_combo`, 147.46 s and not 147.52 s |
@@ -312,7 +315,7 @@ Rows 1 and 2 come with the move, before the first comparison. The reference has 
 - **The words stay the same.** Nothing in `listen` looks at how much memory is free. It is slower, because what was moved out is read back from the disk.
 - **If there is no room to read it back, the system kills the engine.** The worker takes that for trouble of the machine (`engine_failed`), which is right, and the recording is tried again after a new start of the engine. After three such tries the job fails, though nothing is wrong with the recording. engine1-fork refuses before it listens, and the worker then waits up to 10 minutes for room (`engine1/link.py`, `ROOM`). Ours refuses nothing, so with engine1-fork that wait goes too.
 
-So it needs two things, and both belong to the node, which knows what its engine holds. The engine itself stays without a check. (1) Where a node has a server or a container of its own, its engine is never moved out: the container gets no swap, and its limit has room for the models and for the longest recording that is accepted. (2) Elsewhere, as on this server, the node asks before it hands over a recording: is as much free as was moved out of its engine and as this recording adds? If not, it waits as it does now. What a recording adds is more than engine1-fork counts (25 MB for each minute): the search alone holds up to 69 MB for each minute while it runs (row 19), which is 4 GB for the hour that is accepted now (`PROCESSING_LONGEST`). To be done before our engine takes engine1-fork's place (`plans/later.md`).
+So it needs two things, and both belong to the node, which knows what its engine holds. The engine itself stays without a check. (1) Where a node has a server or a container of its own, its engine is never moved out: the container gets no swap, and its limit has room for the models and for the longest recording that is accepted. (2) Elsewhere, as on this server, the node asks before it hands over a recording: is as much free as was moved out of its engine and as this recording adds? If not, it waits as it does now. What a recording adds is more than engine1-fork counts (25 MB for each minute): before it was changed (row 19), the search alone held up to 69 MB for each minute while it ran, 4 GB for the hour that is accepted now (`PROCESSING_LONGEST`). It is to be measured again. To be done before our engine takes engine1-fork's place (`plans/later.md`).
 
 ## What stays behind
 

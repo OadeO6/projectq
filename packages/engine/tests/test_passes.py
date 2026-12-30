@@ -8,7 +8,6 @@ from projectq_engine.failure import trouble as no_model
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.passes import order
 from projectq_engine.listening.passes.alone import with_joined_words_split, with_words_alone
 from projectq_engine.listening.passes.edges import with_edges_complete
 from projectq_engine.listening.passes.gaps import with_words_in_gaps
@@ -681,9 +680,7 @@ def test_words_that_the_main_model_contradicts_are_not_filled_in(tables: Tables)
 # All of them
 
 
-def test_a_pass_that_fails_leaves_the_words_as_they_were(
-    tables: Tables, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_a_pass_that_fails_leaves_the_words_as_they_were(tables: Tables, caplog: pytest.LogCaptureFixture) -> None:
     def fails(words: list[Word], recording: Recording) -> list[Word]:
         words[0].end = 99
         words.clear()
@@ -692,29 +689,25 @@ def test_a_pass_that_fails_leaves_the_words_as_they_were(
     def adds(words: list[Word], recording: Recording) -> list[Word]:
         return [*words, Word(7, 50, 51)]
 
-    monkeypatch.setattr(order, "PASSES", [fails, adds])
     voice, failures, seen = Voice(tables).verse(36, 12), Failures(), []
     recording = Recording(tables, voice.heard, Answers(voice), voice.said, seed=1)
     words = [replace(word) for word in voice.said]
-    found = corrected(words, recording, failures, lambda step, words: seen.append((step, len(words))))
+    found = corrected([fails, adds], words, recording, failures, lambda step, words: seen.append((step, len(words))))
     assert at_the_times_of(found[:-1], voice.said, 0) and found[-1].number == 7
     assert failures.of == ["fails"] and "ValueError: no" in caplog.text
     assert seen == [("fails", len(voice.said)), ("adds", len(voice.said) + 1)]
 
 
 @pytest.mark.parametrize("trouble", [MemoryError(), OSError(), no_model("no memory")], ids=repr)
-def test_trouble_of_the_machine_is_no_failure_of_a_pass(
-    tables: Tables, monkeypatch: pytest.MonkeyPatch, trouble: Exception
-) -> None:
+def test_trouble_of_the_machine_is_no_failure_of_a_pass(tables: Tables, trouble: Exception) -> None:
     """Another try may give the right words."""
 
     def fails(words: list[Word], recording: Recording) -> list[Word]:
         raise trouble
 
-    monkeypatch.setattr(order, "PASSES", [fails])
     voice = Voice(tables).verse(36, 12)
     with pytest.raises(type(trouble)):
-        corrected([], Recording(tables, voice.heard, Answers(voice), [], seed=1), Failures())
+        corrected([fails], [], Recording(tables, voice.heard, Answers(voice), [], seed=1), Failures())
 
 
 def test_a_recitation_with_a_repetition_and_a_sung_clause_is_found_whole(

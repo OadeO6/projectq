@@ -36,8 +36,14 @@ class Consonants:
 
 
 def consonants(text: Sequence[Written]) -> Consonants:
-    found = [(letter, n, word.signs[at][1:]) for n, word in enumerate(text) for letter, at in skeleton_at(word.text)]
-    return Consonants("".join(f[0] for f in found), np.array([f[1] for f in found], np.int64), [f[2] for f in found])
+    rows = [word.signs[at][1:] for word in text for _, at in skeleton_at(word.text)]
+    return replace(consonants_of([word.text for word in text]), rows=rows)
+
+
+def consonants_of(words: Sequence[str]) -> Consonants:
+    """The same for words that another model wrote: it says nothing of their rows."""
+    found = [(letter, n) for n, word in enumerate(words) for letter in skeleton(word)]
+    return Consonants("".join(letter for letter, _ in found), np.array([n for _, n in found], np.int64), [])
 
 
 @dataclass(frozen=True)

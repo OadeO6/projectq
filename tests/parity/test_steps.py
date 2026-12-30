@@ -32,9 +32,7 @@ def reference(
     folder = root / "reference" / name
     folder.mkdir(parents=True)
     said = {"error": {"code": error}} if error else {}
-    (folder / "result.json").write_text(
-        json.dumps({"json": said, "about": {} if error else {"sound": "ab", "key": f"key of {name}"}})
-    )
+    (folder / "result.json").write_text(json.dumps({"json": said, "about": {} if error else {"sound": "ab"}}))
     (folder / "passes.json").write_text(json.dumps({"diag": None if error else [], "trace": None if error else trace}))
     if numbers is not None and not error:
         np.save(folder / "logprobs-main.npy", numbers)
@@ -238,49 +236,12 @@ def test_a_copy_that_only_the_new_engine_made_is_seen_without_the_words_of_the_r
     assert on_one(tmp_path).parts_at == "the end, where the new engine has clearer copy"
 
 
-@pytest.mark.parametrize(
-    ("theirs", "ours", "parts"),
-    [
-        (NUMBERS, None, ""),  # it may have been made for the second round
-        (NUMBERS, NUMBERS, ""),
-        (NUMBERS, NUMBERS + np.float32(1), "clearer copy: 4 of 4 rows differ"),
-        (None, NUMBERS, "the end, where the new engine has clearer copy"),
-    ],
-)
-def test_the_copy_of_a_recording_with_two_rounds(tmp_path: Path, theirs: Any, ours: Any, parts: str) -> None:
-    reference(tmp_path, of_copy=theirs)
-    package(tmp_path, TRACE[:1], of_copy=ours)
-    (tmp_path / "tree/work/whisper_verses").mkdir(parents=True)
-    (tmp_path / f"tree/work/whisper_verses/key of {NAME}.json").write_text("{}")
-    found = on_one(tmp_path)
-    assert found.parts_at.startswith(parts) and bool(found.parts_at) is bool(parts)
-    assert any("may have made for that round only" in why for why in found.not_compared) is (ours is None)
-
-
 def test_a_result_that_does_not_say_whether_there_was_a_copy_is_refused(tmp_path: Path) -> None:
     reference(tmp_path)
     result = package(tmp_path, TRACE[:1]) / NAME / "result.json"
     result.write_text(json.dumps({k: v for k, v in json.loads(result.read_text()).items() if k != "copy"}))
     with pytest.raises(ValueError, match="does not say whether a clearer copy was made"):
         followed(tmp_path)
-
-
-@pytest.mark.parametrize("finished", [False, True])
-def test_a_second_round_is_compared_only_with_an_engine_that_has_it(tmp_path: Path, finished: bool) -> None:
-    """The reference kept nothing of the first round then: even the same words would be no agreement."""
-    for name in (NAME, "b"):
-        reference(tmp_path, name=name)
-        package(tmp_path, changed(0, WORDS[:1])[:1], name=name, recognition=HEARD if finished else None)
-    (tmp_path / "tree/work/whisper_verses").mkdir(parents=True)
-    (tmp_path / f"tree/work/whisper_verses/key of {NAME}.json").write_text("{}")
-    found = followed(tmp_path, NAME, "b").found
-    assert found["b"].parts_at.startswith("decode: 1 words gone")
-    if finished:
-        assert found[NAME].parts_at.startswith("decode: 1 words gone")
-    else:
-        assert found[NAME].until == "main model" and len(found[NAME].not_compared) == 1
-        assert "of a second round" in found[NAME].not_compared[0]
-        assert "(1 up to main model)" in followed(tmp_path, NAME, "b").answer
 
 
 def test_a_refused_file_has_no_way_beyond_that(tmp_path: Path) -> None:

@@ -132,6 +132,14 @@ Pass = Callable[[Any, dict[str, Any], Numbers, Theirs, str], Theirs]
 """The module `repair`, the analysis, the numbers beside the formulas, the words, and the key of the sound."""
 
 _WAV = "the sound"  # it is not opened: see `stand_in`
+
+
+def _f2(repair: Any, words: Theirs) -> Theirs:
+    left: Theirs = repair.drop_inside_formula(words, [])
+    repair.relabel_chains(left)
+    return left
+
+
 PASSES: dict[str, Pass] = {
     "D": lambda r, an, lp, words, k: r.pass_D(an, lp, words, []),
     "B": lambda r, an, lp, words, k: r.pass_B(dict(an, spans=r.regroup(words)), lp, []),
@@ -154,6 +162,9 @@ PASSES: dict[str, Pass] = {
     "T": lambda r, an, lp, words, k: r.pass_T(an, lp, words, [], k),
     "N": lambda r, an, lp, words, k: r.pass_N(an, lp, words, []),
     "NP": lambda r, an, lp, words, k: load("narrative").pass_place(an, words, [], lp=an["lpraw"]),
+    "GB": lambda r, an, lp, words, k: r.give_back(words),
+    "FR": lambda r, an, lp, words, k: r.pass_fragments(an, lp, words, []),
+    "F2": lambda r, an, lp, words, k: _f2(r, words),
 }
 """As `repair.repair` calls them, in its order. The empty list is for its diagnostics."""
 

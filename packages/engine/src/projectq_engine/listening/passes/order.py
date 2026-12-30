@@ -10,7 +10,9 @@ from projectq_engine.listening.passes.cut import with_cut_words
 from projectq_engine.listening.passes.doubles import without_doubles
 from projectq_engine.listening.passes.edges import with_edges_complete
 from projectq_engine.listening.passes.fast import without_words_too_fast
+from projectq_engine.listening.passes.fragments import without_unproven_fragments, without_words_in_formulas
 from projectq_engine.listening.passes.gaps import with_words_in_gaps
+from projectq_engine.listening.passes.given_back import with_time_given_back
 from projectq_engine.listening.passes.leaps import without_leaps
 from projectq_engine.listening.passes.lost import with_lost_edges
 from projectq_engine.listening.passes.openings import with_openings, without_lone_fatiha
@@ -30,7 +32,7 @@ from projectq_engine.listening.words import Word
 Pass = Callable[[list[Word], Recording], list[Word]]
 """It may change the words that it is given."""
 
-PASSES: list[Pass] = [
+FIRST: list[Pass] = [
     without_leaps,
     # Words that are not there yet: first those that the main model hears, then those that others read.
     with_words_in_gaps,
@@ -57,13 +59,28 @@ PASSES: list[Pass] = [
     without_overlaps,
     at_likely_places,
 ]
+"""They correct the first words, once for each round."""
+LAST: list[Pass] = [
+    with_time_given_back,
+    # Before other passes complete or copy what stands there.
+    without_unproven_fragments,
+    without_words_in_formulas,
+]
+"""They complete what the last round gave. If they ran before, sound that is not understood might look as if it was, and
+there would be no second round."""
 
 Watch = Callable[[str, Sequence[Word]], None]
 """Is shown the words after each step, with the name of its function. For a comparison with another engine."""
 
 
-def corrected(words: list[Word], recording: Recording, failures: Failures, watch: Watch | None = None) -> list[Word]:
-    for one in PASSES:
+def corrected(
+    passes: Sequence[Pass],
+    words: list[Word],
+    recording: Recording,
+    failures: Failures,
+    watch: Watch | None = None,
+) -> list[Word]:
+    for one in passes:
         before = [replace(word) for word in words]
         words = failures.unless_it_fails(one.__name__, before, partial(one, words, recording))
         if watch:

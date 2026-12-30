@@ -1,6 +1,7 @@
 """What the two models that write words made of parts of the recording, each part read once."""
 
 from collections.abc import Collection, Iterable, Iterator, Sequence
+from copy import copy
 from functools import cache
 
 from projectq_engine.listening.models.together import Asked
@@ -33,6 +34,12 @@ class Readings:
         self._asked = asked
         self._parts: dict[tuple[str, str], str] = {}
         self._whole: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def after(self, first_words: Iterable[Interval]) -> "Readings":
+        """For another round of the passes. What was read already is not read again."""
+        again = copy(self)
+        again._first_words = list(first_words)
+        return again
 
     def of_part(self, start: float, end: float) -> str:
         """By the reading model, with care."""

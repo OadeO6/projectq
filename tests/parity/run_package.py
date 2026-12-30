@@ -53,7 +53,7 @@ from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.models.together import Asked, Models
-from projectq_engine.listening.recited import recited
+from projectq_engine.listening.recited import FIRST_WORDS, recited
 from projectq_engine.listening.sound import Samples, read
 from projectq_engine.listening.words import Word
 from projectq_engine.listening.writing import Writing, spelled
@@ -186,6 +186,8 @@ class Engine:
             asked = Models(sound, len(made.numbers), self._main, self._second, self._reading)
 
         def watch(step: str, words: Sequence[Word]) -> None:
+            if step == FIRST_WORDS:
+                made.trace.clear()  # of a first round nothing is kept, as in the reference
             made.trace.append((STEPS[step], traced(words)))
 
         failures = Failures()
