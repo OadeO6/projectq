@@ -21,6 +21,7 @@ from projectq_engine.listening.passes.hearing import Hearing, ThirdHearing
 from projectq_engine.listening.passes.readings import Readings
 from projectq_engine.listening.passes.runs import Runs
 from projectq_engine.listening.sound.flow import Interval, left_over
+from projectq_engine.listening.sound.held import HeldSound
 from projectq_engine.listening.sound.likeness import Likeness
 from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Timed, Word, in_time
 from projectq_engine.listening.writing import NOTHING, ROW, Symbols
@@ -81,6 +82,8 @@ class Recording:
         self.removed: list[Removed] = []
         self.inferred: list[Timed] = []
         """Words of which the text says that they were recited, and no model that it hears them. They get a note."""
+        self.left_out: list[Timed] = []
+        """Words that the reciter left out, and that are shown all the same. They get another one."""
         self.seed = seed
         self.quran, self.writing, self.texts = tables.quran, tables.writing, tables.texts
         self.candidates = tables.candidates
@@ -101,7 +104,7 @@ class Recording:
     def after(self, first: First) -> "Recording":
         """For another round of the passes, which begins with other words. What is known of the sound stays known."""
         again = copy(self)
-        again.removed, again.inferred = [], []
+        again.removed, again.inferred, again.left_out = [], [], []
         again.surah, again.is_hard = first.of_one[0][0] if first.of_one else None, first.is_hard
         again.readings = self.readings.after(self._times(first.words))
         return again
@@ -122,6 +125,10 @@ class Recording:
         """Notes that a pass takes these words out of a group. It takes them out itself."""
         start, end = round(group[0].start, 2), round(group[-1].end, 2)
         self.removed.append(Removed(why, start, end, [word.number for word in self.recited(wrong)]))
+
+    @cached_property
+    def held_sound(self) -> HeldSound:
+        return HeldSound(self.flow, self.beside_formulas)
 
     @cached_property
     def likeness(self) -> Likeness:

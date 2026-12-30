@@ -1,13 +1,15 @@
 """Words that nobody said, and words that stand where they cannot be."""
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
 from projectq_engine.listening.decoding.heard import Tables
+from projectq_engine.listening.passes.joins import with_joins_read_again
 from projectq_engine.listening.passes.never_said import without_what_was_never_said
 from projectq_engine.listening.passes.recording import NEVER_SAID, Recording
-from projectq_engine.listening.words import STRAY, UNITS, Word, in_time
-from voices import Answers, Voice, after, at_the_times_of, places
+from projectq_engine.listening.words import JOINS, REPEATED, STRAY, UNITS, Word, in_time
+from voices import Answers, Said, Voice, after, as_said, at_the_times_of, new, places, there
 
 NOTHING = "شكرا"
 """What the models that write words make of a sound in which none of the doubted words is."""
@@ -117,3 +119,60 @@ def test_the_next_word_of_a_verse_takes_the_place_of_a_stray(tables: Tables) -> 
     assert at_the_times_of(found, voice.said, 0) and found[5].by == STRAY
     other = Voice(tables).verse(36, 12, 1, 5).verse(2, 254, 7, 7).verse(24, 4)
     assert at_the_times_of(after(without_what_was_never_said, other, other.said), other.said, 0), "it is said"
+
+
+# Joins
+
+
+def renumbered(voice: Voice, places_of: dict[int, tuple[int, int, int]]) -> list[Word]:
+    start = voice.tables.quran.start
+    return [
+        replace(word, number=start[places_of[n][:2]] + places_of[n][2] - 1) if n in places_of else word
+        for n, word in enumerate(voice.said)
+    ]
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [{5: (36, 12, 2)}, {5: (36, 12, 9)}, {4: (2, 254, 3), 5: (2, 254, 4)}],
+    ids=["back", "on", "words of another surah"],
+)
+def test_the_words_of_a_verse_are_read_again_in_their_order(
+    tables: Tables, wrong: dict[int, tuple[int, int, int]]
+) -> None:
+    voice = Voice(tables).verse(36, 12)
+    found = after(with_joins_read_again, voice, renumbered(voice, wrong), reads=NOTHING)
+    assert at_the_times_of(found, voice.said)
+    assert [word.number for word in new(found, JOINS)] == [voice.said[n].number for n in wrong]
+
+
+def test_words_that_were_leapt_over_are_not_put_in(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 5).verse(36, 12, 9)
+    assert at_the_times_of(after(with_joins_read_again, voice, voice.said), voice.said, 0)
+    found = after(with_joins_read_again, voice, renumbered(voice, {5: (36, 12, 6)}), reads=NOTHING)
+    assert at_the_times_of(found, voice.said)
+
+
+def test_what_is_said_again_stays(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 6).verse(36, 12, 3)
+    assert at_the_times_of(after(with_joins_read_again, voice, voice.said), voice.said, 0)
+
+
+@pytest.mark.parametrize(
+    ("by", "reads", "stays"), [("search", "", True), ("search", NOTHING, False), (REPEATED, NOTHING, True)]
+)
+def test_a_word_that_others_speak_for_is_not_read_again(tables: Tables, by: str, reads: str, stays: bool) -> None:
+    voice = Voice(tables).verse(36, 12)
+    words = renumbered(voice, {5: (36, 12, 9)})
+    words[5] = replace(words[5], by=by)
+    text = reads or " ".join(tables.quran.words[word.number] for word in words)
+    found = after(with_joins_read_again, voice, words, reads=text)
+    assert (found[5].number == words[5].number) is stays
+
+
+def test_a_long_part_is_not_read_again(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12)
+    wrong: Sequence[Said] = [there(n, voice.now + n * 0.3, voice.now + n * 0.3 + 0.2) for n in range(1, 4)]
+    apart = [replace(word, start=word.start + 20, end=word.end + 20) for word in as_said(tables, wrong)]
+    words = [*voice.said, *apart]
+    assert at_the_times_of(after(with_joins_read_again, voice.pause(25), words), words, 0)

@@ -115,8 +115,9 @@ class Candidates:
             found |= {verse for verse, _ in self.places_of("".join(here))[:3]}
         return found
 
-    def places_of(self, text: str) -> list[tuple[Verse, int]]:
-        """The verses with the most votes that a text could be from, eight at most, and how many votes they have."""
+    def places_of(self, text: str, least: int = _LEAST_LETTER_VOTES) -> list[tuple[Verse, int]]:
+        """The verses with the most votes that a text could be from, eight at most, and how many votes they have.
+        least: votes that a verse needs."""
         letters = self._writing.letters_in(text)
         if len(letters) < _SEED + 4:
             return []
@@ -126,7 +127,7 @@ class Candidates:
                 votes[(place - at) // _BAND] += 1
         verses: dict[Verse, int] = {}
         for band, count in votes.most_common(_BEST_PLACES):
-            if count >= _LEAST_LETTER_VOTES:
+            if count >= least:
                 middle = min(len(self._word) - 1, max(0, band * _BAND + len(letters) // 2))
                 verses.setdefault(self._quran.verse(int(self._word[middle])), count)
         return list(verses.items())[:8]

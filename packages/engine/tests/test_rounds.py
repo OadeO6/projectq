@@ -10,7 +10,7 @@ from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.named import named
 from projectq_engine.listening.passes.fragments import without_unproven_fragments, without_words_in_formulas
 from projectq_engine.listening.passes.given_back import with_time_given_back
-from projectq_engine.listening.passes.order import LAST
+from projectq_engine.listening.passes.order import END, FIRST, LAST
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.stubs import without_lone_stubs
 from projectq_engine.listening.recited import recited
@@ -70,10 +70,13 @@ def test_there_is_a_second_round_only_if_another_verse_is_named(
 ) -> None:
     monkeypatch.setattr(module, "named", lambda *_: {verse} if verse else set())
     voice, steps = Voice(tables).verse(36, 12), []
-    found = recited(voice.sound, voice.numbers, Answers(voice), tables, Failures(), lambda step, _: steps.append(step))
-    assert places(voice, found) == places(voice, voice.said)
-    assert steps.count("first_words") == steps.count("outside_pauses") == rounds
-    assert steps[-len(LAST) :] == [one.__name__ for one in LAST] and steps.count(LAST[0].__name__) == 1
+    found, _ = recited(
+        voice.sound, voice.numbers, Answers(voice), tables, Failures(), lambda step, _: steps.append(step)
+    )
+    assert [places(voice, passage.words) for passage in found] == [places(voice, voice.said)]
+    first, last, end = ([one.__name__ for one in some] for some in (FIRST, LAST, END))
+    held = "outside_pauses"
+    assert steps == [*(["first_words", *first, held] * rounds), *last, held, *end]
 
 
 def test_in_the_second_round_the_words_are_looked_for_among_the_named_verses_too(tables: Tables) -> None:

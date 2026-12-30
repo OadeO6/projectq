@@ -8,8 +8,10 @@ from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.repeats import with_repeats
 from projectq_engine.listening.sound import RATE, Samples
-from projectq_engine.listening.sound.flow import left_over, time_after, together
+from projectq_engine.listening.sound.flow import Flow, left_over, time_after, together
+from projectq_engine.listening.sound.held import HeldSound
 from projectq_engine.listening.sound.likeness import Likeness
+from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import REPEATED, Word, times_held
 from projectq_engine.listening.writing import ROW
 from voices import Answers, Voice, at_the_times_of, new, places
@@ -99,6 +101,60 @@ def test_chance_is_known_only_where_there_is_other_sound(tables: Tables) -> None
     assert chance == likeness.by_chance((0, end), [(0, end)], units, 8, end), "always the same parts"
     assert likeness.by_chance((0, end), [(0, voice.now)], units, 8, end) is None
     assert Likeness(np.zeros(100, np.float32)).same((0, 1), (0, 1)) == []
+
+
+# Held sound
+
+
+def flow_of(level: list[tuple[float, float, float, float]]) -> Flow:
+    """Seconds, decibels, pitch and steadiness of each part."""
+    parts = [np.repeat(np.array([part[1:]], np.float32), round(part[0] * 100), axis=0) for part in level]
+    loud, pitch, steady = np.concatenate(parts).T
+    return Flow(Measured(loud, pitch, steady))
+
+
+SPEECH, NOTE, SILENCE = (-20.0, 0.0, 0.3), (-22.0, 200.0, 0.95), (-70.0, 0.0, 0.0)
+
+
+@pytest.mark.parametrize(
+    ("parts", "over"),
+    [
+        ([(1, *NOTE), (1, *SILENCE)], 3.0),
+        ([(1, *SPEECH), (1, *SILENCE)], 2.0),
+        ([(1, *NOTE), (0.3, *SILENCE), (1.2, *NOTE), (1, *SILENCE)], 4.5),
+        ([(1, *NOTE), (0.3, *SILENCE), (0.5, *NOTE), (1, *SILENCE)], 3.0),
+        ([(1, *NOTE), (0.8, *SILENCE), (1.2, *NOTE), (1, *SILENCE)], 3.0),
+        ([(1, -40.0, 200.0, 0.95), (1, *SILENCE)], 2.0),
+        ([(0.2, *NOTE), (1, *SILENCE)], 2.0),
+    ],
+    ids=["a note", "no note", "after a breath", "a short sound after a dip", "too late", "an echo", "too short"],
+)
+def test_a_word_is_over_when_its_held_vowel_is(parts: list[tuple[float, float, float, float]], over: float) -> None:
+    flow = flow_of([(2, *SPEECH), *parts])
+    numbers = np.zeros((len(flow.level) // 2, 5), np.float32)
+    assert HeldSound(flow, numbers).until(1, 2, 9, 2, None) == pytest.approx(over, abs=0.05)
+
+
+def test_letters_in_a_note_are_another_word() -> None:
+    flow = flow_of([(2, *SPEECH), (2, *NOTE), (1, *SILENCE)])
+    numbers = np.zeros((250, 5), np.float32)
+    numbers[110:180:10, 0] = -5  # seven letters in the note, from 2.2 s on
+    assert HeldSound(flow, numbers).until(1, 2, 9, 2, None) == pytest.approx(2.6)
+
+
+def test_the_sung_beginning_of_a_word_is_its_own() -> None:
+    flow = flow_of([(1, *SILENCE), (3, *SPEECH), (1, *SILENCE)])
+    held = HeldSound(flow, np.zeros((250, 5), np.float32))
+    assert held.since(2.5, 0) == pytest.approx(1, abs=0.05) and held.since(2.5, 1.8) == 1.8
+    assert held.since(1.1, 0) == 1.1 and held.since(4.6, 0) == 4.6
+    assert held.between((1.0, 1.5), (2.5, 3)) == [(1.5, 2.5)]
+
+
+def test_a_note_is_a_second_on_one_pitch() -> None:
+    glide = [(0.1, -20.0, 200.0 * 1.06**n, 0.95) for n in range(15)]
+    flow = flow_of([(1, *SPEECH), (1.5, *NOTE), (1, *SPEECH), (0.8, *NOTE), (1, *SPEECH), *glide])
+    assert flow.held_notes == [pytest.approx((1, 2.5))]
+    assert flow.notes_between(1.3, 9) == [pytest.approx((1.3, 2.5))] and flow.notes_between(1.8, 9) == []
 
 
 # Parts of a sound

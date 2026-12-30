@@ -21,6 +21,9 @@ _DENSE = 3.0
 _WRITTEN = 0.5
 """The part of their letters that a model must write of words that are doubted. Of those that were never said it wrote
 none, or 0.23 at most, and all of a phrase to which the main model was deaf."""
+_A_STRETCH, _MOSTLY = 3, 0.7
+"""Letters in a row, and the part of all, that a model must write of words. (Of ten seconds of noise it wrote half of
+the letters of five other words, two by two.)"""
 _IN_A_ROW = 2
 """Letters. One alone is in nearly every text."""
 
@@ -84,6 +87,15 @@ class Readings:
     def are_written(self, words: Sequence[int], doubted: Collection[int], start: float, end: float) -> bool:
         """Do both models write the doubted ones among these words, which are heard here? doubted: their places."""
         return all(share >= _WRITTEN for share in self.beyond_others(words, doubted, start, end))
+
+    def are_a_part(self, words: Sequence[int], start: float, end: float) -> bool:
+        """Do both models write these words, and not only letters of them here and there?"""
+        start, end = max(0.0, start - AROUND), end + AROUND
+        letters = self._writing.letters_of(words)
+        return all(
+            alike(letters, self._writing.letters_in(text(start, end)), _A_STRETCH).count >= _MOSTLY * len(letters)
+            for text in (self.by_second, self.of_part)
+        )
 
     def beyond_others(
         self, words: Sequence[int], doubted: Collection[int], start: float, end: float

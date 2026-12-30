@@ -56,6 +56,17 @@ class Fit:
         gained = (np.array(by_chance, np.float32) - alone) / count
         return float(((wanted - alone) / count - float(gained.mean())) / max(float(gained.std()), 0.3))
 
+    def between(self, numbers: Numbers, before: Letters, after: Letters, more: Letters) -> float:
+        """The same for more letters between two others."""
+        count = len(more)
+        starts = np.random.RandomState(7 + count).randint(0, len(self._stream) - count - 1, size=40)
+        others = [self._stream[start : start + count] for start in starts]
+        alone, wanted, *by_chance = likelihoods(
+            numbers, [np.concatenate([before, inside, after]) for inside in (more[:0], more, *others)]
+        )
+        gains = (np.array(by_chance, np.float32) - alone) / count
+        return (float((wanted - alone) / count) - float(gains.mean())) / max(float(gains.std()), 0.3)
+
     def _by_chance(self, numbers: Numbers, count: int, others: int) -> tuple[float, float]:
         """For each letter, of so many stretches of the Quran, which are always the same for a number of letters."""
         rows = np.ascontiguousarray(numbers, dtype=np.float32)

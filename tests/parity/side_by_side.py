@@ -9,7 +9,8 @@
                  them, looks for whole verses, and takes words from a clearer copy
     search       the most likely way through each recording, from the reference's numbers and with pauses that are made
                  up: its state in every row. The recordings of --only, or else all of the fast set
-    passes       such words, real numbers, and made-up answers of the models that write words, through each pass
+    passes       such words, real numbers, and made-up answers of the models that write words, through each pass, and
+                 the passages that are left at last
     rounds       whole recordings from what the reference kept, up to the first words and then through each pass, for
                  what `steps` cannot compare: where engine1-fork listened twice it kept the second round only. All that
                  is measured of the sound is compared too, and the samples of a clearer copy. The recordings of
@@ -60,19 +61,20 @@ from projectq_engine.listening.likelihood.evidence import Evidence
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.models.together import heard_by_third
-from projectq_engine.listening.passes.order import FIRST, LAST
+from projectq_engine.listening.passes.order import END, FIRST, LAST
 from projectq_engine.listening.passes.recording import Recording as PassesRecording
-from projectq_engine.listening.recited import seed_of
+from projectq_engine.listening.recited import passages_of, seed_of
 from projectq_engine.listening.sound import RATE, Samples, read
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured, measured
 from projectq_engine.listening.spelling import everyday
-from projectq_engine.listening.words import Given, Passage, Word, in_time
+from projectq_engine.listening.words import Given, Passage, Word, as_passages, in_time
 from projectq_engine.listening.writing import ROW, Writing, spelled
 from projectq_engine.quran import Quran, Verse
 
 from tests.parity.frozen import PASSES as THEIR_PASSES
 from tests.parity.frozen import Frozen, Round, StoodIn, Theirs, before_passes, first_round, stand_in, words_of
+from tests.parity.frozen import passages as their_passages
 from tests.parity.kept import Kept, NotKept
 from tests.parity.made_up import MadeUp, Timed
 from tests.parity.names import FOUND_BY, STEPS, Traced, apart, traced
@@ -395,11 +397,13 @@ def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesR
     with tempfile.TemporaryDirectory() as folder:  # one pass of engine1-fork reads the sound itself
         first.analysis["file"] = f"{folder}/sound.wav"
         soundfile.write(first.analysis["file"], recording.sound, RATE, subtype="FLOAT")
-        _through_each_pass(b, first, models, recording, where)
+        words = _through_each_pass(b, first, models, recording, where)
+        _the_passages(b, first, words, recording, where)
 
 
-def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
-    ours_by_name = {STEPS[one.__name__]: one for one in [*FIRST, *LAST]}
+def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> Theirs:
+    ours_by_name = {STEPS[one.__name__]: one for one in [*FIRST, *LAST, *END]}
+    ours_by_name["clamp"] = lambda words, on: outside_pauses(words, on.flow, on.quran)
     theirs = first.words
     for name, their_pass in THEIR_PASSES.items():
         before = words_of(theirs)
@@ -416,6 +420,16 @@ def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: Pass
             continue
         found = sorted((word.number, word.start, word.end, FOUND_BY.get(word.by, word.by)) for word in ours)
         b.tally.hold(name, words_of(theirs), found, before, where)
+    return theirs
+
+
+def _the_passages(b: Beside, first: Round, words: Theirs, recording: PassesRecording, where: str) -> None:
+    given = _as_ours(words)
+    were = [_timed(passage.words) for passage in as_passages(given, b.quran)]
+    failures = Failures()
+    here = [_timed(passage.words) for passage in passages_of(given, recording, failures)]
+    there = [_timed(one) for one in their_passages(b.frozen, first.analysis, words)]
+    b.tally.hold("the passages", there, failures.of or here, were, where)
 
 
 @dataclass(frozen=True)

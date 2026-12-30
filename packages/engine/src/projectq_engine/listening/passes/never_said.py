@@ -4,7 +4,8 @@ A reciter who breaks off in a verse and goes back leaves the search free to lay 
 into the moment before, or over a held vowel. Such words are faster than anybody recites, or stand where the sound
 cannot hold them. For each the sound is asked: how much less likely does it become with the word than without it?
 
-It runs before the repetitions are looked for, so that no example has words that were never said.
+It runs twice: before the repetitions are looked for, so that no example has words that were never said, and once more
+when the words are held to the pauses.
 """
 
 import math
@@ -50,6 +51,11 @@ def without_what_was_never_said(words: list[Word], recording: Recording) -> list
     words = _without_doubted([word for word in words if word not in squeezed], squeezed, recording)
     words = _without_lone_basmala(words, recording)
     return _without_strays(words, recording)
+
+
+def without_more_that_was_never_said(words: list[Word], recording: Recording) -> list[Word]:
+    """Once more, when the words are held to the pauses."""
+    return without_what_was_never_said(words, recording)
 
 
 @dataclass(frozen=True)

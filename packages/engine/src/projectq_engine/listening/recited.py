@@ -1,8 +1,9 @@
-"""The second half of `listen`: from the main model's numbers to the words, so far without the last passes, the captions
-and the notes."""
+"""The second half of `listen`: from the main model's numbers to the words. The captions and the notes are still to
+come."""
 
 import hashlib
 import zlib
+from functools import partial
 
 import numpy as np
 
@@ -13,13 +14,15 @@ from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.named import named
-from projectq_engine.listening.passes.order import FIRST, LAST, Watch, corrected
+from projectq_engine.listening.passes.one_sound import with_basmala_as_verse
+from projectq_engine.listening.passes.order import END, FIRST, LAST, Watch, corrected
 from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.passes.rescued import with_rescued_passages
 from projectq_engine.listening.passes.stubs import without_lone_stubs
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import measured
-from projectq_engine.listening.words import Passage, Word, as_passages
+from projectq_engine.listening.words import Passage, Word, as_passages, in_time
 
 FIRST_WORDS = "first_words"
 """The step before the passes of a round."""
@@ -38,8 +41,9 @@ def recited(
     tables: Tables,
     failures: Failures,
     watch: Watch | None = None,
-) -> list[Word]:
-    """numbers: what the main model hears in the sound."""
+) -> tuple[list[Passage], Recording]:
+    """The passages, and what was learned of the recording: the captions and the notes, which are still to come, need
+    both. numbers: what the main model hears in the sound."""
     heard = Heard(tables, sound, numbers, Flow(measured(sound)))
     first_words = FirstWords(heard, asked, tables, failures)
 
@@ -51,7 +55,17 @@ def recited(
         first = first_words.found(more)
         recording = recording.after(first)
         words, _ = _round(first, recording, failures, watch)
-    return corrected(LAST, words, recording, failures, watch)
+
+    words = corrected(LAST, words, recording, failures, watch)
+    words = corrected(END, _held_to_pauses(words, recording, watch), recording, failures, watch)
+    return passages_of(words, recording, failures), recording
+
+
+def passages_of(words: list[Word], recording: Recording, failures: Failures) -> list[Passage]:
+    """What is shown of the words when all passes have run."""
+    passages = without_lone_stubs(as_passages(in_time(words), recording.quran), recording)
+    passages = with_basmala_as_verse(passages, recording)
+    return failures.unless_it_fails("rescued passages", passages, partial(with_rescued_passages, passages, recording))
 
 
 def _round(
@@ -61,7 +75,12 @@ def _round(
     if watch:
         watch(FIRST_WORDS, first.words)
     words = corrected(FIRST, first.words, recording, failures, watch)
-    shown = outside_pauses(words, recording.flow, recording.quran)
-    if watch:
-        watch(outside_pauses.__name__, shown)
+    shown = _held_to_pauses(words, recording, watch)
     return words, without_lone_stubs(as_passages(shown, recording.quran), recording)
+
+
+def _held_to_pauses(words: list[Word], recording: Recording, watch: Watch | None) -> list[Word]:
+    held = outside_pauses(words, recording.flow, recording.quran)
+    if watch:
+        watch(outside_pauses.__name__, held)
+    return held

@@ -176,7 +176,7 @@ Seen, and kept as it is:
 |---|---|---|
 | `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | no difference in 5,000 cases, each of the six rules with 306 to 3,931 of them to change (12-28) |
 | `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | no difference in 1,427 to 1,440 cases for each of the four, 226 to 1,186 of them changed (12-28) |
-| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. The ten after them: not run to the end yet |
+| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. The first thirty-one: none in 12 (seed 51, 12-30), too few for the last ten: of these FR changed 4, L 8, Z0 1 and P 1, and GB, F2, Qv, J, Y and alike had nothing to change. The eleven after these and the passages: not run yet |
 | `rounds` | whole recordings from what the reference kept, up to the first words and through each pass: for the 21 recordings with a second round and all with a clearer copy. Also the samples of the copy, and all that is measured of the sound | not run yet in this form. Its forerunner was ended in the eleventh of 23 recordings, because the server was short of memory: in the ten before it the first words and the measures of the sound were the same, and the copy in two of four (below) |
 
 `readings` ran on a tree with changes that were not committed yet, `words` on build 2f50962.
@@ -231,6 +231,17 @@ Otherwise than in engine1-fork, on purpose:
 | `without_look_alikes` | alike | a word between two others that is not the one the text has there, but sounds like it | 0 |
 | `without_what_was_never_said` | Z0 | words that are too fast, or lie where no word can be, and that nobody hears | 7 |
 | `with_repeats` | P | a clause that is said again, found by its sound | 2 |
+| `without_more_that_was_never_said` | Z | as Z0, once the words are held to the pauses | 1 |
+| `with_joins_read_again` | RA | words of a verse that are not in order, where words were left out or a recording was cut | 4 |
+| `without_words_of_other_surahs` | foreign | a few words of another surah in a recitation of one surah | 2 |
+| `with_swallowed_words` | SW | three to twelve words that the one beside them was laid over | 3 |
+| `with_words_by_room` | Ls | one to four words that nobody hears, where the sound has room for just them. They get a note | 3 |
+| `with_words_left_out` | skip | one or two words that the reciter left out. They are shown, with a note | 6 |
+| `with_words_only_read` | readers | words that the main model does not hear at all and both models that write words write | 2 |
+| `without_unheard_quotations` | QW | words that were added to a quotation in a talk and are not heard | 2 |
+| `with_formulas_in_verses` | FV | the end of 16:98 or 27:30, which was taken for a formula | 3 |
+| `without_words_in_words` | inside-word | a word inside the sound of another one | 2 |
+| `without_unannounced_surahs` | surah-open | the beginning of a surah that a pass added where no basmala is said | 1 |
 
 What they share is written once: `recording.py` (what is known of the recording and what several passes ask of its words), `runs.py` (which words, one after the other, stand in a stretch), `readings.py` (what the two models that write words made of a part, each part read once), `texts.py` (a written text among the words of the Quran), `likelihood/spots.py` and `likelihood/fit.py` (how well letters fit a stretch), `likelihood/leaping.py` (which of some words a stretch holds, when words may be left out), `judged.py` (how likely the reading model finds given words beside known ones).
 
@@ -251,7 +262,9 @@ What they share is written once: `recording.py` (what is known of the recording 
 
 And with the models themselves, asked again about the very parts that the passes ask about (`heard_again`): the second model and the reading model wrote and judged the same for `video-c9fa606b`, `video-5000a54a`, `video-newr4f5d`, `ho2__s_ghamadi_062__mp3_24k` and `t__x_diban-sad_0`, 92 answers of all kinds, none of them different.
 
-**The ten after the second round** are written and tested, and not compared over the fast set yet. `without_look_alikes` changes nothing there in engine1-fork either; for it there are only made-up words.
+**What is left at last** is made into passages (`recited.py`, `passages_of`). A single word that is too short goes. A basmala is the first verse of the first surah where that goes on, and the end of 27:30 after its other words. And a passage that the search missed is put in if the letters that the main model wrote show it, one after the other (`rescued.py`). That is for somebody who holds every word for seconds.
+
+**The twenty-one after the second round** are written and tested, and not compared over the fast set yet. `without_look_alikes` changes nothing there in engine1-fork either; for it there are only made-up words.
 
 **Less to go by** [from the reference, 688 recordings]. Four passes changed one recording each:
 
@@ -329,6 +342,7 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 24 | L takes the longest run of missing first words that is nearly as good as the best. So one or two words of a talk whose letters are like theirs may be added before a verse | each word has to be heard | made up |
 | 25 | Z gives words the times at which the third model hears them, and counts its rows from the second that was asked and not from the beginning of the row in which that lies | from the row on | up to 0.02 s too late. Read in the code |
 | 26 | J asks the third model also in a recording that is not hard, where it may ask no other but the main one | to be decided with the time it costs | read in the code |
+| 27 | RA means not to take out words that both models that write words added, but it leaves out every group with such a word before it asks | the check goes | read in the code: it can never hold |
 
 Rows 1 and 2 come with the move, before the first comparison. The reference has neither trouble: a result of it counts only when the third model was there and nothing failed.
 

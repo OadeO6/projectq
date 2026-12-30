@@ -24,6 +24,9 @@ _HALF = 0.5
 """The part of its letters that must be hit of a word at the edge of a run, or it would reach into the next word."""
 
 
+_MOST_BETWEEN = 4
+
+
 @dataclass(frozen=True)
 class InText:
     """Words that a part of the text is."""
@@ -93,6 +96,31 @@ class Texts:
     def elsewhere(self, words: Sequence[int]) -> list[int]:
         """All words of the Quran from which the same first three words are written, also this one."""
         return self._of_three.get(tuple(self._writing.letters(number).tobytes() for number in words[:3]), [])
+
+    @cached_property
+    def _beginning(self) -> dict[str, list[int]]:
+        """Where each word stands that has the same consonants."""
+        places = defaultdict(list)
+        for number, consonants in enumerate(self._quran.skeletons):
+            places[consonants].append(number)
+        return places
+
+    def have_others_between(self, before: range, after: range) -> bool:
+        """Do the same words stand in another place too, with other words between the two runs, four at most? Then
+        nobody can say from the runs what is missing between them."""
+        consonants = self._quran.skeletons
+        first, last = consonants[before.start : before.stop], consonants[after.start : after.stop]
+        between = consonants[before.stop : after.start]
+        if before.start < 0 or after.stop > len(consonants):
+            return True
+        for start in self._beginning[first[0]]:
+            end = start + len(first)
+            if start == before.start or consonants[start:end] != first:
+                continue
+            for then in range(end, end + _MOST_BETWEEN + 1):
+                if consonants[then : then + len(last)] == last and consonants[end:then] != between:
+                    return True
+        return False
 
     def runs(self, text: Symbols, first: int, last: int, least: int) -> list[InText]:
         """The runs of at least so many hits among these words, in the order of the Quran. Words that are said twice are

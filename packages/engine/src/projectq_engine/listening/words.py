@@ -15,6 +15,7 @@ SEARCH, LEAPS, GAPS, READ, UNITS, SUNG, EDGES = "search", "leaps", "gaps", "read
 LETTERS, FORMULAS, LOST, CUT = "letters", "formulas", "lost", "cut"
 RETURNS, QUOTED, EXPECTED, OPENING = "returns", "quoted", "expected", "opening"
 MISSING, REPEATED, STRAY = "missing", "repeated", "stray"
+JOINS, SKIPPED, READERS, IN_FORMULA = "joins", "skipped", "readers", "in formula"
 """What finds words: the search, and the passes after it that put words in (`passes/order.py`)."""
 
 

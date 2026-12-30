@@ -8,6 +8,8 @@ from projectq_engine.listening.words import (
     EXPECTED,
     FORMULAS,
     GAPS,
+    IN_FORMULA,
+    JOINS,
     LEAPS,
     LETTERS,
     LOST,
@@ -15,9 +17,11 @@ from projectq_engine.listening.words import (
     OPENING,
     QUOTED,
     READ,
+    READERS,
     REPEATED,
     RETURNS,
     SEARCH,
+    SKIPPED,
     STRAY,
     SUNG,
     UNITS,
@@ -61,6 +65,17 @@ STEPS = {
     "without_look_alikes": "alike",
     "without_what_was_never_said": "Z0",
     "with_repeats": "P",
+    "without_more_that_was_never_said": "Z",
+    "with_joins_read_again": "RA",
+    "without_words_of_other_surahs": "foreign",
+    "with_swallowed_words": "SW",
+    "with_words_by_room": "Ls",
+    "with_words_left_out": "skip",
+    "with_words_only_read": "readers",
+    "without_unheard_quotations": "QW",
+    "with_formulas_in_verses": "FV",
+    "without_words_in_words": "inside-word",
+    "without_unannounced_surahs": "surah-open",
 }
 """What engine1-fork calls each step."""
 FOUND_BY = {
@@ -82,6 +97,10 @@ FOUND_BY = {
     MISSING: "L",
     REPEATED: "rep",
     STRAY: "Z",
+    JOINS: "RA",
+    SKIPPED: "skip",
+    READERS: "RD",
+    IN_FORMULA: "FV",
 }
 """And each finder of words."""
 

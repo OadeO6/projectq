@@ -717,5 +717,6 @@ def test_a_recitation_with_a_repetition_and_a_sung_clause_is_found_whole(
     voice = Voice(tables).verse(36, 11).pause(0.6).verse(36, 12, 1, 6).pause(0.5).verse(36, 12, 3, 6)
     voice.verse(36, 12, 7, 10, clear=0.02).pause(0.5).verse(36, 12, 11).pause(0.6).verse(36, 13)
     asked, failures = Answers(voice, copy=voice, likely=lambda *_: -30), Failures()
-    found = recited(voice.sound, voice.numbers, asked, tables, failures)
-    assert places(voice, found) == places(voice, voice.said) and not failures.of
+    found, _ = recited(voice.sound, voice.numbers, asked, tables, failures)
+    assert places(voice, [w for passage in found for w in passage.words]) == places(voice, voice.said)
+    assert not failures.of

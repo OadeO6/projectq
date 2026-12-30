@@ -153,6 +153,35 @@ def _f2(repair: Any, words: Theirs) -> Theirs:
     return left
 
 
+def _joins(repair: Any, analysis: dict[str, Any], numbers: Numbers, words: Theirs, key: str) -> Theirs:
+    def are_written(*where: Any) -> Any:
+        return repair._readings_hold(key, _WAV, *where)
+
+    said = _said(analysis)
+    read: Theirs = load("realign").pass_realign(analysis, numbers, words, said, src=(key, _WAV), readers=are_written)
+    return read
+
+
+def passages(frozen: Frozen, analysis: dict[str, Any], words: Theirs) -> list[Theirs]:
+    """What comes after the last pass: the end of `repair._tail`, where one rule cannot be called and is written here
+    again, and then the rescue."""
+    repair = frozen.repair
+    bar = repair.T_STUB
+
+    def is_stub(passage: dict[str, Any]) -> bool:
+        if len(passage["words"]) != 1 or passage.get("formula"):
+            return False
+        (word,) = passage["words"]
+        length = word["end"] - word["start"]
+        recited = frozen.qtext.WORDS[word["g"]][0] > 0
+        letters = len(frozen.probe.word_letters(word["g"])) if recited else 0
+        short = letters >= bar["min_letters"] and length < bar["frac"] * bar["per_letter"] * letters
+        return bool(length < repair.ISO_MIN or short)
+
+    analysis["spans"] = repair.convert_basmala([one for one in repair.regroup(words) if not is_stub(one)])
+    return [one["words"] for one in frozen.analysis2.rescue_spans(analysis)]
+
+
 PASSES: dict[str, Pass] = {
     "D": lambda r, an, lp, words, k: r.pass_D(an, lp, words, []),
     "B": lambda r, an, lp, words, k: r.pass_B(dict(an, spans=r.regroup(words)), lp, []),
@@ -185,6 +214,18 @@ PASSES: dict[str, Pass] = {
     "alike": lambda r, an, lp, words, k: r.pass_alike(an, lp, words, _said(an)),
     "Z0": lambda r, an, lp, words, k: r.pass_Z(an, lp, words, _said(an), src=(k, _WAV)),
     "P": lambda r, an, lp, words, k: r.pass_P(an, lp, words, [], k, an["file"]),
+    "clamp": lambda r, an, lp, words, k: r.clamp_pauses(words, an["vf"]),
+    "Z": lambda r, an, lp, words, k: r.pass_Z(an, lp, words, _said(an), src=(k, _WAV)),
+    "RA": lambda r, an, lp, words, k: _joins(r, an, lp, words, k),
+    "foreign": lambda r, an, lp, words, k: r.pass_foreign(an, lp, words, _said(an), src=(k, _WAV)),
+    "SW": lambda r, an, lp, words, k: r.pass_swallowed(an, lp, words, _said(an)),
+    "Ls": lambda r, an, lp, words, k: r.pass_L(an, lp, words, [], k, _WAV, r.L_STRUCT),
+    "skip": lambda r, an, lp, words, k: r.pass_skip(an, words, []),
+    "readers": lambda r, an, lp, words, k: r.pass_readers(an, words, [], k, _WAV),
+    "QW": lambda r, an, lp, words, k: r.pass_quoted_words(an, lp, words, []),
+    "FV": lambda r, an, lp, words, k: r.pass_formula_in_verse(words, []),
+    "inside-word": lambda r, an, lp, words, k: r.drop_under_openers(words, []),
+    "surah-open": lambda r, an, lp, words, k: r.drop_unannounced_surah(an["lpraw"], words, []),
 }
 """As `repair.repair` calls them, in its order. The empty list is for its diagnostics."""
 
