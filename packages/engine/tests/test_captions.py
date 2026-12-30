@@ -26,7 +26,7 @@ from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import Passage, Word, as_passages
 from projectq_engine.quran import Quran
-from voices import Answers, Voice, places
+from voices import Answers, Voice, make_folder, make_tables, places
 
 
 def recording_of(voice: Voice) -> Recording:
@@ -173,6 +173,30 @@ def test_a_verb_is_not_torn_from_its_subject(tables: Tables) -> None:
     likely[4] = 0.45
     voice = Voice(tables).verse(36, 12, 1, 5).pause(0.35).verse(36, 12, 6)
     assert 5 in np.cumsum(cut(voice, likely, lambda number: number == verb)), "he breathes"
+
+
+@pytest.mark.parametrize(
+    ("surah", "ayah", "likely", "torn", "whole"),
+    [
+        (4, 102, [0.144, 0.19, 0.166, 0.155, 0.079, 0.325, 0.472, 0.398, 0.162, 0.182, 0.156], [7, 5], [6, 6]),
+        (59, 18, [0.204, 0.171, 0.186, 0.03, 0.241, 0.285, 0.261, 0.073, 0.044, 0.392, 0.045], [6, 6], [7, 5]),
+    ],
+    ids=["let stand | a party", "and let look | a soul"],
+)
+def test_the_two_captions_for_which_there_is_that_rule(
+    tmp_path: Path, trees: Path, surah: int, ayah: int, likely: list[float], torn: list[int], whole: list[int]
+) -> None:
+    """With what the model said of two real recordings, `jaber-nisa` and `t__s_alafasy_059__tempo150`."""
+    tables = make_tables(make_folder(tmp_path, [(surah, ayah, ayah + 1)]))
+    length, verb = tables.quran.length, torn[0]
+    none = {f"{s}:{a}": "0" * length[(s, a)] for s, a in tables.quran.verses}
+    marked = {f"{surah}:{ayah}": "0" * (verb - 1) + "1" + "0" * (length[(surah, ayah)] - verb)}
+    (tmp_path / "words.json").write_text(json.dumps({verse: [digits, digits] for verse, digits in none.items()}))
+    (tmp_path / "bound.json").write_text(json.dumps(none | marked))
+    known = Phrasing(tables.quran, tmp_path / "words.json", tmp_path / "bound.json", trees)
+    voice = Voice(tables).verse(surah, ayah, 1, 12)
+    assert cut(voice, likely) == torn
+    assert cut(voice, likely, known.is_bound) == whole
 
 
 def test_no_caption_is_without_english(tables: Tables) -> None:

@@ -293,7 +293,12 @@ Each gets made-up words that give it more to do, as the others. And three functi
 
 The trees are `cuts.npz` in the folder of models: plain arrays, made by `tests/parity/make_models.py` from engine1-fork's pickle. They give its answers to the last digits (`cut_model.py`): on 20,000 made-up rows at the very limits that they ask about, and on the real measures of 55 recordings (2,306 places).
 
-**One rule has no data yet.** A verb is not torn from its subject unless the trees are sure of a cut or the reciter breathes (`is_bound`). engine1-fork knows these pairs from a table of Arabic grammar that we may not use (`licences.md`), so nothing makes `bound.json`, a digit for each word, and `listen` cannot be put together before it is there. Can the rule go? Of the fast set, 119 recordings have such a pair in a verse, 343 pairs in all. engine1-fork was made to cut again without the rule (its own switch `QURAN_TIGHT=0`, on the kept words, no model). After 58 of the 119, the shorter ones (615 captions, 106 pairs), two captions end elsewhere, and both tear the pair: `jaber-nisa` at 29.0 s, 4:102 `فَلْتَقُمْ | طَآئِفَةٌ` ("let stand | a party"), and `t__s_alafasy_059__tempo150` at 5.1 s, 59:18 `وَلْتَنظُرْ | نَفْسٌ` ("and let look | a soul"). Whether it stays is to be decided when the count is done. The comparison takes engine1-fork's own table from the frozen tree, so that everything else in the cuts can be held against it.
+**A verb is not torn from its subject,** unless the trees are sure of a cut or the reciter breathes there (`is_bound`). The pairs are `bound.json` in the folder of models, one mark for each word, made by `make_models.py` from engine1-fork's table of Arabic grammar. That table has no licence for us and has to be replaced before launch (`licences.md`), so it was tried whether the rule can go [counted 2026-12-30]. engine1-fork was made to cut again without it (its own switch `QURAN_TIGHT=0`, on the kept words, no model). 119 recordings of the fast set have such a pair in a verse. In 63 of them, the shorter ones (691 captions, 119 pairs), two captions end elsewhere. Two agents read both and found both worse; no person has looked at them, nor listened. So the rule stays, and the count was ended there:
+
+| Recording | With the rule | Without it |
+|---|---|---|
+| `jaber-nisa`, 26.0 to 32.7 s, 4:102 | `… لَهُمُ ٱلصَّلَوٰةَ` / `فَلْتَقُمْ طَآئِفَةٌ مِّنْهُم …` | `… لَهُمُ ٱلصَّلَوٰةَ فَلْتَقُمْ` / `طَآئِفَةٌ مِّنْهُم …`: "let stand" / "a party of them" |
+| `t__s_alafasy_059__tempo150`, 0.1 to 10.2 s, 59:18 | `… وَلْتَنظُرْ نَفْسٌ` / `مَّا قَدَّمَتْ لِغَدٍ …` | `… وَلْتَنظُرْ` / `نَفْسٌ مَّا قَدَّمَتْ لِغَدٍ …`: "and let look" / "a soul to what it sent ahead" |
 
 ### Before the first comparison
 

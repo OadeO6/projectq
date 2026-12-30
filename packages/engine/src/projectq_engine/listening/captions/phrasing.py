@@ -10,7 +10,8 @@ from projectq_engine.quran import Quran
 
 class Phrasing:
     def __init__(self, quran: Quran, words: Path, bound: Path, trees: Path) -> None:
-        """words: for each verse two strings with a digit for each word. bound: for each verse one such string."""
+        """words: for each verse two strings with a digit for each word: `punctuation`, and 1 for one without English.
+        bound: one such string, with 1 for a verb whose subject is the next word."""
         facts: dict[str, list[str]] = json.loads(words.read_text(encoding="utf-8"))
         pairs: dict[str, str] = json.loads(bound.read_text(encoding="utf-8"))
         names = [f"{surah}:{ayah}" for surah, ayah in quran.verses]

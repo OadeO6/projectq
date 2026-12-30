@@ -13,6 +13,7 @@ MODELS then holds, by the names the package gives them:
     read_as.json   each word as the reading model was trained to write it, with the marks of the vowels
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
     cuts.npz       the model of where people cut captions (cut_model.py)
+    bound.json     for each verse a string with 1 for a verb whose subject is the next word, and 0 for every other word
     models.json    the sha256 of each file. Its own sha256 names the set: `made_by.models` in a Recognition
 
 It runs with the server's own Python, where engine1-fork's libraries are, and can be run again at any time.
@@ -24,7 +25,7 @@ engine1-fork cuts captions by, whatever translation it shows. For each verse the
     1 when the word has no English of its own, because that of a neighbour says both
 
 That text is in copyright, and nobody has given permission (docs/licences.md). So the file is not in git, and is made
-anew when the text is replaced.
+anew when the text is replaced. The same holds for bound.json, which comes from a table of Arabic grammar.
 """
 
 import hashlib
@@ -78,6 +79,12 @@ def word_facts(tree: Path) -> dict[str, list[str]]:
     return facts
 
 
+def bound(pairs: dict[str, str]) -> dict[str, str]:
+    """pairs: engine1-fork's `morph/tight.json`, for each verse a letter for each word but the last one: what binds it
+    to the next. The engine asks for one kind only, B."""
+    return {verse: "".join(str(int(kind == "B")) for kind in kinds) + "0" for verse, kinds in pairs.items()}
+
+
 def spelling_of_reading(tree: Path) -> dict[str, list[str]]:
     """Quran.com's imlaei text, which engine1-fork has beside each word."""
     text: dict[str, Any] = json.loads((tree / "data/quran.json").read_text(encoding="utf-8"))
@@ -99,11 +106,13 @@ def main() -> None:
     shutil.copyfile(tokens, models / TOKENS)
     write(reference, models)
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
+    pairs = json.loads((reference / "tree/data/morph/tight.json").read_text(encoding="utf-8"))
+    (models / "bound.json").write_text(json.dumps(bound(pairs), indent=0) + "\n")
     read_as = json.dumps(spelling_of_reading(reference / "tree"), ensure_ascii=False, indent=0)
     (models / "read_as.json").write_text(read_as + "\n", encoding="utf-8")
     shutil.copyfile(QURAN, models / "quran.txt")
     sums = {}
-    for name in sorted([*LINKED, TOKENS, "quran.txt", "read_as.json", "words.json", ARRAYS]):
+    for name in sorted([*LINKED, TOKENS, "quran.txt", "read_as.json", "words.json", "bound.json", ARRAYS]):
         with (models / name).open("rb") as file:
             sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
     (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")

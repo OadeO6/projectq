@@ -41,12 +41,12 @@ SOME += [(surah, 1, 11) for surah in range(101, 115)]
 """Surah, first and last ayah. In the whole Quran the search takes longer and finds the same."""
 
 
-def make_folder(folder: Path) -> Path:
+def make_folder(folder: Path, some: Sequence[tuple[int, int, int]] = SOME) -> Path:
     """With the text, the main model's symbols and the spelling, as the folder of models has them."""
     kept = []
     for line in TEXT.read_text(encoding="utf-8").splitlines():
         verse = re.match(r"(\d+)\|(\d+)\|", line)
-        if verse and any(s == int(verse[1]) and first <= int(verse[2]) <= last for s, first, last in SOME):
+        if verse and any(s == int(verse[1]) and first <= int(verse[2]) <= last for s, first, last in some):
             kept.append(line)
     (folder / "quran.txt").write_text("\n".join(kept), encoding="utf-8")
     quran = Quran(folder / "quran.txt")
