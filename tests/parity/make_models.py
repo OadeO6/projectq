@@ -1,6 +1,6 @@
 """Makes the folder of models that the engine package reads, from the frozen engine1-fork.
 
-    /usr/bin/python3 -B tests/parity/make_models.py REFERENCE MODELS
+    /usr/bin/python3 -B -m tests.parity.make_models REFERENCE MODELS
 
 MODELS then holds, by the names the package gives them:
 
@@ -12,6 +12,7 @@ MODELS then holds, by the names the package gives them:
     spelling.json  a link too: each word of it in the everyday spelling that the main model writes
     read_as.json   each word as the reading model was trained to write it, with the marks of the vowels
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
+    cuts.npz       the model of where people cut captions (cut_model.py)
     models.json    the sha256 of each file. Its own sha256 names the set: `made_by.models` in a Recognition
 
 It runs with the server's own Python, where engine1-fork's libraries are, and can be run again at any time.
@@ -33,6 +34,8 @@ import shutil
 import sys
 from pathlib import Path
 from typing import Any
+
+from tests.parity.cut_model import ARRAYS, write
 
 LINKED = {
     "main/config.json": "models/w2v-quran-large/config.json",
@@ -94,12 +97,13 @@ def main() -> None:
         link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
     (tokens,) = TOKENS_KEPT.glob("*/tokenizer.json")
     shutil.copyfile(tokens, models / TOKENS)
+    write(reference, models)
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
     read_as = json.dumps(spelling_of_reading(reference / "tree"), ensure_ascii=False, indent=0)
     (models / "read_as.json").write_text(read_as + "\n", encoding="utf-8")
     shutil.copyfile(QURAN, models / "quran.txt")
     sums = {}
-    for name in sorted([*LINKED, TOKENS, "quran.txt", "read_as.json", "words.json"]):
+    for name in sorted([*LINKED, TOKENS, "quran.txt", "read_as.json", "words.json", ARRAYS]):
         with (models / name).open("rb") as file:
             sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
     (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")

@@ -31,6 +31,17 @@ def measured(sound: Samples) -> Measured:
     return Measured(level, _pitch(sound)[: len(level)], np.pad(steadiness, (0, ends_earlier))[: len(level)])
 
 
+def in_a_row(frames: NDArray[np.bool_], count: int) -> int | None:
+    """The first of so many frames, one after the other, for which it is true."""
+    since = 0
+    for at, value in enumerate(frames):
+        if not value:
+            since = at + 1
+        elif at + 1 - since == count:
+            return since
+    return None
+
+
 _LEVEL_WINDOW = 400
 _LEVEL_FRAMES = 6000
 """Frames at a time, a minute: of the whole recording at once they would take 0.36 GB for each minute."""

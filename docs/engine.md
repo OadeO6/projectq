@@ -281,6 +281,20 @@ Each gets made-up words that give it more to do, as the others. And three functi
 - `held_ends` runs only when a pass of `complete.py` has refused the copies of a verse that is said many times. It moves with a test on made-up words.
 - `rescue_keeps` runs only when the search has found next to nothing and a whole verse is laid over the sound. The same.
 
+### The captions, as they are now [written 2026-12-30, not compared yet]
+
+`listening/captions`, from the passages to all that `listen` says of a recording (`captioned.py`), still with the engine's own numbers of the words.
+
+- **Where a caption ends** (`cuts.py`). Always at the end of a verse or a formula, at a leap, at a pause of 0.9 s and between two words that are 5 s apart. At a pause of 0.5 s too, unless one word would be left alone. Between these the cuts are chosen together, so that the whole is most likely. Two things speak for a cut: 300 trees that learned where people cut (`likely.py`), from 48 measures of the voice and the text between two words (`between.py`), and how many words the captions of people have.
+- **What the English says of it:** the trees ask which punctuation follows a word, and a caption whose words all lack English of their own is avoided. Both come from `words.json`, no text.
+- **When a word and a caption are on the screen** (`edges.py`, `times.py`). A caption stays until its last vowel is over, and for half of the pause after it, 0.6 s at most.
+- **Doubts** (`doubts.py`): letters that hardly fit the sound, a short piece that stands elsewhere in the Quran too, and words that are faster than anybody recites.
+- **Notes** (`notes.py`): words that are missing between two captions or at the edge of a verse, sound without a caption, words that were inferred or left out, quotations.
+
+The trees are `cuts.npz` in the folder of models: plain arrays, made by `tests/parity/make_models.py` from engine1-fork's pickle. They give its answers to the last digits (`cut_model.py`): on 20,000 made-up rows at the very limits that they ask about, and on the real measures of 55 recordings (2,306 places).
+
+**One rule has no data yet.** A verb is not torn from its subject unless the trees are sure of a cut or the reciter breathes (`is_bound`). engine1-fork knows these pairs from a table of Arabic grammar that we may not use (`licences.md`), so nothing makes `bound.json`, a digit for each word, and `listen` cannot be put together before it is there. Can the rule go? Of the fast set, 119 recordings have such a pair in a verse, 343 pairs in all. engine1-fork was made to cut again without the rule (its own switch `QURAN_TIGHT=0`, on the kept words, no model). After 74 of the 119, the shorter ones, two captions end elsewhere, and both tear the pair: `jaber-nisa` at 29.0 s, 4:102 `فَلْتَقُمْ | طَآئِفَةٌ` ("let stand | a party"), and `t__s_alafasy_059__tempo150` at 5.1 s, 59:18 `وَلْتَنظُرْ | نَفْسٌ` ("and let look | a soul"). Whether it stays is to be decided when the count is done. The comparison takes engine1-fork's own table from the frozen tree, so that everything else in the cuts can be held against it.
+
 ### Before the first comparison
 
 - **The runner** [built], `tests/parity/run_package.py`: the package over a list of recordings, one process, resuming like the reference's. For each it keeps what `results.py` reads. The engine's commit is the last one that changed the engine or its libraries; a tree in which they are changed and not committed is refused, and so are a folder with results of another commit or other models, an engine imported from elsewhere, and libraries in other versions than `uv.lock` names. Switches for the libraries in somebody's shell do not reach them, but for the one that says where numba keeps its compiled code. A failure of the engine is no result: the others go on, and it is tried again at the next start.
@@ -343,6 +357,8 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 25 | Z gives words the times at which the third model hears them, and counts its rows from the second that was asked and not from the beginning of the row in which that lies | from the row on | up to 0.02 s too late. Read in the code |
 | 26 | J asks the third model also in a recording that is not hard, where it may ask no other but the main one | to be decided with the time it costs | read in the code |
 | 27 | RA means not to take out words that both models that write words added, but it leaves out every group with such a word before it asks | the check goes | read in the code: it can never hold |
+| 28 | In a silence of about half a minute and more, the middle is no quieter than what is around it, so it counts as sound. A note then says that sound has no caption, and asks for a review | silence is silence | made up: 36 s of silence between two verses |
+| 29 | The trees ask whether a word is one that often begins a phrase, or a small word that belongs to the next one. The lists have words with alefs and hamzas, and the letters that are compared have none, so `ان`, `اذا` or `ما` are never found | the lists without them, and trees that learned with that | read in the code. The trees learned with this fault, so it cannot be mended alone |
 
 Rows 1 and 2 come with the move, before the first comparison. The reference has neither trouble: a result of it counts only when the third model was there and nothing failed.
 

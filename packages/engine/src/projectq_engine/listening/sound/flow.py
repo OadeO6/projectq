@@ -44,6 +44,8 @@ class Pause:
     end: float
     length: float
     """Counted in frames: `end - start` can differ from it in the last digit, and it is held against limits."""
+    depth: float
+    """Decibels below its surroundings."""
 
 
 class Flow:
@@ -62,7 +64,7 @@ class Flow:
         long_silence = (widely_around - level >= _WIDE_DEPTH) & (widely_around - floor >= _WIDE_DEPTH)
         silent = _without_blips(dips | near_floor | long_silence)
         self.pauses = [
-            Pause(first * STEP, end * STEP, (end - first) * STEP)
+            Pause(first * STEP, end * STEP, (end - first) * STEP, float((around - level)[first:end].max()))
             for first, end, value in _runs(silent)
             if value and (end - first) * STEP >= _SHORTEST
         ]
@@ -105,6 +107,10 @@ class Flow:
     def pause_after(self, time: float, shortest: float) -> Pause | None:
         """The first one that begins then or later."""
         return next((p for p in self.pauses if p.start >= time and p.length >= shortest), None)
+
+    def pause_from(self, time: float, shortest: float) -> Pause | None:
+        """The first one that is not over by then."""
+        return next((p for p in self.pauses if p.end > time and p.length >= shortest), None)
 
     def pause_before(self, time: float, shortest: float) -> Pause | None:
         """The last one that has ended by then."""

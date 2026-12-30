@@ -10,7 +10,7 @@
     search       the most likely way through each recording, from the reference's numbers and with pauses that are made
                  up: its state in every row. The recordings of --only, or else all of the fast set
     passes       such words, real numbers, and made-up answers of the models that write words, through each pass, and
-                 the passages that are left at last
+                 what is left at last through the captions and the notes
     rounds       whole recordings from what the reference kept, up to the first words and then through each pass, for
                  what `steps` cannot compare: where engine1-fork listened twice it kept the second round only. All that
                  is measured of the sound is compared too, and the samples of a clearer copy. The recordings of
@@ -46,6 +46,8 @@ from typing import Any
 import numpy as np
 import soundfile
 from projectq_engine import prepare
+from projectq_engine.listening.captions.between import MEASURES
+from projectq_engine.listening.captions.captioned import captioned
 from projectq_engine.listening.decoding.again import Understood, added
 from projectq_engine.listening.decoding.compared import Comparison
 from projectq_engine.listening.decoding.first import FirstWords
@@ -74,6 +76,7 @@ from projectq_engine.quran import Quran, Verse
 
 from tests.parity.frozen import PASSES as THEIR_PASSES
 from tests.parity.frozen import Frozen, Round, StoodIn, Theirs, before_passes, first_round, stand_in, words_of
+from tests.parity.frozen import captions as their_captions
 from tests.parity.frozen import passages as their_passages
 from tests.parity.kept import Kept, NotKept
 from tests.parity.made_up import MadeUp, Timed
@@ -143,6 +146,23 @@ class Beside:
     @cached_property
     def tables(self) -> Tables:
         return Tables(self.quran, self.writing, self.read_as)
+
+    @cached_property
+    def facts(self) -> dict[str, Callable[[int], Any]]:
+        """What `Phrasing` knows of the words. The verbs with their subjects are engine1-fork's own, as it reads them
+        from its table."""
+        known = json.loads((self._models / "words.json").read_text(encoding="utf-8"))
+        bound, quran = self.frozen.morph.tight_pairs(), self.quran
+
+        def digit(number: int, of_verse: Callable[[str], str]) -> str:
+            surah, ayah, word = quran.places[number]
+            return "0" if quran.is_formula(number) else of_verse(f"{surah}:{ayah}")[word - 1 : word]
+
+        return {
+            "punctuation": lambda number: int(digit(number, lambda verse: known[verse][0])),
+            "has_english": lambda number: digit(number, lambda verse: known[verse][1]) == "0",
+            "is_bound": lambda number: digit(number, bound.__getitem__) == "B",
+        }
 
     @cached_property
     def read_as(self) -> list[str]:
@@ -398,7 +418,7 @@ def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesR
         first.analysis["file"] = f"{folder}/sound.wav"
         soundfile.write(first.analysis["file"], recording.sound, RATE, subtype="FLOAT")
         words = _through_each_pass(b, first, models, recording, where)
-        _the_passages(b, first, words, recording, where)
+        _captions(b, first, _the_passages(b, first, words, recording, where), recording, where)
 
 
 def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> Theirs:
@@ -423,13 +443,81 @@ def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: Pass
     return theirs
 
 
-def _the_passages(b: Beside, first: Round, words: Theirs, recording: PassesRecording, where: str) -> None:
+def _the_passages(b: Beside, first: Round, words: Theirs, recording: PassesRecording, where: str) -> list[list[Timed]]:
     given = _as_ours(words)
     were = [_timed(passage.words) for passage in as_passages(given, b.quran)]
     failures = Failures()
     here = [_timed(passage.words) for passage in passages_of(given, recording, failures)]
     there = [_timed(one) for one in their_passages(b.frozen, first.analysis, words)]
     b.tally.hold("the passages", there, failures.of or here, were, where)
+    return there
+
+
+def _captions(b: Beside, first: Round, passages: list[list[Timed]], recording: PassesRecording, where: str) -> None:
+    """What both make of the same passages, words that were put in, and chances that a phrase ends."""
+    draw = b.made_up.random
+
+    def noted(taken: float) -> list[Timed]:
+        return [word for passage in passages for word in passage if draw.random() < taken]
+
+    recording.inferred, recording.left_out = noted(0.05), noted(0.05)
+    analysis = first.analysis | {"inferred": recording.inferred, "skipped": recording.left_out}
+    chances = np.array([draw.choice([0.02, 0.1, 0.3, 0.45, 0.6, 0.97]) for _ in range(sum(map(len, passages)))])
+    theirs = their_captions(b.frozen, analysis, first.key, lambda count: chances[:count])
+    measured = np.zeros((0, len(MEASURES)))
+
+    def likely(measures: Any) -> Any:
+        nonlocal measured
+        measured = np.nan_to_num(measures)
+        return chances[: len(measures)]
+
+    phrasing: Any = SimpleNamespace(trees=SimpleNamespace(likely=likely), **b.facts)
+    ours = captioned([Passage(_words(passage)) for passage in passages], recording, phrasing)
+    if len(theirs.measures):
+        differ: list[Any] = [measured.shape]
+        if theirs.measures.shape == measured.shape:
+            places = [(int(row), int(at)) for row, at in np.argwhere(theirs.measures != measured)]
+            differ = [(row, MEASURES[at], theirs.measures[row, at], measured[row, at]) for row, at in places]
+        b.tally.hold("between two words", [], differ, None, where)
+    captions = [
+        (
+            [word.number for word in one.words],
+            [[word.start, word.end] for word in one.words],
+            *(one.start, one.end, one.doubts, one.quoted),
+        )
+        for one in ours.captions
+    ]
+    b.tally.hold("the captions", theirs.captions, captions, [], where)
+    summary = theirs.summary
+    sounds = [(summary["sound_seconds"], summary["unexplained_sound_seconds"])]
+    notes = [*sounds, *(note for warning in summary["warnings"] for note in _their_notes(warning))]
+    told = [
+        (
+            one.code,
+            *map(_hundredths, (one.start, one.end, one.voiced)),
+            _named(one.words, b.quran),
+            one.probably_recited,
+        )
+        for one in ours.notes
+    ]
+    b.tally.hold("the notes", notes, [(_hundredths(ours.sound), _hundredths(ours.unexplained)), *told], sounds, where)
+
+
+def _hundredths(seconds: float | None) -> float | None:
+    return None if seconds is None else round(seconds, 2)
+
+
+def _named(words: Iterable[int], quran: Quran) -> list[list[int]]:
+    places = [quran.places[number] for number in words]
+    return [[place.surah, place.ayah, place.word] for place in places]
+
+
+def _their_notes(warning: dict[str, Any]) -> list[tuple[Any, ...]]:
+    code, words = warning["code"], warning.get("missing") or warning.get("words") or []
+    if "ranges" in warning:
+        return [(code, start, end, None, [], None) for start, end in warning["ranges"]]
+    seconds = (warning.get(name) for name in ("from_s", "to_s", "voiced_s"))
+    return [(code, *seconds, words, warning.get("probably_recited"))]
 
 
 @dataclass(frozen=True)

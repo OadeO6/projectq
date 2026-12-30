@@ -5,10 +5,11 @@ import tempfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import numba
+import numpy as np
 import soundfile
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.models.together import Asked
@@ -180,6 +181,58 @@ def passages(frozen: Frozen, analysis: dict[str, Any], words: Theirs) -> list[Th
 
     analysis["spans"] = repair.convert_basmala([one for one in repair.regroup(words) if not is_stub(one)])
     return [one["words"] for one in frozen.analysis2.rescue_spans(analysis)]
+
+
+@dataclass
+class Captions:
+    """What engine1-fork makes of the words at last, by its own numbers of the words."""
+
+    measures: Any
+    """A row for each word but the last one."""
+    captions: list[tuple[Any, ...]] = field(default_factory=list)
+    """The number of each word and its times, the time on the screen, the doubts, and whether it is quoted."""
+    summary: dict[str, Any] = field(default_factory=dict)
+
+
+def captions(frozen: Frozen, analysis: dict[str, Any], key: str, likely: Callable[[int], Any]) -> Captions:
+    """likely: that a phrase ends after each of so many words. In the place of its model, which only scikit-learn can
+    read. The texts are left out: they are for `render`, and have no say here."""
+    for name, used in (("ensemble", "RandomForestClassifier"), ("model_selection", "LeaveOneGroupOut")):
+        sys.modules.setdefault(f"sklearn.{name}", ModuleType(f"sklearn.{name}")).__dict__.setdefault(used, None)
+    cutting, writer = frozen.seg2, frozen.qjson2
+    writer.part_text, writer.EN_BLOCKS = lambda *_: "", False
+    raw, beside = analysis["lpraw"], analysis["lpq"]
+    analysis = analysis | {
+        "k": key,
+        "wav": analysis["file"],
+        "letters": frozen.tail.heard_letters(raw),
+        "lpc": beside.astype(np.float16),
+        "pnb": (1 - np.exp(beside[:, 0])).astype(np.float16),
+    }
+    words = frozen.boundary_data.seq_of(analysis)
+    rows = cutting.features2(analysis, words)
+    found = Captions(np.nan_to_num(np.array([[row[name] for name in cutting.FEATS2] for row in rows], float)))
+    ranges = cutting.segment2(analysis, words, likely(len(words) - 1)) if words else []
+
+    numbers: list[list[int]] = []
+    confidence = writer._confidence
+
+    def noting(analysis: Any, out: Any, segments: Any) -> Any:
+        """The only place where it has both the captions and the numbers of their words."""
+        numbers.extend([word["g"] for word in segment["ws"]] for segment in segments)
+        return confidence(analysis, out, segments)
+
+    writer._confidence = noting
+    try:
+        written = writer.build(key, analysis, ranges)
+    finally:
+        writer._confidence = confidence
+    found.captions = [
+        (own, one["words"], one["start"], one["end"], one.get("doubt", []), one.get("quoted", False))
+        for own, one in zip(numbers, written["segments"], strict=True)
+    ]
+    found.summary = written["summary"]
+    return found
 
 
 PASSES: dict[str, Pass] = {

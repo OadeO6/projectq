@@ -1,5 +1,4 @@
-"""The second half of `listen`: from the main model's numbers to the words. The captions and the notes are still to
-come."""
+"""The second half of `listen`: from the main model's numbers to the words."""
 
 import hashlib
 import zlib
@@ -42,8 +41,8 @@ def recited(
     failures: Failures,
     watch: Watch | None = None,
 ) -> tuple[list[Passage], Recording]:
-    """The passages, and what was learned of the recording: the captions and the notes, which are still to come, need
-    both. numbers: what the main model hears in the sound."""
+    """The passages, and what was learned of the recording, for the captions (`captions/captioned.py`). numbers: what
+    the main model hears in the sound."""
     heard = Heard(tables, sound, numbers, Flow(measured(sound)))
     first_words = FirstWords(heard, asked, tables, failures)
 
