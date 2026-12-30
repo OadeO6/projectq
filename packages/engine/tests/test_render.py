@@ -197,3 +197,30 @@ def test_numbers_that_are_not_those_of_the_text(folder: Path, tmp_path: Path) ->
     write_sums(copy, "sources.json")
     with pytest.raises(ValueError, match="not those of its text"):
         Sources(copy)
+
+
+def test_each_number_comes_from_its_own_table(names: Source, folder: Path, tmp_path: Path) -> None:
+    """In the made-up Source one token goes with each word, so both are counted alike."""
+    copy, quran, chance = tmp_path / "names", names.shared.quran, np.random.default_rng(1)
+    shutil.copytree(folder / "names", copy)
+    cells = {name: chance.random(sum(n * n for n in quran.length.values())) for name in ("explained", "through")}
+    for name, values in cells.items():
+        np.save(copy / f"{name}.npy", values)
+    of_words = ("key", "strength", "joins", "object_of", "grammar", "leads", "ends", "word_leads", "meanings")
+    small = {name: chance.integers(0, 2 if name in ("joins", "grammar") else 9, quran.count) for name in of_words}
+    small["meaning"] = chance.integers(0, 999, small["meanings"].sum())
+    np.savez(copy / "numbers.npz", allow_pickle=False, **small)
+    source, verse = Source(copy, names.shared), (2, 255)
+    words, length = quran.numbers(verse), quran.length[verse]
+    before = sum(quran.length[other] ** 2 for other in quran.verses[: quran.verses.index(verse)])
+    known = source.known(verse)
+    for name, values in cells.items():
+        assert getattr(known, name) == values[before : before + length**2].reshape(length, length).tolist(), name
+    for name in of_words[:-1]:
+        meant = small[name][words.start : words.stop].tolist()
+        if name in ("strength", "ends"):  # nothing is bound at the end; and the last word has all that is left
+            meant = [*meant, 0] if name == "strength" else [*meant[:-1], length]
+        assert getattr(known, name) == meant, name
+    first = small["meanings"][: words.start].sum()
+    assert [len(keys) for keys in known.meaning] == small["meanings"][words.start : words.stop].tolist()
+    assert sum(known.meaning, []) == small["meaning"][first : first + sum(map(len, known.meaning))].tolist()
