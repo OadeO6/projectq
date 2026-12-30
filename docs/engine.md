@@ -176,7 +176,7 @@ Seen, and kept as it is:
 |---|---|---|
 | `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | no difference in 5,000 cases, each of the six rules with 306 to 3,931 of them to change (12-28) |
 | `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | no difference in 1,427 to 1,440 cases for each of the four, 226 to 1,186 of them changed (12-28) |
-| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. The first thirty-one: none in 12 (seed 51, 12-30), too few for the last ten: of these FR changed 4, L 8, Z0 1 and P 1, and GB, F2, Qv, J, Y and alike had nothing to change. The eleven after these and the passages: not run yet |
+| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. All forty-two and the passages: none in 40 (seed 61, 12-30), where FR changed 14, F2 1, Qv 2, J 1, Y 1, L 22, alike 3, Z0 3, P 1, RA 1, foreign 4, SW 12, Ls 2, skip 2, readers 3, QW 1 and the passages 2, and GB, Z, FV, inside-word and surah-open had nothing to change. The 48 measures between two words, the captions and the notes: the same in 38 of these 40. In the other two the comparison had handed the two engines different passages; that is mended, and is to be run again |
 | `rounds` | whole recordings from what the reference kept, up to the first words and through each pass: for the 21 recordings with a second round and all with a clearer copy. Also the samples of the copy, and all that is measured of the sound | not run yet in this form. Its forerunner was ended in the eleventh of 23 recordings, because the server was short of memory: in the ten before it the first words and the measures of the sound were the same, and the copy in two of four (below) |
 
 `readings` ran on a tree with changes that were not committed yet, `words` on build 2f50962.
@@ -264,7 +264,7 @@ And with the models themselves, asked again about the very parts that the passes
 
 **What is left at last** is made into passages (`recited.py`, `passages_of`). A single word that is too short goes. A basmala is the first verse of the first surah where that goes on, and the end of 27:30 after its other words. And a passage that the search missed is put in if the letters that the main model wrote show it, one after the other (`rescued.py`). That is for somebody who holds every word for seconds.
 
-**The twenty-one after the second round** are written and tested, and not compared over the fast set yet. `without_look_alikes` changes nothing there in engine1-fork either; for it there are only made-up words.
+**The twenty-one after the second round** are being compared in the 74 recordings of the fast set where a step after NP changes something. The first 53 that came to an end are the same after every step (12-30, build 02428bb). `without_look_alikes` changes nothing in the fast set; for it there are only made-up words.
 
 **Less to go by** [from the reference, 688 recordings]. Four passes changed one recording each:
 
@@ -281,7 +281,7 @@ Each gets made-up words that give it more to do, as the others. And three functi
 - `held_ends` runs only when a pass of `complete.py` has refused the copies of a verse that is said many times. It moves with a test on made-up words.
 - `rescue_keeps` runs only when the search has found next to nothing and a whole verse is laid over the sound. The same.
 
-### The captions, as they are now [written 2026-12-30, not compared yet]
+### The captions, as they are now [compared on made-up readings 2026-12-30]
 
 `listening/captions`, from the passages to all that `listen` says of a recording (`captioned.py`), still with the engine's own numbers of the words.
 

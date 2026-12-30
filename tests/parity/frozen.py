@@ -180,7 +180,8 @@ def passages(frozen: Frozen, analysis: dict[str, Any], words: Theirs) -> list[Th
         return bool(length < repair.ISO_MIN or short)
 
     analysis["spans"] = repair.convert_basmala([one for one in repair.regroup(words) if not is_stub(one)])
-    return [one["words"] for one in frozen.analysis2.rescue_spans(analysis)]
+    analysis["spans"] = frozen.analysis2.rescue_spans(analysis)
+    return [one["words"] for one in analysis["spans"]]
 
 
 @dataclass

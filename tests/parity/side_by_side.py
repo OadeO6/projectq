@@ -180,9 +180,8 @@ class Beside:
 
     def flows(self, seconds: float) -> tuple[Any, Flow]:
         level = self.made_up.loudness(seconds)
-        nothing = np.zeros_like(level)
-        ours = Flow(Measured(level, *self.made_up.held(len(level))))
-        return self.frozen.voiceflow.VoiceFlow(level, nothing), ours
+        pitch, steadiness = self.made_up.held(len(level))
+        return self.frozen.voiceflow.VoiceFlow(level, pitch), Flow(Measured(level, pitch, steadiness))
 
     def theirs(self, words: Iterable[Timed]) -> Theirs:
         return [{"g": n, "start": start, "end": end, "id": self.frozen.qtext.WORDS[n]} for n, start, end in words]
