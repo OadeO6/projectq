@@ -2,7 +2,7 @@
 
 import json
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,13 +32,25 @@ def silence(numbers: Numbers, where: slice | NDArray[np.bool_]) -> None:
     numbers[where, NOTHING] = 0.0
 
 
+def of_each_word[T](quran: Quran, verses: Mapping[str, Sequence[T]], file: Path) -> list[T]:
+    """What a table says of every word of the Quran, by the word's number. verses: for each verse, what it says of its
+    words. file: where that is from.
+
+    Each verse must have as many words as in the text. Of a table that was made for another text only the total may be
+    right, and then every word behind the first difference would be taken for its neighbour, without an error.
+    """
+    found: list[T] = []
+    for surah, ayah in quran.verses:
+        words = verses.get(f"{surah}:{ayah}", ())
+        if len(words) != quran.length[(surah, ayah)]:
+            raise ValueError(f"{file}: {surah}:{ayah} has {len(words)} words, and {quran.length[(surah, ayah)]} here")
+        found += words
+    return found
+
+
 def spelled(quran: Quran, spelling: Path) -> list[str]:
     """Every word of the Quran in another spelling. spelling: the words of each verse."""
-    verses: dict[str, list[str]] = json.loads(spelling.read_text(encoding="utf-8"))
-    words = [word for surah, ayah in quran.verses for word in verses[f"{surah}:{ayah}"]]
-    if len(words) != quran.count:
-        raise ValueError(f"{spelling} has {len(words)} words, and the text {quran.count}")
-    return words
+    return of_each_word(quran, json.loads(spelling.read_text(encoding="utf-8")), spelling)
 
 
 class Writing:

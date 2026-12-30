@@ -490,11 +490,21 @@ def test_a_word_of_a_formula_has_no_facts(phrasing: Phrasing, tables: Tables) ->
     assert (phrasing.punctuation(word), phrasing.has_english(word), phrasing.is_bound(word)) == (0, True, False)
 
 
-def test_tables_of_another_text_are_refused(tables: Tables, tmp_path: Path, trees: Path, phrasing: Phrasing) -> None:
+@pytest.mark.parametrize("wrong", ["punctuation", "english", "bound"])
+def test_tables_of_another_text_are_refused(
+    tables: Tables, tmp_path: Path, trees: Path, phrasing: Phrasing, wrong: str
+) -> None:
+    """As many words as the text in all, but one more in 36:1, and so one word too far from there to 36:12."""
     facts = json.loads((tmp_path / "words.json").read_text())
-    facts["36:12"] = ["0", "0"]
+    pairs = json.loads((tmp_path / "bound.json").read_text())
+    for verse, count in (("36:1", 2), ("36:12", 13)):
+        if wrong == "bound":
+            pairs[verse] = "0" * count
+        else:
+            facts[verse][wrong == "english"] = "0" * count
     (tmp_path / "words.json").write_text(json.dumps(facts))
-    with pytest.raises(ValueError, match="and the text"):
+    (tmp_path / "bound.json").write_text(json.dumps(pairs))
+    with pytest.raises(ValueError, match="36:1 has 2 words, and 1 here"):
         Phrasing(tables.quran, tmp_path / "words.json", tmp_path / "bound.json", trees)
 
 

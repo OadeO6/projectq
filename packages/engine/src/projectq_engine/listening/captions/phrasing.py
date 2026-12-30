@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from projectq_engine.listening.captions.likely import Trees
+from projectq_engine.listening.writing import of_each_word
 from projectq_engine.quran import Quran
 
 
@@ -14,13 +15,10 @@ class Phrasing:
         bound: one such string, with 1 for a verb whose subject is the next word."""
         facts: dict[str, list[str]] = json.loads(words.read_text(encoding="utf-8"))
         pairs: dict[str, str] = json.loads(bound.read_text(encoding="utf-8"))
-        names = [f"{surah}:{ayah}" for surah, ayah in quran.verses]
-        self._punctuation = [int(digit) for name in names for digit in facts[name][0]]
-        self._without_english = [digit == "1" for name in names for digit in facts[name][1]]
-        self._bound = [digit == "1" for name in names for digit in pairs[name]]
-        for known in (self._punctuation, self._without_english, self._bound):
-            if len(known) != quran.count:
-                raise ValueError(f"{words} or {bound} has {len(known)} words, and the text {quran.count}")
+        first, second = ({verse: digits[n] for verse, digits in facts.items()} for n in (0, 1))
+        self._punctuation = [int(digit) for digit in of_each_word(quran, first, words)]
+        self._without_english = [digit == "1" for digit in of_each_word(quran, second, words)]
+        self._bound = [digit == "1" for digit in of_each_word(quran, pairs, bound)]
         self.trees = Trees(trees)
 
     # A word of a formula is no word of a verse, and has none of the three.

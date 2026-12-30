@@ -39,13 +39,15 @@ def first(voice: Voice, asked: Any, failures: Failures) -> First:
     return FirstWords(voice.heard, asked, voice.tables, failures).found()
 
 
-def test_a_spelling_that_lacks_a_word_is_refused(tables: Tables, folder: Path) -> None:
-    """Every word after it would have the letters of another one."""
+@pytest.mark.parametrize("last", [13, 14], ids=["as many in all", "one more in all"])
+def test_a_spelling_that_divides_words_otherwise_is_refused(tables: Tables, folder: Path, last: int) -> None:
+    """Every word after the first difference would have the letters of another one."""
     spelling = json.loads((folder / "spelling.json").read_text(encoding="utf-8"))
-    spelling["36:1"] = []
-    (folder / "short.json").write_text(json.dumps(spelling), encoding="utf-8")
-    with pytest.raises(ValueError, match=r"short.json has \d+ words, and the text \d+"):
-        Writing(tables.quran, folder / "symbols.json", folder / "short.json")
+    spelling["36:1"].append("و")
+    spelling["36:12"] = spelling["36:12"][:last]
+    (folder / "other.json").write_text(json.dumps(spelling), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"other.json: 36:1 has 2 words, and 1 here"):
+        Writing(tables.quran, folder / "symbols.json", folder / "other.json")
 
 
 def test_what_is_recited_is_found_with_its_times(tables: Tables) -> None:
