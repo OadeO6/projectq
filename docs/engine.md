@@ -28,12 +28,12 @@ Three calls, and nothing else crosses the border. The engine knows no job, user,
 ```python
 prepare(file, sound, track, longest) -> Prepared      # ffmpeg only: the normalised sound, its hash, length, warnings
 Engine(models, device).listen(sound, on_progress) -> Recognition    # the models; loaded once, many calls, one at a time
-render(recognition, source, style)  -> Captions       # texts and tables only; about 10 ms
+render(recognition, Sources(folder)[id]) -> Captions  # texts and tables only; about 10 ms
 ```
 
 - **`prepare` writes two files:** `sound`, the normalised sound as FLAC, and `track`, a video's own sound, copied as it is (R29). It makes both because both open what a stranger sent, and the rules for that stand in one place (below, "`prepare`, as it is now"). A track that cannot be copied is no failure, because the video itself is kept: then there is no file, and a warning. `longest` is the longest accepted recording in milliseconds (R26).
 - **`prepare` belongs to the engine** although it needs no model: how a file is decoded changes what is heard (edit lists, inverted stereo), and the hash is taken from its output (record 0008).
-- **`listen` takes no options** (record 0011). One Audio and one build give one Recognition. Following the stop signs of the mushaf, which engine1-fork offers as a switch, would be a `style` of `render`.
+- **`listen` takes no options** (record 0011). One Audio and one build give one Recognition. Following the stop signs of the mushaf, which engine1-fork offers as a switch, would be a `style` of `render`: it gets that argument when somebody asks for a second one.
 - **`on_progress(stage, part)`** is called while it works. The engine knows the size of its work: the sound is heard in windows of 40 s, and about 35 checking passes follow. Today it reports only at the end.
 - **Failures** are one error type, `EngineError`, with a code and `retryable`. Codes a caller may see are in `api.md`. What went wrong on this machine is `internal` and retryable, and never a verdict on the file: a verdict ends the job for good.
 - **Stopping** is killing its process, with all that it has started (its process group). It keeps nothing that a kill could damage, and it starts nothing in a session of its own: that would outlive the kill, and hold its pipes open.
@@ -41,7 +41,7 @@ render(recognition, source, style)  -> Captions       # texts and tables only; a
 
 Formats of `Recognition` and `Captions`: `recognition-format.md`.
 
-That rendering apart from listening is sound was checked twice: a result re-rendered from Yusuf Ali to Pickthall was identical to a direct run (one recording), and 102 results stripped of their translation rendered the same in three Sources. The first use of a Source loads its tables in 1.5–2.4 s; three Sources held about 0.9 GB.
+That rendering apart from listening is sound was checked twice: a result re-rendered from Yusuf Ali to Pickthall was identical to a direct run (one recording), and 102 results stripped of their translation rendered the same in three Sources. Now that it is moved, every caption file of the fast set is the same (below, "`render`, as it is now").
 
 ## Moving it
 
@@ -59,7 +59,7 @@ Accuracy work follows the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS
 
 ### How the two are compared
 
-`tests/parity/`: `python -m tests.parity compare REFERENCE NEW` turns both results into Recognitions and lists every difference with its class, its place in the sound and its Arabic. Compared are: words, cuts, times, flags, notes and figures; the hash of the sound `prepare` made, what it says of the file, or why it refused it; the translation of each caption, and whether its Arabic is that of its words; and, when the main model ran, its numbers, which must be equal. **Not yet:** what `render` says beside the texts (whether a review is needed and why, repeats, surahs, how much is recitation). The conversion drops it; it is compared as soon as `render` is here and writes caption files.
+`tests/parity/`: `python -m tests.parity compare REFERENCE NEW` turns both results into Recognitions and lists every difference with its class, its place in the sound and its Arabic. Compared are: words, cuts, times, flags, notes and figures; the hash of the sound `prepare` made, what it says of the file, or why it refused it; the translation of each caption, and whether its Arabic is that of its words; and, when the main model ran, its numbers, which must be equal. What a caption file says beside the texts (whether a review is needed and why, repeats, surahs, how much is recitation) is not in its answer: `render` makes that of nothing but the words, cuts, doubts and notes compared here, and that it does so as engine1-fork does is held by `captions`, below.
 
 The answer is PASSES only when nothing is missing, every recording of the reference counts, all new results are of one build and one set of models on the CPU, and no difference is worse or unjudged. What was not compared stands in the same line; when something was left out on request (some recordings, the texts, the main model) the answer is PASSES IN PART, with an exit code of its own (3). The lists say how long they are, so that none grows shorter unnoticed.
 
@@ -72,7 +72,7 @@ Runs are chosen, not repeated (R41), and both sides come from this server (R32).
 | **The fast set** (`fast_set.toml` says which and why: 174 recordings, 4.8 hours of sound: the 101 real videos, 18 from real halls, 46 for the hard classes, 9 small files for `prepare`) | after each step | the saved output of the main model, which is two thirds of the time, when the step touches neither sound nor models; else from the file |
 | **The census** (514 more recordings, 19 hours; `--census`) | when the move is complete, and after each licence replacement (`licences.md`) | the saved output of the main model |
 
-`render` is compared in Yusuf Ali, the source engine1-fork's results are written in, in every run. The other Sources are compared once, when it moves, against engine1-fork's own rendering of the same results.
+`render` is compared by itself, because it needs no model: `python -m tests.parity captions` gives it the Recognitions of the reference and holds whole caption files against those that engine1-fork makes of the same ones (`tests/parity/render_engine1.py`), in every Source. Nothing may differ. In Yusuf Ali, the Source the reference's results are written in, they are held against the results themselves as well. To the recordings come 156 made-up recitations, which take every verse of the Quran in captions of one word to thirty, and go back, leave words out and cross from verse to verse more often than any reciter; and others of nothing but the 15 verses that engine1-fork cuts off (below), each recited once or twice, whole or in part, in every way without a gap inside a caption. It is run again when `rendering/` or the tables change. Its quick sister is `packages/engine/tests/test_divisions_kept.py`: 118 small recitations made by chance, with the captions they had when all of this was the same. Of 407 small changes to the code they notice 351; of the rest, those that can change a caption are noticed by `test_dividing.py`. How the tables are read and put together is held by `test_render.py`.
 
 `prepare` can be compared alone, because it needs no model: `python -m tests.parity prepare REFERENCE` runs it over the files now, 7 minutes at low priority beside the census, and holds the sound, the warnings and the error codes against the reference's.
 
@@ -130,6 +130,28 @@ Seen, and kept as it is:
 - A track that says "length unknown" by the largest number is taken at its word, and warned of as broken off.
 - A file whose language or tag names hold the words of a trouble of ours ("Cannot allocate memory") on a line of their own ends as `internal`. Nobody writes that by accident, and it costs three short looks.
 - Of some damaged AAC files ffmpeg gives slightly other samples every time. Such a file is another Audio each time it is prepared: its Recognition is not reused, and nothing worse.
+
+### `render`, as it is now [tested 2026-12-29]
+
+`rendering/`. All 170 recordings of the fast set that were not refused give engine1-fork's caption files, field by field, in Yusuf Ali and in the other Sources (`plans/README.md`, M3 step 5, has the numbers).
+
+- **What does not depend on the captions is computed once, for every verse, before anything is rendered.** To divide a verse, engine1-fork computes how well each Arabic word explains each word of the translation: from a dictionary that it learned from the whole translation, from word by word meanings, from a second translation that lies along the Arabic already, from what a parser says of the sentence, for some languages from a language model. It does so when a verse is first shown, from 250 MB of pickled tables for each Source. But no caption changes any of it. So `tests/parity/make_sources.py` lets engine1-fork's own functions compute it for all 6,236 verses, and `render` finds plain numbers. Everything that looks at the captions, which is what decides a cut, was moved as it is.
+
+  | For each Source | engine1-fork | Here |
+  |---|---|---|
+  | Memory | about 250 MB | 3 MB, and what is looked at of a 50 MB file |
+  | To load it | 1.5 to 2.4 s | 0.1 s |
+  | A recording of a minute or so | about 13 ms | about 8 ms |
+
+  All of these of processor time. The light worker reads the text of the Quran (4 s) and all Sources (0.1 s each) once, at its start, and checks the sums of all files (7 s for the 625 MB of 13 Sources). With its libraries that is about 17 s; on a server that is short of processor time it took over two minutes.
+- **The Sources are a folder**, made like that of the models and checked by the same function: `sources.json` with the checksum of each file, and its own checksum as the name of the set. Here it is `/home/ubuntu/projectq-engine-sources`; what is in it says `make_sources.py`. A Source that is there keeps its sums when another one is added, so that damage is noticed; tables of another reference or another version of the maker do not go into the same folder (`made_by.json`). It is not in git, because of the rights in the translations (`licences.md`). It holds the 13 Sources that engine1-fork may show without asking (its `translation_sources.json`); which of them a caller may ask for is the backend's `sources.json`.
+- **No language has code of its own.** What is known of a language, such as which words cannot end a caption, is in the Source's `about.json`.
+- **A new Source, or one of the replacements of `licences.md`, is a new folder of tables.** The programs that learn them are still engine1-fork's (`tools/build_translation.py`), and run there first.
+- **A caption file says `renderer: "1"`** (`RENDERER` in `light.py`), and its name in storage too, so that none is taken for one of engine1-fork's (`0`). It goes up when the same Recognition would give another file, whether the code changed or a table.
+
+**Mended, after the move had been compared:** engine1-fork gives an Arabic word 8 words of a translation at most, so the end of a very short verse with a long translation was shown nowhere. In Yusuf Ali all of 102:1 read "The mutual rivalry for piling", and 68:20 ended in "(whose fruit had…)", which stands so in a result of the census. Here the last word of a verse goes along with all that is left, in each recitation that has that word (`Known.recited_to`). In one that stops before it, engine1-fork's division is the better one and stands: with that end kept for the missing word, 85:3 in Persian showed only "…" for its first word. It concerns 15 verses, in six of the 13 Sources: 68:20 and 102:1 in Yusuf Ali; 81:7, 83:9, 83:20, 89:10, 94:7 and 101:9 in Russian; 55:64, 85:3, 92:7 and 92:10 in Persian; 56:10 in French, 77:4 in Hindi and 26:60 in Spanish. For some of them nothing at all stood there, or only "…". The comparison gives engine1-fork that end too, in the same recitations (`to_the_end` in `tests/parity/render_engine1.py`, one function; all else in it is as it is), and then its captions are ours to the letter there as well. `python -m tests.parity captions` finds the verses by the cause, and is wrong when they are others than these 15. engine1-fork still has the fault.
+
+Seen, and kept as it is: a caption that shows the end of one verse and the beginning of the next keeps its first division when only one of both verses was divided anew, so that words may stand in two captions or in none, in one of the 15 short verses a whole clause (made up from 2:29 and 2:30 in Yusuf Ali: "and of" of "and of all things He hath perfect knowledge" is shown nowhere). None of the more than 14,000 captions of the fast set and the census is one. The repair is small: `passes.py` would keep the new division of every part, also where it is the old one.
 
 ### The main model, as it is now [tested 2026-12-27]
 
@@ -324,12 +346,12 @@ Of engine1-fork's 238 modules, 61 can be reached from its pipeline; 9 of those a
 | `listening/decoding`: from sound to the first words | `retrieve`, `fuzzy`, `qpass`, `qdecode2` to `4`, `analysis2` |
 | `listening/passes`: what corrects them, a file per pass, and one that says in which order they run | `repair` (a third of all the code), `complete`, `realign`, `narrative`, `edgecomp`, `quotes`, `slots` |
 | `listening/captions`: cuts, times, doubts, notes | `seg2`, `bfeat`, `boundary_data`, `phrases`, `morph`, `tail`, and from `qjson2`: the times of captions and words, the doubts, and the audits that become notes |
-| `rendering/` | `translation`, `sahih_split`, `sahih_split2`, `chunks`, `langprofile`, `pivot`, the reading half of `neural_align`, and from `qjson2`: dividing a translation among the captions, closing brackets and quotes, and what is counted from the finished captions (repeats, surahs, how much is recitation, whether a review is needed) |
+| `rendering/` | from `sahih_split2` the division of a verse and the repairs of its cuts, and from `qjson2`: dividing a translation among the captions, closing brackets and quotes, and what is counted from the finished captions (repeats, surahs, how much is recitation, whether a review is needed). What `translation`, `sahih_split`, `chunks`, `langprofile`, `pivot` and `neural_align` compute is in the Sources' tables (above) |
 | `runtime/` | `device`, `threads`, the loading of the models |
 
 Not moved: `sentences` and the stop-sign mode, two options nobody has asked of this system; `memguard`, `backend`, `stage_input`, Modal and the preview, because where an engine runs and how much memory it gets is the node's business; `analyze_video`'s and `analysis2`'s older entry points; every builder of tables, which run once and stay in engine1-fork until a licence replacement needs one.
 
-**What each half needs.** `prepare` and `render` need numpy and ffmpeg, no model library. `listen` needs torch, transformers, onnxruntime, faster-whisper, numba, scipy and soundfile: the package's extra `listen`, at the reference's exact versions, 1.4 GB on the disk (measured), and once for all worktrees of a machine. scikit-learn would be needed only to read one pickled model of 300 trees, which become plain arrays; it is not installed. `listen` needs no translation: the two facts above are all it takes from one.
+**What each half needs.** `prepare` needs numpy and ffmpeg, `render` numpy and the contracts' types; neither needs a model library. `listen` needs torch, transformers, onnxruntime, faster-whisper, numba, scipy and soundfile: the package's extra `listen`, at the reference's exact versions, 1.4 GB on the disk (measured), and once for all worktrees of a machine. scikit-learn would be needed only to read one pickled model of 300 trees, which become plain arrays; it is not installed. `listen` needs no translation: the two facts above are all it takes from one.
 
 ### What changes, and in which order [proposed]
 
@@ -342,7 +364,7 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 5 | 38 module globals that change while it runs, some of them a recording's state, and caches named by the hash of the sound | one object per recording; read-only tables stay shared | two recordings in one process cannot disturb each other |
 | 6 | 118 environment switches read in the runtime | constants with the values in use; the code behind other values goes. One is left as an argument: the device | they were trials; a deployment cannot change a result by accident. The number of threads was to be a second argument, and is a constant (2) since it was tested: with four the main model gives slightly other numbers |
 | 7 | An MP4 is decoded, and decoded again when ffmpeg has not followed its edit list | one decode, always by our reading of the edit list | 22 s for an hour of sound; one rule instead of two |
-| 8 | Tables and the tree model as Python pickles | plain arrays and JSON | loading a pickle runs whatever is in it, and ties it to a library's version |
+| 8 | Tables and the tree model as Python pickles (`render`'s are plain already) | plain arrays and JSON | loading a pickle runs whatever is in it, and ties it to a library's version |
 | 9 | Progress at the end only | a call after each window of 40 s and after each pass | R13 |
 | 10 | One file of 3 200 lines, lines of several hundred characters, passes named by a letter | a file per pass, typed, with the reason of each threshold beside it | R18 |
 | 11 | A last ya is not looked up when the sign of a pause follows it: a space and the sign count as letters behind it, in 175 words (2:68:8 `هِىَ ۚ` gives `ه`, the same word without a sign `هي`) | signs are taken away first | the search for verses by consonants misses a letter there. Seen when the letters were compared with those of Tanzil's text, which has no such space. Which recordings it changes is not known |

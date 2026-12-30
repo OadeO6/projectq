@@ -34,7 +34,7 @@ FORMULAS = {
 """\"I seek refuge in God from Satan the accursed" and "in the name of God, the Merciful, the Compassionate"."""
 
 _SECTION = "۞"
-_SIGNS = set("ۖۗۘۙۚۛۜ۩")
+SIGNS = set("ۖۗۘۙۚۛۜ۩")
 """Of a pause or a prostration. Tanzil writes them after a space, as if they were words."""
 _COUNT_AS_ONE = {(2, 181): 3, (8, 6): 4, (13, 37): 8, (37, 130): 3}
 """In these verses this word and the next one, which Tanzil writes apart, have one number (decision 0012)."""
@@ -45,6 +45,8 @@ class Quran:
         """text: Tanzil's file, Uthmani, with pause marks."""
         self.words: list[str] = []
         """As they are written, each with the signs that follow it."""
+        self.shown: list[str] = []
+        """The same as a caption writes them: the sign of a pause close to its word, that of a section before it."""
         self.places: list[Place] = []
         self.start: dict[Verse, int] = {}
         """The number of a verse's first word."""
@@ -53,7 +55,7 @@ class Quran:
         for line in text.read_text(encoding="utf-8").splitlines():
             if line[:1].isdigit():  # after the text comes the licence
                 surah, ayah, verse = line.split("|")
-                self._add((int(surah), int(ayah)), _words_of((int(surah), int(ayah)), verse))
+                self._add((int(surah), int(ayah)), *_words_of((int(surah), int(ayah)), verse))
         self.verses = list(self.start)
         """In their order."""
         self._last_verse = dict(self.verses)
@@ -64,19 +66,35 @@ class Quran:
         for name, (number, formula) in FORMULAS.items():
             self.formulas[name] = range(len(self.words), len(self.words) + len(formula))
             self.words += formula
+            self.shown += formula
             self.places += [Place(number, 1, word) for word in range(1, len(formula) + 1)]
+        self._named = {f"{surah}:{ayah}": self.numbers((surah, ayah)) for surah, ayah in self.verses} | self.formulas
         self.skeletons = [skeleton(word) for word in self.words]
         self.twins = _twins({verse: [self.words[n] for n in self.numbers(verse)] for verse in self.verses})
         """The verses that sound like a verse, if there are any."""
 
-    def _add(self, verse: Verse, words: list[str]) -> None:
+    def _add(self, verse: Verse, words: list[str], shown: list[str]) -> None:
         self.start[verse], self.length[verse] = len(self.words), len(words)
         self.words += words
+        self.shown += shown
         self.places += [Place(*verse, word) for word in range(1, len(words) + 1)]
 
     def formula_of(self, word: int) -> str:
         """The name of the formula that it is a word of, or ""."""
         return next((name for name, words in self.formulas.items() if word in words), "")
+
+    def ref(self, number: int) -> str:
+        """How a Recognition names a word (docs/recognition-format.md): 17:9:4, or basmala:2."""
+        surah, ayah, word = self.places[number]
+        return f"{self.formula_of(number) or f'{surah}:{ayah}'}:{word}"
+
+    def number(self, ref: str) -> int:
+        """The word of that name. ValueError when there is none, such as 19:99:1: surah 19 has 98 verses."""
+        verse, _, word = ref.rpartition(":")
+        words = self._named.get(verse, range(0))
+        if not word.isdecimal() or not 1 <= int(word) <= len(words):
+            raise ValueError(f"the Quran has no word {ref!r}")
+        return words[int(word) - 1]
 
     def is_formula(self, number: int) -> bool:
         return number >= self.count
@@ -110,18 +128,27 @@ class Quran:
         return self.places[one].surah == self.places[other].surah
 
 
-def _words_of(verse: Verse, text: str) -> list[str]:
+def _words_of(verse: Verse, text: str) -> tuple[list[str], list[str]]:
+    """As they are written, and as a caption shows them."""
     words: list[str] = []
+    shown: list[str] = []
+    before = ""
     for part in text.split():
-        if words and set(part) <= _SIGNS:
+        if words and set(part) <= SIGNS:
             words[-1] += f" {part}"
-        elif part != _SECTION:
+            shown[-1] += part
+        elif part == _SECTION:
+            before = f"{part} "
+        else:
             words.append(part)
-    if verse[1] == 1 and verse[0] not in (1, 9):
-        words = words[4:]  # the basmala, which is a verse only of the first surah
-    if joined := _COUNT_AS_ONE.get(verse):
-        words[joined - 1 : joined + 1] = [" ".join(words[joined - 1 : joined + 1])]
-    return words
+            shown.append(before + part)
+            before = ""
+    for written in (words, shown):
+        if verse[1] == 1 and verse[0] not in (1, 9):
+            del written[:4]  # the basmala, which is a verse only of the first surah
+        if joined := _COUNT_AS_ONE.get(verse):
+            written[joined - 1 : joined + 1] = [" ".join(written[joined - 1 : joined + 1])]
+    return words, shown
 
 
 _NOT_PRONOUNCED = ("\u0648\u0670", "\u0648\u0654\u0670")

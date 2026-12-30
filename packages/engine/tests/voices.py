@@ -22,7 +22,8 @@ from projectq_engine.listening.words import Word
 from projectq_engine.listening.writing import ROW, Writing, spelled
 from projectq_engine.quran import Quran
 
-TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
+from tests.parity.quran import TEXT
+
 SOME = [
     (1, 1, 7),
     (2, 1, 2),

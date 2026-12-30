@@ -16,7 +16,7 @@ from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.sound import RATE, Samples
 
 from tests.parity.names import Traced
-from tests.parity.run_engine1 import load
+from tests.parity.run_engine1 import load, look_in
 
 Theirs = list[dict[str, Any]]
 """Words as engine1-fork has them."""
@@ -31,7 +31,7 @@ class Frozen:
         config: Any = numba.config
         if not config.CACHE_DIR:  # or its compiled code would be written beside its source
             config.CACHE_DIR = str(Path(tempfile.gettempdir()) / "projectq-side-by-side")
-        sys.path[:0] = [str(tree), str(tree / "tools")]
+        look_in(tree)
 
     def __getattr__(self, module: str) -> Any:
         return load(module)

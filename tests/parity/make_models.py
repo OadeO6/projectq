@@ -28,15 +28,15 @@ That text is in copyright, and nobody has given permission (docs/licences.md). S
 anew when the text is replaced. The same holds for bound.json, which comes from a table of Arabic grammar.
 """
 
-import hashlib
-import importlib
 import json
 import shutil
 import sys
 from pathlib import Path
 from typing import Any
 
-from tests.parity.cut_model import ARRAYS, write
+from tests.parity.cut_model import write
+from tests.parity.run_engine1 import load, look_in
+from tests.parity.sums import write_sums
 
 LINKED = {
     "main/config.json": "models/w2v-quran-large/config.json",
@@ -62,8 +62,8 @@ QURAN = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
 
 
 def word_facts(tree: Path) -> dict[str, list[str]]:
-    sys.path[:0] = [str(tree), str(tree / "tools")]
-    bfeat, qtext, sahih_split2 = (importlib.import_module(name) for name in ("bfeat", "qtext", "sahih_split2"))
+    look_in(tree)
+    bfeat, qtext, sahih_split2 = (load(name) for name in ("bfeat", "qtext", "sahih_split2"))
     text: dict[str, Any] = qtext.Q
     facts = {}
     for surah in range(1, 115):
@@ -111,11 +111,7 @@ def main() -> None:
     read_as = json.dumps(spelling_of_reading(reference / "tree"), ensure_ascii=False, indent=0)
     (models / "read_as.json").write_text(read_as + "\n", encoding="utf-8")
     shutil.copyfile(QURAN, models / "quran.txt")
-    sums = {}
-    for name in sorted([*LINKED, TOKENS, "quran.txt", "read_as.json", "words.json", "bound.json", ARRAYS]):
-        with (models / name).open("rb") as file:
-            sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
-    (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")
+    write_sums(models, "models.json")
 
 
 if __name__ == "__main__":

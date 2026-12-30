@@ -1,4 +1,4 @@
-"""An engine, or a renderer, that is a process of its own: started, asked, killed and started again, and for how long
+"""An engine that is a process of its own: started, asked, killed and started again, and for how long
 one is waited for. Whatever engine it is."""
 
 import fcntl

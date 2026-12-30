@@ -1,5 +1,5 @@
-"""The light worker's two tasks, from files behind addresses to files behind addresses. With ENGINE1_ROOT set, also with
-the real engine1-fork."""
+"""The light worker's two tasks, from files behind addresses to files behind addresses. With SOURCES set, also with real
+translations."""
 
 import gzip
 import hashlib
@@ -15,20 +15,20 @@ from typing import Any
 
 import pytest
 from hatchet_sdk import NonRetryableError
-from projectq_contracts.captions import CaptionFile
+from projectq_contracts.captions import CaptionFile, Captions
 from projectq_contracts.recognition import Recognition
-from projectq_workers import kept, preparing
+from projectq_engine import EngineError, Sources, render
+from projectq_workers import preparing
 from projectq_workers.attempt import Stopped, carry_out
-from projectq_workers.engine1.link import RENDERER_LOADING, Engine1, Renderer
 from projectq_workers.fault import Fault
-from projectq_workers.light import RENDERING, Light
+from projectq_workers.light import RENDERER, RENDERING, Light
 
 from tests.plane import ATTEMPT, DISPATCH, Plane, Task
 
 ROOT = Path(__file__).parents[2]
 EXAMPLES = ROOT / "packages/contracts/examples"
 RECOGNITION = "019b4a10-7c00-7a01-8000-000000000001"
-real = pytest.mark.skipif("ENGINE1_ROOT" not in os.environ, reason="needs engine1-fork: set ENGINE1_ROOT")
+real = pytest.mark.skipif("SOURCES" not in os.environ, reason="needs the translations' tables: set SOURCES")
 
 
 @pytest.fixture
@@ -36,11 +36,6 @@ def plane(tmp_path: Path) -> Iterator[Plane]:
     made = Plane(tmp_path)
     yield made
     made.close()
-
-
-@pytest.fixture(scope="module")
-def engine() -> Engine1:
-    return Engine1(Path(os.environ["ENGINE1_ROOT"]), "/usr/bin/python3", ROOT / "data/quran/tanzil-uthmani-1.1.txt")
 
 
 def _nothing(*_: Any) -> dict[str, Any]:
@@ -111,15 +106,27 @@ def body_of(captions: dict[str, Any]) -> dict[str, Any]:
 def test_render_stores_the_caption_file_and_what_the_job_shows(plane: Plane) -> None:
     heard, want = example("repeated-verse.json")
     to_render(plane, heard)
-    light = Light(nothing, lambda recognised, source, stop: body_of(want), "7")
+    asked = []
+
+    def renders(recognised: Recognition, source: str) -> Captions:
+        asked.append((recognised.duration, source))
+        return Captions.model_validate(want)
+
+    light = Light(nothing, renders, "7")
     carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, light.render)
     body, (said,) = plane.files["/captions"], plane.said("result")
     assert (said["bytes"], said["sha256"]) == (len(body), hashlib.sha256(body).hexdigest())
+    CaptionFile.model_validate_json(body)
     assert json.loads(body) == want | {"renderer": "7", "recognition": RECOGNITION}
+    assert body.startswith(b'{"format":"captions/1",') and asked == [(want["duration"], "pickthall")]
     assert (said["surahs"], said["review"]) == (want["surahs"], want["review"])
 
 
-@pytest.mark.parametrize("read", [b"no gzip", gzip.compress(b"{}"), gzip.compress(b"[")])
+DAMAGED = bytearray(gzip.compress(b"{}" * 99))
+DAMAGED[10] ^= 0xFF  # the first byte after the head
+
+
+@pytest.mark.parametrize("read", [b"no gzip", gzip.compress(b"{}"), gzip.compress(b"["), bytes(DAMAGED)])
 def test_what_is_no_recognition_is_not_tried_again(plane: Plane, read: bytes) -> None:
     to_render(plane, read)
     with pytest.raises(NonRetryableError, match="^render_failed$"):
@@ -127,15 +134,20 @@ def test_what_is_no_recognition_is_not_tried_again(plane: Plane, read: bytes) ->
     assert "/captions" not in plane.files
 
 
-def test_a_wrong_caption_file_is_never_stored(plane: Plane) -> None:
-    heard, want = example("repeated-verse.json")
-    want["captions"][0]["end"] = want["duration"] + 1
-    to_render(plane, heard)
-    with pytest.raises(NonRetryableError, match="^render_failed$"):
-        carry_out(
-            Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(nothing, lambda *_: body_of(want), "0").render
-        )
-    assert "/captions" not in plane.files and "ends after the recording" in plane.said("failure")[0]["detail"]
+@pytest.mark.parametrize("retryable", [True, False])
+def test_what_the_engine_says_of_a_failure(plane: Plane, retryable: bool) -> None:
+    """Tried again only when that may help: what it makes of a Recognition is the same each time."""
+
+    def fails(recognised: Recognition, source: str) -> Captions:
+        raise EngineError("internal" if retryable else "render_failed", "why", retryable=retryable)
+
+    to_render(plane, example("repeated-verse.json")[0])
+    with pytest.raises(RuntimeError if retryable else NonRetryableError):  # Hatchet tries only the first one again
+        carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(nothing, fails, "0").render)
+    (said,) = plane.said("failure")
+    assert (said["code"], said["retryable"]) == ("internal" if retryable else "render_failed", retryable)
+    assert said["detail"].endswith("why")
+    assert "/captions" not in plane.files
 
 
 def sound(path: Path, *options: str) -> bytes:
@@ -224,37 +236,44 @@ def test_who_opens_a_strangers_file_knows_nothing_of_ours(tmp_path: Path, monkey
 
 
 @real
-def test_real_captions_are_those_of_the_contract(plane: Plane, engine: Engine1) -> None:
-    light = Light(nothing, Renderer(engine).render, "1")
+def test_a_source_has_one_name_and_one_credit() -> None:
+    """The backend tells callers which Sources there are, and a caption file names its own: from two lists."""
+    sources = Sources(Path(os.environ["SOURCES"]))
+    enabled = json.loads((ROOT / "backend/internal/processing/sources.json").read_bytes())
+    assert enabled["main"] in [one["id"] for one in enabled["sources"]]
+    for one in enabled["sources"]:
+        assert one == sources[one["id"]].named
+
+
+@real
+def test_real_captions_are_those_of_the_contract(plane: Plane) -> None:
+    sources = Sources(Path(os.environ["SOURCES"]))
+    light = Light(nothing, lambda recognised, source: render(recognised, sources[source]), RENDERER)
     for file in sorted((EXAMPLES / "captions/good").glob("*.json")):
         heard, want = example(file.name)
         to_render(plane, heard)
         plane.order |= {"recognition": want["recognition"]}
         carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, light.render)
         CaptionFile.model_validate_json(plane.files["/captions"])
-        assert json.loads(plane.files["/captions"]) == want, file.name
+        assert json.loads(plane.files["/captions"]) == want | {"renderer": RENDERER}, file.name
 
 
-def test_captions_are_made_only_for_the_text_they_were_heard_with(tmp_path: Path) -> None:
-    (tmp_path / "COMMIT").write_text("6948987\n")
-    (tmp_path / "text").touch()
-    heard = json.loads((EXAMPLES / "recognition/good/repeated-verse.json").read_bytes())
-    heard["text"]["checksum"] = "0" * 12
-    with pytest.raises(Fault, match="another text"):
-        Renderer(Engine1(tmp_path, sys.executable, tmp_path / "text")).render(
-            Recognition.model_validate_json(json.dumps(heard)), "pickthall", Event()
-        )
-
-
-@real
-def test_a_source_nobody_has_harms_only_its_own_rendering(plane: Plane, engine: Engine1) -> None:
-    renderer = Renderer(engine)
-    heard = Recognition.model_validate_json((EXAMPLES / "recognition/good/repeated-verse.json").read_bytes())
-    to_render(plane, gzip.compress(heard.to_json().encode()), source="nobody")
-    with pytest.raises(NonRetryableError, match="^render_failed$"):
-        carry_out(Task(), plane.control, DISPATCH, lambda _: RENDERING, Light(nothing, renderer.render, "0").render)
-    assert renderer.render(heard, "pickthall", Event())["captions"]
-
-
-def test_the_wait_for_a_renderer_fits_into_the_time_for_rendering() -> None:
-    assert RENDERER_LOADING + kept.GONE + kept.LONGER < RENDERING - 30
+def test_a_damaged_folder_of_sources_is_said_in_the_log(tmp_path: Path) -> None:
+    (tmp_path / "sources.json").write_text('{"quran.txt": "0"}')
+    (tmp_path / "token").write_text("a.b.c")
+    given = {"SOURCES": str(tmp_path), "NODE_NAME": "n", "BUILD": "b", "LISTEN_INTERNAL": "127.0.0.1:0"}
+    given |= {
+        "CONTROL_PLANE": "http://127.0.0.1:9",
+        "HATCHET_TOKEN_FILE": str(tmp_path / "token"),
+        "NODE_TOKEN_FILE": str(tmp_path / "token"),
+    }
+    ended = subprocess.run(
+        [sys.executable, "-m", "projectq_workers.light"],
+        env=os.environ | given,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    (said,) = [json.loads(line) for line in ended.stdout.splitlines()]
+    assert (ended.returncode, said["level"], said["msg"]) == (1, "ERROR", "the Sources cannot be read")
+    assert "quran.txt" in said["error"]

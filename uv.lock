@@ -1073,6 +1073,7 @@ version = "0"
 source = { editable = "packages/engine" }
 dependencies = [
     { name = "numpy" },
+    { name = "projectq-contracts" },
 ]
 
 [package.optional-dependencies]
@@ -1095,6 +1096,7 @@ requires-dist = [
     { name = "numba", marker = "extra == 'listen'", specifier = "==0.68.0" },
     { name = "numpy", specifier = "==2.5.4" },
     { name = "onnxruntime", marker = "extra == 'listen'", specifier = "==1.31.0" },
+    { name = "projectq-contracts", editable = "packages/contracts" },
     { name = "scipy", marker = "extra == 'listen'", specifier = "==1.18.1" },
     { name = "soundfile", marker = "extra == 'listen'", specifier = "==0.14.0" },
     { name = "torch", marker = "extra == 'listen'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cpu" },

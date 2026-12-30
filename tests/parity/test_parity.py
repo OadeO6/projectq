@@ -860,9 +860,7 @@ def test_a_recording_without_a_result_does_not_pass(tmp_path: Path, side: str) -
 
 def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:
     a, b, none = tmp_path / "a", tmp_path / "b", tmp_path / "none"
-    rest = (
-        "what render says beside the texts (review, repeats, surahs, percent); break, which engine1-fork does not write"
-    )
+    rest = "break, which engine1-fork does not write"
     write(a, "one")
     write(b, "one")
     assert report(recordings("one"), a, b, none).answer == f"PASSES. NOT COMPARED: {rest}"

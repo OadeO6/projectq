@@ -8,7 +8,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from tests.local import ROOT, dev_settings, eventually, log_lines
+from tests.local import PATIENCE, ROOT, dev_settings, eventually, log_lines
 
 
 def get(address: str, **headers: str) -> tuple[int, str, dict[str, str]]:
@@ -64,7 +64,7 @@ def test_a_run_goes_on_with_the_trace_of_the_request_that_caused_it(worker: Path
         env={**os.environ, **dev_settings()},
         capture_output=True,
         text=True,
-        timeout=90,
+        timeout=90 * PATIENCE,  # it is compiled first
     )
     assert ended.returncode == 0, ended.stderr
     trace, _ = ended.stdout.split()

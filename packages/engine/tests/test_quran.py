@@ -1,11 +1,11 @@
 """The text of the Quran and its letters. All of it is read, because every word's number counts on the words before."""
 
-from pathlib import Path
+import hashlib
 
 import pytest
 from projectq_engine.quran import Place, Quran, skeleton, skeleton_at
 
-TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
+from tests.parity.quran import TEXT
 
 
 @pytest.fixture(scope="module")
@@ -29,9 +29,44 @@ def test_two_words_that_have_one_number(quran: Quran, verse: tuple[int, int], wo
     assert " " in quran.words[quran.start[verse] + word - 1]
 
 
+def test_a_word_has_one_name(quran: Quran) -> None:
+    for number in range(len(quran.words)):
+        assert quran.number(quran.ref(number)) == number
+    assert [quran.ref(n) for n in (quran.start[(17, 9)] + 3, 77429, 77435)] == ["17:9:4", "istiadha:1", "basmala:2"]
+
+
+@pytest.mark.parametrize("ref", ["19:99:1", "17:9:0", "1:1:5", "basmala:5", "amen:1", "17:9", "17::4", "::", ""])
+def test_a_name_that_no_word_has(quran: Quran, ref: str) -> None:
+    with pytest.raises(ValueError, match="no word"):
+        quran.number(ref)
+
+
 def test_signs_are_no_words(quran: Quran) -> None:
     assert quran.words[quran.start[(2, 2)] + 3] == "رَيْبَ ۛ"
     assert not any("۞" in word for word in quran.words)
+
+
+def test_a_caption_shows_the_signs_with_their_words(quran: Quran) -> None:
+    """In `words` a sign of a pause stands apart and one of a section is missing; both are what `listen` goes by."""
+    pause, section = quran.start[(2, 2)] + 3, quran.start[(2, 26)]
+    assert (quran.words[pause], quran.shown[pause]) == ("رَيْبَ ۛ", "رَيْبَۛ")
+    assert quran.shown[section] == f"۞ {quran.words[section]}"
+    assert len(quran.shown) == len(quran.words)
+    for word, shown in zip(quran.words, quran.shown, strict=True):
+        if not {" ", "۞"} & set(word + shown):
+            assert word == shown
+
+
+def test_every_word_of_a_caption_is_as_it_was(quran: Quran) -> None:
+    """All of them, as they were when a second program that read the text by itself had the same (2026-12-30)."""
+    found = hashlib.sha256("\n".join(quran.shown).encode()).hexdigest()
+    assert found == "b1f9d53a7e987b052e76842c3984c2c88d6a357edab566818cea7657119bd417"
+
+
+@pytest.mark.parametrize(("verse", "word"), [((2, 181), 3), ((8, 6), 4), ((13, 37), 8), ((37, 130), 3)])
+def test_the_space_inside_a_word_of_two_stays(quran: Quran, verse: tuple[int, int], word: int) -> None:
+    number = quran.start[verse] + word - 1
+    assert quran.shown[number] == quran.words[number] and " " in quran.shown[number]
 
 
 def test_the_formulas_come_after_the_last_word(quran: Quran) -> None:

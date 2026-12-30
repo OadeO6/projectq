@@ -24,7 +24,7 @@ DEV = test -s dev/.env || { echo "no local setup: run 'make up' first"; exit 1; 
 	export TEST_DATABASE_URL="postgres://projectq:$$DATABASE_PASSWORD@127.0.0.1:$$PG_PORT/projectq" \
 	TEST_HATCHET_TOKEN_FILE="$(CURDIR)/dev/run/secrets/hatchet_control_token" \
 	TEST_HATCHET_WORKER_TOKEN_FILE="$(CURDIR)/dev/run/secrets/hatchet_worker_token"; \
-	if [ -e dev/run/engine1/COMMIT ]; then export ENGINE1_ROOT="$(CURDIR)/dev/run/engine1"; fi;
+	if [ -e dev/run/sources/sources.json ]; then export SOURCES="$(CURDIR)/dev/run/sources"; fi;
 # -count=1: Go would reuse a result when only an example, the database or Hatchet changed, all outside its module.
 # -race: Hatchet's SDK makes parts of its client at first use, without a lock.
 # -timeout: only for a test that hangs. About 15 s are enough on a quiet machine, and many minutes on a server that is short of processor time.
