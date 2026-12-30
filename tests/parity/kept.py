@@ -13,12 +13,13 @@ from typing import Any
 
 import numpy as np
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.models.together import heard_by_third
+from projectq_engine.listening.models.together import beside
 from projectq_engine.listening.passes.readings import AROUND
 from projectq_engine.listening.sound import RATE, Samples, part
 from projectq_engine.listening.spelling import everyday
 from projectq_engine.listening.writing import ROW
 
+from tests.parity.names import may_be_rounded_to
 from tests.parity.results import COPY_NUMBERS, MAIN_NUMBERS
 
 ReadNow = Callable[[Samples], str]
@@ -61,10 +62,17 @@ class Kept:
         return np.asarray(np.load(self._of_second), np.float32)
 
     def third(self, start: float, end: float) -> tuple[Numbers, float]:
-        since, until = heard_by_third(start, end)
-        for file in self._of_third.parent.glob(f"{self._of_third.name}_*_{since:.1f}_{until:.1f}.npy"):
-            return np.asarray(np.load(file), np.float32), since
-        raise NotKept(f"the reference never asked its third model about {since:.1f}-{until:.1f} s")
+        numbers, (since, _) = self.of_third(start, end)
+        return numbers, since
+
+    def of_third(self, start: float, end: float) -> tuple[Numbers, tuple[float, float]]:
+        """And the seconds that it heard there: a tenth more or less than here, where engine1-fork rounds otherwise."""
+        since, until = beside(start, end)
+        for file in sorted(self._of_third.parent.glob(f"{self._of_third.name}_*.npy")):
+            first, last = map(float, file.stem.split("_")[-2:])
+            if may_be_rounded_to(since, first, 1) and may_be_rounded_to(until, last, 1):
+                return np.asarray(np.load(file), np.float32), (first, last)
+        raise NotKept(f"the reference never asked its third model about {since:.2f}-{until:.2f} s")
 
     def read(self, start: float, end: float, ways: int) -> str:
         texts, key = (self._units, _unit(start, end)) if ways == 1 else (self._parts, f"{start:.2f}-{end:.2f}")

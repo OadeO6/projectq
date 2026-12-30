@@ -19,9 +19,15 @@ if TYPE_CHECKING:  # their libraries are large, and who has other answers does n
 _BESIDE = 1.0
 
 
+def beside(start: float, end: float) -> tuple[float, float]:
+    """These seconds, and what the third model should hear on both sides of them."""
+    return max(0.0, start - _BESIDE), end + _BESIDE
+
+
 def heard_by_third(start: float, end: float) -> tuple[float, float]:
     """The seconds that the third model hears when it is asked about these."""
-    return max(0.0, round(start - _BESIDE, 1)), round(end + _BESIDE, 1)
+    since, until = beside(start, end)
+    return round(since, 1), round(until, 1)
 
 
 class Asked(Protocol):

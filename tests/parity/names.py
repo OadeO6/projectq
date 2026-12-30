@@ -105,13 +105,15 @@ FOUND_BY = {
 """And each finder of words."""
 
 
-_ROUNDED = 0.005 + 1e-6
-"""Seconds. The reference keeps times to a hundredth, so the time itself is no further away."""
+def may_be_rounded_to(time: float, rounded: float, digits: int) -> bool:
+    """Up or down: engine1-fork has some times as numbers of numpy, whose `round` makes 217.30 of 217.295 and 50.4 of
+    50.45. Python's makes 217.29 and 50.5."""
+    return abs(time - rounded) <= 0.5 * 10.0**-digits + 1e-6
 
 
 def traced(words: Iterable[Word]) -> list[Traced]:
-    """The words after a step, in the order in which the reference keeps them. The times are not rounded as there:
-    engine1-fork has some as numbers of numpy, and `round` makes 217.30 of 217.295 there, and 217.29 of Python's."""
+    """The words after a step, in the order in which the reference keeps them. The times are not rounded as there
+    (`may_be_rounded_to`)."""
     kept = [(w.number, round(w.start, 6), round(w.end, 6), FOUND_BY.get(w.by, w.by)) for w in words]
     return sorted(kept, key=lambda w: (w[0], round(w[1], 2), round(w[2], 2), w[3]))
 
@@ -119,7 +121,7 @@ def traced(words: Iterable[Word]) -> list[Traced]:
 def is_kept_as(ours: Traced, theirs: Traced) -> bool:
     """theirs: of the reference. Is it this word, each time rounded up or down?"""
     (number, start, end, by), (their_number, their_start, their_end, their_by) = ours, theirs
-    near = abs(start - their_start) <= _ROUNDED and abs(end - their_end) <= _ROUNDED
+    near = may_be_rounded_to(start, their_start, 2) and may_be_rounded_to(end, their_end, 2)
     return number == their_number and by == their_by and near
 
 

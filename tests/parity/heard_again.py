@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.sound import Samples, part
 
 from tests.parity.kept import Kept, NotKept
@@ -52,8 +51,8 @@ class Again(Kept):
         self._reading, self._second, self._third = reading, second, third
 
     def third(self, start: float, end: float) -> tuple[Numbers, float]:
-        kept, since = super().third(start, end)
-        now = self._third().hear(part(self._samples, *heard_by_third(start, end)))
+        kept, (since, until) = self.of_third(start, end)
+        now = self._third().hear(part(self._samples, since, until))
         same = kept.shape == now.shape and bool((kept == now).all())
         apart = float(abs(kept - now).max()) if kept.shape == now.shape else now.shape
         self._hold("the third model", "the same numbers", "the same numbers" if same else f"{apart} off", start, end)

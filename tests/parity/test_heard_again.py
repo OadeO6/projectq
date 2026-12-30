@@ -81,8 +81,28 @@ def test_the_third_model_must_give_the_same_numbers(results: Path) -> None:
     assert numbers.tolist() == [[1, 3]] and since == 1 and not tally.differ
     numbers, _ = asked.third(0.5, 2.5)
     assert numbers.tolist() == [[0, 9]] and tally.differ == {"the third model": 1}
-    with pytest.raises(NotKept, match="third model about 0.0-2.0 s"):
+    with pytest.raises(NotKept, match="third model about 0.00-2.00 s"):
         asked.third(0.5, 1)
+
+
+def test_the_reference_may_have_rounded_its_seconds_otherwise(results: Path) -> None:
+    """Two real cases: numpy made 50.4 of 50.45, and 25.0 of 24.95. Python makes 50.5 and 24.9."""
+    (results.parent / "tree/work/ear3").mkdir()
+    for name in ("50.4_55.5", "18.4_25.0", "1.4_4.0"):
+        np.save(results.parent / f"tree/work/ear3/key_2422_{name}.npy", np.array([[7]], np.float16))
+    heard: list[int] = []
+
+    def hear(sound: Any) -> Any:
+        heard.append(len(sound))
+        return np.array([[7]], np.float32)
+
+    model = _model(hear=hear)
+    asked = Again(results, "a", SOUND, model, model, lambda: model, tally := Tally())
+    assert asked.of_third(51.45, 54.5)[1] == (50.4, 55.5) and asked.of_third(19.4, 23.95)[1] == (18.4, 25.0)
+    with pytest.raises(NotKept, match="third model about 50.55-55.50 s"):
+        asked.of_third(51.55, 54.5)
+    assert asked.third(2.45, 3.0)[1] == 1.4
+    assert heard == [round(2.6 * RATE)] and not tally.differ, "the model is asked about the seconds of the reference"
 
 
 def test_what_was_not_kept_is_counted_and_answered_by_the_model(results: Path) -> None:
