@@ -79,7 +79,8 @@ class Node:
             self.process = subprocess.Popen(command, cwd=ROOT, env=settings, stdout=out, stderr=out)
         try:
             sign = "waiting for tasks" if connects else '"listening"'
-            eventually("it has started", lambda: sign in self.log.read_text(), 40 if engine is not None else 300)
+            loads = engine is None or program == "light"  # the models of the engine, or the tables of 13 Sources
+            eventually("it has started", lambda: sign in self.log.read_text(), 300 if loads else 40)
         except AssertionError:
             self.end()
             raise

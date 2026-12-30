@@ -31,6 +31,7 @@ def repaired(source: Source, known: Known, parts: Sequence[Stretch], cuts: Cuts)
 
 
 def ends_clause(token: str) -> bool:
+    """So does each piece of writing that `CLOSES` finds."""
     return bool(ENDS_CLAUSE.search(token) or STOPS.search(token))
 
 
@@ -98,7 +99,7 @@ class _Edge:
         known, tokens = self._known, self._known.tokens
         while self._at > self._low + 1:
             token = self._at - 1
-            if ends_clause(tokens[token]) or CLOSES.match(tokens[token]):
+            if ends_clause(tokens[token]):
                 return
             bound = known.letters[token] in self._kinds.cannot_end
             if bound or _ends_sentence(tokens[token - 1]):
@@ -162,7 +163,6 @@ class _Edge:
             and self._at - 1 > self._low
             and self._hangs()
             and not ends_clause(tokens[self._at - 1])
-            and not CLOSES.match(tokens[self._at - 1])
             and known.letters[self._at - 1] not in self._kinds.cannot_start
         ):
             more, more_through = self._more_after(self._at - 1)
@@ -174,7 +174,7 @@ class _Edge:
         known, tokens = self._known, self._known.tokens
         if not self._low + 1 < self._at < self._high - 1:
             return
-        if ends_clause(tokens[self._at - 1]) or CLOSES.match(tokens[self._at - 1]):
+        if ends_clause(tokens[self._at - 1]):
             return
         last = self._at
         while last < self._high - 1 and last - self._at < 2 and not _ends_sentence(tokens[last]):

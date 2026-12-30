@@ -10,7 +10,7 @@ from projectq_engine import Sources, render
 from projectq_engine.quran import Quran
 
 from tests.parity import captions
-from tests.parity.captions import compare_captions, cut_off, differences, made_up, same_as_result, showing
+from tests.parity.captions import compare_captions, differences, made_up, same_as_result, showing, with_the_fault
 from tests.parity.quran import TEXT
 
 
@@ -50,9 +50,12 @@ def test_a_difference_and_a_missing_file_are_counted(
 ) -> None:
     two = dict(list(made_up().items())[-2:])  # short verses
     monkeypatch.setattr(captions, "made_up", lambda: two)
+    monkeypatch.setitem(captions.LOSES_THE_END, "names", {(102, 1)})
     (tmp_path / "names").mkdir()
+    source = Sources(sources)["names"]
+    faulty, _ = with_the_fault(source, sources / "names")
     for name, recognised in two.items():
-        body = render(recognised, Sources(sources)["names"]).model_dump(by_alias=True, exclude_none=True)
+        body = render(recognised, faulty).model_dump(by_alias=True, exclude_none=True)
         (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
 
     def compared(*only: str) -> int:
@@ -68,13 +71,20 @@ def test_a_difference_and_a_missing_file_are_counted(
     assert "captions[3].text" in said and "and 1 more differences" in said
     (tmp_path / f"names/{name}.json").unlink()
     assert compared("names") == 1 and "DIFFERENT: 0. MISSING: 1" in capsys.readouterr().out
+    name, recognised = next((n, r) for n, r in two.items() if any(word.ref == "102:1:2" for word in r.words))
+    mended = render(recognised, source).to_json()  # it is not engine1-fork's text, and may not pass for it
+    (tmp_path / f"names/{name}.json").write_text(json.dumps(json.loads(mended)))
+    assert compared("names") == 2 and "102:1:2" in capsys.readouterr().out
+    monkeypatch.setitem(captions.LOSES_THE_END, "names", set())
+    assert compared("names") == 3 and "other verses than before: [(102, 1)]" in capsys.readouterr().out
 
 
-def test_a_verse_that_engine1_cuts_off_is_not_compared_in_its_text() -> None:
-    quran = Quran(TEXT)
-    texts = {(102, 1): "word " * 17, (102, 2): "word " * 24}  # of 2 and 3 words
-    short = cut_off(texts, quran)
+def test_the_verses_that_engine1_cuts_off(sources: Path) -> None:
+    source = Sources(sources)["names"]
+    faulty, short = with_the_fault(source, sources / "names")
     assert short == {(102, 1)}
+    assert (source.known((102, 1)).ends, faulty.known((102, 1)).ends) == ([1, 2], [1, 1])
+    assert source.known((102, 2)) == faulty.known((102, 2))
     shown = [[(102, 1)], [(102, 2)], [(1, 1), (102, 1)]]
     bodies = [{"verses": [{"surah": surah, "ayah": ayah} for surah, ayah in verses]} for verses in shown]
     assert showing({"captions": [*bodies, {"formula": "basmala"}]}, short) == [0, 2]

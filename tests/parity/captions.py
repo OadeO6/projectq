@@ -10,19 +10,23 @@ were written in, Yusuf Ali, ours are held against the results themselves too: th
 without any code of ours in between. The made-up ones take every verse of the Quran once, in captions of all sizes, and
 do what the real ones do seldom or never: go back in the middle of a verse, leave words out, go on into the next verse
 within one caption. Whatever a caption file holds is compared, and nothing may differ, but for one thing: engine1-fork
-loses the end of a few short verses with a long translation, and `render` does not (`cut_off`). The text of a caption
-that shows one of them is not compared, and the answer says so.
+loses the end of a few short verses with a long translation, and `render` does not. The text of a caption that shows one
+of them must be the one that `render` gives when it has that fault too (`with_the_fault`), and the answer names them.
 """
 
+import copy
 import json
 import random
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import numpy as np
 from projectq_contracts.recognition import Recognition
 from projectq_engine import Sources, render
 from projectq_engine.quran import Quran, Verse
+from projectq_engine.rendering.sources import Known, Source
 from projectq_workers.engine1.recognition import ABOUT_THE_FILE, recognition
 from projectq_workers.engine1.recognition import TEXT as EDITION
 
@@ -35,6 +39,15 @@ MADE_UP = "made-up-"
 ROUNDING = 0.11
 """Percent. A result adds up the captions' lengths before they are rounded, a caption file those that it shows. The most
 that this made was 0.1, in 21 of the 514 recordings of the census."""
+LOSES_THE_END = {
+    "yusuf_ali": {(68, 20), (102, 1)},
+    "french_hamidullah": {(56, 10)},
+    "hindi_umari": {(77, 4)},
+    "persian_rwwad": {(55, 64), (85, 3), (92, 7), (92, 10)},
+    "russian_kuliev": {(81, 7), (83, 9), (83, 20), (89, 10), (94, 7), (101, 9)},
+    "spanish_garcia": {(26, 60)},
+}
+"""The verses that engine1-fork cuts off. They are found by the cause: one more or less is told, and is wrong."""
 _SHOWN = 20
 """Differences of one file that are printed."""
 _TOGETHER = 40
@@ -141,10 +154,20 @@ def differences(ours: Any, other: Any, at: str = "") -> Iterator[Difference]:
         yield Difference(at, other, ours)
 
 
-def cut_off(texts: dict[Verse, str], quran: Quran) -> set[Verse]:
-    """The verses of a Source of which engine1-fork loses the end. It gives an Arabic word 8 words of a translation at
-    most, and shows "The mutual rivalry for piling" for all of 102:1 in Yusuf Ali."""
-    return {verse for verse, text in texts.items() if len(text.split()) > 8 * quran.length[verse]}
+def with_the_fault(source: Source, folder: Path) -> tuple[Source, set[Verse]]:
+    """The same Source as engine1-fork divides it, and the verses of which it loses the end: it gives an Arabic word 8
+    words of a translation at most, and shows "The mutual rivalry for piling" for all of 102:1 in Yusuf Ali. The tables
+    in the folder have its numbers, and `render` mends them as it reads them."""
+    ends, quran = np.load(folder / "numbers.npz")["ends"], source.shared.quran
+    last = {verse: int(ends[quran.numbers(verse)[-1]]) for verse in quran.verses}
+
+    def known(verse: Verse) -> Known:
+        mended = source.known(verse)
+        return replace(mended, ends=[*mended.ends[:-1], last[verse]])
+
+    faulty = copy.copy(source)
+    faulty.known = known  # type: ignore[assignment]
+    return faulty, {verse for verse, text in source.texts.items() if last[verse] < len(text.split())}
 
 
 def showing(body: dict[str, Any], verses: set[Verse]) -> list[int]:
@@ -192,15 +215,18 @@ def compare_captions(
     tables = Sources(sources)
     print(f"the tables: {tables.name}, of {len(tables.ids)} Sources")
     of_result = dict(results(reference, recordings))
-    heard, quran = recognitions(of_result), Quran(TEXT)
+    heard = recognitions(of_result)
     wrong = 0
     for id_ in only or free_to_show(reference / "tree"):
         if id_ not in tables.ids:
             print(f"{id_}: MISSING: it has no tables")
             wrong += 1
             continue
-        short = cut_off(tables[id_].texts, quran)
-        differ = absent = with_result = captions = whole_now = 0
+        faulty, short = with_the_fault(tables[id_], sources / id_)
+        if other := short ^ LOSES_THE_END.get(id_, set()):
+            print(f"{id_}: engine1-fork loses the end of other verses than before: {sorted(other)}")
+            wrong += 1
+        differ = absent = with_result = captions = mended = 0
         for name, recognised in heard.items():
             file = folder / id_ / f"{name}.json"
             if not file.exists():
@@ -208,14 +234,15 @@ def compare_captions(
                 continue
             ours = render(recognised, tables[id_]).model_dump(by_alias=True, exclude_none=True)
             captions += len(ours["captions"])
+            if whole := showing(ours, short):
+                mended += len(whole)
+                as_there = render(recognised, faulty).captions
+                for n in whole:
+                    ours["captions"][n]["text"] = as_there[n].text
             found = list(differences(ours, json.loads(file.read_text(encoding="utf-8"))))
             if name in of_result and of_result[name]["translation"]["id"] == id_:
                 with_result += 1
                 found += same_as_result(ours, of_result[name])
-            whole = showing(ours, short)
-            whole_now += len(whole)
-            not_compared = {f"captions[{n}].text" for n in whole} | {f"texts[{n}]" for n in whole}
-            found = [difference for difference in found if difference.at not in not_compared]
             differ += bool(found)
             for difference in found[:_SHOWN]:
                 print(f"  {id_} {name}: {difference.at}")
@@ -227,8 +254,8 @@ def compare_captions(
             f"{id_}: {len(heard) - absent} files, of {real} recordings and {len(heard) - real} made up; "
             f"{captions} captions; {with_result} against the result itself too. "
             f"DIFFERENT: {differ}. MISSING: {absent}. "
-            f"NOT COMPARED: the text of {whole_now} captions that show a verse which engine1-fork cuts off: "
-            f"{', '.join(f'{surah}:{ayah}' for surah, ayah in sorted(short)) or 'there is none'}",
+            f"COMPARED WITH engine1-fork's FAULT PUT BACK: the text of {mended} captions that show a verse of which it "
+            f"loses the end: {', '.join(f'{surah}:{ayah}' for surah, ayah in sorted(short)) or 'there is none'}",
             flush=True,
         )
         wrong += differ + absent

@@ -202,7 +202,7 @@ def test_the_repairs_follow_one_another() -> None:
         ("no/0 proof was, | sent. They/1 follow/1", "no proof was, | sent. They follow"),
         ("no/0 proof ” | sent. They/1 follow/1", "no proof ” | sent. They follow"),
         ("no/0 | sent. They/1 follow/1", "no | sent. They follow"),  # one word is no sentence that lacks its end
-        ("jo/0 karta | mein./1 hain/1", "jo karta mein. | hain"),  # though the next one's words say it
+        ("jo/0 | mein./1 hain/1", "jo mein. | hain"),  # though the next one's words say it
     ],
 )
 def test_a_caption_ends_where_a_text_can_be_cut(before: str, after: str) -> None:
