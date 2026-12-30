@@ -8,16 +8,17 @@ import pytest
 from made_source import make
 from projectq_engine import EngineError, Sources, render
 from projectq_engine.quran import Quran
+from projectq_engine.rendering.sources import Known
 
 from tests.parity import captions
 from tests.parity.captions import (
     compare_captions,
     differences,
     made_up,
-    not_whole,
     same_as_result,
     showing,
     with_the_fault,
+    wrongly_mended,
 )
 from tests.parity.quran import TEXT
 
@@ -51,12 +52,14 @@ def test_the_made_up_recitations_have_every_verse_and_every_oddity() -> None:
         said = [quran.number(word.ref) for word in heard.words]
         back += sum(b < a < quran.count for a, b in zip(said, said[1:], strict=False))
     assert len(verses) == 6236 and min(crossing, left_out, back) > 100
+    ways = [name for name in made if name.startswith("made-up-94-7-")]  # of three words
+    assert len(ways) == 11 and len({made[way].to_json() for way in ways}) == 11
 
 
 def test_a_difference_and_a_missing_file_are_counted(
     sources: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    two = dict(list(made_up().items())[-2:])  # short verses
+    two = {name: heard for name, heard in made_up().items() if name in ("made-up-154", "made-up-155")}
     monkeypatch.setattr(captions, "made_up", lambda: two)
     monkeypatch.setitem(captions.LOSES_THE_END, "names", {(102, 1)})
     (tmp_path / "names").mkdir()
@@ -81,10 +84,15 @@ def test_a_difference_and_a_missing_file_are_counted(
     assert compared("names") == 1 and "DIFFERENT: 0. MISSING: 1" in capsys.readouterr().out
     name, recognised = next((n, r) for n, r in two.items() if any(word.ref == "102:1:2" for word in r.words))
     mended = render(recognised, source).to_json()  # it is not engine1-fork's text, and may not pass for it
-    (tmp_path / f"names/{name}.json").write_text(json.dumps(json.loads(mended)))
+    (tmp_path / f"names/{name}.json").write_text(mended)
     assert compared("names") == 2 and "102:1:2" in capsys.readouterr().out
+    (tmp_path / f"names/{name}.json").write_text(render(recognised, faulty).to_json())
+    assert compared("names") == 1
+    with monkeypatch.context() as unmended:  # `render` with engine1-fork's fault does not pass for ours
+        unmended.setattr(Known, "recited_to", lambda known, _: known)
+        assert compared("names") == 2 and "text, mended" in capsys.readouterr().out
     monkeypatch.setitem(captions.LOSES_THE_END, "names", set())
-    assert compared("names") == 3 and "other verses than before: [(102, 1)]" in capsys.readouterr().out
+    assert compared("names") == 2 and "other verses than before: [(102, 1)]" in capsys.readouterr().out
 
 
 def test_the_verses_that_engine1_cuts_off(sources: Path) -> None:
@@ -98,14 +106,34 @@ def test_the_verses_that_engine1_cuts_off(sources: Path) -> None:
     assert showing({"captions": [*bodies, {"formula": "basmala"}]}, short) == [0, 2]
 
 
-def test_the_whole_of_such_a_verse_has_all_of_its_translation(sources: Path) -> None:
-    """Its text is not that of engine1-fork, so it is held against the translation."""
-    source = Sources(sources)["names"]
-    verses = [{"surah": 102, "ayah": 1, "words": [1, 2]}], [{"surah": 102, "ayah": 1, "words": [2, 2]}]
-    crossing = [*verses[0], {"surah": 102, "ayah": 2, "words": [1, 1]}]
-    shown = [("102:1:1 102:1:2", verses[0]), ("102:1:1", verses[0]), ("102:1:2", verses[1]), ("102:1:2", crossing)]
-    body = {"captions": [{"text": text, "verses": of} for text, of in shown]}
-    assert [found.at for found in not_whole(body, source, [0, 1, 2, 3])] == ["captions[1].text, mended"]
+@pytest.mark.parametrize(
+    ("captions", "wrong"),
+    [
+        ([([(1, 1, 2)], "102:1:1 102:1:2")], 0),
+        ([([(1, 1, 2)], "102:1:1")], 1),
+        ([([(1, 1, 1)], "102:1:1"), ([(1, 2, 2)], "102:1:2")], 0),
+        ([([(1, 1, 1)], "102:1:1"), ([(1, 2, 2)], "102:1:1 102:1:2")], 1),  # shown twice
+        ([([(1, 1, 1)], "as there")], 0),  # it stops before the last word
+        ([([(1, 1, 1)], "102:1:1")], 1),
+        ([([(1, 2, 2)], "(\u2026102:1:2)")], 0),
+        ([([(1, 2, 2)], "102:1:1")], 1),
+        ([([(1, 1, 2), (2, 1, 1)], "102:1:1 102:1:2 102:2:1")], 0),
+        ([([(1, 1, 2), (2, 1, 1)], "102:1:1 102:2:1")], 1),
+        ([([(1, 2, 2), (2, 1, 1)], "102:2:1")], 0),  # known, and as in engine1-fork
+        ([([(2, 1, 1)], "anything")], 0),
+    ],
+)
+def test_what_ours_must_say_of_the_verses_that_engine1_cuts_off(
+    sources: Path, captions: list[tuple[list[tuple[int, int, int]], str]], wrong: int
+) -> None:
+    body = {
+        "captions": [
+            {"text": text, "verses": [{"surah": 102, "ayah": ayah, "words": [a, b]} for ayah, a, b in shown]}
+            for shown, text in captions
+        ]
+    }
+    found = wrongly_mended(body, ["as there"] * len(captions), Sources(sources)["names"], {(102, 1)})
+    assert len(list(found)) == wrong
 
 
 def test_a_recognition_that_cannot_be_rendered_is_counted(

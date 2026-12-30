@@ -120,7 +120,7 @@ class Known:
         return self.key[token] != 0 and not self.light[token]
 
     def recited_to(self, word: int) -> "Known":
-        """The same for a recitation that stops before this word. With the last word goes all that is left of the
+        """The same where nothing is said from this word on. With the last word goes all that is left of the
         translation, or its end would be shown nowhere (102:1). Without it that end belongs to nobody, and the words
         that are recited may have what fits them."""
         if word < len(self.ends) or self.ends[-1] == len(self.tokens):

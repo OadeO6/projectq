@@ -56,7 +56,7 @@ def caption_texts(source: Source, captions: Sequence[Caption]) -> list[str]:
     """For each caption, what the Source says for its words; "" for a formula."""
     found = [_by_itself(source, caption) if caption else "" for caption in captions]
     pieces: dict[tuple[int, int], str] = {}
-    for verse, passes in _passes(captions).items():
+    for verse, passes in passes_of(captions).items():
         pieces |= _of_verse(source, verse, passes, captions, found)
     for n, caption in enumerate(captions):
         own = [pieces[n, k] for k in range(len(caption)) if (n, k) in pieces]
@@ -65,7 +65,8 @@ def caption_texts(source: Source, captions: Sequence[Caption]) -> list[str]:
     return found
 
 
-def _passes(captions: Sequence[Caption]) -> dict[Verse, list[Pass]]:
+def passes_of(captions: Sequence[Caption]) -> dict[Verse, list[Pass]]:
+    """How often each verse is recited, and in which captions: a new pass begins where the reciter goes back."""
     found: defaultdict[Verse, list[Pass]] = defaultdict(list)
     now: Verse | None = None
     reached = 0
@@ -84,8 +85,8 @@ def _by_itself(source: Source, caption: Caption) -> str:
     """The text of one caption without a look at the others: what stands when a pass is divided no other way."""
     found = []
     for verse, words in caption:
-        known = source.known(verse).recited_to(words.stop)
-        run = _with_text(known, words)
+        known = source.known(verse)
+        run = _with_text(known.recited_to(len(known.ends)), words)  # the words around these are said as well
         found.append(text(known, run.start, run.stop))
     return closed(source, " ".join(found), [part.verse for part in caption])
 

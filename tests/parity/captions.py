@@ -11,11 +11,13 @@ without any code of ours in between. The made-up ones take every verse of the Qu
 do what the real ones do seldom or never: go back in the middle of a verse, leave words out, go on into the next verse
 within one caption. Whatever a caption file holds is compared, and nothing may differ, but for one thing: engine1-fork
 loses the end of a few short verses with a long translation, and `render` does not. The text of a caption that shows one
-of them must be the one that `render` gives when it has that fault too (`with_the_fault`), and the answer names them. A
-caption of ours that shows such a verse alone and whole must have all of its translation.
+of them must be the one that `render` gives when it has that fault too (`with_the_fault`), and the answer names them.
+What ours says there instead is held by a rule (`wrongly_mended`). For that the last made-up recitations are of these
+verses only, each verse in every way in which it can be recited, whole or in part.
 """
 
 import copy
+import itertools
 import json
 import random
 from collections.abc import Iterable, Iterator, Sequence
@@ -25,6 +27,7 @@ from typing import Any, NamedTuple
 from projectq_contracts.recognition import Recognition
 from projectq_engine import EngineError, Sources, render
 from projectq_engine.quran import Quran, Verse
+from projectq_engine.rendering.passes import Part, passes_of
 from projectq_engine.rendering.sources import Known, Source
 from projectq_workers.engine1.recognition import ABOUT_THE_FILE, recognition
 from projectq_workers.engine1.recognition import TEXT as EDITION
@@ -101,7 +104,18 @@ def made_up() -> dict[str, Recognition]:
                 captions[-1] = captions[-1] + cut.pop(0)
             captions += cut
         found[f"{MADE_UP}{first // _TOGETHER:03}"] = _recited(quran, captions, chance)
+    for surah, ayah in sorted(set().union(*LOSES_THE_END.values())):
+        for n, captions in enumerate(_every_way(quran.numbers((surah, ayah)))):
+            found[f"{MADE_UP}{surah}-{ayah}-{n:02}"] = _recited(quran, captions, chance)
     return found
+
+
+def _every_way(words: range) -> Iterator[list[list[int]]]:
+    """From each word to each other one, cut into captions in each way."""
+    for first, last in itertools.combinations(range(len(words) + 1), 2):
+        for cuts in itertools.product([False, True], repeat=last - first - 1):
+            at = [first, *(first + 1 + n for n, cut in enumerate(cuts) if cut), last]
+            yield [list(words[a:b]) for a, b in itertools.pairwise(at)]
 
 
 def _cut(words: Sequence[int], longest: int, chance: random.Random) -> list[list[int]]:
@@ -166,14 +180,42 @@ def with_the_fault(source: Source) -> tuple[Source, set[Verse]]:
     return faulty, {verse for verse in source.texts if (known := source.known(verse)).ends[-1] < len(known.tokens)}
 
 
-def not_whole(body: dict[str, Any], source: Source, captions: list[int]) -> Iterator[Difference]:
-    """Those of these captions of ours that show one verse alone and whole, and not all of its translation."""
-    for n in captions:
-        shown = [(verse["surah"], verse["ayah"], *verse["words"]) for verse in body["captions"][n]["verses"]]
-        surah, ayah, first, last = shown[0]
-        whole = len(shown) == 1 and (first, last) == (1, source.shared.quran.length[surah, ayah])
-        if whole and body["captions"][n]["text"] != source.texts[surah, ayah]:
-            yield Difference(f"captions[{n}].text, mended", source.texts[surah, ayah], body["captions"][n]["text"])
+def wrongly_mended(
+    body: dict[str, Any], as_there: Sequence[str], source: Source, verses: set[Verse]
+) -> Iterator[Difference]:
+    """Where our text of the verses that engine1-fork cuts off is not what it must be. A recitation of the whole verse
+    shows all of its translation, once; one that begins later shows its end; one that stops earlier has engine1-fork's
+    texts. Left out are captions that go on into a part of such a verse, or come from one: there `render` may lose words
+    as engine1-fork does (docs/engine.md). as_there: the texts with engine1-fork's fault."""
+    shown = body["captions"]
+    captions = [
+        [Part((v["surah"], v["ayah"]), range(v["words"][0] - 1, v["words"][1])) for v in caption.get("verses", ())]
+        for caption in shown
+    ]
+    for verse, passes in passes_of(captions).items():
+        if verse not in verses:
+            continue
+        translation, count = source.texts[verse], source.shared.quran.length[verse]
+        for one in passes:
+            texts = [shown[piece.caption]["text"] for piece in one]
+            alone = all(len(captions[piece.caption]) == 1 for piece in one)
+            said, all_of_it = _letters(" ".join(texts)), _letters(translation)
+            if [word for piece in one for word in piece.words] == list(range(count)):
+                right, wanted = said == all_of_it if alone else len(one) > 1 or all_of_it in said, translation
+            elif not alone:
+                continue
+            elif one[-1].words.stop == count:
+                wanted = next(token for token in reversed(translation.split()) if _letters(token))
+                right = said.endswith(_letters(wanted))
+            else:  # words that were said before have the text of then
+                wanted = " | ".join(as_there[piece.caption] for piece in one)
+                right = one is not passes[0] or wanted == " | ".join(texts)
+            if not right:
+                yield Difference(f"captions[{one[0].caption}].text, mended", wanted, " | ".join(texts))
+
+
+def _letters(text: str) -> str:
+    return "".join(filter(str.isalnum, text))
 
 
 def showing(body: dict[str, Any], verses: set[Verse]) -> list[int]:
@@ -213,6 +255,14 @@ def same_as_result(ours: dict[str, Any], found: dict[str, Any]) -> Iterator[Diff
             yield Difference(f"arabic[{n}]", segment["ar"], caption["arabic"])
 
 
+def _texts(recognised: Recognition, faulty: Source) -> list[str]:
+    """With the fault some ways to recite such a verse cannot be divided. engine1-fork then shows no text at all."""
+    try:
+        return [caption.text for caption in render(recognised, faulty).captions]
+    except EngineError:
+        return [""] * len(recognised.captions)
+
+
 def compare_captions(
     reference: Path, recordings: Sequence[Recording], folder: Path, sources: Path, only: Sequence[str]
 ) -> int:
@@ -240,17 +290,18 @@ def compare_captions(
                 continue
             try:
                 ours = render(recognised, tables[id_]).model_dump(by_alias=True, exclude_none=True)
-                again = showing(ours, short)
-                as_there = render(recognised, faulty).captions if again else []
             except EngineError as error:
-                print(f"  {id_} {name}: {error}")
+                print(f"  {id_} {name}: not rendered: {error}")
                 differ += 1
                 continue
             captions += len(ours["captions"])
-            mended += len(again)
-            found = list(not_whole(ours, tables[id_], again))
-            for n in again:
-                ours["captions"][n]["text"] = as_there[n].text
+            found = []
+            if again := showing(ours, short):
+                mended += len(again)
+                as_there = _texts(recognised, faulty)
+                found += wrongly_mended(ours, as_there, tables[id_], short)
+                for n in again:
+                    ours["captions"][n]["text"] = as_there[n]
             found += differences(ours, json.loads(file.read_text(encoding="utf-8")))
             if name in of_result and of_result[name]["translation"]["id"] == id_:
                 with_result += 1
