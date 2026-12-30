@@ -11,6 +11,7 @@ from projectq_engine.listening.sound import RATE
 
 from tests.parity import run_package
 from tests.parity.heard_again import Again, Listener
+from tests.parity.kept import NotKept
 from tests.parity.side_by_side import Tally
 
 SOUND = np.repeat(np.arange(4, dtype=np.float32), RATE)
@@ -19,6 +20,10 @@ SOUND = np.repeat(np.arange(4, dtype=np.float32), RATE)
 
 def reads(sound: Any, ways: int = 0) -> str:
     return f"{sound[0]:.0f} {len(sound) / RATE:.1f} {ways}"
+
+
+def _model(**says: Any) -> Any:
+    return SimpleNamespace(**says)
 
 
 @pytest.fixture
@@ -40,8 +45,8 @@ def results(tmp_path: Path) -> Path:
 def test_a_text_that_is_another_one_now_is_reported_and_the_kept_one_goes_on(
     results: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    tally, model = Tally(), SimpleNamespace(read=reads)
-    asked = Again(results, "a", SOUND, model, model, tally)  # type: ignore[arg-type]
+    tally, model = Tally(), _model(read=reads)
+    asked = Again(results, "a", SOUND, model, model, lambda: model, tally)
     assert asked.read(1, 2.5, 5) == "1 1.5 5" and asked.read(1, 3, 1) == "1 2.0 1"
     assert asked.read_by_second(1, 3) == "1 2.0 0"
     assert tally.answer() == 0 and set(tally.tried.values()) == {1}
@@ -55,17 +60,34 @@ def test_the_reading_model_is_asked_again_for_a_whole_text_and_as_a_judge(result
         return [sound[0] + n + len(after) for n in range(len(texts))]
 
     tally = Tally()
-    model = SimpleNamespace(read=reads, read_whole=lambda *part: (reads(*part), f"{reads(*part)} whole"), likely=likely)
-    asked = Again(results, "a", SOUND, model, model, tally)  # type: ignore[arg-type]
+    model = _model(read=reads, read_whole=lambda *part: (reads(*part), f"{reads(*part)} whole"), likely=likely)
+    asked = Again(results, "a", SOUND, model, model, lambda: model, tally)
     assert asked.read_whole(1, 2.5, 5) == ("1 1.5 5", "1 1.5 5 whole")
     assert not tally.differ and set(tally.tried) == {"the reading model, 5 ways", "the reading model, as a whole"}
     assert asked.likely(1, 3, ["a", "b"], "before") == [1, 2] and tally.differ == {"the reading model, as a judge": 1}
     assert asked.likely(1, 3, ["a"], "", backwards=True) == [2.5] and tally.tried["the reading model, as a judge"] == 2
 
 
+def test_the_third_model_must_give_the_same_numbers(results: Path) -> None:
+    def hear(sound: Any) -> Any:
+        return np.array([[sound[0], len(sound) / RATE]], np.float32)
+
+    (results.parent / "tree/work/ear3").mkdir()
+    for name, kept in (("1.0_4.0", [[1, 3]]), ("0.0_3.5", [[0, 9]])):
+        np.save(results.parent / f"tree/work/ear3/key_2422_{name}.npy", np.array(kept, np.float16))
+    tally, model = Tally(), _model(hear=hear)
+    asked = Again(results, "a", SOUND, model, model, lambda: model, tally)
+    numbers, since = asked.third(2.0, 3.0)
+    assert numbers.tolist() == [[1, 3]] and since == 1 and not tally.differ
+    numbers, _ = asked.third(0.5, 2.5)
+    assert numbers.tolist() == [[0, 9]] and tally.differ == {"the third model": 1}
+    with pytest.raises(NotKept, match="third model about 0.0-2.0 s"):
+        asked.third(0.5, 1)
+
+
 def test_what_was_not_kept_is_counted_and_answered_by_the_model(results: Path) -> None:
-    tally, model = Tally(), SimpleNamespace(read=reads)
-    asked = Again(results, "a", SOUND, model, model, tally)  # type: ignore[arg-type]
+    tally, model = Tally(), _model(read=reads)
+    asked = Again(results, "a", SOUND, model, model, lambda: model, tally)
     assert asked.read_by_second(0, 1) == "0 1.0 0"
     assert tally.not_tried == {"the second model": 1} and not tally.tried
 
@@ -77,7 +99,7 @@ def test_the_whole_way_asks_them(results: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(run_package, "recited", recited)
     for name in ("Quran", "Writing", "Tables", "spelled"):
         monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
-    for name in ("_reading", "_second"):
+    for name in ("_reading", "_second", "_third"):
         monkeypatch.setattr(Listener, name, SimpleNamespace(read=reads))
     listener = Listener(results, results)
     listener.listen("a", SOUND)

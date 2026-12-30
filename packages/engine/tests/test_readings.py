@@ -22,11 +22,13 @@ def test_each_model_gets_its_part_of_the_sound() -> None:
     sound = np.repeat(np.arange(10, dtype=np.float32), RATE)  # its value says which second it is
     main = SimpleNamespace(hear=noted("main"))
     second = SimpleNamespace(hear=noted("second"), read=noted("second reads"))
-    models: Any = Models(sound, 500, main, second, SimpleNamespace(read=noted("reading")))  # type: ignore[arg-type]
+    third, reading = SimpleNamespace(hear=noted("third")), SimpleNamespace(read=noted("reading"))
+    models: Any = Models(sound, 500, main, second, third, reading)  # type: ignore[arg-type]
     models.of_copy(sound[RATE:])
     models.second()
     models.read(2, 4.5, 5)
     models.read_by_second(-0.3, 1)
+    assert models.third(3.0, 4.5)[1] == 2 and asked.pop() == ("third", 2, 3.5)
     assert asked == [("main", 1, 9), ("second", 0, 10, 500), ("reading", 2, 2.5, 5), ("second reads", 0, 1)]
 
 
@@ -37,9 +39,15 @@ def test_a_model_that_fails_ends_the_attempt() -> None:
         raise RuntimeError("DefaultCPUAllocator: not enough memory")
 
     broken: Any = SimpleNamespace(hear=fails, read=fails)
-    models = Models(np.zeros(RATE, np.float32), 50, broken, broken, broken)
-    asks = (lambda: models.of_copy(np.zeros(9, np.float32)), models.second, lambda: models.read(0, 1, 5))
-    for ask in (*asks, lambda: models.read_by_second(0, 1)):
+    models = Models(np.zeros(RATE, np.float32), 50, broken, broken, broken, broken)
+    copy = np.zeros(9, np.float32)
+    for ask in (
+        lambda: models.of_copy(copy),
+        models.second,
+        lambda: models.third(0, 1),
+        lambda: models.read(0, 1, 5),
+        lambda: models.read_by_second(0, 1),
+    ):
         with pytest.raises(EngineError, match="model failed: RuntimeError: DefaultCPUAllocator") as failed:
             ask()
         assert failed.value.retryable

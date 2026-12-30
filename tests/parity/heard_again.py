@@ -1,10 +1,11 @@
-"""Do the two models that write words write here what they wrote for the reference?
+"""Do the models that are asked about parts of a recording say here what they said for the reference?
 
     nice -n 19 uv run python -m tests.parity.heard_again REFERENCE MODELS --only NAME [--only NAME]...
 
 The package goes through each recording with the reference's kept answers, as `run_package --kept` does. For every part
 that a pass asks about, the model here is asked too, about the very same samples, and the two texts must be the same,
-letter by letter. The kept one goes on to the pass, so that a difference does not lead to other questions.
+letter by letter. The third model gives numbers, and they must be the same to the bit. What was kept goes on to the
+pass, so that a difference does not lead to other questions.
 
 It ends as `side_by_side` does: with 0 only when nothing differs and each model was asked something. What the second
 model reads for a doubt was never kept, and is counted, not compared.
@@ -12,10 +13,12 @@ model reads for a doubt was never kept, and is counted, not compared.
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.sound import Samples, part
 
 from tests.parity.kept import Kept, NotKept
@@ -27,17 +30,34 @@ from tests.parity.switches import start_clean
 if TYPE_CHECKING:
     from projectq_engine.listening.models.reading import ReadingModel
     from projectq_engine.listening.models.second import SecondModel
+    from projectq_engine.listening.models.third import ThirdModel
 
 
 class Again(Kept):
     """The kept answers, each held against what the model says now."""
 
     def __init__(
-        self, results: Path, name: str, sound: Samples, reading: "ReadingModel", second: "SecondModel", tally: Tally
+        self,
+        results: Path,
+        name: str,
+        sound: Samples,
+        reading: "ReadingModel",
+        second: "SecondModel",
+        third: Callable[[], "ThirdModel"],
+        tally: Tally,
     ) -> None:
+        """third: it is large, and loaded only when a pass asks for it."""
         super().__init__(results, name, sound, None)
         self._name, self._samples, self._tally = name, sound, tally
-        self._reading, self._second = reading, second
+        self._reading, self._second, self._third = reading, second, third
+
+    def third(self, start: float, end: float) -> tuple[Numbers, float]:
+        kept, since = super().third(start, end)
+        now = self._third().hear(part(self._samples, *heard_by_third(start, end)))
+        same = kept.shape == now.shape and bool((kept == now).all())
+        apart = float(abs(kept - now).max()) if kept.shape == now.shape else now.shape
+        self._hold("the third model", "the same numbers", "the same numbers" if same else f"{apart} off", start, end)
+        return kept, since
 
     def read(self, start: float, end: float, ways: int) -> str:
         kept = super().read(start, end, ways)
@@ -81,7 +101,7 @@ class Listener(Engine):
         self.tally = Tally()
 
     def kept(self, results: Path, name: str, sound: Samples) -> Kept:
-        return Again(results, name, sound, self._reading, self._second, self.tally)
+        return Again(results, name, sound, self._reading, self._second, lambda: self._third, self.tally)
 
 
 def main() -> int:

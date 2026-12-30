@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.readings import AROUND
 from projectq_engine.listening.sound import RATE, Samples, part
 from projectq_engine.listening.spelling import everyday
@@ -38,6 +39,8 @@ class Kept:
         about = json.loads((self._folder / "result.json").read_text(encoding="utf-8"))["about"]
         work, key = results.parent / "tree/work", about["key"]
         self._of_second = work / "ear2p" / f"{key}.npy"
+        self._of_third = work / "ear3" / key
+        """The name is followed by the size of the model, and by the seconds."""
         self._units, self._parts = (_kept(work / kind / f"{key}.json") for kind in ("whisper_u1", "whisper_regions"))
         self._stretches = _kept(work / "whisper_verses" / f"{key}.json")
         self._likely = _kept(work / "whisper_scores" / f"{key}.json")
@@ -56,6 +59,12 @@ class Kept:
         if not self._of_second.exists():
             raise NotKept(f"the reference never asked its second model: {self._of_second} is not there")
         return np.asarray(np.load(self._of_second), np.float32)
+
+    def third(self, start: float, end: float) -> tuple[Numbers, float]:
+        since, until = heard_by_third(start, end)
+        for file in self._of_third.parent.glob(f"{self._of_third.name}_*_{since:.1f}_{until:.1f}.npy"):
+            return np.asarray(np.load(file), np.float32), since
+        raise NotKept(f"the reference never asked its third model about {since:.1f}-{until:.1f} s")
 
     def read(self, start: float, end: float, ways: int) -> str:
         texts, key = (self._units, _unit(start, end)) if ways == 1 else (self._parts, f"{start:.2f}-{end:.2f}")

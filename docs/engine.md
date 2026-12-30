@@ -147,6 +147,17 @@ Seen, and kept as it is:
 - **Another processor: not known.** All of this was measured on one kind (Intel Xeon 8259CL). Intel's library is told to use the AVX-512 instructions without the newer ones for whole numbers, as in engine1-fork. Nothing checks whether a processor has them, what it does without them was not tried, and the compiled code is made for the processor it runs on. So before a new kind of machine takes work, some recordings go through it and are compared with `steps`. The setting is read once, at the library's first product: a program that has used torch before it imports `listening` comes too late with it.
 - **The process gets an environment of its own,** as for `prepare`: torch and the libraries around it follow dozens of variables.
 
+### The third model, as it is now [written 2026-12-30, not yet run with its weights]
+
+`listening/models/third.py`, 2.4 GB. It hears words in halls with loudspeakers that the other two do not, and takes about a second for each second of sound. So it is asked only about parts of a recording, by the few passes that come last, and never about a whole one. No pass asks it yet.
+
+- **It is loaded with the other models and stays** (row 1 below).
+- **One second more on both sides** of what it is asked about, in times of 0.1 s, and windows of 30 s with 28 s from one to the next, as for the second model (`models/windows.py`).
+- **Its numbers are rounded to 16 bits,** as engine1-fork kept and used them.
+- **One function of the library is replaced:** its own builds a table of all pairs of rows in each layer. If a later version of the library places the rows in another way, the engine does not start.
+- **Tested without its weights,** beside engine1-fork's own code (`ear3`), with a made-up net in both: thirteen made-up sounds of 0.5 to 95 s gave the same measures of the sound and the same numbers, to the bit, and the rows are placed the same.
+- **Not tested with them.** The real model is to be compared to the bit with what the reference kept (`heard_again`), once the passes that ask it are here.
+
 ### The first words, as they are now [tested 2026-12-27]
 
 `listening/decoding`; `first.py` says in which order. What comes out is all that the sound says clearly by itself. The passes that follow complete and correct it.

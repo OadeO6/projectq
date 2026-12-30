@@ -13,6 +13,15 @@ if TYPE_CHECKING:  # their libraries are large, and who has other answers does n
     from projectq_engine.listening.models.main import MainModel
     from projectq_engine.listening.models.reading import ReadingModel
     from projectq_engine.listening.models.second import SecondModel
+    from projectq_engine.listening.models.third import ThirdModel
+
+
+_BESIDE = 1.0
+
+
+def heard_by_third(start: float, end: float) -> tuple[float, float]:
+    """The seconds that the third model hears when it is asked about these."""
+    return max(0.0, round(start - _BESIDE, 1)), round(end + _BESIDE, 1)
 
 
 class Asked(Protocol):
@@ -33,6 +42,10 @@ class Asked(Protocol):
 
     def read_by_second(self, start: float, end: float) -> str: ...
 
+    def third(self, start: float, end: float) -> tuple[Numbers, float]:
+        """What the third model hears in these seconds and a little around them, and when its first row begins. No rows
+        when that is too short for it."""
+
     def likely(
         self, start: float, end: float, texts: Sequence[str], after: str = "", backwards: bool = False
     ) -> list[float]:
@@ -44,11 +57,17 @@ class Models:
     """The real answers."""
 
     def __init__(
-        self, sound: Samples, rows: int, main: "MainModel", second: "SecondModel", reading: "ReadingModel"
+        self,
+        sound: Samples,
+        rows: int,
+        main: "MainModel",
+        second: "SecondModel",
+        third: "ThirdModel",
+        reading: "ReadingModel",
     ) -> None:
         """rows: how many the main model has for this sound."""
         self._sound, self._rows = sound, rows
-        self._main, self._second, self._reading = main, second, reading
+        self._main, self._second, self._third, self._reading = main, second, third, reading
 
     def of_copy(self, copy: Samples) -> Numbers:
         with _trouble_if_it_fails("main model"):
@@ -61,6 +80,11 @@ class Models:
     def _by_second(self) -> Numbers:
         with _trouble_if_it_fails("second model"):
             return self._second.hear(self._sound, self._rows)
+
+    def third(self, start: float, end: float) -> tuple[Numbers, float]:
+        since, until = heard_by_third(start, end)
+        with _trouble_if_it_fails("third model"):
+            return self._third.hear(part(self._sound, since, until)), since
 
     def read(self, start: float, end: float, ways: int) -> str:
         with _trouble_if_it_fails("reading model"):

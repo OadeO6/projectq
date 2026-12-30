@@ -58,6 +58,7 @@ from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import Evidence
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.order import FIRST, LAST
 from projectq_engine.listening.passes.recording import Recording as PassesRecording
 from projectq_engine.listening.recited import seed_of
@@ -251,6 +252,7 @@ class _Scene:
     """Of the surah that most of it is from."""
     numbers: Numbers
     second: Numbers
+    third: Numbers
     their_flow: Any
     our_flow: Flow
 
@@ -280,7 +282,9 @@ def _scene(b: Beside, with_formula: bool = False) -> _Scene:
     verses = [(surah, ayah) for ayah in range(first, last + 1) if (surah, ayah) in quran.start]
     second = made_up.disturbed(numbers)
     where = f"{name} from {since:.2f} s"
-    return _Scene(where, recited, verses, made_up.dull(numbers), second, *b.flows(len(numbers) * ROW))
+    third = made_up.disturbed(numbers)
+    heard = made_up.dull(numbers)
+    return _Scene(where, recited, verses, heard, second, third, *b.flows(len(numbers) * ROW))
 
 
 def readings(b: Beside) -> None:
@@ -409,6 +413,7 @@ def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesR
 class _MadeUpModels:
     text: Callable[[float, float, str], str]
     numbers: Numbers
+    of_third: Numbers
     likelihood: Callable[[float, float, str, str], float]
 
     def of_copy(self, copy: Samples) -> Numbers:
@@ -416,6 +421,10 @@ class _MadeUpModels:
 
     def second(self) -> Numbers:
         return self.numbers
+
+    def third(self, start: float, end: float) -> tuple[Numbers, float]:
+        since, until = heard_by_third(start, end)
+        return self.of_third[round(since / ROW) : round(until / ROW)], since
 
     def read(self, start: float, end: float, ways: int) -> str:
         return self.text(start, end, f"reading with {ways}")
@@ -445,7 +454,8 @@ def passes(b: Beside) -> None:
             beside[int(start / ROW) : int(end / ROW) + 1, 0] = 0.0
     said = sorted(made_up.misheard(scene.recited, made_up.random.choice([0, 0.1, 0.3, 0.6, 0.9])), key=_start)
     said = [word for word in said if not (not_found and b.quran.is_formula(word[0]))]
-    asked = _MadeUpModels(made_up.reader(scene.recited), scene.second, made_up.judge(scene.recited, b.read_as))
+    judge = made_up.judge(scene.recited, b.read_as)
+    asked = _MadeUpModels(made_up.reader(scene.recited), scene.second, scene.third, judge)
     models = stand_in(b.frozen, asked, scene.where)
     words = [word | {"src": b.quran.formula_of(word["g"]) or "q"} for word in b.theirs(said)]
     analysis = {

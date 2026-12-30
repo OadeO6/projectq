@@ -6,6 +6,7 @@ MODELS then holds, by the names the package gives them:
 
     main/          the main model (a link to engine1-fork's file, as for every model)
     second/        the second one, with the bands of pitch that it listens to
+    third/         the third one
     reading/       the reading model, and the tokens that it writes in
     quran.txt      the text of the Quran, a copy of projectq's
     spelling.json  a link too: each word of it in the everyday spelling that the main model writes
@@ -40,6 +41,9 @@ LINKED = {
     "second/model.onnx": "models/fc-quran-ctc/onnx/model_int8.onnx",
     "second/bands.bin": "models/fc-quran-ctc/onnx/fb.bin",
     "second/vocab.json": "models/fc-quran-ctc/vocab.json",
+    "third/config.json": "models/w2vbert-quran/config.json",
+    "third/model.safetensors": "models/w2vbert-quran/model.safetensors",
+    "third/vocab.json": "models/w2vbert-quran/vocab.json",
     "reading/config.json": "models/fw-base-quran/config.json",
     "reading/model.bin": "models/fw-base-quran/model.bin",
     "reading/vocabulary.json": "models/fw-base-quran/vocabulary.json",

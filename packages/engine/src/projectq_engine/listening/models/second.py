@@ -12,17 +12,11 @@ import torch
 from numpy.typing import NDArray
 
 from projectq_engine.listening.models import ALMOST_NEVER, THREADS, Numbers
+from projectq_engine.listening.models.windows import ROW, join, windows
 from projectq_engine.listening.sound import RATE, Samples
 from projectq_engine.listening.sound.quiet import quiet_place
 from projectq_engine.listening.spelling import everyday
 
-_WINDOW, _STEP, _EDGE = 30 * RATE, 28 * RATE, 1.0
-"""The model hears 30 s at a time. Of each window but the first, the first second is not used, and of each but the last,
-the last one: at an edge it lacks what comes before or after."""
-_LAST_STEP = 4 * RATE
-"""A window that would begin in the last 4 s is not needed: another one that ends with the recording takes its place."""
-_ROW = 0.04
-"""Seconds. Twice that of the main model."""
 _LATE = 3
 """Rows of 20 ms by which the model writes a letter later than the main one (measured on 58 beginnings of words)."""
 _SHORTEST_READ, _READ_AT_ONCE, _CUT_WITHIN = int(0.4 * RATE), 28 * RATE, 4 * RATE
@@ -73,24 +67,13 @@ class SecondModel:
         return " ".join("".join(signs).split())
 
     def _windows(self, sound: Samples) -> Numbers:
-        starts = [0]
-        if len(sound) > _WINDOW:
-            starts = list(range(0, max(1, len(sound) - _LAST_STEP), _STEP))
-            if starts[-1] + _WINDOW < len(sound):
-                starts.append(len(sound) - _WINDOW)
+        parts = windows(sound)
         with ThreadPoolExecutor(2 * THREADS) as several:
-            heard = list(several.map(lambda start: self._hear(sound[start : start + _WINDOW]), starts))
-
-        count = int(np.ceil(len(sound) / RATE / _ROW))
+            heard = list(several.map(self._hear, [part for _, part in parts]))
+        count = int(np.ceil(len(sound) / RATE / ROW))
         numbers = np.full((count, heard[0].shape[1]), ALMOST_NEVER, np.float32)
         numbers[:, -1] = 0.0  # "nothing" is its last symbol
-        edge = int(_EDGE / _ROW)
-        for n, (start, window) in enumerate(zip(starts, heard, strict=True)):
-            begin = round(start / RATE / _ROW)
-            first = 0 if n == 0 else edge
-            end = min(len(window) - (0 if n == len(starts) - 1 else edge), count - begin)
-            if end > first:
-                numbers[begin + first : begin + end] = window[first:end]
+        join([start for start, _ in parts], heard, numbers)
         return _with_columns(numbers, self._columns)
 
     def _hear(self, sound: Samples) -> Numbers:

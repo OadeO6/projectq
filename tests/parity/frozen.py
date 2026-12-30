@@ -100,10 +100,17 @@ def stand_in(frozen: Frozen, asked: Asked, key: str) -> StoodIn:
     def by_second(window: Window, *_: Any) -> str:
         return asked.read_by_second(window.start, window.end)
 
+    def by_third(_: str, __: str, start: float, end: float) -> tuple[Numbers | None, float]:
+        numbers, since = asked.third(start, end)
+        return numbers if len(numbers) else None, since
+
     frozen.quran_timeline.ctc_logprobs = made.noting(of_copy)
     frozen.ear2.available = lambda: True
     frozen.ear2.logprobs = made.noting(lambda *_: asked.second())
     frozen.ear2.read_text = made.noting(by_second)
+    frozen.ear3.available = lambda: True
+    frozen.ear3.logprobs = made.noting(by_third)
+    frozen.memguard.third_ear_room = lambda: True
     frozen.analyze_video.second_read = made.noting(by_second)
     frozen.analyze_video.read_window = lambda wav, start, end, mono=False: (Window(start, end), RATE)
     frozen.analyze_video.whisper_model = lambda: SimpleNamespace(transcribe=made.noting(transcribe))

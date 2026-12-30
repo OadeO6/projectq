@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     from projectq_engine.listening.models.main import MainModel
     from projectq_engine.listening.models.reading import ReadingModel
     from projectq_engine.listening.models.second import SecondModel
+    from projectq_engine.listening.models.third import ThirdModel
 
 from tests.parity.kept import Kept
 from tests.parity.names import STEPS, Traced, traced
@@ -136,8 +137,8 @@ class Watched:
 
     def __init__(self, asked: Asked, into: Listened) -> None:
         self._into = into
-        self.second, self.read, self.read_by_second = asked.second, asked.read, asked.read_by_second
-        self.read_whole, self.likely = asked.read_whole, asked.likely
+        self.second, self.third, self.read_by_second = asked.second, asked.third, asked.read_by_second
+        self.read, self.read_whole, self.likely = asked.read, asked.read_whole, asked.likely
         self._of_copy = asked.of_copy
 
     def of_copy(self, copy: Samples) -> Numbers:
@@ -170,6 +171,12 @@ class Engine:
         return SecondModel(self._models / "second", self._writing.symbols)
 
     @cached_property
+    def _third(self) -> "ThirdModel":
+        from projectq_engine.listening.models.third import ThirdModel
+
+        return ThirdModel(self._models / "third", self._writing.symbols)
+
+    @cached_property
     def _reading(self) -> "ReadingModel":
         from projectq_engine.listening.models.reading import ReadingModel
 
@@ -183,7 +190,7 @@ class Engine:
             asked, made = kept, Listened(kept.main())
         else:
             made = Listened(self._main.hear(sound))
-            asked = Models(sound, len(made.numbers), self._main, self._second, self._reading)
+            asked = Models(sound, len(made.numbers), self._main, self._second, self._third, self._reading)
 
         def watch(step: str, words: Sequence[Word]) -> None:
             if step == FIRST_WORDS:

@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 from projectq_engine.listening.decoding.heard import Heard, Tables
 from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.order import Pass
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound import Samples
@@ -162,15 +163,17 @@ class Answers:
         voice: Voice,
         second: Voice | None = None,
         copy: Voice | None = None,
+        third: Voice | None = None,
         reads: str = "",
         whole: str = "",
         likely: Callable[[str, bool], float] | None = None,
     ) -> None:
         """second: as the second model hears it, if not in the same way. copy: a clearer copy, if one may be made.
+        third: as the third one hears it, if it may be asked.
         reads: what both models that write words make of every part, if not the words that are said there. whole: and
         the reading model, when it must leave nothing out. likely: how likely it finds a text, backwards or not."""
         self._voice, self._second, self._copy, self._reads = voice, second or voice, copy, reads
-        self._whole, self._likely = whole, likely
+        self._whole, self._likely, self._third = whole, likely, third
         self.times = Counter[str]()
         """How often each model was asked."""
 
@@ -182,6 +185,12 @@ class Answers:
     def second(self) -> Numbers:
         self.times["second"] += 1
         return self._second.numbers
+
+    def third(self, start: float, end: float) -> tuple[Numbers, float]:
+        assert self._third, "nobody needs the third model here"
+        self.times["third"] += 1
+        since, until = heard_by_third(start, end)
+        return self._third.numbers[round(since / ROW) : round(until / ROW)], since
 
     def read(self, start: float, end: float, ways: int) -> str:
         self.times["reading"] += 1

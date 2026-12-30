@@ -307,7 +307,7 @@ def test_the_second_model_hears_a_recording_once_however_often_it_is_asked(
             heard.append(rows)
             return voice.numbers
 
-    asked: Any = Models(voice.sound, len(voice.numbers), None, Second(), None)  # type: ignore[arg-type]
+    asked: Any = Models(voice.sound, len(voice.numbers), None, Second(), None, None)  # type: ignore[arg-type]
     asked.of_copy = lambda copy: voice.numbers
     first(voice, asked, Failures())
     assert heard == [len(voice.numbers)]
