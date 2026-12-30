@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from projectq_engine.failure import EngineError
 from projectq_engine.listening.decoding.again import added
 from projectq_engine.listening.decoding.first import First, FirstWords
 from projectq_engine.listening.decoding.heard import Heard, Tables
@@ -326,6 +327,23 @@ def test_a_clearer_copy_that_fails_leaves_the_words_as_they_were(
     words = first(voice, Answers(voice), failures).words
     assert places(voice, words) == f"36:12:1-{tables.quran.length[(36, 12)]}"
     assert failures.of == ["clearer copy"] and "clearer copy" in caplog.text
+
+
+def test_a_copy_that_got_no_memory_is_no_copy_that_failed(tables: Tables, monkeypatch: pytest.MonkeyPatch) -> None:
+    """torch says so with an error that others use for our mistakes."""
+
+    def short(*_: Any) -> Any:
+        raise RuntimeError("[enforce fail at alloc_cpu.cpp:127] DefaultCPUAllocator: can't allocate memory")
+
+    monkeypatch.setattr("projectq_engine.listening.decoding.first.enhanced", lambda sound: sound)
+    voice, failures = Voice(tables).verse(36, 12), Failures()
+    for ayah in range(13, 18):
+        voice.pause(0.5).verse(36, ayah, clear=0)
+    heard = voice.heard
+    monkeypatch.setattr("torch.fft.rfft", short)
+    with pytest.raises(EngineError, match="can't allocate memory") as raised:
+        FirstWords(heard, Answers(voice, copy=voice), tables, failures).found()
+    assert raised.value.retryable and not failures.of
 
 
 def from_a_copy(voice: Voice, there: Iterable[int], verses: Iterable[Verse]) -> bool:

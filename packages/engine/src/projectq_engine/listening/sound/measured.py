@@ -6,6 +6,7 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
+from projectq_engine.listening.failures import trouble_if_it_fails
 from projectq_engine.listening.sound import RATE, Samples
 
 STEP = 0.01
@@ -24,6 +25,7 @@ class Measured:
     """About 1 in a note that is held, about 0 in noise, breath and silence."""
 
 
+@trouble_if_it_fails("measuring the sound")
 def measured(sound: Samples) -> Measured:
     level = _level(sound)
     steadiness = _steadiness(sound)
