@@ -14,18 +14,25 @@ from projectq_engine.listening.passes.fragments import without_unproven_fragment
 from projectq_engine.listening.passes.gaps import with_words_in_gaps
 from projectq_engine.listening.passes.given_back import with_time_given_back
 from projectq_engine.listening.passes.leaps import without_leaps
+from projectq_engine.listening.passes.look_alikes import without_look_alikes
 from projectq_engine.listening.passes.lost import with_lost_edges
+from projectq_engine.listening.passes.never_said import without_what_was_never_said
+from projectq_engine.listening.passes.onward import with_missing_words
 from projectq_engine.listening.passes.openings import with_openings, without_lone_fatiha
 from projectq_engine.listening.passes.overlaps import without_overlaps
 from projectq_engine.listening.passes.places import at_likely_places
+from projectq_engine.listening.passes.quoted import with_quoted_verses
 from projectq_engine.listening.passes.read import with_read_words
 from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.passes.repeats import with_repeats
 from projectq_engine.listening.passes.returns import without_leaps_on
 from projectq_engine.listening.passes.room import with_half_read_words
 from projectq_engine.listening.passes.skips import with_words_passed_over
 from projectq_engine.listening.passes.speech import without_speech
 from projectq_engine.listening.passes.stubs import with_own_sound
 from projectq_engine.listening.passes.sung import with_sung_words
+from projectq_engine.listening.passes.surah_openings import with_surahs_from_the_first_word
+from projectq_engine.listening.passes.too_early import with_early_words_later
 from projectq_engine.listening.passes.units import with_whole_units
 from projectq_engine.listening.words import Word
 
@@ -65,6 +72,16 @@ LAST: list[Pass] = [
     # Before other passes complete or copy what stands there.
     without_unproven_fragments,
     without_words_in_formulas,
+    # The passes after it complete what it finds.
+    with_quoted_verses,
+    with_early_words_later,
+    with_surahs_from_the_first_word,
+    with_missing_words,
+    # Now that the runs of words are complete, what stands between two of them can be held against the text.
+    without_look_alikes,
+    # An example must have no word that was never said, and all that were.
+    without_what_was_never_said,
+    with_repeats,
 ]
 """They complete what the last round gave. If they ran before, sound that is not understood might look as if it was, and
 there would be no second round."""

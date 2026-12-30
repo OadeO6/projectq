@@ -176,7 +176,7 @@ def test_each_pass_gets_the_words_that_the_one_before_left_in_engine1_fork(
     monkeypatch.setattr(side_by_side, "THEIR_PASSES", theirs)
     stood_in, nothing = StoodIn(), np.zeros((1, 1), np.float32)
     first = Round("key", {"lpq": nothing}, [{"g": 1, "start": 0, "end": 1}])
-    side_by_side._through_passes(beside, first, stood_in, SimpleNamespace(), "a recording")  # type: ignore[arg-type]
+    side_by_side._through_each_pass(beside, first, stood_in, SimpleNamespace(), "a recording")  # type: ignore[arg-type]
     tally = beside.tally
     assert (tally.tried, tally.differ, tally.not_tried) == ({"D": 1, "B": 1}, {"D": 1}, {"W": 1})
     assert "W is not compared: a recording: 5-6 s" in capsys.readouterr().out and not stood_in.failed

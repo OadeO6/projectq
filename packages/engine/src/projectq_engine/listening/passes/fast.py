@@ -9,7 +9,7 @@ from collections.abc import Sequence
 
 from projectq_engine.listening.decoding.plausible import fast_places
 from projectq_engine.listening.likelihood.fit import gained
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, WRITTEN, Recording
+from projectq_engine.listening.passes.recording import TOO_FAST, UNIT_PAUSE, WRITTEN, Recording
 from projectq_engine.listening.texts import shares
 from projectq_engine.listening.words import Word, in_time
 from projectq_engine.listening.writing import rows
@@ -118,6 +118,8 @@ def _wrong(
             or has_its_place(n)
         }
         wrong = [word for word in wrong if word not in stays]
+    if wrong:
+        recording.remove(TOO_FAST, group, wrong)
     return {*wrong}
 
 

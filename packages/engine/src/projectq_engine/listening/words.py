@@ -13,7 +13,8 @@ LAST_LETTER = 0.06
 
 SEARCH, LEAPS, GAPS, READ, UNITS, SUNG, EDGES = "search", "leaps", "gaps", "read", "units", "sung", "edges"
 LETTERS, FORMULAS, LOST, CUT = "letters", "formulas", "lost", "cut"
-RETURNS = "returns"
+RETURNS, QUOTED, EXPECTED, OPENING = "returns", "quoted", "expected", "opening"
+MISSING, REPEATED, STRAY = "missing", "repeated", "stray"
 """What finds words: the search, and the passes after it that put words in (`passes/order.py`)."""
 
 
@@ -118,6 +119,9 @@ def without(passages: Iterable[Passage], dropped: set[Word]) -> list[Passage]:
 Timed = tuple[int, float, float]
 """The number of a word, and when it begins and ends."""
 
+_HELD = 0.6
+"""Seconds. No reason is known for the number."""
+
 
 def times(words: Iterable[int], letters: Iterable[int], rows: Sequence[int]) -> list[Timed]:
     """Of each word: from its first letter to its last. letters: how many each has. rows: of each letter."""
@@ -125,6 +129,20 @@ def times(words: Iterable[int], letters: Iterable[int], rows: Sequence[int]) -> 
     for number, count in zip(words, letters, strict=True):
         found.append((number, rows[at] * ROW, rows[at + count - 1] * ROW + LAST_LETTER))
         at += count
+    return found
+
+
+def times_held(words: Iterable[int], letters: Iterable[int], at: Sequence[float]) -> list[Timed]:
+    """The same, but a word is held until the next one, if that comes soon. at: when each letter is heard."""
+    numbers, first, last, end = list(words), [], [], 0
+    for count in letters:
+        first.append(at[end])
+        end += count
+        last.append(at[end - 1])
+    found = []
+    for n, number in enumerate(numbers):
+        soon = n + 1 < len(numbers) and first[n + 1] - last[n] <= _HELD
+        found.append((number, first[n], first[n + 1] if soon else last[n] + LAST_LETTER))
     return found
 
 

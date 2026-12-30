@@ -29,7 +29,7 @@ class Readings:
     def __init__(self, asked: Asked, first_words: Iterable[Interval], writing: Writing) -> None:
         """first_words: when the words of the Quran are heard that were found before any pass."""
         self._first_words, self._writing = list(first_words), writing
-        self._by_second = cache(asked.read_by_second)
+        self.by_second = cache(asked.read_by_second)
         self._quickly = cache(lambda start, end: asked.read(start, end, _QUICKLY))
         self._asked = asked
         self._parts: dict[tuple[str, str], str] = {}
@@ -66,7 +66,7 @@ class Readings:
             if since < end and until > start
         )
         if length < _SHORT and has_word:
-            text = self._by_second(start - AROUND, end + AROUND)
+            text = self.by_second(start - AROUND, end + AROUND)
             if len(self._writing.letters_in(text)) >= _DENSE * length:
                 return text
         return self.of_unit_by_reading_model(unit)
@@ -79,10 +79,10 @@ class Readings:
         """The same, and then what the second model writes, whatever kind of unit it is. The second one is only asked
         for if the first did not do."""
         yield self.of_unit(unit)
-        yield self._by_second(unit[0] - AROUND, unit[1] + AROUND)
+        yield self.by_second(unit[0] - AROUND, unit[1] + AROUND)
 
     def are_written(self, words: Sequence[int], doubted: Collection[int], start: float, end: float) -> bool:
-        """Do both models write the doubted ones among these words, which are heard here?"""
+        """Do both models write the doubted ones among these words, which are heard here? doubted: their places."""
         return all(share >= _WRITTEN for share in self.beyond_others(words, doubted, start, end))
 
     def beyond_others(
@@ -93,12 +93,12 @@ class Readings:
         A model is asked only when its answer is taken."""
         start, end = max(0.0, start - AROUND), end + AROUND
         every = self._writing.letters_of(words)
-        others = self._writing.letters_of(word for word in words if word not in doubted)
+        others = self._writing.letters_of(word for n, word in enumerate(words) if n not in doubted)
 
         def beyond(text: str) -> float:
             written = self._writing.letters_in(text)
             more = alike(every, written, _IN_A_ROW).count - alike(others, written, _IN_A_ROW).count
             return more / max(1, len(every) - len(others))
 
-        yield beyond(self._by_second(start, end))
+        yield beyond(self.by_second(start, end))
         yield beyond(self.of_part(start, end))

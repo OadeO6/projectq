@@ -43,6 +43,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
+import soundfile
 from projectq_engine import prepare
 from projectq_engine.listening.decoding.again import Understood, added
 from projectq_engine.listening.decoding.compared import Comparison
@@ -62,7 +63,7 @@ from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.order import FIRST, LAST
 from projectq_engine.listening.passes.recording import Recording as PassesRecording
 from projectq_engine.listening.recited import seed_of
-from projectq_engine.listening.sound import Samples, read
+from projectq_engine.listening.sound import RATE, Samples, read
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured, measured
 from projectq_engine.listening.spelling import everyday
@@ -158,7 +159,8 @@ class Beside:
     def flows(self, seconds: float) -> tuple[Any, Flow]:
         level = self.made_up.loudness(seconds)
         nothing = np.zeros_like(level)
-        return self.frozen.voiceflow.VoiceFlow(level, nothing), Flow(Measured(level, nothing, nothing))
+        ours = Flow(Measured(level, *self.made_up.held(len(level))))
+        return self.frozen.voiceflow.VoiceFlow(level, nothing), ours
 
     def theirs(self, words: Iterable[Timed]) -> Theirs:
         return [{"g": n, "start": start, "end": end, "id": self.frozen.qtext.WORDS[n]} for n, start, end in words]
@@ -390,6 +392,13 @@ def _as_ours(theirs: Theirs) -> list[Word]:
 
 
 def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
+    with tempfile.TemporaryDirectory() as folder:  # one pass of engine1-fork reads the sound itself
+        first.analysis["file"] = f"{folder}/sound.wav"
+        soundfile.write(first.analysis["file"], recording.sound, RATE, subtype="FLOAT")
+        _through_each_pass(b, first, models, recording, where)
+
+
+def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
     ours_by_name = {STEPS[one.__name__]: one for one in [*FIRST, *LAST]}
     theirs = first.words
     for name, their_pass in THEIR_PASSES.items():
@@ -447,6 +456,7 @@ def passes(b: Beside) -> None:
     made_up = b.made_up
     not_found = made_up.random.random() < 0.3  # by the search, so that it is left to the pass for openings
     scene = _scene(b, with_formula=not_found)
+    made_up.deafen(scene.numbers)
     beside = scene.numbers.copy()
     for number, start, end in scene.recited:
         if b.quran.is_formula(number) and not not_found:
@@ -454,20 +464,30 @@ def passes(b: Beside) -> None:
             beside[int(start / ROW) : int(end / ROW) + 1, 0] = 0.0
     said = sorted(made_up.misheard(scene.recited, made_up.random.choice([0, 0.1, 0.3, 0.6, 0.9])), key=_start)
     said = [word for word in said if not (not_found and b.quran.is_formula(word[0]))]
+    sound = made_up.sung(scene.recited, len(scene.numbers) * ROW)
     judge = made_up.judge(scene.recited, b.read_as)
     asked = _MadeUpModels(made_up.reader(scene.recited), scene.second, scene.third, judge)
     models = stand_in(b.frozen, asked, scene.where)
     words = [word | {"src": b.quran.formula_of(word["g"]) or "q"} for word in b.theirs(said)]
+    is_hard, measures = made_up.random.random() < 0.5, scene.our_flow.measured
+    of_one = scene.verses if made_up.random.random() < 0.7 else []
     analysis = {
         "vf": scene.their_flow,
         "dur": len(beside) * ROW,
         "lpq": beside,
         "lpraw": scene.numbers,
         "ear": lambda: scene.second,
+        "ear3": b.frozen.analysis2._ear3(scene.where, "the sound", scene.numbers),
+        "failing": is_hard,
+        "feats": {"db": measures.level, "f0": measures.pitch, "per": measures.steadiness},
+        "prior_surah": of_one[0][0] if of_one else None,
     }
+    b.frozen.analysis2._EAR3_USED.pop(scene.where, None)
+    b.frozen.analysis2._EAR3_DUR[scene.where] = len(beside) * ROW
     before_passes(b.frozen, scene.where, words)
-    heard: Any = SimpleNamespace(numbers=scene.numbers, beside_formulas=beside, flow=scene.our_flow)
-    recording = PassesRecording(b.tables, heard, asked, _words(said), zlib.crc32(scene.where.encode()))
+    heard: Any = SimpleNamespace(sound=sound, numbers=scene.numbers, beside_formulas=beside, flow=scene.our_flow)
+    seed = zlib.crc32(scene.where.encode())
+    recording = PassesRecording(b.tables, heard, asked, _words(said), seed, of_one, is_hard)
     _through_passes(b, Round(scene.where, analysis, words), models, recording, scene.where)
 
 

@@ -8,7 +8,7 @@ from projectq_engine.listening.decoding.candidates import Candidates
 from projectq_engine.listening.decoding.retrieval import Formula, Retrieval, consonants, rows_of_formula
 from projectq_engine.listening.decoding.search import network, search
 from projectq_engine.listening.decoding.stretches import passages, with_edges
-from projectq_engine.listening.likelihood.aligned import aligned
+from projectq_engine.listening.likelihood.aligned import laid
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
@@ -101,23 +101,8 @@ class Heard:
         for formula in self._formulas:
             first, end = self._written_in(formula)
             first, end = max(0, first - _ALIGNED_AROUND), min(len(self.numbers), end + _ALIGNED_AROUND)
-            words = self._aligned(formula.name, first, end)
-            if words:
-                found.append(Passage(words, formula.name))
+            numbers = self._tables.quran.formulas[formula.name]
+            timed, _ = laid(self.numbers, first, end, numbers, self._tables.writing, marks=True)
+            if timed:
+                found.append(Passage([Word(*one, formula.name) for one in timed], formula.name))
         return found
-
-    def _aligned(self, name: str, first: int, end: int) -> list[Word]:
-        """The words of a formula, laid over these rows."""
-        writing = self._tables.writing
-        symbols: list[int] = []
-        slices = []
-        for number in self._tables.quran.formulas[name]:
-            symbols += [writing.gap] if symbols else []
-            written = writing.written(number).tolist()
-            slices.append((number, len(symbols), len(symbols) + len(written)))
-            symbols += written
-        rows = aligned(self.numbers[first:end], symbols)
-        return [
-            Word(number, (first + rows[begins][0]) * ROW, (first + rows[ends - 1][1] + 1) * ROW, name)
-            for number, begins, ends in (slices if rows else [])
-        ]

@@ -4,8 +4,10 @@ Everything is measured against its surroundings: a held note that fades, a quiet
 have no level in common that would be "silent".
 """
 
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 from numpy.typing import NDArray
@@ -32,6 +34,10 @@ _WIDE, _WIDE_DEPTH = 3000, 25.0
 them. So what is 25 dB below the loudest of 30 s is silent too. (Four words once stood in a silence of 4.6 s.)"""
 
 
+_STEADY, _SEMITONES, _HELD = 0.9, 1.0, 100
+"""Of a held note: how steady the voice is, how far apart its pitches are at most (0.2 was measured), and frames."""
+
+
 @dataclass(frozen=True)
 class Pause:
     start: float
@@ -42,6 +48,7 @@ class Pause:
 
 class Flow:
     def __init__(self, measured: Measured) -> None:
+        self.measured = measured
         level = np.convolve(np.pad(measured.level, 2, mode="edge"), np.ones(5) / 5, mode="valid").astype(np.float32)
         self.level: Levels = level
         """Decibels, smoothed over 50 ms."""
@@ -59,6 +66,34 @@ class Flow:
             for first, end, value in _runs(silent)
             if value and (end - first) * STEP >= _SHORTEST
         ]
+
+    @cached_property
+    def held_notes(self) -> list[Interval]:
+        """Where the voice stays on one pitch for a second or more: a long vowel. Syllables move the pitch and
+        consonants break it, so nobody speaks like that."""
+        return self.notes_between(0.0, math.inf)
+
+    def notes_between(self, start: float, end: float) -> list[Interval]:
+        """The same, as if the recording had only these seconds."""
+        since = int(start * 100)
+        until = len(self.level) if end == math.inf else max(since, int(end * 100))
+        pitch = self.measured.pitch[since:until]
+        steady = (pitch > 0) & (self.measured.steadiness[since:until] >= _STEADY)
+        height = np.where(steady, 12.0 * np.log2(np.maximum(pitch, 1.0)), 0.0)
+        found = []
+        for first, stop, value in _runs(steady) if len(steady) else ():
+            while value and first < stop:
+                lowest = highest = height[first]
+                last = first + 1
+                while last < stop:
+                    lowest, highest = min(lowest, height[last]), max(highest, height[last])
+                    if highest - lowest > _SEMITONES:
+                        break
+                    last += 1
+                if last - first >= _HELD:
+                    found.append(((since + first) * STEP, (since + last) * STEP))
+                first = last
+        return found
 
     def pauses_in(self, start: float, end: float, shortest: float) -> list[Pause]:
         """Those that lie in this stretch, or reach into it."""
@@ -101,6 +136,56 @@ class Flow:
         for start, end in words:
             near[max(0, int((start - 0.3) / STEP)) : max(0, int((end + 0.3) / STEP) + 1)] = True
         return sound, near
+
+
+def left_over(
+    units: Iterable[Interval], taken: Iterable[Interval], within: Interval, shortest: float
+) -> list[Interval]:
+    """The parts of the units between these seconds that nothing takes, if they are at least as long as this."""
+    start, end = within
+    parts = [(max(a, start), min(b, end)) for a, b in units if b > start and a < end]
+    for since, until in taken:
+        if until > start and since < end:
+            parts = [left for part in parts for left in _outside(part, since, until)]
+    return [(a, b) for a, b in parts if b - a >= shortest]
+
+
+def _outside(part: Interval, since: float, until: float) -> list[Interval]:
+    start, end = part
+    if until <= start or since >= end:
+        return [part]
+    return ([(start, since)] if since > start else []) + ([(until, end)] if until < end else [])
+
+
+def together(parts: Iterable[Interval], apart: float) -> list[Interval]:
+    """Parts that are less than this apart are one."""
+    found: list[Interval] = []
+    for start, end in sorted(parts):
+        if found and start - found[-1][1] < apart:
+            found[-1] = found[-1][0], max(found[-1][1], end)
+        else:
+            found.append((start, end))
+    return found
+
+
+def of_these(parts: Iterable[Interval], whole: Iterable[Interval]) -> list[Interval]:
+    """The parts from which `together` made these."""
+    whole = list(whole)
+    return [(a, b) for a, b in parts if any(start - 1e-6 <= a and b <= end + 1e-6 for start, end in whole)]
+
+
+def seconds_of(parts: Iterable[Interval]) -> float:
+    return sum(end - start for start, end in parts)
+
+
+def time_after(parts: Sequence[Interval], seconds: float, slack: float = 0.0) -> float:
+    """When so many seconds of these parts have passed. slack: by how much a part may be too short to end there."""
+    passed = 0.0
+    for start, end in parts:
+        if seconds - passed <= end - start + slack:
+            return start + (seconds - passed)
+        passed += end - start
+    return parts[-1][1]
 
 
 def _rolling(level: Levels, width: int, percentile: int) -> Levels:

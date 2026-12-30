@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable, Sequence
 import numpy as np
 from numpy.typing import NDArray
 from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.sound import RATE
 from projectq_engine.listening.words import CONTINUES
 from projectq_engine.listening.writing import Writing
 from projectq_engine.quran import Quran, Verse
@@ -151,6 +152,29 @@ class MadeUp:
             now += length
         return level + self.noise.normal(0, 0.5, len(level)).astype(np.float32)
 
+    def held(self, frames: int) -> tuple[NDArray[np.float32], NDArray[np.float32]]:
+        """The height of a voice and how steady it is, a hundred times a second: now and then a note is held."""
+        pitch = self.noise.uniform(80, 400, frames).astype(np.float32)
+        steadiness = self.noise.uniform(0, 1, frames).astype(np.float32)
+        for _ in range(self.random.choice([0, 1, 4])):
+            first = self.random.randrange(frames)
+            last = first + self.random.choice([90, 130, 250, 500])
+            pitch[first:last] = 200 * 2 ** (pitch[first:last] / 400 * self.random.choice([0, 0.05, 0.12]))
+            steadiness[first:last] = self.random.choice([0.89, 0.95, 0.95])
+        return pitch, steadiness
+
+    def sung(self, words: Sequence[Timed], seconds: float) -> NDArray[np.float32]:
+        """A sound in which each letter has notes of its own, so that the same words sound alike."""
+        sound = self.noise.normal(0, self.random.choice([0.003, 0.03]), round(seconds * RATE)).astype(np.float32)
+        for number, start, end in words:
+            letters = self._writing.letters(number).tolist()
+            for n, letter in enumerate(letters):
+                first, last = (round((start + (end - start) * at / len(letters)) * RATE) for at in (n, n + 1))
+                time = np.arange(len(sound[first:last])) / RATE
+                notes = np.random.default_rng(letter).uniform(100, 5000, 4)
+                sound[first:last] += 0.1 * np.sin(2 * np.pi * notes[:, None] * time).sum(0).astype(np.float32)
+        return sound
+
     def misheard(self, words: Sequence[Timed], how_much: float) -> list[Timed]:
         """The same words, some of them lost, some with the numbers of another place, and some at other times."""
         found: list[Timed] = []
@@ -235,6 +259,14 @@ class MadeUp:
         if self.random.random() < 0.5:
             return numbers
         return self.disturbed(np.maximum(numbers - self.random.uniform(0, 3), -12))
+
+    def deafen(self, numbers: Numbers) -> None:
+        """Half of the time: in some stretches there is nearly nothing to be heard, as in echo and noise."""
+        for _ in range(self.random.choice([0, 0, 1, 3])):
+            first = self.random.randrange(len(numbers))
+            weak = numbers[first : first + self.random.randrange(30, 500)]
+            weak[:, 1:] -= self.random.choice([1, 3, 6])
+            weak[:, 0] = np.log(np.maximum(1 - np.exp(weak[:, 1:]).sum(1), 1e-6))
 
     def disturbed(self, numbers: Numbers) -> Numbers:
         noise = self.noise.normal(0, self.random.choice([0.01, 0.1, 1, 3]), numbers.shape)

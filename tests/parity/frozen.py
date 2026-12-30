@@ -141,6 +141,12 @@ Pass = Callable[[Any, dict[str, Any], Numbers, Theirs, str], Theirs]
 _WAV = "the sound"  # it is not opened: see `stand_in`
 
 
+def _said(analysis: dict[str, Any]) -> list[Any]:
+    """Diagnostics that a later pass reads: what was taken out, and where."""
+    said: list[Any] = analysis.setdefault("said", [])
+    return said
+
+
 def _f2(repair: Any, words: Theirs) -> Theirs:
     left: Theirs = repair.drop_inside_formula(words, [])
     repair.relabel_chains(left)
@@ -162,9 +168,9 @@ PASSES: dict[str, Pass] = {
     "K": lambda r, an, lp, words, k: r.pass_K(an, lp, words, [], k, _WAV),
     "H": lambda r, an, lp, words, k: r.pass_H(an, lp, words, [], k, wav=_WAV),
     "X": lambda r, an, lp, words, k: r.pass_X(an, lp, words, [], k, _WAV),
-    "Q": lambda r, an, lp, words, k: r.pass_Q(an, lp, words, [], k, _WAV),
+    "Q": lambda r, an, lp, words, k: r.pass_Q(an, lp, words, _said(an), k, _WAV),
     "V": lambda r, an, lp, words, k: r.pass_V(an, lp, words, []),
-    "F": lambda r, an, lp, words, k: r.pass_F(an, lp, words, []),
+    "F": lambda r, an, lp, words, k: r.pass_F(an, lp, words, _said(an)),
     "M": lambda r, an, lp, words, k: r.pass_M(an, lp, words, []),
     "T": lambda r, an, lp, words, k: r.pass_T(an, lp, words, [], k),
     "N": lambda r, an, lp, words, k: r.pass_N(an, lp, words, []),
@@ -172,6 +178,13 @@ PASSES: dict[str, Pass] = {
     "GB": lambda r, an, lp, words, k: r.give_back(words),
     "FR": lambda r, an, lp, words, k: r.pass_fragments(an, lp, words, []),
     "F2": lambda r, an, lp, words, k: _f2(r, words),
+    "Qv": lambda r, an, lp, words, k: r.pass_Qv(an, lp, words, []),
+    "J": lambda r, an, lp, words, k: r.pass_J(an, lp, words, [], k, _WAV),
+    "Y": lambda r, an, lp, words, k: r.pass_Y(an, lp, words, [], k, _WAV),
+    "L": lambda r, an, lp, words, k: r.pass_L(an, lp, words, [], k, _WAV),
+    "alike": lambda r, an, lp, words, k: r.pass_alike(an, lp, words, _said(an)),
+    "Z0": lambda r, an, lp, words, k: r.pass_Z(an, lp, words, _said(an), src=(k, _WAV)),
+    "P": lambda r, an, lp, words, k: r.pass_P(an, lp, words, [], k, an["file"]),
 }
 """As `repair.repair` calls them, in its order. The empty list is for its diagnostics."""
 

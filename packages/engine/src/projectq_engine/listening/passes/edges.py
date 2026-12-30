@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording
 from projectq_engine.listening.passes.runs import Bar, Match, inside
-from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.sound.flow import Interval, seconds_of, time_after
 from projectq_engine.listening.words import EDGES, READ, Passage, Word, as_passages, as_words, in_time
 
 _MOST_MISSING, _FURTHEST = 6, 8.0
@@ -77,25 +77,16 @@ def _between(last: Word, first: Word, recording: Recording) -> list[Word]:
         return _words(match, (start, end))
     if count >= _ONLY_BY_TEXT:
         everything = range(last.number, first.number + 1)
-        if max(recording.readings.beyond_others(everything, missing, last.start, first.end)) < _READ:
+        inside = range(1, len(everything) - 1)
+        if max(recording.readings.beyond_others(everything, inside, last.start, first.end)) < _READ:
             return []
     return _spread(missing, [(a, b) for a, b in sound if b - a > 0.05])
 
 
 def _spread(words: range, sound: Sequence[Interval]) -> list[Word]:
     """Nobody hears where they are: each gets as much of the sound."""
-    each = sum(b - a for a, b in sound) / len(words)
-
-    def at(seconds: float) -> float:
-        """The time at which so much of the sound has passed."""
-        passed = 0.0
-        for a, b in sound:
-            if seconds <= passed + (b - a):
-                return a + (seconds - passed)
-            passed += b - a
-        return sound[-1][1]
-
-    timed = [(number, at(n * each), at((n + 1) * each)) for n, number in enumerate(words)]
+    each = seconds_of(sound) / len(words)
+    timed = [(number, time_after(sound, n * each), time_after(sound, (n + 1) * each)) for n, number in enumerate(words)]
     return as_words(timed, EDGES)
 
 

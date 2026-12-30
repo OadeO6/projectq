@@ -58,7 +58,11 @@ def _first_of_verse(word: Word, quran: Quran) -> bool:
 def not_held_too_long(words: Sequence[Word], quran: Quran, writing: Writing) -> list[Word]:
     found = []
     for word in words:
-        longest = max(_ANY, _LONGEST + _LONGEST_BY_LETTER * len(writing.letters(word.number)))
+        longest = longest_held(word.number, writing)
         too_long = word.length > longest and not quran.is_formula(word.number)
         found.append(replace(word, end=word.start + longest) if too_long else word)
     return found
+
+
+def longest_held(number: int, writing: Writing) -> float:
+    return max(_ANY, _LONGEST + _LONGEST_BY_LETTER * len(writing.letters(number)))

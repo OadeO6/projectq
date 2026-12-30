@@ -16,7 +16,7 @@ from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE
 from projectq_engine.listening.passes.runs import FASTEST
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import InText
-from projectq_engine.listening.words import LAST_LETTER, READ, UNITS, Given, Word, in_time
+from projectq_engine.listening.words import READ, UNITS, Given, Word, in_time, times_held
 from projectq_engine.listening.writing import ROW
 
 _SHORTEST = 1.0
@@ -115,8 +115,6 @@ _NEEDED = 0.2
 """Seconds that there must be for them and the word beside them."""
 _EDGE = 0.1
 """Seconds around the unit in which a letter may still be."""
-_HELD = 0.6
-"""Seconds to the next word that belong to the one before."""
 _FEW = 4
 """Letters. Fewer are never too fast: between two or three there may be only 0.1 s."""
 _STANDS_OUT = 1.5
@@ -174,27 +172,18 @@ def _aligned(new: range, beside: Word, room: Interval, at_the_edge: bool, record
     numbers, spots, writing = recording.beside_formulas, recording.spots, recording.writing
     at_start = new[-1] < beside.number
     all_words = [*new, beside.number] if at_start else [beside.number, *new]
-    parts = [writing.letters(number) for number in all_words]
     around = _EDGE if at_the_edge else 0.0
     start, end = room[0] - (around if at_start else 0.0), room[1] + (0.0 if at_start else around)
     rows = spots.between(numbers, start, end, writing.letters_of(all_words)).rows
     if not rows:
         return _Not.POSSIBLE
-    ends: list[int] = np.cumsum([len(part) for part in parts]).tolist()
-    first = [rows[last - len(part)] * ROW for part, last in zip(parts, ends, strict=True)]
-    last = [rows[last - 1] * ROW for last in ends]
-
-    def until(n: int) -> float:
-        """A word is held until the next one, if that comes soon."""
-        soon = n + 1 < len(first) and first[n + 1] - last[n] <= _HELD
-        return first[n + 1] if soon else last[n] + LAST_LETTER
-
+    timed = times_held(all_words, [len(writing.letters(n)) for n in all_words], [row * ROW for row in rows])
     if at_start:
-        placed = [(number, first[n], until(n)) for n, number in enumerate(new)]
-        left = first[-1], beside.end
+        *placed, (_, start, _) = timed
+        left = start, beside.end
     else:
-        placed = [(number, first[n], min(room[1], until(n))) for n, number in enumerate(new, 1)]
-        left = beside.start, min(beside.end, first[1]) if beside.end > beside.start else until(0)
+        placed = [(number, start, min(room[1], end)) for number, start, end in timed[1:]]
+        left = beside.start, min(beside.end, placed[0][1]) if beside.end > beside.start else timed[0][2]
 
     letters, letters_beside = writing.letters_of(new), writing.letters(beside.number)
     if left[1] <= left[0] or any(end <= start for _, start, end in placed):

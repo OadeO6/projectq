@@ -12,7 +12,7 @@ import numpy as np
 
 from projectq_engine.listening.decoding.times import outside_pauses
 from projectq_engine.listening.likelihood.fit import likelihoods
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import SPEECH, UNIT_PAUSE, Recording
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import Word, in_time
@@ -33,7 +33,10 @@ def without_speech(words: list[Word], recording: Recording) -> list[Word]:
     of = dict(zip(shown, words, strict=True))
     groups = _groups(shown, recording)
     against = _against([_Written(group, groups, recording) for group in groups])
-    gone = {of[word] for group, wrong in zip(groups, against, strict=True) if wrong for word in group}
+    gone = set[Word]()
+    for group in (group for group, wrong in zip(groups, against, strict=True) if wrong):
+        recording.remove(SPEECH, group, group)
+        gone |= {of[word] for word in group}
     return [word for word in words if word not in gone]
 
 

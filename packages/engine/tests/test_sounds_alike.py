@@ -1,0 +1,130 @@
+"""Repetitions that are found by their sound, and what else is measured of a voice."""
+
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from projectq_engine.listening.decoding.heard import Heard, Tables
+from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.passes.repeats import with_repeats
+from projectq_engine.listening.sound import RATE, Samples
+from projectq_engine.listening.sound.flow import left_over, time_after, together
+from projectq_engine.listening.sound.likeness import Likeness
+from projectq_engine.listening.words import REPEATED, Word, times_held
+from projectq_engine.listening.writing import ROW
+from voices import Answers, Voice, at_the_times_of, new, places
+
+
+def sung(voice: Voice) -> Samples:
+    """Each symbol has notes of its own, for as long as it is held."""
+    samples = np.random.default_rng(1).normal(0, 0.01, len(voice.symbols) * 320 + 400)
+    symbol = 0
+    for row, said in enumerate(voice.symbols):
+        symbol = said or symbol
+        if voice.loud[row]:
+            time = np.arange(320) / RATE + row * 0.02
+            notes = np.random.default_rng(symbol).uniform(100, 5000, 4)
+            samples[row * 320 : (row + 1) * 320] += 0.1 * np.sin(2 * np.pi * notes[:, None] * time).sum(0)
+    return samples.astype(np.float32)
+
+
+def repeated(voice: Voice, words: list[Word], reads: Voice | None = None) -> list[Word]:
+    heard = Heard(voice.tables, sung(voice), voice.numbers, voice.flow)
+    recording = Recording(voice.tables, heard, Answers(voice, second=reads), words, seed=1)
+    return with_repeats([replace(word) for word in words], recording)
+
+
+def around(voice: Voice) -> Voice:
+    """Other sound, against which a likeness can be held."""
+    for ayah in range(2, 10):
+        voice.pause(0.5).verse(35, ayah)
+    return voice.pause(0.5)
+
+
+def test_a_clause_that_is_said_again_unheard_is_found_by_its_sound(tables: Tables) -> None:
+    voice = around(Voice(tables).verse(36, 12).pause(0.6).verse(36, 12, 1, 14, clear=0.0))
+    known = [*voice.said[:14], *voice.said[28:]]
+    found = repeated(voice, known)
+    assert at_the_times_of(found, voice.said) and len(new(found, REPEATED)) == 14
+
+
+def test_other_words_do_not_sound_like_it(tables: Tables) -> None:
+    voice = around(Voice(tables).verse(36, 12).pause(0.6).verse(24, 4, 1, 14, clear=0.0))
+    known = [*voice.said[:14], *voice.said[28:]]
+    assert new(repeated(voice, known), REPEATED) == []
+
+
+def test_a_word_held_over_a_repetition_gives_way(tables: Tables) -> None:
+    """The first word of the next verse was laid over all of it."""
+    voice = around(Voice(tables).verse(36, 12).pause(0.6).verse(36, 12).pause(0.5).verse(36, 13))
+    held = replace(voice.said[28], start=voice.said[14].start)
+    found = repeated(voice, [*voice.said[:14], held, *voice.said[29:]])
+    assert places(voice, found).startswith("36:12:1-14 36:12:1-14 36:13:1-")
+
+
+def test_words_of_another_text_go_only_if_the_example_is_heard_better(tables: Tables) -> None:
+    voice = around(Voice(tables).verse(36, 12).pause(2).verse(36, 12))
+    other = [replace(word, number=tables.quran.start[(24, 4)] + n) for n, word in enumerate(voice.said[14:28])]
+    found = repeated(voice, [*voice.said[:14], *other, *voice.said[28:]])
+    assert places(voice, found).startswith("36:12:1-14 36:12:1-14 35:2:1-")
+    spoken = around(Voice(tables).verse(36, 12).pause(2).verse(24, 4, 1, 14))
+    assert at_the_times_of(repeated(spoken, spoken.said), spoken.said, 0)
+
+
+# Likeness
+
+
+def test_the_place_that_sounds_like_an_example_is_found_with_its_times(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12).pause(1).verse(36, 13).pause(1)
+    start = voice.now
+    voice.words(tables.quran.numbers((36, 12)), fast=True).pause(1)
+    likeness = Likeness(sung(voice))
+    example = (0.0, voice.said[13].end)
+    (same,) = likeness.same(example, (voice.said[13].end, voice.now))
+    assert same.start == pytest.approx(start, abs=0.1) and same.unlike < 0.2
+    fifth = voice.said[4]
+    begins, ends = same.times(fifth.start, fifth.end)
+    again = voice.said[-10]
+    assert begins == pytest.approx(again.start, abs=0.1) and ends == pytest.approx(again.end, abs=0.1)
+    assert likeness.same(example, (start, start + 1)) == [], "there is no room"
+    assert likeness.same((0.0, 0.3), (1, 5)) == [], "too short"
+
+
+def test_chance_is_known_only_where_there_is_other_sound(tables: Tables) -> None:
+    voice = around(Voice(tables).verse(36, 12))
+    likeness, units = Likeness(sung(voice)), voice.flow.units(0.25)
+    end = voice.said[13].end
+    chance = likeness.by_chance((0, end), [(0, end)], units, 8, end)
+    assert chance is not None and chance[0] > 0.3
+    assert chance == likeness.by_chance((0, end), [(0, end)], units, 8, end), "always the same parts"
+    assert likeness.by_chance((0, end), [(0, voice.now)], units, 8, end) is None
+    assert Likeness(np.zeros(100, np.float32)).same((0, 1), (0, 1)) == []
+
+
+# Parts of a sound
+
+
+def test_what_is_left_of_a_sound() -> None:
+    units = [(0.0, 2.0), (3.0, 5.0)]
+    assert left_over(units, [(0.5, 1.0), (1.9, 3.2)], (0.2, 4.5), 0.2) == [
+        pytest.approx((0.2, 0.5)),
+        pytest.approx((1.0, 1.9)),
+        pytest.approx((3.2, 4.5)),
+    ]
+    assert left_over(units, [(0.0, 1.9)], (0.0, 3.05), 0.2) == []
+    assert together([(3, 4), (0, 1), (1.5, 2), (1.2, 1.4)], 0.5) == [(0, 2), (3, 4)]
+
+
+def test_a_time_in_parts_of_a_sound() -> None:
+    parts = [(1.0, 2.0), (3.0, 5.0)]
+    assert [time_after(parts, seconds) for seconds in (0, 0.5, 1, 1.5, 3, 9)] == [1, 1.5, 2, 3.5, 5, 5]
+    assert time_after(parts, 1 + 1e-10) == pytest.approx(3) and time_after(parts, 1 + 1e-10, 1e-9) == pytest.approx(2)
+
+
+def test_a_word_is_held_until_the_next_one_if_that_comes_soon() -> None:
+    assert times_held([7, 8, 9], [2, 1, 1], [1.0, 1.2, 1.5, 3.0]) == [
+        (7, 1.0, 1.5),
+        (8, 1.5, pytest.approx(1.56)),
+        (9, 3.0, pytest.approx(3.06)),
+    ]
+    assert ROW == 0.02

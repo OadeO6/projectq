@@ -149,14 +149,14 @@ Seen, and kept as it is:
 
 ### The third model, as it is now [written 2026-12-30, not yet run with its weights]
 
-`listening/models/third.py`, 2.4 GB. It hears words in halls with loudspeakers that the other two do not, and takes about a second for each second of sound. So it is asked only about parts of a recording, by the few passes that come last, and never about a whole one. No pass asks it yet.
+`listening/models/third.py`, 2.4 GB. It hears words in halls with loudspeakers that the other two do not, and takes about a second for each second of sound. So it is asked only about parts of a recording, by a few passes after the last round, and never about a whole one: `with_early_words_later`, `with_missing_words` and `without_what_was_never_said`. They ask about 240 s in ten minutes of sound at most, and not where the main model writes four letters a second or more, because it hears well there.
 
 - **It is loaded with the other models and stays** (row 1 below).
 - **One second more on both sides** of what it is asked about, in times of 0.1 s, and windows of 30 s with 28 s from one to the next, as for the second model (`models/windows.py`).
 - **Its numbers are rounded to 16 bits,** as engine1-fork kept and used them.
 - **One function of the library is replaced:** its own builds a table of all pairs of rows in each layer. If a later version of the library places the rows in another way, the engine does not start.
 - **Tested without its weights,** beside engine1-fork's own code (`ear3`), with a made-up net in both: thirteen made-up sounds of 0.5 to 95 s gave the same measures of the sound and the same numbers, to the bit, and the rows are placed the same.
-- **Not tested with them.** The real model is to be compared to the bit with what the reference kept (`heard_again`), once the passes that ask it are here.
+- **Not tested with them.** The real model is to be compared to the bit with what the reference kept (`heard_again`), in recordings about which these passes ask.
 
 ### The first words, as they are now [tested 2026-12-27]
 
@@ -176,7 +176,7 @@ Seen, and kept as it is:
 |---|---|---|
 | `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | no difference in 5,000 cases, each of the six rules with 306 to 3,931 of them to change (12-28) |
 | `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | no difference in 1,427 to 1,440 cases for each of the four, 226 to 1,186 of them changed (12-28) |
-| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. GB, FR and F2: not run yet (it needs 1.3 GB) |
+| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. The ten after them: not run to the end yet |
 | `rounds` | whole recordings from what the reference kept, up to the first words and through each pass: for the 21 recordings with a second round and all with a clearer copy. Also the samples of the copy, and all that is measured of the sound | not run yet in this form. Its forerunner was ended in the eleventh of 23 recordings, because the server was short of memory: in the ten before it the first words and the measures of the sound were the same, and the copy in two of four (below) |
 
 `readings` ran on a tree with changes that were not committed yet, `words` on build 2f50962.
@@ -224,6 +224,13 @@ Otherwise than in engine1-fork, on purpose:
 | `with_time_given_back` | GB | the time that a new word took from the one beside it, when the new one is gone again | 2 |
 | `without_unproven_fragments` | FR | a few words of a verse that stand alone and are not heard | 5 |
 | `without_words_in_formulas` | F2 | words in the sound of the basmala or the isti'adha; and phrases once more, by the words that follow them now | 2 |
+| `with_quoted_verses` | Qv | a verse that somebody quotes in a talk, by the letters that the main model writes | 3 |
+| `with_early_words_later` | J | words that were laid too early, squeezed before a long sound without any | 1 |
+| `with_surahs_from_the_first_word` | Y | the first words of a surah after its basmala | 3 |
+| `with_missing_words` | L | words that are missing in a verse and that the second or the third model hears | 19 |
+| `without_look_alikes` | alike | a word between two others that is not the one the text has there, but sounds like it | 0 |
+| `without_what_was_never_said` | Z0 | words that are too fast, or lie where no word can be, and that nobody hears | 7 |
+| `with_repeats` | P | a clause that is said again, found by its sound | 2 |
 
 What they share is written once: `recording.py` (what is known of the recording and what several passes ask of its words), `runs.py` (which words, one after the other, stand in a stretch), `readings.py` (what the two models that write words made of a part, each part read once), `texts.py` (a written text among the words of the Quran), `likelihood/spots.py` and `likelihood/fit.py` (how well letters fit a stretch), `likelihood/leaping.py` (which of some words a stretch holds, when words may be left out), `judged.py` (how likely the reading model finds given words beside known ones).
 
@@ -244,7 +251,7 @@ What they share is written once: `recording.py` (what is known of the recording 
 
 And with the models themselves, asked again about the very parts that the passes ask about (`heard_again`): the second model and the reading model wrote and judged the same for `video-c9fa606b`, `video-5000a54a`, `video-newr4f5d`, `ho2__s_ghamadi_062__mp3_24k` and `t__x_diban-sad_0`, 92 answers of all kinds, none of them different.
 
-**The three after the second round** are written and tested, and not compared over the fast set yet.
+**The ten after the second round** are written and tested, and not compared over the fast set yet. `without_look_alikes` changes nothing there in engine1-fork either; for it there are only made-up words.
 
 **Less to go by** [from the reference, 688 recordings]. Four passes changed one recording each:
 
@@ -318,6 +325,10 @@ Not moved: `sentences` and the stop-sign mode, two options nobody has asked of t
 | 20 | C takes out the words that begin in the sound of a formula that it finds. It means to spare those of a recitation, but compares copies of them, so it spares none: when the basmala follows the end of a surah in one breath, the last words of that surah go | they stay | read in the code. No recording is known |
 | 21 | H judges the new words at an edge together: how much likelier the sound becomes is divided by all their letters. Two long words that were said carry a third one that was not | each word pays for itself | made up: 36:12:10 is added after 8 and 9 where the voice stops after 9 |
 | 22 | C and F spell the two formulas with the alef of the text (`ٱ`), which the main model hardly ever writes: it writes `ا`. So their letters fit less well than they could, and the second word of a basmala begins a letter too early | the letters that the model writes, as in the search | found by `side_by_side.py passes` (seed 31): `ho2__muqattaat2_03__hard_combo`, 147.46 s and not 147.52 s |
+| 23 | J moves the words of a squeezed chain from the one on with which it gains most. So the last words may move, and the ones before them stay squeezed | the whole chain is laid again | made up |
+| 24 | L takes the longest run of missing first words that is nearly as good as the best. So one or two words of a talk whose letters are like theirs may be added before a verse | each word has to be heard | made up |
+| 25 | Z gives words the times at which the third model hears them, and counts its rows from the second that was asked and not from the beginning of the row in which that lies | from the row on | up to 0.02 s too late. Read in the code |
+| 26 | J asks the third model also in a recording that is not hard, where it may ask no other but the main one | to be decided with the time it costs | read in the code |
 
 Rows 1 and 2 come with the move, before the first comparison. The reference has neither trouble: a result of it counts only when the third model was there and nothing failed.
 

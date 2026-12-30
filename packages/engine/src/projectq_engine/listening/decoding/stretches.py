@@ -119,7 +119,7 @@ def _heard(numbers: Numbers, writing: Writing, number: int, since: float, until:
     symbols = writing.written(number).tolist()
     if end - begin < 10 or end - begin < len(symbols) // 2:
         return None
-    rows = aligned(numbers[begin:end], symbols)
+    rows = aligned(numbers[begin:end], symbols).rows
     if not rows:
         return None
     likely = [float(np.exp(numbers[begin + first, symbol])) for symbol, (first, _) in zip(symbols, rows, strict=True)]

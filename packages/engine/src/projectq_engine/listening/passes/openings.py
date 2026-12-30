@@ -50,7 +50,7 @@ def without_lone_fatiha(words: list[Word], recording: Recording) -> list[Word]:
             continue
         basmala = [w for w in recited[max(0, n - 5) : n] if quran.verse(w.number) == (1, 1)]
         if any(0 <= word.start - w.end <= _AFTER_BASMALA for w in basmala) and not recording.readings.are_written(
-            [word.number], [word.number], word.start, word.end
+            [word.number], [0], word.start, word.end
         ):
             wrong.add(word)
     return [word for word in in_time(words) if word not in wrong]
@@ -221,8 +221,14 @@ def _letters_before(first: int, quran: Quran) -> int | None:
     if ayah > 1 and quran.length[verse] > 1 or ayah == 1 and word == 1:
         return None
     letters = quran.start[verse]
-    opens = verse == (42, 2) or (surah in _SURAHS and verse[1] == 1)
-    return letters if opens and set(_bare(quran.words[letters])) <= _NAMES.keys() else None
+    return letters if is_letters(letters, quran) else None
+
+
+def is_letters(number: int, quran: Quran) -> bool:
+    """Is this word the letters that open a surah? They are said by their names."""
+    surah, ayah, word = quran.places[number]
+    opens = word == 1 and ((surah, ayah) == (42, 2) or (surah in _SURAHS and ayah == 1))
+    return opens and set(_bare(quran.words[number])) <= _NAMES.keys()
 
 
 def _bare(word: str) -> str:

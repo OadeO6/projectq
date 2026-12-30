@@ -22,17 +22,17 @@ def said(symbols: list[int], clear: float = 0.9) -> Numbers:
 
 
 def test_each_symbol_has_the_rows_in_which_it_is_likely() -> None:
-    assert aligned(said([0, 3, 3, 0, 5, 0, 0, 5, 2]), [3, 5, 5, 2]) == [(1, 2), (4, 4), (7, 7), (8, 8)]
+    assert aligned(said([0, 3, 3, 0, 5, 0, 0, 5, 2]), [3, 5, 5, 2]).rows == [(1, 2), (4, 4), (7, 7), (8, 8)]
 
 
 def test_a_symbol_that_is_nowhere_likely_has_a_row_too() -> None:
-    first, unheard, last = aligned(said([3, 0, 0, 0, 5]), [3, 7, 5])
+    first, unheard, last = aligned(said([3, 0, 0, 0, 5]), [3, 7, 5]).rows
     assert first == (0, 0) and 0 < unheard[0] < 4 and last == (4, 4)
 
 
 @pytest.mark.parametrize("symbols", [[3, 4, 5, 6], [3, 3, 3]])  # between two that are the same, one row must be nothing
 def test_a_stretch_without_room_has_no_rows(symbols: list[int]) -> None:
-    assert aligned(said([3, 4, 5]), symbols) == [] and aligned(said([3, 0, 3, 0, 3, 6]), symbols) != []
+    assert aligned(said([3, 4, 5]), symbols).rows == [] and aligned(said([3, 0, 3, 0, 3, 6]), symbols).rows != []
 
 
 def test_the_likelihood_is_that_of_all_ways_together() -> None:

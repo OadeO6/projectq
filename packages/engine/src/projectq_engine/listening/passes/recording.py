@@ -1,23 +1,30 @@
 """What the passes know of a recording, and what several of them ask of its words."""
 
+import math
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from copy import copy
+from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 
 from projectq_engine.listening.decoding.first import First
 from projectq_engine.listening.decoding.heard import Heard, Tables
+from projectq_engine.listening.likelihood.aligned import laid
+from projectq_engine.listening.likelihood.evidence import LESS_SURE
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.likelihood.spots import Spots
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.models.together import Asked
+from projectq_engine.listening.passes.hearing import Hearing, ThirdHearing
 from projectq_engine.listening.passes.readings import Readings
 from projectq_engine.listening.passes.runs import Runs
-from projectq_engine.listening.sound.flow import Interval
-from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Word, in_time
-from projectq_engine.listening.writing import ROW, Symbols
-from projectq_engine.quran import Verse
+from projectq_engine.listening.sound.flow import Interval, left_over
+from projectq_engine.listening.sound.likeness import Likeness
+from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Timed, Word, in_time
+from projectq_engine.listening.writing import NOTHING, ROW, Symbols
+from projectq_engine.quran import Verse, skeleton
 
 _AROUND = 0.12
 """Seconds on both sides of a word that are its own."""
@@ -34,6 +41,29 @@ HEARD_BY_MAIN = {SEARCH, GAPS}
 """Words that the main model heard clearly enough to stand on their own."""
 
 
+_SOUNDING, LONG_PAUSE = 0.5, 0.8
+"""The part of a word's time that has sound, and seconds. A breath between two words may take 0.6 s."""
+_BESIDE = 0.05
+"""Seconds on both sides of a word that belong to it."""
+_USUAL, _NEAR_AND_FAR, _ENOUGH = (0.15, 1.5), (20.0, 60.0), 3
+"""Seconds of a word that shows how fast somebody recites, seconds around a time in which such words are looked for, and
+how many are enough. No reason is known for the numbers."""
+
+TOO_FAST, SPEECH, NEVER_SAID = "too fast", "speech", "never said"
+"""Why words were taken out."""
+
+
+@dataclass(frozen=True)
+class Removed:
+    """Words that a pass took out of a group, because they are not said there. A later pass may ask."""
+
+    why: str
+    start: float
+    end: float
+    """Of the group."""
+    words: list[int]
+
+
 class Recording:
     def __init__(
         self,
@@ -48,6 +78,9 @@ class Recording:
         """seed: for what a pass takes by chance. It comes from the sound: the same sound gives the same words.
         of_one, is_hard: see `First`."""
         self.surah, self.is_hard = of_one[0][0] if of_one else None, is_hard
+        self.removed: list[Removed] = []
+        self.inferred: list[Timed] = []
+        """Words of which the text says that they were recited, and no model that it hears them. They get a note."""
         self.seed = seed
         self.quran, self.writing, self.texts = tables.quran, tables.writing, tables.texts
         self.candidates = tables.candidates
@@ -60,11 +93,15 @@ class Recording:
         self.runs = Runs(self.quran, self.writing, self.spots)
         self.readings = Readings(asked, self._times(first_words), self.writing)
         self.asked = asked
+        self.sound = heard.sound
+        self.main_hearing = Hearing(self.beside_formulas, self.spots, self.writing)
+        self.third_hearing = ThirdHearing(asked, self.numbers, self.spots, self.writing)
         self._read_as = tables.read_as
 
     def after(self, first: First) -> "Recording":
         """For another round of the passes, which begins with other words. What is known of the sound stays known."""
         again = copy(self)
+        again.removed, again.inferred = [], []
         again.surah, again.is_hard = first.of_one[0][0] if first.of_one else None, first.is_hard
         again.readings = self.readings.after(self._times(first.words))
         return again
@@ -76,6 +113,27 @@ class Recording:
     def second(self) -> Numbers:
         """What the second model says, for the same rows."""
         return self.asked.second()
+
+    @cached_property
+    def second_hearing(self) -> Hearing:
+        return Hearing(self.second, self.spots, self.writing)
+
+    def remove(self, why: str, group: Sequence[Word], wrong: Iterable[Word]) -> None:
+        """Notes that a pass takes these words out of a group. It takes them out itself."""
+        start, end = round(group[0].start, 2), round(group[-1].end, 2)
+        self.removed.append(Removed(why, start, end, [word.number for word in self.recited(wrong)]))
+
+    @cached_property
+    def likeness(self) -> Likeness:
+        return Likeness(self.sound)
+
+    def stands_out(self, words: Sequence[int], start: float, end: float, enough: float) -> float:
+        """How well the letters of these words fit these seconds, by the model that hears them better. The second one is
+        asked if the main one does not find them good enough."""
+        by_main = self.main_hearing.stands_out(words, start, end)
+        if by_main >= enough:
+            return by_main
+        return max(by_main, self.second_hearing.stands_out(words, start, end) - LESS_SURE)
 
     @property
     def length(self) -> float:
@@ -92,6 +150,23 @@ class Recording:
     def read_as(self, numbers: Iterable[int]) -> str:
         """These words, as the reading model would write them."""
         return " ".join(self._read_as[number] for number in numbers)
+
+    def laid(self, words: Iterable[int], start: float, end: float) -> list[Timed]:
+        """These words over these seconds, all of them. Empty when there is no room."""
+        first, stop = max(0, int(start / ROW)), max(0, int(end / ROW))
+        return laid(self.beside_formulas, first, stop, words, self.writing)[0]
+
+    def consonants_in(self, start: float, end: float) -> list[tuple[float, str]]:
+        """What the main model writes there by itself, without alefs and marks: when, and which consonant."""
+        first = max(0, int(start / ROW))
+        best = self.beside_formulas[first : max(first, int(end / ROW))].argmax(1).tolist()
+        found = []
+        for row, (before, symbol) in enumerate(zip([NOTHING, *best], best, strict=False), first):
+            if symbol not in (before, NOTHING):
+                consonant = skeleton(self.writing.signs[symbol])
+                if consonant:
+                    found.append((row * ROW, consonant))
+        return found
 
     def unit_of(self, start: float, end: float, within: float = 0.05) -> Interval | None:
         """The unit of sound in which these seconds are. within: how far they may reach out of it."""
@@ -111,13 +186,7 @@ class Recording:
     def without_word(self, words: Iterable[Word], before: float, after: float, shortest: float) -> list[Interval]:
         """The stretches of sound without a word, in time. before, after: what belongs to a word around its times."""
         taken = [(word.start - before, word.end + after) for word in words]
-        found = []
-        for unit in self.flow.units(UNIT_PAUSE):
-            left = [unit]
-            for since, until in taken:
-                left = [part for piece in left for part in _outside(piece, since, until)]
-            found += [(start, end) for start, end in left if end - start >= shortest]
-        return sorted(found)
+        return left_over(self.flow.units(UNIT_PAUSE), taken, (0.0, math.inf), shortest)
 
     def filled(self, words: Iterable[Word], shortest: float, find: "Find") -> list[Word]:
         """The words, and those that are found in stretches without one. After each find it begins again, because what
@@ -133,6 +202,34 @@ class Recording:
             else:
                 break
         return words
+
+    def is_silent(self, start: float, end: float) -> bool:
+        """Is there hardly any sound, in a pause that is longer than a breath? No word is there then."""
+        units = self.flow.units(UNIT_PAUSE)
+        if self.sound_in(start, end) / max(end - start, 1e-6) >= _SOUNDING:
+            return False
+        middle = 0.5 * (start + end)
+        before = max((until for _, until in units if until <= middle), default=0.0)
+        after = min((since for since, _ in units if since >= middle), default=math.inf)
+        return after - before >= LONG_PAUSE
+
+    def sound_in(self, start: float, end: float) -> float:
+        """Seconds."""
+        return sum(max(0.0, min(b, end) - max(a, start)) for a, b in self.flow.units(UNIT_PAUSE))
+
+    def free(self, taken: Iterable[Interval], start: float, end: float, shortest: float = 0.2) -> list[Interval]:
+        """The sound between these seconds beside what is taken."""
+        taken = [(since - _BESIDE, until + _BESIDE) for since, until in taken]
+        return left_over(self.flow.units(UNIT_PAUSE), taken, (start, end), shortest)
+
+    def pace(self, words: Iterable[Word], time: float) -> float | None:
+        """Letters in a second around this time. None when there are too few words to say it."""
+        words = [word for word in words if _USUAL[0] <= word.length <= _USUAL[1]]
+        for around in _NEAR_AND_FAR:
+            near = [word for word in words if abs(word.middle - time) <= around]
+            if len(near) >= _ENOUGH:
+                return float(np.median([len(self.writing.letters(word.number)) / word.length for word in near]))
+        return None
 
     def goes_on(self, start: float, end: float) -> bool:
         """Is there no breath from shortly before this time to shortly after that one? Then a word that stands on both
@@ -164,10 +261,3 @@ def last_before(words: Iterable[Word], time: float) -> Word | None:
 
 def first_after(words: Iterable[Word], time: float) -> Word | None:
     return min((word for word in words if word.start >= time), key=lambda word: word.start, default=None)
-
-
-def _outside(piece: Interval, since: float, until: float) -> list[Interval]:
-    start, end = piece
-    if until <= start or since >= end:
-        return [piece]
-    return ([(start, since)] if since > start else []) + ([(until, end)] if until < end else [])

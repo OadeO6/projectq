@@ -17,7 +17,7 @@ _COMPLETE = 0.875
 0.85, clean ones 1.0."""
 _SECONDS_A_WORD = 0.25
 """The shortest: more words than there is time for are not missing, but left out by the reciter."""
-_FOLLOWED = 4.0
+FOLLOWED = 4.0
 """Letters in a second that the main model writes in the sound that is not understood. If there are more, it follows the
 sound, and it is not a recitation: talk, for which a clearer copy does nothing. (In recitations there were 2.7 at most.)
 """
@@ -56,7 +56,7 @@ class Understood:
             frame = word.first * frames
             if frame < len(self._unexplained) and self._unexplained[frame]:
                 letters += len(writing.letters_in(word.text))
-        return letters / (float(self._unexplained.sum()) * STEP) >= _FOLLOWED
+        return letters / (float(self._unexplained.sum()) * STEP) >= FOLLOWED
 
     def _complete(self) -> float:
         """The part that was found of the words that must have been said. A recording may begin and end in the middle of

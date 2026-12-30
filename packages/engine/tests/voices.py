@@ -73,13 +73,16 @@ def letters(word: str) -> str:
 class Voice:
     """Says one thing after the other, a letter in 0.1 s."""
 
-    def __init__(self, tables: Tables) -> None:
-        self.tables = tables
+    def __init__(self, tables: Tables, unsaid: float = 1e-3) -> None:
+        """unsaid: how likely the model finds a symbol, at most, that is not said."""
+        self.tables, self._unsaid = tables, unsaid
         self.symbols: list[int] = []
         """For each row the symbol that is said, or 0."""
         self.clear: list[float] = []
         """And how likely the model finds it. It takes most of the rest for nothing."""
         self.loud: list[bool] = []
+        self.note: list[bool] = []
+        """Where it stays on one pitch."""
         self.said: list[Word] = []
         """The words with the times at which they are said."""
 
@@ -115,6 +118,17 @@ class Voice:
         """A sound in which no letter is heard."""
         return self._sound([0] * round(seconds / ROW))
 
+    def mumble(self, seconds: float) -> "Voice":
+        """A sound with a letter now and then: a word under a cough or an echo."""
+        letter = int(self.tables.writing.letters_in("ز")[0])
+        return self._sound([0 if row % 13 else letter for row in range(round(seconds / ROW))])
+
+    def sing(self, seconds: float) -> "Voice":
+        """The same, on one pitch."""
+        self.hold(seconds)
+        self.note[len(self.note) - round(seconds / ROW) :] = [True] * round(seconds / ROW)
+        return self
+
     def pause(self, seconds: float) -> "Voice":
         first = len(self.loud)
         self._sound([0] * round(seconds / ROW))
@@ -125,12 +139,15 @@ class Voice:
         self.symbols += symbols
         self.clear += [clear if symbol else 0.95 for symbol in symbols]
         self.loud += [True] * len(symbols)
+        self.note += [False] * len(symbols)
         return self
 
     @property
     def numbers(self) -> Numbers:
         clear = np.array(self.clear, np.float32)
-        likely = np.random.default_rng(1).uniform(1e-4, 1e-3, (len(clear), len(self.tables.writing.symbols)))
+        likely = np.random.default_rng(1).uniform(
+            self._unsaid / 10, self._unsaid, (len(clear), len(self.tables.writing.symbols))
+        )
         likely[:, 0] = 1 - clear
         likely[np.arange(len(clear)), self.symbols] = np.where(
             clear > 0, clear, likely[range(len(clear)), self.symbols]
@@ -152,7 +169,8 @@ class Voice:
     @property
     def flow(self) -> Flow:
         level = np.where(np.repeat(self.loud, 2), -20.0, -70.0).astype(np.float32)
-        return Flow(Measured(level, np.zeros_like(level), np.zeros_like(level)))
+        note = np.repeat(self.note, 2)
+        return Flow(Measured(level, np.where(note, 200, 0).astype(np.float32), note.astype(np.float32)))
 
 
 class Answers:

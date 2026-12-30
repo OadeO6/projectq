@@ -5,14 +5,20 @@ from collections.abc import Iterable, Sequence
 from projectq_engine.listening.words import (
     CUT,
     EDGES,
+    EXPECTED,
     FORMULAS,
     GAPS,
     LEAPS,
     LETTERS,
     LOST,
+    MISSING,
+    OPENING,
+    QUOTED,
     READ,
+    REPEATED,
     RETURNS,
     SEARCH,
+    STRAY,
     SUNG,
     UNITS,
     Word,
@@ -48,6 +54,13 @@ STEPS = {
     "with_time_given_back": "GB",
     "without_unproven_fragments": "FR",
     "without_words_in_formulas": "F2",
+    "with_quoted_verses": "Qv",
+    "with_early_words_later": "J",
+    "with_surahs_from_the_first_word": "Y",
+    "with_missing_words": "L",
+    "without_look_alikes": "alike",
+    "without_what_was_never_said": "Z0",
+    "with_repeats": "P",
 }
 """What engine1-fork calls each step."""
 FOUND_BY = {
@@ -63,6 +76,12 @@ FOUND_BY = {
     LOST: "H",
     CUT: "X",
     RETURNS: "V",
+    QUOTED: "quote",
+    EXPECTED: "alike",
+    OPENING: "open",
+    MISSING: "L",
+    REPEATED: "rep",
+    STRAY: "Z",
 }
 """And each finder of words."""
 
