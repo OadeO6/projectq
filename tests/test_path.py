@@ -47,8 +47,8 @@ def node(name: str, folder: Path, plane: str | None = None, **more: Any) -> Node
 
 @pytest.fixture(scope="module")
 def light(alone: TextIO, tmp_path_factory: pytest.TempPathFactory) -> Iterator[Node]:
-    if not (ROOT / "dev/run/engine1/COMMIT").exists():
-        pytest.skip("needs engine1-fork: dev/engine1.sh")
+    if not (ROOT / "dev/run/sources").exists():
+        pytest.skip("needs the translations' tables: dev/up.sh says where")
     made = node("light-1", tmp_path_factory.mktemp("light"))
     yield made
     made.end()

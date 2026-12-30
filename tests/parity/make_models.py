@@ -1,6 +1,6 @@
 """Makes the folder of models that the engine package reads, from the frozen engine1-fork.
 
-    /usr/bin/python3 -B tests/parity/make_models.py REFERENCE MODELS
+    /usr/bin/python3 -B -m tests.parity.make_models REFERENCE MODELS
 
 MODELS then holds, by the names the package gives them:
 
@@ -20,12 +20,13 @@ That text is in copyright, and nobody has given permission (docs/licences.md). S
 anew when the text is replaced.
 """
 
-import hashlib
-import importlib
 import json
 import sys
 from pathlib import Path
 from typing import Any
+
+from tests.parity.run_engine1 import load, look_in
+from tests.parity.sums import write_sums
 
 LINKED = {
     "main/config.json": "models/w2v-quran-large/config.json",
@@ -34,8 +35,8 @@ LINKED = {
 
 
 def word_facts(tree: Path) -> dict[str, list[str]]:
-    sys.path[:0] = [str(tree), str(tree / "tools")]
-    bfeat, qtext, sahih_split2 = (importlib.import_module(name) for name in ("bfeat", "qtext", "sahih_split2"))
+    look_in(tree)
+    bfeat, qtext, sahih_split2 = (load(name) for name in ("bfeat", "qtext", "sahih_split2"))
     text: dict[str, Any] = qtext.Q
     facts = {}
     for surah in range(1, 115):
@@ -59,11 +60,7 @@ def main() -> None:
         link.unlink(missing_ok=True)
         link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
-    sums = {}
-    for name in sorted([*LINKED, "words.json"]):
-        with (models / name).open("rb") as file:
-            sums[name] = hashlib.file_digest(file, "sha256").hexdigest()
-    (models / "models.json").write_text(json.dumps(sums, indent=1) + "\n")
+    write_sums(models, "models.json")
 
 
 if __name__ == "__main__":

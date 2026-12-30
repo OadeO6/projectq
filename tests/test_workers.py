@@ -1,5 +1,5 @@
 """The workers' real programs with the real dev Hatchet. The control plane is a stand-in (tests/plane.py). The light
-worker has the real engine1-fork; for the CPU node, which would need 4 GB, a small program stands in its place."""
+worker has real translations; for the CPU node, whose engine would need 4 GB, a small program stands in its place."""
 
 import gzip
 import json
@@ -19,6 +19,7 @@ import pytest
 from hatchet_sdk import Hatchet
 from hatchet_sdk.clients.rest.exceptions import NotFoundError
 from hatchet_sdk.exceptions import IdempotencyCollisionError
+from projectq_workers.light import RENDERER
 from projectq_workers.settings import Settings
 
 from tests.local import PATIENCE, ROOT, SECRETS, eventually, log_lines, worker_settings
@@ -62,9 +63,10 @@ class Node:
             (self.root / "COMMIT").write_text("6948987\n")
             (self.root / "quran_worker.py").write_text(engine)
             (self.root / "result").write_text(json.dumps(found))
+        engine1 = "dev/run/engine1" if engine is None else str(self.root)
         settings = worker_settings(  # nothing that has a default: the defaults are tried too
             "hatchet_worker_token",
-            ENGINE1_ROOT="dev/run/engine1" if program == "light" or engine is None else str(self.root),
+            **{"SOURCES": "dev/run/sources"} if program == "light" else {"ENGINE1_ROOT": engine1},
             HOME=os.environ["HOME"],  # where engine1-fork's Python finds its libraries on this server
             **plane,
         )
@@ -77,7 +79,8 @@ class Node:
             self.process = subprocess.Popen(command, cwd=ROOT, env=settings, stdout=out, stderr=out)
         try:
             sign = "waiting for tasks" if connects else '"listening"'
-            eventually("it has started", lambda: sign in self.log.read_text(), 40 if engine is not None else 300)
+            loads = engine is None or program == "light"  # the models of the engine, or the tables of 13 Sources
+            eventually("it has started", lambda: sign in self.log.read_text(), 300 if loads else 40)
         except AssertionError:
             self.end()
             raise
@@ -125,8 +128,8 @@ def cpu(plane: Plane, tmp_path: Path) -> Iterator[Node]:
 
 @pytest.fixture
 def light(plane: Plane, tmp_path: Path) -> Iterator[Node]:
-    if not (ROOT / "dev/run/engine1/COMMIT").exists():
-        pytest.skip("needs engine1-fork: dev/engine1.sh")
+    if not (ROOT / "dev/run/sources").exists():
+        pytest.skip("needs the translations' tables: dev/up.sh says where")
     node = Node("light", tmp_path, of(plane, tmp_path))
     yield node
     node.end()
@@ -192,7 +195,7 @@ def test_the_light_worker(plane: Plane, light: Node, control: Hatchet, tmp_path:
     ids = {"rendering": new_id(), "recognition": want["recognition"], "source": "pickthall"}
     rendered = send(control, "render", new_id(), **ids)
     eventually("it is rendered", lambda: status(control, rendered) == "COMPLETED")
-    assert json.loads(plane.files["/captions"]) == want | {"renderer": "0"}
+    assert json.loads(plane.files["/captions"]) == want | {"renderer": RENDERER}
 
     video = ["-f", "lavfi", "-i", "color=size=64x64:duration=2", "-c:a", "aac", str(tmp_path / "in.mp4")]
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=2", *video], check=True)

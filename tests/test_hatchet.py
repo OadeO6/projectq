@@ -12,7 +12,7 @@ from hatchet_sdk.clients.rest.exceptions import NotFoundError, UnauthorizedExcep
 from hatchet_sdk.types.run_status import RunStatus
 from projectq_workers.settings import Settings
 
-from tests.local import SECRETS, WORKER, eventually, worker_settings
+from tests.local import PATIENCE, SECRETS, WORKER, eventually, worker_settings
 
 
 def client(token: str) -> Hatchet:
@@ -63,7 +63,7 @@ def test_the_worker_token_cannot_cancel() -> None:
 
 def test_the_control_token_cannot_be_a_worker() -> None:
     env = worker_settings("hatchet_control_token")
-    ended = subprocess.run(WORKER, env=env, capture_output=True, text=True, timeout=60)
+    ended = subprocess.run(WORKER, env=env, capture_output=True, text=True, timeout=60 * PATIENCE)
     assert "PERMISSION_DENIED" in ended.stdout + ended.stderr
 
 

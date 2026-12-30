@@ -132,15 +132,16 @@ packages/engine/src/<package>/
                of it keeps a word's number the same in both
   preparing/   probe with the allowlists, decode once, the sound's hash, the stored copy
   listening/   the models, the decode, the repair passes: sound to Recognition
-  rendering/   Recognition plus a Source to captions
-  runtime/     loading models, the device, progress reports
+  rendering/   Recognition plus a Source to captions: sources (what is known of each verse), dividing, edges and lone
+               (one verse among its captions), passes (all captions of a recitation), marks, captions (the call)
+  runtime/     loading models, the device, progress reports; checking a folder of models or Sources
 ```
 
 A folder never has the name of a call: `from projectq_engine import prepare` could then mean either, and the import check refuses the call as if it were the folder (tried).
 
 It knows nothing of Postgres, Hatchet, R2, Modal or the backend (`engine.md`, "What stays behind").
 
-**Optional parts.** The base install covers `prepare` and `render`; `listen` and its model libraries are an extra, in a CPU and a GPU form. Then the light worker, which only prepares and renders, needs none of the model stack, and its image stays far smaller than the 3.4 GB engine image. Whether render really runs without it is checked when the package is cut.
+**Optional parts.** The base install covers `prepare` and `render`; `listen` and its model libraries are an extra, in a CPU and a GPU form. Then the light worker, which only prepares and renders, needs none of the model stack, and its image stays far smaller than the 3.4 GB engine image. `render` runs without it (tested: `packages/engine/tests/test_render.py` in an environment without the extra).
 
 ## The contracts
 

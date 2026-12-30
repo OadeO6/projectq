@@ -16,13 +16,13 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **M1 steps 1, 2, 3 and 5 are done** (2026-12-27 and 28; evidence in `plans/README.md`): what is stored, the rules a job follows, sending, storage on R2, and the API. A job can be made with a key (`make up` prints where it is), its file goes straight to storage, and the docs page shows every call. What is needed but not now, with the moment each must be done by: `plans/later.md`.
 
-**M1 step 4, the workers: a recording goes in and its caption file comes out,** with the real backend, storage, Hatchet, workers and listening engine (2026-12-28; `tests/test_path.py`, and `--drill path`: four recordings, the reference's words and times). engine1-fork listens and renders until our own engine takes its place (M3). The drills have passed: a node that freezes, a node whose network is cut, a restart with work under way, and the control plane away for 15 minutes (`plans/README.md`, step 4). **With that M1 is done (2026-12-29).**
+**M1 step 4, the workers: a recording goes in and its caption file comes out,** with the real backend, storage, Hatchet, workers and listening engine (2026-12-28; `tests/test_path.py`, and `--drill path`: four recordings, the reference's words and times). engine1-fork listens until our own engine takes its place (M3); our own `prepare` and `render` are in use. The drills have passed: a node that freezes, a node whose network is cut, a restart with work under way, and the control plane away for 15 minutes (`plans/README.md`, step 4). **With that M1 is done (2026-12-29).**
 
 **The order (the owner, 2026-12-29): first our own engine (M3), then the GPU (M2).**
 
 **Under way, with the owner's go of 2026-12-27:** the engine package (S3, M3), branch `engine-package` in `/home/ubuntu/projectq-engine`. The reference is complete over the fast set (174 recordings), and engine1-fork repeats itself exactly; the comparison was reviewed until its "PASSES" could be trusted. The census of 514 more recordings is there too, for the checkpoints (`/home/ubuntu/projectq-engine-reference/README.md`). The first of the three calls, `prepare`, is moved, and the light worker uses it. Of the second, `listen`, the first half is moved: the main model's numbers are the reference's to the bit on 21 recordings. Its second half is under way: the first words are compared (149 of 174 recordings the same, 21 not comparable, 4 refused), and the first ten passes that correct them give engine1-fork's words and times on all 143 recordings of the fast set that can be compared without a model (2026-12-29). Eight recordings still need the second model or more memory, and four the comparison of first rounds.
 
-**`render` (M3, step 5) is moved at the same time** by a second session, branch `render` in `/home/ubuntu/projectq-render`, which goes into `main` by itself: it does not wait for `listen`. Whoever writes a helper searches `main` and the other branch for it first.
+**`render` (M3, step 5) is done** (2026-12-30; evidence in `plans/README.md`): our own engine package makes the caption files, and the light worker uses it. They are engine1-fork's in all 13 Sources, 430,027 captions of real and made-up recitations. On purpose one thing is other: 15 very short verses, two of them in Yusuf Ali (68:20 and 102:1), are shown to the end of their translation, which engine1-fork cuts off. The light worker needs a folder of tables for it (`SOURCES`, `deployment.md`); here that is `/home/ubuntu/projectq-engine-sources`, not in git. Whoever writes a helper searches `main` and the branch of `listen` for it first.
 
 **Sound that begins late, or has a gap,** is heard when a player plays it, and the captions fit (R4; 2026-12-29; `engine.md`, "`prepare`, as it is now"). A file whose clock and sound are more than a second apart, or whose clock cannot be read with confidence, is told (`sound_out_of_step`) and its job is marked for review; handling such files waits until they are common (`plans/later.md`).
 
@@ -31,9 +31,8 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 ## Not known yet
 
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
-- `render` against direct runs over the whole corpus; one recording was checked.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
-- engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. The new renderer shows the right ones.
+- engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. Our own `render`, which writes what a viewer sees, shows the right ones.
 - What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch.
 - Whether audio re-encoded on a phone changes words. Until measured, clients send the original audio track.
 - How outside callers of the processing API, if any, are told apart, and what each may do. The product modules inside the backend need no key (decision 0015).

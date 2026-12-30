@@ -78,6 +78,6 @@ forbidden_modules = ["projectq_workers.engine1"]
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "workers", "tests"]
-pythonpath = ["."] # for `tests.local`
+pythonpath = [".", "packages/engine/tests"] # for `tests.local` and `made_source`
 addopts = ["--import-mode=importlib", "-q"]
 filterwarnings = ["error", "ignore::DeprecationWarning:hatchet_sdk"]

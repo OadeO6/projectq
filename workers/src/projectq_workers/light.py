@@ -8,7 +8,10 @@ Hatchet's SDK starts a helper process that imports this file again: only the for
 import gzip
 import hashlib
 import json
+import logging
+import sys
 import tempfile
+import zlib
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -17,28 +20,33 @@ from typing import Any, Protocol
 
 from hatchet_sdk import Context, Hatchet
 from hatchet_sdk.runnables.workflow import BaseWorkflow
-from projectq_contracts.captions import CaptionFile
+from projectq_contracts.captions import Captions
 from projectq_contracts.node import Address, PrepareOrder, PrepareResult, RenderOrder, RenderResult, Track
 from projectq_contracts.recognition import Recognition
 from projectq_contracts.tasks import Output, PrepareInput, RenderInput
+from projectq_engine import EngineError, Sources, render
 from pydantic import ValidationError
 
 from projectq_workers import files, logs, node, preparing
 from projectq_workers.about import about
 from projectq_workers.attempt import Attempt, Given, carry_out
 from projectq_workers.control import Control
-from projectq_workers.engine1.link import Engine1Settings, Renderer
 from projectq_workers.fault import Fault
 from projectq_workers.tasks import ONE_RUN, WAITING, task
 
+log = logging.getLogger(__name__)
+
+RENDERER = "1"
+"""The version of what renders: in each caption file, and in its name (docs/storage.md). It goes up when the same
+Recognition would give another file, be it for a change of the code or of the Sources' tables. 0 was engine1-fork."""
 RENDERING = 600.0
-"""Seconds. Longer than a run is held for a renderer that does not load (engine1/link.py, RENDERER_LOADING)."""
+"""Seconds. Rendering takes a moment. The rest is for storage that is away for a while."""
 
 
-class LightSettings(Engine1Settings):
+class LightSettings(node.NodeSettings):
     slots: int = 4
-    renderer: str = "0"
-    """The version of what renders. It is in the name of every caption file (docs/storage.md)."""
+    sources: Path
+    """The folder of translations and their tables (docs/deployment.md)."""
 
 
 class Prepares(Protocol):
@@ -48,7 +56,9 @@ class Prepares(Protocol):
 
 
 class Renders(Protocol):
-    def __call__(self, recognised: Recognition, source: str, stop: Event) -> dict[str, Any]: ...
+    """engine.md's `render`, with the Source by its id."""
+
+    def __call__(self, recognised: Recognition, source: str) -> Captions: ...
 
 
 class Light:
@@ -87,16 +97,15 @@ class Light:
             a.check()
             try:
                 recognised = Recognition.model_validate_json(gzip.decompress(file.read_bytes()))
-            except (OSError, EOFError, ValidationError) as error:
+            except (OSError, EOFError, zlib.error, ValidationError) as error:
                 raise Fault("render", "render_failed", False, f"not a Recognition: {type(error).__name__}") from error
             a.stage("render")
-            made = {"format": "captions/1", "recognition": recognition, "renderer": self._version}
-            made |= self._renders(recognised, source, a.stop)
             try:
-                captions = CaptionFile.model_validate(made)
-            except ValidationError as error:  # never a wrong file under an address that is read for years
-                raise Fault("render", "render_failed", False, f"not a caption file: {error}") from error
-            text = captions.model_dump(by_alias=True, exclude_none=True)
+                captions = self._renders(recognised, source)
+            except EngineError as error:
+                raise Fault("render", error.code, error.retryable, error.message) from error
+            text = {"format": "captions/1", "recognition": recognition, "renderer": self._version}
+            text |= captions.model_dump(by_alias=True, exclude_none=True)
             body = json.dumps(text, ensure_ascii=False, separators=(",", ":")).encode()
             out.write_bytes(body)
             a.stage("write")
@@ -156,18 +165,15 @@ def _file(name: str) -> Callable[[Given], Address]:
 
 def main() -> None:
     settings = LightSettings()
-    renderer = Renderer(settings.engine1())
-    light = Light(preparing.prepare, renderer.render, settings.renderer)
-    preparer, rendering = settings.control(settings.build), settings.control(settings.renderer)
-    controls = [preparer, rendering]
-    node.run(
-        "light",
-        settings,
-        lambda hatchet: tasks(hatchet, light, *controls),
-        settings.slots,
-        {"renderer": renderer},
-        controls,
-    )
+    try:
+        sources = Sources(settings.sources)
+    except Exception:  # damaged, not there, or not what it says: a new start does not help
+        log.exception("the Sources cannot be read")
+        sys.exit(1)
+    log.info("the Sources are read", extra={"sources": sources.ids, "set": sources.name, "renderer": RENDERER})
+    light = Light(preparing.prepare, lambda recognised, source: render(recognised, sources[source]), RENDERER)
+    controls = [settings.control(settings.build), settings.control(RENDERER)]
+    node.run("light", settings, lambda hatchet: tasks(hatchet, light, *controls), settings.slots, {}, controls)
 
 
 logs.setup("light")

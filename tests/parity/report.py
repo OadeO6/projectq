@@ -26,8 +26,6 @@ ALLOWED = ("better", "as good", "worse")
 PARTS = {"texts": "the texts", "main-model": "the main model's numbers"}
 """What a run may leave out, when it is asked to: the rendered texts, and the numbers of the main model, which has not
 run when they were taken from the reference."""
-NOT_YET = "what render says beside the texts (review, repeats, surahs, percent)"
-"""engine1-fork's results have it and the conversion drops it. To be compared as soon as render is moved."""
 NEVER = "break, which engine1-fork does not write"
 
 
@@ -126,7 +124,7 @@ def report(
 ) -> Report:
     """`left_out`: how many recordings of the list are not among these."""
     check_apart(reference, new)
-    made = Report(verdicts=read_verdicts(verdicts), not_compared=[NOT_YET, NEVER])
+    made = Report(verdicts=read_verdicts(verdicts), not_compared=[NEVER])
     made.left_out += [PARTS[part] for part in sorted(without)]
     made.left_out += [f"{left_out} other recordings of the list"] if left_out else []
     no_numbers = 0
