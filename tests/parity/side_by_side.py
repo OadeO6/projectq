@@ -565,6 +565,8 @@ def passes(b: Beside) -> None:
             beside[int(start / ROW) : int(end / ROW) + 1, 0] = 0.0
     said = sorted(made_up.misheard(scene.recited, made_up.random.choice([0, 0.1, 0.3, 0.6, 0.9])), key=_start)
     said = [word for word in said if not (not_found and b.quran.is_formula(word[0]))]
+    if made_up.random.random() < 0.3:
+        said = made_up.with_istiadha(said)
     sound = made_up.sung(scene.recited, len(scene.numbers) * ROW)
     judge = made_up.judge(scene.recited, b.read_as)
     asked = _MadeUpModels(made_up.reader(scene.recited), scene.second, scene.third, judge)

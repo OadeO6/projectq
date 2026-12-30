@@ -150,6 +150,11 @@ class Recording:
         """Those that are of the Quran, and not of a formula."""
         return [word for word in words if not self.quran.is_formula(word.number)]
 
+    def owns_its_sound(self, word: Word) -> bool:
+        """May no other word be laid over it? True of all but the words of an isti'adha: engine1-fork asks for the
+        basmala only where it means both formulas. It is a fault, kept while its code is moved (docs/engine.md)."""
+        return word.number not in self.quran.formulas["istiadha"]
+
     def surah_of(self, words: Sequence[Word]) -> int:
         """The one that most of them are of."""
         return Counter(self.quran.verse(word.number)[0] for word in words).most_common(1)[0][0]

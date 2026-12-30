@@ -21,6 +21,7 @@ from projectq_engine.listening.passes.swallowed import with_swallowed_words
 from projectq_engine.listening.recited import passages_of
 from projectq_engine.listening.words import (
     EDGES,
+    FORMULAS,
     LETTERS,
     MISSING,
     QUOTED,
@@ -122,6 +123,16 @@ def test_not_if_a_pause_or_a_talk_is_there(tables: Tables) -> None:
         Voice(tables).verse(36, 12, 1, 5).hold(0.9).verse(36, 12, 8),  # no letter: the next word sings into it
     ):
         assert len(after(with_words_by_room, voice, voice.said)) == len(voice.said)
+
+
+@pytest.mark.parametrize(("formula", "found"), [("istiadha", "36:12:6-7"), ("basmala", "")])
+def test_words_are_laid_over_an_istiadha_but_not_over_a_basmala(tables: Tables, formula: str, found: str) -> None:
+    """A fault of engine1-fork's that is kept: it forgets that the isti'adha is a formula too."""
+    voice = Voice(tables).verse(36, 12, 1, 5).mumble(0.9).verse(36, 12, 8)
+    number, start = tables.quran.formulas[formula], voice.said[4].end + 0.1
+    said = [Word(n, start + 0.15 * m, start + 0.15 * (m + 1), FORMULAS) for m, n in enumerate(number)]
+    words = after(with_words_by_room, voice, in_time([*voice.said, *said]))
+    assert places(voice, new(words, MISSING)) == found and len(new(words, FORMULAS)) == len(said)
 
 
 def test_words_between_two_verses_may_be_masked_too(tables: Tables) -> None:

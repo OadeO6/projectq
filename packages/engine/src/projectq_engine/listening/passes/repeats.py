@@ -390,8 +390,8 @@ def _making_room(
     laid = {word.number for word in new}
     left = []
     for word in words:
-        shared = word.shared_with(place)
-        if word in stay or recording.quran.is_formula(word.number):
+        shared, is_formula = word.shared_with(place), recording.quran.is_formula(word.number)
+        if word in stay or (is_formula and recording.owns_its_sound(word)):
             left.append(word)
             continue
         if shared > 0.02 and shared >= 0.3 * word.length:
@@ -403,7 +403,7 @@ def _making_room(
                 word = replace(word, start=round(place.end, 3))
             else:
                 continue
-        for one in fresh:
+        for one in fresh if not is_formula else ():
             if word.shared_with(one) > 0.02:
                 if word.middle < one.middle:
                     word = replace(word, end=round(min(word.end, one.start), 3))

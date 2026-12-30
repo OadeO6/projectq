@@ -175,6 +175,18 @@ class MadeUp:
                 sound[first:last] += 0.1 * np.sin(2 * np.pi * notes[:, None] * time).sum(0).astype(np.float32)
         return sound
 
+    def with_istiadha(self, words: Sequence[Timed]) -> list[Timed]:
+        """The isti'adha in the place of one to five words of a verse, so that a hole of the verse is beside it."""
+        words = list(words)
+        first = self.random.randrange(len(words)) if words else 0
+        hidden = [w for w in words[first : first + self.random.randint(1, 5)] if not self._quran.is_formula(w[0])]
+        if not hidden:
+            return words
+        numbers, start = self._quran.formulas["istiadha"], hidden[0][1]
+        length = (max(end for _, _, end in hidden) - start) / len(numbers)
+        said = [(number, start + n * length, start + (n + 1) * length) for n, number in enumerate(numbers)]
+        return sorted([*(word for word in words if word not in hidden), *said], key=lambda word: word[1])
+
     def misheard(self, words: Sequence[Timed], how_much: float) -> list[Timed]:
         """The same words, some of them lost, some with the numbers of another place, and some at other times."""
         found: list[Timed] = []

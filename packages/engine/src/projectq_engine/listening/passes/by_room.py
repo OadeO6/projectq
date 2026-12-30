@@ -7,7 +7,7 @@ long as they take at the pace of the words around, they were said. Their caption
 
 from collections.abc import Iterable, Sequence
 
-from projectq_engine.listening.passes.holes import AROUND, SHORTEST, Filled, Hole, with_holes_filled, without_strays
+from projectq_engine.listening.passes.holes import AROUND, SHORTEST, Filled, Hole, taken_beside, with_holes_filled
 from projectq_engine.listening.passes.onward import room_beyond
 from projectq_engine.listening.passes.recording import LONG_PAUSE, Recording
 from projectq_engine.listening.sound.flow import Interval, of_these, seconds_of, time_after, together
@@ -56,7 +56,7 @@ def _in_hole(hole: Hole, words: Sequence[Word], recited: Sequence[Word], recordi
     if not _is_anchored(before, recited, -1, 1) or not _is_anchored(after, recited, 1, 1):
         return None
     held = recording.held_sound.between((before.start, before.end), (after.start, after.end))
-    parts = recording.free([*without_strays(hole, words), *held], before.end, after.start)
+    parts = recording.free([*taken_beside(hole, words, recording), *held], before.end, after.start)
     sounds = together(parts, LONG_PAUSE)
     most = max((seconds_of(of_these(parts, [sound])) for sound in sounds), default=0.0)
     sound = next((s for s in sounds if seconds_of(of_these(parts, [s])) == most), None)

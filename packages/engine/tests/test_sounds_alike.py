@@ -12,7 +12,7 @@ from projectq_engine.listening.sound.flow import Flow, left_over, time_after, to
 from projectq_engine.listening.sound.held import HeldSound
 from projectq_engine.listening.sound.likeness import Likeness
 from projectq_engine.listening.sound.measured import Measured
-from projectq_engine.listening.words import REPEATED, Word, times_held
+from projectq_engine.listening.words import FORMULAS, REPEATED, Word, times_held
 from projectq_engine.listening.writing import ROW
 from voices import Answers, Voice, at_the_times_of, new, places
 
@@ -62,6 +62,16 @@ def test_a_word_held_over_a_repetition_gives_way(tables: Tables) -> None:
     held = replace(voice.said[28], start=voice.said[14].start)
     found = repeated(voice, [*voice.said[:14], held, *voice.said[29:]])
     assert places(voice, found).startswith("36:12:1-14 36:12:1-14 36:13:1-")
+
+
+@pytest.mark.parametrize(("formula", "stays"), [("istiadha", False), ("basmala", True)])
+def test_an_istiadha_gives_way_and_a_basmala_does_not(tables: Tables, formula: str, stays: bool) -> None:
+    """The same fault as in the holes of verses."""
+    voice = around(Voice(tables).verse(36, 12).pause(2).verse(36, 12))
+    numbers, again = tables.quran.formulas[formula], voice.said[14:28]
+    said = [Word(n, w.start, w.end, FORMULAS) for n, w in zip(numbers, again[3:], strict=False)]
+    found = repeated(voice, [*voice.said[:14], *said, *voice.said[28:]])
+    assert len(new(found, REPEATED)) == 14 and len(new(found, FORMULAS)) == (len(said) if stays else 0)
 
 
 def test_words_of_another_text_go_only_if_the_example_is_heard_better(tables: Tables) -> None:

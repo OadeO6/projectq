@@ -161,7 +161,7 @@ def _in_parts(
     """In the sound that no word explains, and nowhere else: a pause, or the held end of a word, may be in the hole
     too. Each part of it is tried by itself, and then all of them."""
     before, after = hole.before, hole.after
-    parts = recording.free(without_strays(hole, words), before.end, after.start)
+    parts = recording.free(taken_beside(hole, words, recording), before.end, after.start)
     sounds = together(parts, LONG_PAUSE)
     best: tuple[list[Timed], float] | None = None
     for tried in [*([sound] for sound in sounds), *([sounds] if len(sounds) > 1 else [])]:
@@ -184,8 +184,9 @@ def _in_parts(
     return best
 
 
-def without_strays(hole: Hole, words: Sequence[Word]) -> list[Interval]:
-    return [(word.start, word.end) for word in words if word not in hole.strays]
+def taken_beside(hole: Hole, words: Sequence[Word], recording: Recording) -> list[Interval]:
+    """When there are words that nothing may be laid over. Strays go when something is found in the hole."""
+    return [(w.start, w.end) for w in words if w not in hole.strays and recording.owns_its_sound(w)]
 
 
 def too_fast(numbers: Sequence[int], seconds: float, recording: Recording) -> bool:
