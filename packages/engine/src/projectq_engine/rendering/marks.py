@@ -30,7 +30,7 @@ def _with_partners(
     text: str, first: str, last: str, inside: tuple[str, str] | None = None, sentences: bool = False
 ) -> str:
     """inside: other marks, around these, that may have brought the sign already. sentences: none after a full stop."""
-    before, after = _alone(text, first, last)
+    before, after = _without_partner(text, first, last)
     if not before and not after:
         return text
     begun = inside is not None and text.startswith(inside[0] + _LEFT_OUT)
@@ -43,7 +43,7 @@ def _with_partners(
     return text
 
 
-def _alone(text: str, first: str, last: str) -> tuple[int, int]:
+def _without_partner(text: str, first: str, last: str) -> tuple[int, int]:
     """How many of `last` have no partner before them, and how many of `first` none after them."""
     before = open_ = 0
     for character in text:
@@ -57,4 +57,4 @@ def _alone(text: str, first: str, last: str) -> tuple[int, int]:
 
 
 def _balanced(text: str, first: str, last: str) -> bool:
-    return _alone(text, first, last) == (0, 0)
+    return _without_partner(text, first, last) == (0, 0)

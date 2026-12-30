@@ -1,13 +1,9 @@
 """The text of the Quran and its letters. All of it is read, because every word's number counts on the words before."""
 
-from pathlib import Path
-
 import pytest
 from projectq_engine.quran import Place, Quran, skeleton, skeleton_at
 
-from tests.parity.quran import word_at
-
-TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
+from tests.parity.quran import TEXT, word_at
 
 
 @pytest.fixture(scope="module")
@@ -55,8 +51,7 @@ def test_a_caption_shows_the_signs_with_their_words(quran: Quran) -> None:
     assert quran.shown[section] == f"۞ {quran.words[section]}"
     assert len(quran.shown) == len(quran.words)
     for number, (word, shown) in enumerate(zip(quran.words, quran.shown, strict=True)):
-        place = quran.places[number]
-        assert shown == word_at(f"{quran.formula_of(number) or f'{place.surah}:{place.ayah}'}:{place.word}")
+        assert shown == word_at(quran.ref(number))
         if not {" ", "۞"} & set(word + shown):
             assert word == shown
 

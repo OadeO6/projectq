@@ -32,6 +32,8 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
 - **One private network** (WireGuard) joins our servers. Hatchet and the control plane's node side listen only on it. From outside, only the API on port 443 is reachable, behind Caddy, which also gets TLS certificates by itself.
 - **Modal needs nothing from us**: it reads its sound through a signed address and answers the adapter.
 - **The light worker renders by itself**, without a second process. It needs a folder with the translations and their tables (its setting `SOURCES`; `engine.md`, "`render`, as it is now"): 50 MB on the disk for each Source, and hardly any memory. Like the models it is no part of the image, but a versioned set of files in R2 under its checksum. The worker checks every file at its start and does not begin with a damaged one.
+  - **Every light worker gets the same folder,** and a new Source reaches all of them before the backend's `sources.json` enables it. One that is asked for a Source it has not says that this machine is in trouble, and the run is tried again, perhaps by another worker: three times.
+  - **Other tables are another renderer:** `RENDERER` in `light.py` goes up with them. Nothing checks that. Two workers with different tables and one version would write different captions under one name; the name of the set stands in each worker's log at its start.
 
 ## How parts are shipped
 

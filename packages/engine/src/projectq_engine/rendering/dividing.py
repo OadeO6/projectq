@@ -38,9 +38,19 @@ def stretches(count: int, blocks: Sequence[range]) -> list[Stretch]:
     return found
 
 
+def of_captions(parts: Sequence[Stretch]) -> list[int]:
+    """Which stretches are those of the captions."""
+    return [n for n, part in enumerate(parts) if part.shown]
+
+
+def along(ends: Sequence[int], words: range) -> range:
+    """The tokens of these words, where each word has all from the end of the last one up to its own."""
+    return range(ends[words.start - 1] if words.start else 0, ends[words.stop - 1])
+
+
 def in_order(known: Known, words: range) -> range:
     """The tokens of these words in the reading that keeps the Arabic order. It may be empty."""
-    return range(known.ends[words.start - 1] if words.start else 0, known.ends[words.stop - 1])
+    return along(known.ends, words)
 
 
 def all_in_order(known: Known, parts: Sequence[Stretch]) -> Cuts:
@@ -75,7 +85,6 @@ _BEFORE_CLOSING = -0.6
 """One before a piece of writing that belongs to the word before it."""
 _INSIDE_PHRASE = {0: 0.0, 1: -0.6, 2: -4.0}
 """By how closely both sides are bound."""
-_PER_TOKEN = 0.05
 _CAPTION_WITHOUT_TEXT = -4.0
 _REST_WITHOUT_TEXT = -0.2
 _LONGEST = 60
@@ -107,7 +116,7 @@ class _Judge:
 
     def __call__(self, n: int, start: int, end: int) -> float:
         sums = self._sums[n]
-        worth = sums[end] - sums[start] - _PER_TOKEN * (end - start) + (self._cut[start] if n else 0.0)
+        worth = sums[end] - sums[start] + (self._cut[start] if n else 0.0)
         if start == end:
             worth += _CAPTION_WITHOUT_TEXT if self._parts[n].shown else _REST_WITHOUT_TEXT
         return worth
@@ -177,7 +186,7 @@ def divided(known: Known, kinds: Kinds, parts: Sequence[Stretch]) -> Cuts:
         fills = any(ordered[n] == ordered[n + 1] for n in shown) and not any(trial[n] == trial[n + 1] for n in shown)
         if (gain >= _CLEARLY or fills) and _harmless(known, parts, ordered, trial, touched, fills):
             taken[first:at] = free[first:at]
-    return taken if _no_caption_lost(parts, ordered, taken) else ordered
+    return taken if _none_shrunk(parts, ordered, taken) else ordered
 
 
 def _harmless(known: Known, parts: Sequence[Stretch], ordered: Cuts, trial: Cuts, touched: range, fills: bool) -> bool:
@@ -193,11 +202,11 @@ def _harmless(known: Known, parts: Sequence[Stretch], ordered: Cuts, trial: Cuts
         if trial[n] == trial[n + 1] and ordered[n + 1] > ordered[n]:
             return False
         for token in old ^ new:
-            if known.light[token] or not known.key[token]:
+            if not known.says(token):
                 continue
             row = known.explained[token]
             if token in new:
-                if not parts[owner.get(token, n)].shown and best(row, words) <= 0.0:
+                if not parts[owner[token]].shown and best(row, words) <= 0.0:
                     return False
             elif not fills and best(row, words) >= _BELONGS:
                 near = max(row) - _NEARLY
@@ -206,10 +215,10 @@ def _harmless(known: Known, parts: Sequence[Stretch], ordered: Cuts, trial: Cuts
     return True
 
 
-def _no_caption_lost(parts: Sequence[Stretch], ordered: Cuts, taken: Cuts) -> bool:
-    """None became empty, and none of several words was left with a single token."""
+def _none_shrunk(parts: Sequence[Stretch], ordered: Cuts, taken: Cuts) -> bool:
+    """No caption of several words was left with a single token. That none became empty, `_harmless` has seen to."""
     for n, part in enumerate(parts):
         had, has = ordered[n + 1] - ordered[n], taken[n + 1] - taken[n]
-        if part.shown and (has == 0 < had or len(part.words) > 1 and has <= 1 and had >= 2):
+        if part.shown and len(part.words) > 1 and has <= 1 and had >= 2:
             return False
     return True

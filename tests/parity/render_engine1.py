@@ -11,15 +11,15 @@ It runs with the server's own Python, where engine1-fork's libraries are, one pr
 
 import collections
 import json
-import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-from tests.parity.make_sources import ROOT, free_to_show
+from tests.parity.make_sources import RIGHT_TO_LEFT, ROOT, free_to_show
 from tests.parity.quran import word_at
+from tests.parity.run_engine1 import load, look_in
 
 
 class Renderer:
@@ -27,16 +27,12 @@ class Renderer:
     real results there. Until M3 this was what rendered in the light worker."""
 
     def __init__(self) -> None:
-        import qjson2  # type: ignore[import-not-found]
-        import sahih_split2  # type: ignore[import-not-found]
-        import translation  # type: ignore[import-not-found]
-        from qtext import VERSE_START, WORDS, Q  # type: ignore[import-not-found]
-
-        self.qj, self.tr, self.q, self.verse_start = qjson2, translation, Q, VERSE_START
+        qjson2, sahih_split2, qtext = (load(module) for module in ("qjson2", "sahih_split2", "qtext"))
+        self.qj, self.tr, self.q, self.verse_start = qjson2, load("translation"), qtext.Q, qtext.VERSE_START
         self.formula = {
             name: [
                 g
-                for g, w in enumerate(WORDS)
+                for g, w in enumerate(qtext.WORDS)
                 if w[0] <= 0 and qjson2.phrase_text([{"g": g, "start": 0, "end": 1}])[0] == name
             ]
             for name in ("basmala", "istiadha")
@@ -110,7 +106,7 @@ class Renderer:
             "source": {
                 "id": about["id"],
                 "language": about["language"],
-                "direction": "rtl" if about["language"] in ("ar", "fa", "ur") else "ltr",
+                "direction": "rtl" if about["language"] in RIGHT_TO_LEFT else "ltr",
                 "translator": about["translator"],
                 "credit": about["credit"],
             },
@@ -125,8 +121,7 @@ class Renderer:
 
 
 def one(tree: Path, folder: Path, which: str, source: str) -> None:
-    os.environ["OPENBLAS_NUM_THREADS"] = "1"
-    sys.path[:0] = [str(tree), str(tree / "tools")]
+    look_in(tree)
     render = Renderer()
     began = time.monotonic()
     (folder / source).mkdir(exist_ok=True)

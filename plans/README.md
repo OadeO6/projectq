@@ -204,9 +204,9 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
    - How many recordings a pass changes says how much it can be trusted once it is moved: `B`, `U`, `M`, `T` and `W` change 44 to 75 of them, `Z`, `V`, `J` and `surah-open` one each.
 5. **`render`,** and with it the comparison of whole caption files. Done when the fast set passes in Yusuf Ali, and the other Sources once.
    **Under way.** Moved, and the light worker on the branch `render` uses it (`docs/engine.md`, "`render`, as it is now").
-   - Yusuf Ali, Pickthall, Hindi, Urdu (Jalandhari), French, Turkish, Indonesian, Bengali and Persian (2026-12-29): the whole caption files of 170 recordings are engine1-fork's, 2,831 captions in each Source, no field different. The other 4 of the 174 have nothing to render: both engines refuse them, as they must (`empty`, `film-without-sound`, `not-a-sound`, `too-short`).
+   - The fast set, in all 13 Sources (2026-12-29): the whole caption files of 170 recordings are engine1-fork's, 2,831 captions in each Source, no field different. The other 4 of the 174 have nothing to render: both engines refuse them, as they must (`empty`, `film-without-sound`, `not-a-sound`, `too-short`).
    - The census too, in Yusuf Ali, against engine1-fork's results themselves (2026-12-29): 514 recordings, 11,385 captions, the same texts, Arabic, repeats, surahs and reasons for a review. The percent of recitation differs by up to 0.1 in 21, by rounding. One caption is another on purpose (below).
-   - **Not compared yet:** the other 4 Sources (Spanish, German, Russian, Urdu of Junagarhi), and the made-up recitations. Their tables are being made.
+   - **Under way:** the made-up recitations, 156 for each Source.
    - The comparison showed a fault that both engines had: a few very short verses lost the end of their translation, 102:1 in Yusuf Ali among them. Mended in ours, in a commit of its own (`docs/engine.md`): 68:20 ends in "(whose fruit had been gathered)" now, and not in "(whose fruit had…)".
 6. **The checkpoint:** the census passes, and the package takes the place of the stand-in behind the CPU node.
 7. **The clean-up,** step by step (`docs/engine.md`, "What changes, and in which order"), each checked with the fast set.

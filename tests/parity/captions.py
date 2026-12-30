@@ -20,14 +20,14 @@ from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import numpy as np
 from projectq_contracts.recognition import Recognition
 from projectq_engine import Sources, render
 from projectq_engine.quran import Quran, Verse
-from projectq_workers.engine1.recognition import ABOUT_THE_FILE, TEXT, recognition
+from projectq_workers.engine1.recognition import ABOUT_THE_FILE, recognition
+from projectq_workers.engine1.recognition import TEXT as EDITION
 
-from tests.parity.quran import TEXT as QURAN
-from tests.parity.quran import same_writing
+from tests.parity.make_sources import free_to_show
+from tests.parity.quran import TEXT, same_writing
 from tests.parity.recordings import Recording
 from tests.parity.results import MADE_BY
 
@@ -35,6 +35,8 @@ MADE_UP = "made-up-"
 ROUNDING = 0.11
 """Percent. A result adds up the captions' lengths before they are rounded, a caption file those that it shows. The most
 that this made was 0.1, in 21 of the 514 recordings of the census."""
+_SHOWN = 20
+"""Differences of one file that are printed."""
 _TOGETHER = 40
 """Verses of one made-up recitation."""
 
@@ -48,16 +50,21 @@ def results(reference: Path, recordings: Iterable[Recording]) -> Iterator[tuple[
 
 
 def write_recognitions(reference: Path, recordings: Iterable[Recording], folder: Path) -> int:
-    made = {name: recognition(found, MADE_BY) for name, found in results(reference, recordings)} | made_up()
+    made = recognitions(dict(results(reference, recordings)))
     (folder / "recognitions").mkdir(parents=True, exist_ok=True)
     for name, heard in made.items():
         (folder / "recognitions" / f"{name}.json").write_text(heard.to_json(), encoding="utf-8")
     return len(made)
 
 
+def recognitions(found: dict[str, dict[str, Any]]) -> dict[str, Recognition]:
+    """The Recognitions of both kinds."""
+    return {name: recognition(result, MADE_BY) for name, result in found.items()} | made_up()
+
+
 def made_up() -> dict[str, Recognition]:
     """The same ones every time."""
-    quran, chance = Quran(QURAN), random.Random(5)
+    quran, chance = Quran(TEXT), random.Random(5)
     found = {}
     for first in range(0, len(quran.verses), _TOGETHER):
         longest = chance.choice([3, 6, 9, 14, 30])
@@ -112,7 +119,7 @@ def _recited(quran: Quran, captions: list[list[int]], chance: random.Random) -> 
     codes = ["words_missing", "verse_open_end", "quoted_in_speech", "words_skipped", "mostly_unexplained"]
     notes = [{"code": code} for code in codes if chance.random() < 0.1]
     length = time + 10 * chance.randint(0, 3000)
-    made = {"format": 1, "text": TEXT, "made_by": MADE_BY, "duration": length, "sound": time, "unexplained": 0}
+    made = {"format": 1, "text": EDITION, "made_by": MADE_BY, "duration": length, "sound": time, "unexplained": 0}
     return Recognition.model_validate(made | {"words": words, "captions": cuts, "notes": notes})
 
 
@@ -134,13 +141,10 @@ def differences(ours: Any, other: Any, at: str = "") -> Iterator[Difference]:
         yield Difference(at, other, ours)
 
 
-def cut_off(source: Path, quran: Quran) -> set[Verse]:
+def cut_off(texts: dict[Verse, str], quran: Quran) -> set[Verse]:
     """The verses of a Source of which engine1-fork loses the end. It gives an Arabic word 8 words of a translation at
     most, and shows "The mutual rivalry for piling" for all of 102:1 in Yusuf Ali."""
-    texts = json.loads((source / "verses.json").read_text(encoding="utf-8"))
-    ends = np.load(source / "numbers.npz")["ends"]
-    lasts = (int(ends[quran.numbers(verse)[-1]]) for verse in quran.verses)
-    return {v for v, text, last in zip(quran.verses, texts, lasts, strict=True) if last != len(text.split())}
+    return {verse for verse, text in texts.items() if len(text.split()) > 8 * quran.length[verse]}
 
 
 def showing(body: dict[str, Any], verses: set[Verse]) -> list[int]:
@@ -183,23 +187,26 @@ def same_as_result(ours: dict[str, Any], found: dict[str, Any]) -> Iterator[Diff
 def compare_captions(
     reference: Path, recordings: Sequence[Recording], folder: Path, sources: Path, only: Sequence[str]
 ) -> int:
-    """How many caption files differ. Prints each difference, and what was compared."""
+    """How many caption files differ or are missing. Prints each difference, and what was compared. only: these Sources,
+    and not all that engine1-fork may show."""
     tables = Sources(sources)
     print(f"the tables: {tables.name}, of {len(tables.ids)} Sources")
     of_result = dict(results(reference, recordings))
-    names = [*of_result, *sorted(file.stem for file in (folder / "recognitions").glob(f"{MADE_UP}*.json"))]
-    heard = {name: _read(folder / "recognitions" / f"{name}.json") for name in names}
+    heard, quran = recognitions(of_result), Quran(TEXT)
     wrong = 0
-    quran = Quran(QURAN)
-    for id_ in only or tables.ids:
-        short = cut_off(sources / id_, quran)
+    for id_ in only or free_to_show(reference / "tree"):
+        if id_ not in tables.ids:
+            print(f"{id_}: MISSING: it has no tables")
+            wrong += 1
+            continue
+        short = cut_off(tables[id_].texts, quran)
         differ = absent = with_result = captions = whole_now = 0
-        for name in names:
+        for name, recognised in heard.items():
             file = folder / id_ / f"{name}.json"
             if not file.exists():
                 absent += 1
                 continue
-            ours = render(heard[name], tables[id_]).model_dump(by_alias=True, exclude_none=True)
+            ours = render(recognised, tables[id_]).model_dump(by_alias=True, exclude_none=True)
             captions += len(ours["captions"])
             found = list(differences(ours, json.loads(file.read_text(encoding="utf-8"))))
             if name in of_result and of_result[name]["translation"]["id"] == id_:
@@ -210,12 +217,14 @@ def compare_captions(
             not_compared = {f"captions[{n}].text" for n in whole} | {f"texts[{n}]" for n in whole}
             found = [difference for difference in found if difference.at not in not_compared]
             differ += bool(found)
-            for difference in found[:20]:
+            for difference in found[:_SHOWN]:
                 print(f"  {id_} {name}: {difference.at}")
                 print(f"      reference: {difference.reference!r}\n      new:       {difference.new!r}")
+            if len(found) > _SHOWN:
+                print(f"  {id_} {name}: and {len(found) - _SHOWN} more differences")
         real = len(of_result)
         print(
-            f"{id_}: {len(names) - absent} files ({real} of recordings, {len(names) - real} made up), "
+            f"{id_}: {len(heard) - absent} files, of {real} recordings and {len(heard) - real} made up; "
             f"{captions} captions; {with_result} against the result itself too. "
             f"DIFFERENT: {differ}. MISSING: {absent}. "
             f"NOT COMPARED: the text of {whole_now} captions that show a verse which engine1-fork cuts off: "
@@ -224,7 +233,3 @@ def compare_captions(
         )
         wrong += differ + absent
     return wrong
-
-
-def _read(file: Path) -> Recognition:
-    return Recognition.model_validate_json(file.read_bytes())

@@ -10,7 +10,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
-from functools import cache, lru_cache
+from functools import lru_cache
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from projectq_engine.failure import refused
+from projectq_engine.failure import trouble
 from projectq_engine.quran import Quran, Verse
 from projectq_engine.runtime.models import checked
 
@@ -70,6 +70,10 @@ class Kinds:
     auxiliary: frozenset[str]
     """They complete the verb before them, whatever the Arabic says."""
 
+    def is_light(self, word: str) -> bool:
+        """word: its letters. A piece of writing without any is light too."""
+        return not word or word in self.light
+
 
 @dataclass(frozen=True)
 class Known:
@@ -85,7 +89,8 @@ class Known:
     meaning: list[list[int]]
     """For each Arabic word, the numbers of what it means word by word, where that is known."""
     ends: list[int]
-    """For each Arabic word: up to which token the translation goes along with it, if it kept the Arabic order."""
+    """For each Arabic word: up to which token the translation goes along with it, if it kept the Arabic order. The last
+    word has all that is left, so that each token goes along with one."""
     inner: list[int]
     """The same in the inner English text."""
     strength: list[int]
@@ -109,6 +114,10 @@ class Known:
     depth: list[int]
     """How many brackets of the translator's are open before each token, and at the end."""
 
+    def says(self, token: int) -> bool:
+        """Whether it has a meaning that can be that of an Arabic word."""
+        return self.key[token] != 0 and not self.light[token]
+
 
 class Shared:
     """What all Sources of a folder have in common."""
@@ -120,6 +129,8 @@ class Shared:
         """Of the text, as a Recognition names it: its words have the numbers of that text."""
         self.surahs: dict[str, str] = json.loads((folder / "surahs.json").read_text(encoding="utf-8"))
         self.inner: list[int] = np.load(folder / "inner.npy").tolist()
+        if len(self.inner) != self.quran.count:
+            raise ValueError(f"{folder}: inner.npy is not about this text")
         times = Counter(self.quran.skeletons[: self.quran.count])
         self.often = [times[skeleton] >= SEEN_OFTEN for skeleton in self.quran.skeletons]
 
@@ -152,7 +163,11 @@ class Source:
             self._before[verse] = tokens, cells
             count = len(text.split())
             tokens, cells = tokens + count, cells + count * shared.quran.length[verse]
-        if not (tokens == len(self._numbers["key"]) and cells == len(self._explained) == len(self._through)):
+        sizes = dict.fromkeys(("key", "strength", "joins", "object_of", "grammar", "leads"), tokens)
+        sizes |= dict.fromkeys(("ends", "word_leads", "meanings"), shared.quran.count)
+        sizes |= {"meaning": int(self._numbers["meanings"].sum())}
+        found = {name: len(numbers) for name, numbers in self._numbers.items()}
+        if found != sizes or not cells == len(self._explained) == len(self._through):
             raise ValueError(f"{folder}: the numbers are not those of its text")
         self._meanings = np.concatenate([[0], np.cumsum(self._numbers["meanings"], dtype=np.int64)])
         self.known = lru_cache(maxsize=64)(self._known)
@@ -189,25 +204,26 @@ class Source:
             leads=numbers["leads"][of_tokens].tolist(),
             word_leads=numbers["word_leads"][of_words].tolist(),
             often=self.shared.often[of_words],
-            light=[not word or word in self.kinds.light for word in written],
+            light=[self.kinds.is_light(word) for word in written],
             letters=written,
             depth=[max(0, open_) for open_ in depth],
         )
 
 
 class Sources:
-    """A folder of them. Each is read when it is first asked for, which takes a moment, and little memory is used:
-    the large files are only looked into."""
+    """A folder of them. All are read at once, and nothing of the folder is looked for later: it is good, or this
+    raises. Little memory is used, because the large files are only looked into."""
 
     def __init__(self, folder: Path) -> None:
         self.name = checked(folder, LIST)
         """Under one name a folder has the same content, to the bit."""
-        self.ids = sorted(about.parent.name for about in folder.glob("*/about.json"))
         shared = Shared(folder)
-        self._read = cache(lambda name: Source(folder / name, shared))
+        self._all = {about.parent.name: Source(about.parent, shared) for about in sorted(folder.glob("*/about.json"))}
+        self.ids = list(self._all)
 
     def __getitem__(self, name: str) -> Source:
-        if name not in self.ids:
-            raise refused("render_failed", f"there is no Source {name!r}")
-        source: Source = self._read(name)
-        return source
+        """Which Sources may be asked for is decided before (R14). One that is missing here is this machine's trouble:
+        another one may have it."""
+        if name not in self._all:
+            raise trouble(f"there is no Source {name!r} here")
+        return self._all[name]

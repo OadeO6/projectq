@@ -2,20 +2,23 @@
 name. So a caption's text says by itself whether it is the right one. How a real translation is divided is in
 test_dividing.py, and that it is divided as engine1-fork does in tests/parity/captions.py."""
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from made_source import make
 from projectq_contracts.captions import Captions
 from projectq_contracts.recognition import Recognition
 from projectq_engine import EngineError, Source, Sources, render
 
+from tests.parity.quran import TEXT
 from tests.parity.sums import write_sums
 
-EDITION = {"edition": "tanzil uthmani 1.1", "checksum": "aa0bf9278a17"}
+EDITION = {"edition": "tanzil uthmani 1.1", "checksum": hashlib.sha256(TEXT.read_bytes()).hexdigest()[:12]}
 
 
 @pytest.fixture(scope="module")
@@ -147,12 +150,13 @@ def test_a_word_that_the_quran_has_not_is_refused(names: Source) -> None:
 
 
 def test_a_source_that_is_not_there(folder: Path) -> None:
+    """Another machine may have it: this one's folder is older, perhaps."""
     sources = Sources(folder)
     assert sources.ids == ["names"]
     for name in ("nobody", "../sources", ""):
         with pytest.raises(EngineError, match="there is no Source") as refused:
             sources[name]
-        assert (refused.value.code, refused.value.retryable) == ("render_failed", False)
+        assert (refused.value.code, refused.value.retryable) == ("internal", True)
     assert sources["names"] is sources["names"]
 
 
@@ -185,4 +189,11 @@ def test_numbers_that_are_not_those_of_the_text(folder: Path, tmp_path: Path) ->
     (copy / "names/verses.json").write_text(json.dumps(verses))
     write_sums(copy, "sources.json")
     with pytest.raises(ValueError, match="not those of its text"):
-        Sources(copy)["names"]
+        Sources(copy)
+    shutil.copyfile(folder / "names/verses.json", copy / "names/verses.json")
+    with np.load(copy / "names/numbers.npz") as numbers:
+        short = {name: values[:-1] if name == "ends" else values for name, values in numbers.items()}
+    np.savez(copy / "names/numbers.npz", allow_pickle=False, **short)
+    write_sums(copy, "sources.json")
+    with pytest.raises(ValueError, match="not those of its text"):
+        Sources(copy)

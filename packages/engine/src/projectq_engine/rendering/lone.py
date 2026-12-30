@@ -3,7 +3,7 @@
 import re
 from collections.abc import Container, Sequence
 
-from projectq_engine.rendering.dividing import Cuts, Stretch, text
+from projectq_engine.rendering.dividing import Cuts, Stretch, along, best, of_captions, text
 from projectq_engine.rendering.edges import ends_clause
 from projectq_engine.rendering.sources import CLOSES, Kinds, Known, has_word
 
@@ -22,14 +22,14 @@ def own_tokens(known: Known, words: range) -> range | None:
         return row.index(max(row))
 
     def strength(token: int) -> float:
-        return max(known.explained[token][words.start : words.stop])
+        return best(known.explained[token], words)
 
     found = [
         token
         for token in range(len(known.tokens))
         if known.key[token] and strength(token) >= _OWN and home(token) in words
     ]
-    own = [token for token in found if not known.light[token]] or found
+    own = [token for token in found if known.says(token)] or found
     if not own:
         return None
     first = last = max(own, key=strength)
@@ -41,7 +41,7 @@ def own_tokens(known: Known, words: range) -> range | None:
 
     def of_neighbour(token: int) -> bool:
         """The noun to our adjective: "former" of "the former creation"."""
-        if not 0 <= token < len(known.tokens) or not known.key[token] or known.light[token]:
+        if not 0 <= token < len(known.tokens) or not known.says(token):
             return False
         return home(token) in beside and max(known.explained[token]) >= _OWN
 
@@ -63,13 +63,14 @@ def shared(known: Known, kinds: Kinds, parts: Sequence[Stretch], cuts: Cuts, set
     """Gives a caption without text the end, or the beginning, of its neighbour's, when its own tokens are there: so
     nothing is shown twice. settled: captions whose text is not to change, by their place among those shown."""
     cuts = list(cuts)
-    captions = [n for n, part in enumerate(parts) if part.shown]
-    sizes = [max(1, _inner_size(known, parts[n].words)) for n in captions]
+    shown = of_captions(parts)
+    sizes = [max(1, len(along(known.inner, parts[n].words))) for n in shown]
+    """How much of the inner English text the words of each are."""
     for _ in range(8):  # one that gave may be without text itself, and get some from the next one
         moved = False
-        for place in range(len(captions) - 1):
-            n = captions[place]
-            if captions[place + 1] != n + 1 or place in settled or place + 1 in settled:
+        for place in range(len(shown) - 1):
+            n = shown[place]
+            if shown[place + 1] != n + 1 or place in settled or place + 1 in settled:
                 continue
             start, at, end = cuts[n : n + 3]
             first_empty, second_empty = _empty(known, start, at), _empty(known, at, end)
@@ -85,12 +86,6 @@ def shared(known: Known, kinds: Kinds, parts: Sequence[Stretch], cuts: Cuts, set
         if not moved:
             break
     return cuts
-
-
-def _inner_size(known: Known, words: range) -> int:
-    """How much of the inner English text these words are."""
-    start = known.inner[words.start - 1] if words.start else 0
-    return known.inner[words.stop - 1] - start
 
 
 def _empty(known: Known, start: int, end: int) -> bool:

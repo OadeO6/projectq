@@ -14,7 +14,6 @@ from projectq_engine.rendering.sources import Source
 ARABIC_CREDIT = "Quran text: Tanzil Project, tanzil.net"
 """Tanzil asks for it wherever the text is shown (docs/licences.md)."""
 ASK_FOR_REVIEW = {
-    "audio_shorter_than_declared",
     "mostly_unexplained",
     "no_recitation_found",
     "sound_not_captioned",
@@ -24,7 +23,8 @@ ASK_FOR_REVIEW = {
     "words_inferred",
     "words_missing",
 }
-"""Notes that say that a caption may be missing or wrong. The others only inform."""
+"""Notes that say that a caption may be missing or wrong. The others only inform. What `prepare` says of an uploaded
+file is no note: it need not be true of the next file with the same sound."""
 
 
 def render(recognition: Recognition, source: Source) -> Captions:

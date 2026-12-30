@@ -1,7 +1,6 @@
 """How a translation is divided among captions, rule by rule, on verses made up for one rule each.
 
-A verse is written as its translation. After a token, "/2" says that the numbers give it to the Arabic word 2, counted
-from 0: "In/0 the name/0 of Allah/1". A "|" is a cut between two captions, before a repair and after it. That real
+How such a verse is written says verses.py. A "|" is a cut between two captions, before a repair and after it. That real
 verses are divided as engine1-fork divides them is another test: tests/parity/captions.py.
 """
 
@@ -9,74 +8,13 @@ from collections.abc import Sequence
 from typing import Any
 
 import pytest
-from projectq_engine.quran import Verse
 from projectq_engine.rendering.dividing import Stretch, divided, in_order, stretches, texts
 from projectq_engine.rendering.edges import after_no_bound_word, at_clauses, outside_phrases, repaired
 from projectq_engine.rendering.lone import own_text, shared
 from projectq_engine.rendering.marks import closed
-from projectq_engine.rendering.passes import Part, caption_texts
-from projectq_engine.rendering.sources import Kinds, Known, Source, letters
-
-KINDS = Kinds(
-    cannot_end=frozenset("the a of and to in it is but who our".split()),
-    cannot_start=frozenset("ko hai ne mein".split()),
-    opens=frozenset("and but who when".split()),
-    light=frozenset("the a of and to in it is but who with our them ko hai ne mein".split()),
-    never_ends=frozenset("the a of to in our".split()),
-    auxiliary=frozenset("hai ne".split()),
-)
-
-
-def verse(text: str, count: int = 0, **more: Any) -> Known:
-    """count: how many Arabic words there are, when the last ones have no token."""
-    written = [part.partition("/") for part in text.split() if part != "|"]
-    tokens = [token for token, _, _ in written]
-    homes = [int(home) if home else None for _, _, home in written]
-    count = count or 1 + max(home for home in homes if home is not None)
-    ends, at = [], 0
-    for word in range(count):
-        at = max([at, *(n + 1 for n, home in enumerate(homes) if home == word)])
-        ends.append(at)
-    names = [letters(token) for token in tokens]
-    keys = {name: n + 1 for n, name in enumerate(dict.fromkeys(filter(None, names)))}
-    depth = [0]
-    for token in tokens:
-        depth.append(depth[-1] + token.count("(") - token.count(")"))
-    made: dict[str, Any] = {
-        "tokens": tokens,
-        "explained": [[3.0 if word == home else -0.5 for word in range(count)] for home in homes],
-        "through": [[-1.5] * count for _ in tokens],
-        "key": [keys.get(name, 0) for name in names],
-        "meaning": [[] for _ in range(count)],
-        "ends": ends,
-        "inner": list(range(1, count + 1)),
-        "strength": [0] * (len(tokens) + 1),
-        "joins": [False] * len(tokens),
-        "attaches": [name in KINDS.cannot_start for name in names],
-        "object_of": [-1] * len(tokens),
-        "grammar": [False] * len(tokens),
-        "leads": [0] * len(tokens),
-        "word_leads": [0] * count,
-        "often": [True] * count,
-        "light": [not name or name in KINDS.light for name in names],
-        "letters": names,
-        "depth": depth,
-    }
-    return Known(**(made | more))
-
-
-class Made(Source):
-    """A Source of a few verses, without a folder."""
-
-    def __init__(
-        self,
-        verses: dict[Verse, Known],
-        brackets: tuple[str, str] | None = ("(", ")"),
-        quotes: Sequence[tuple[str, str]] = (),
-    ) -> None:
-        self.kinds, self.brackets, self.quotes = KINDS, brackets, list(quotes)
-        self.texts = {name: " ".join(known.tokens) for name, known in verses.items()}
-        self.known = verses.__getitem__  # type: ignore[assignment]
+from projectq_engine.rendering.passes import flaws
+from projectq_engine.rendering.sources import Known
+from verses import KINDS, Made, recite, verse
 
 
 def runs(*captions: tuple[int, int]) -> list[range]:
@@ -262,6 +200,9 @@ def test_the_repairs_follow_one_another() -> None:
         ("no/0 proof was | not sent down here. They/1 do/1", "no proof was | not sent down here. They do"),
         ("no/0 proof was | sent! They/1 follow/1", "no proof was | sent! They follow"),  # "Lo!" ends nothing
         ("no/0 proof was, | sent. They/1 follow/1", "no proof was, | sent. They follow"),
+        ("no/0 proof ” | sent. They/1 follow/1", "no proof ” | sent. They follow"),
+        ("no/0 | sent. They/1 follow/1", "no | sent. They follow"),  # one word is no sentence that lacks its end
+        ("jo/0 karta | mein./1 hain/1", "jo karta mein. | hain"),  # though the next one's words say it
     ],
 )
 def test_a_caption_ends_where_a_text_can_be_cut(before: str, after: str) -> None:
@@ -347,8 +288,32 @@ def test_a_word_that_belongs_to_the_last_one_may_be_the_next_captions() -> None:
     assert edge(text, known) == "sab un | ko mila hain"
     known.explained[1][:] = [-0.5, 0.0]
     assert edge(text, known) == "sab | un ko mila hain"
+    known.through[1][:] = [0.0, -0.4]
+    assert edge(text, known) == "sab | un ko mila hain"
     known.through[1][:] = [0.0, -0.5]  # the other way speaks against it
     assert edge(text, known) == "sab un | ko mila hain"
+
+
+@pytest.mark.parametrize(
+    ("text", "meaning", "after"),
+    [
+        ("sab/0 un | ko mila/1 hain/1", [[99], []], "sab | un ko mila hain"),
+        ("sab/0 un | ko mila/1 hain/1", [[], []], "sab un | ko mila hain"),  # a Source without such meanings
+        ("sab/0 ” | ko mila/1 hain/1", [[99], []], "sab ” | ko mila hain"),
+        ("sab/0 mein | ko mila/1 hain/1", [[99], []], "sab mein | ko mila hain"),  # that hangs on another one itself
+    ],
+)
+def test_the_word_that_it_hangs_on(text: str, meaning: list[list[int]], after: str) -> None:
+    known = verse(text, meaning=meaning)
+    for token in (1, 2):
+        known.explained[token][:] = [-0.5, 0.0]
+    assert edge(text, known) == after
+
+
+def test_a_source_without_brackets() -> None:
+    text = "scatter:/0 (He with | who/1 prevails/1"
+    known, parts = verse(text), stretches(2, runs((0, 0), (1, 1)))
+    assert after_no_bound_word(Made({}, brackets=None), known, parts, cuts_in(text)) == cuts_in(text)
 
 
 def test_the_rest_of_a_verb_always_goes_back() -> None:
@@ -368,6 +333,18 @@ def test_the_end_of_a_sentence_that_the_next_words_mean_is_theirs() -> None:
     assert edge(text, known) == "first house was | Mecca. Blessed one"
     known.meaning[0][:] = [known.key[3]]
     assert edge(text, known) == "first house was Mecca. | Blessed one"
+
+
+def test_unless_an_earlier_word_means_it_too() -> None:
+    text = "Mecca/0 | house/1 was | Mecca. Blessed/2 one/2"
+    known, parts = verse(text), stretches(3, runs((0, 0), (1, 1), (2, 2)))
+    known.meaning[2][:] = [known.key[3]]
+    assert after_no_bound_word(Made({}), known, parts, cuts_in(text)) == cuts_in(text)
+    known.meaning[0][:] = [known.key[3]]
+    assert (
+        show(known, after_no_bound_word(Made({}), known, parts, cuts_in(text)))
+        == "Mecca | house was Mecca. | Blessed one"
+    )
 
 
 # A cut inside a clause goes to its end
@@ -484,7 +461,9 @@ def test_only_when_it_gets_its_own_words_by_that() -> None:
     [
         ("w/0 b c d/1 | ", {}, "w b | c d"),  # in the middle, when nothing speaks for another place
         ("w./0 b c d/1 | ", {}, "w. | b c d"),  # after a sentence
+        ("w./0 b c, d e f/1 | ", {}, "w. | b c, d e f"),  # and rather than after a clause nearer the middle
         ("w/0 b, c d e/1 | ", {}, "w b, | c d e"),  # after a clause
+        ("w/0 b c, d e f/1 | ", {"inner": [1, 5]}, "w | b c, d e f"),  # but not much farther from the fair place
         ("w/0 b c and d/1 | ", {}, "w b c | and d"),  # before one
         ("w/0 the b c d/1 | ", {}, "w the b | c d"),  # not after a word that belongs to the next one
         ("w/0 the, b c d/1 | ", {}, "w the, | b c d"),  # but after its comma
@@ -619,18 +598,6 @@ def test_a_quotation_that_the_cut_left_open(text: str, shown: str) -> None:
 # All captions of a recitation
 
 
-def recite(
-    known: Known | dict[Verse, Known], *captions: Sequence[tuple[int, int]] | tuple[int, int] | None
-) -> list[str]:
-    """captions: first and last word of verse 1:1. A list has one for each verse; None is a formula."""
-    verses = known if isinstance(known, dict) else {(1, 1): known}
-    said = []
-    for caption in captions:
-        of_verses = [] if caption is None else [caption] if isinstance(caption, tuple) else caption
-        said.append([Part((1, n + 1), range(run[0], run[1] + 1)) for n, run in enumerate(of_verses)])
-    return caption_texts(Made(verses), said)
-
-
 def test_captions_share_a_verse_without_a_gap() -> None:
     known = verse("asked/0 for a punishment/1 now/2", ends=[3, 4, 5])
     assert recite(known, (0, 0), (1, 1), (2, 2)) == ["asked for", "a punishment", "now"]
@@ -648,6 +615,54 @@ def test_words_said_again_have_the_same_text() -> None:
     again = recite(known, (0, 1), (2, 2), (3, 3), (0, 1), (2, 3))
     assert again[:3] == once and again[3] == once[0]
     assert " ".join(again[3:]) == "they sing Glory be, all"
+
+
+def test_a_verse_in_several_passes_is_divided_once_where_that_reads_better() -> None:
+    """Pass by pass, the first caption would end on the "but" that the second one shows as well."""
+    assert recite(verse("Peace then, but/0", count=2), (0, 0), None, (1, 1)) == ["Peace then,", "", "but"]
+
+
+def test_and_only_there() -> None:
+    """Divided once, the second caption would say "in the morning". That is no flaw less, so the passes decide."""
+    known = verse("praise/0 Him in the/0 morning/1")
+    assert recite(known, (0, 0), None, (1, 1)) == ["praise Him", "", "morning"]
+
+
+@pytest.mark.parametrize(
+    ("passes", "count"),
+    [
+        ([["they praise", "their Lord."]], 0),
+        ([["they praise", ""]], 1),
+        ([["they praise", "…"]], 0),  # what it is meant to show
+        ([["it is"]], 3),  # nothing said, and it breaks off
+        ([["it is."]], 2),
+        ([["they praise the"]], 1),
+        ([["they praise the,"]], 0),  # so the translator wrote it
+        ([["the"]], 2),  # a single word breaks off nothing
+        ([["mein dharti"]], 1),
+        ([["they praise", "praise Him"]], 2),
+        ([["they praise", "praise Him", "praise"]], 4),
+        ([["they praise"], ["praise Him"]], 0),  # said again, in another pass
+        ([["they praise praise"]], 0),
+        ([["go up", "up there"]], 0),  # too short to be noticed
+        ([["they praise —"]], 0),
+    ],
+)
+def test_what_a_reader_stumbles_over(passes: list[list[str]], count: int) -> None:
+    assert flaws(Made({}), passes) == count
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "shown"),
+    [
+        ("one/0 two/0", "three/0 four/1", "one two three"),
+        ("one/0 two/1", "three/1 four/1 five/2", "two three four"),
+    ],
+)
+def test_a_word_without_a_token_beside_another_verse(one: str, other: str, shown: str) -> None:
+    """It shows the fewest words around it that have some. So it was in engine1-fork: the text may be there twice."""
+    verses = {(1, 1): verse(one, count=2), (1, 2): verse(other)}
+    assert recite(verses, (0, 0), [(1, 1), (0, 0)])[1] == shown
 
 
 def test_a_caption_of_two_verses() -> None:

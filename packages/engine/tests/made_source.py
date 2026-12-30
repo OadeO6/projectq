@@ -8,9 +8,8 @@ from typing import Any
 import numpy as np
 from projectq_engine.quran import Quran
 
+from tests.parity.quran import TEXT
 from tests.parity.sums import write_sums
-
-TEXT = Path(__file__).parents[3] / "data/quran/tanzil-uthmani-1.1.txt"
 
 
 def make(folder: Path) -> None:
@@ -31,9 +30,14 @@ def make(folder: Path) -> None:
     np.save(folder / "names/explained.npy", own)
     np.save(folder / "names/through.npy", own)
     zero = np.zeros(quran.count, dtype=np.uint8)
-    of_words = dict.fromkeys(("strength", "joins", "grammar", "leads", "word_leads", "meanings", "meaning"), zero)
+    of_words = dict.fromkeys(("strength", "joins", "grammar", "leads", "word_leads", "meanings"), zero)
     early = ends.copy()
     early[quran.numbers((102, 1))[-1]] = 1  # as the real numbers have it in some short verses
-    of_words |= {"key": np.arange(1, quran.count + 1), "object_of": np.full(quran.count, -1), "ends": early}
+    of_words |= {
+        "key": np.arange(1, quran.count + 1),
+        "object_of": np.full(quran.count, -1),
+        "ends": early,
+        "meaning": zero[:0],
+    }
     np.savez(folder / "names/numbers.npz", allow_pickle=False, **of_words)
     write_sums(folder, "sources.json")

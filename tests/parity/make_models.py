@@ -20,12 +20,12 @@ That text is in copyright, and nobody has given permission (docs/licences.md). S
 anew when the text is replaced.
 """
 
-import importlib
 import json
 import sys
 from pathlib import Path
 from typing import Any
 
+from tests.parity.run_engine1 import load, look_in
 from tests.parity.sums import write_sums
 
 LINKED = {
@@ -35,8 +35,8 @@ LINKED = {
 
 
 def word_facts(tree: Path) -> dict[str, list[str]]:
-    sys.path[:0] = [str(tree), str(tree / "tools")]
-    bfeat, qtext, sahih_split2 = (importlib.import_module(name) for name in ("bfeat", "qtext", "sahih_split2"))
+    look_in(tree)
+    bfeat, qtext, sahih_split2 = (load(name) for name in ("bfeat", "qtext", "sahih_split2"))
     text: dict[str, Any] = qtext.Q
     facts = {}
     for surah in range(1, 115):

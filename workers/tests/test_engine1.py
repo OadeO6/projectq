@@ -20,6 +20,7 @@ from projectq_workers.engine1.recognition import TEXT, recognition
 from projectq_workers.fault import Fault
 
 from tests.local import Started, beside, ends_of
+from tests.parity import quran
 
 # Says who it is at each start, and does what the name of the sound tells it to.
 FAKE = """
@@ -160,8 +161,7 @@ def test_every_kind_of_note_that_engine1_makes() -> None:
 
 
 def test_the_text_it_names_is_the_one_we_have() -> None:
-    text = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
-    assert hashlib.sha256(text.read_bytes()).hexdigest()[:12] == TEXT["checksum"]
+    assert hashlib.sha256(quran.TEXT.read_bytes()).hexdigest()[:12] == TEXT["checksum"]
 
 
 def test_words_without_times_are_refused() -> None:

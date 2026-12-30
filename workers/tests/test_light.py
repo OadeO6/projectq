@@ -231,6 +231,16 @@ def test_who_opens_a_strangers_file_knows_nothing_of_ours(tmp_path: Path, monkey
 
 
 @real
+def test_a_source_has_one_name_and_one_credit() -> None:
+    """The backend tells callers which Sources there are, and a caption file names its own: from two lists."""
+    sources = Sources(Path(os.environ["SOURCES"]))
+    enabled = json.loads((ROOT / "backend/internal/processing/sources.json").read_bytes())
+    assert enabled["main"] in [one["id"] for one in enabled["sources"]]
+    for one in enabled["sources"]:
+        assert one == sources[one["id"]].named
+
+
+@real
 def test_real_captions_are_those_of_the_contract(plane: Plane) -> None:
     sources = Sources(Path(os.environ["SOURCES"]))
     light = Light(nothing, lambda recognised, source: render(recognised, sources[source]), RENDERER)

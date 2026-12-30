@@ -9,6 +9,7 @@ from made_source import make
 from projectq_engine import Sources, render
 from projectq_engine.quran import Quran
 
+from tests.parity import captions
 from tests.parity.captions import compare_captions, cut_off, differences, made_up, same_as_result, showing
 from tests.parity.quran import TEXT
 
@@ -45,33 +46,38 @@ def test_the_made_up_recitations_have_every_verse_and_every_oddity() -> None:
 
 
 def test_a_difference_and_a_missing_file_are_counted(
-    sources: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    sources: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (tmp_path / "recognitions").mkdir()
+    two = dict(list(made_up().items())[-2:])  # short verses
+    monkeypatch.setattr(captions, "made_up", lambda: two)
     (tmp_path / "names").mkdir()
-    for name, heard in list(made_up().items())[-2:]:  # short verses
-        (tmp_path / f"recognitions/{name}.json").write_text(heard.to_json())
-        body = render(heard, Sources(sources)["names"]).model_dump(by_alias=True, exclude_none=True)
+    for name, recognised in two.items():
+        body = render(recognised, Sources(sources)["names"]).model_dump(by_alias=True, exclude_none=True)
         (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
 
-    def compared() -> int:
-        return compare_captions(tmp_path, [], tmp_path, sources, [])
+    def compared(*only: str) -> int:
+        return compare_captions(tmp_path, [], tmp_path, sources, only)
 
-    assert compared() == 0 and "DIFFERENT: 0. MISSING: 0" in capsys.readouterr().out
-    body["captions"][3]["text"] += "."
+    assert compared("names") == 0 and "DIFFERENT: 0. MISSING: 0" in capsys.readouterr().out
+    assert compared("names", "other") == 1 and "other: MISSING" in capsys.readouterr().out
+    for caption in body["captions"][:21]:
+        caption["text"] += "."
     (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
-    assert compared() == 1 and "captions[3].text" in capsys.readouterr().out
+    assert compared("names") == 1
+    said = capsys.readouterr().out
+    assert "captions[3].text" in said and "and 1 more differences" in said
     (tmp_path / f"names/{name}.json").unlink()
-    assert compared() == 1 and "DIFFERENT: 0. MISSING: 1" in capsys.readouterr().out
+    assert compared("names") == 1 and "DIFFERENT: 0. MISSING: 1" in capsys.readouterr().out
 
 
-def test_a_verse_that_engine1_cuts_off_is_not_compared_in_its_text(sources: Path) -> None:
-    """The made-up Source has one."""
-    short = cut_off(sources / "names", Quran(TEXT))
+def test_a_verse_that_engine1_cuts_off_is_not_compared_in_its_text() -> None:
+    quran = Quran(TEXT)
+    texts = {(102, 1): "word " * 17, (102, 2): "word " * 24}  # of 2 and 3 words
+    short = cut_off(texts, quran)
     assert short == {(102, 1)}
     shown = [[(102, 1)], [(102, 2)], [(1, 1), (102, 1)]]
-    captions = [{"verses": [{"surah": surah, "ayah": ayah} for surah, ayah in verses]} for verses in shown]
-    assert showing({"captions": [*captions, {"formula": "basmala"}]}, short) == [0, 2]
+    bodies = [{"verses": [{"surah": surah, "ayah": ayah} for surah, ayah in verses]} for verses in shown]
+    assert showing({"captions": [*bodies, {"formula": "basmala"}]}, short) == [0, 2]
 
 
 OURS: dict[str, Any] = {

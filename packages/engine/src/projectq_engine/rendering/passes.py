@@ -18,6 +18,7 @@ from projectq_engine.rendering.dividing import (
     all_in_order,
     divided,
     in_order,
+    of_captions,
     stretches,
     text,
     texts,
@@ -40,7 +41,7 @@ Caption = Sequence[Part]
 """Nearly always one part. More when it goes on into the next verse. An opening formula has none."""
 
 
-class _Shown(NamedTuple):
+class _Piece(NamedTuple):
     """One part of a caption, in a pass."""
 
     caption: int
@@ -48,12 +49,12 @@ class _Shown(NamedTuple):
     words: range
 
 
-Pass = list[_Shown]
+Pass = list[_Piece]
 
 
 def caption_texts(source: Source, captions: Sequence[Caption]) -> list[str]:
     """For each caption, what the Source says for its words; "" for a formula."""
-    found = [_alone(source, caption) if caption else "" for caption in captions]
+    found = [_by_itself(source, caption) if caption else "" for caption in captions]
     pieces: dict[tuple[int, int], str] = {}
     for verse, passes in _passes(captions).items():
         pieces |= _of_verse(source, verse, passes, captions, found)
@@ -74,12 +75,12 @@ def _passes(captions: Sequence[Caption]) -> dict[Verse, list[Pass]]:
         for k, (verse, words) in enumerate(caption):
             if verse != now or words.start < reached:
                 found[verse].append([])
-            found[verse][-1].append(_Shown(n, k, words))
+            found[verse][-1].append(_Piece(n, k, words))
             now, reached = verse, words.stop
     return found
 
 
-def _alone(source: Source, caption: Caption) -> str:
+def _by_itself(source: Source, caption: Caption) -> str:
     """The text of one caption without a look at the others: what stands when a pass is divided no other way."""
     found = []
     for verse, words in caption:
@@ -150,11 +151,11 @@ def _divide(source: Source, known: Known, blocks: Sequence[range], settled: dict
 
 
 def _with_settled(parts: Sequence[Stretch], cuts: Cuts, settled: dict[int, tuple[int, int]]) -> Cuts:
-    captions = [n for n, part in enumerate(parts) if part.shown]
+    shown = of_captions(parts)
     for place, (start, end) in settled.items():
-        n = captions[place]
+        n = shown[place]
         trial = [*cuts[:n], start, end, *cuts[n + 2 :]]
-        if trial[0] == 0 and all(a <= b for a, b in pairwise(trial)):
+        if all(a <= b for a, b in pairwise(trial)):
             cuts = trial
     return cuts
 
@@ -178,12 +179,12 @@ def _in_one(
         return {}
     once = dict(zip(blocks, division.texts, strict=True))
     old = [[found.get((s.caption, s.part)) or alone[s.caption] for s in one] for one in passes]
-    if _flaws(source, [[once[s.words] for s in one] for one in passes]) >= _flaws(source, old):
+    if flaws(source, [[once[s.words] for s in one] for one in passes]) >= flaws(source, old):
         return {}
     return {(s.caption, s.part): once[s.words] for s in every}
 
 
-def _flaws(source: Source, passes: list[list[str]]) -> int:
+def flaws(source: Source, passes: list[list[str]]) -> int:
     """What a reader stumbles over: a caption without a word, or with none that says anything; one that breaks off
     after "the", or begins with a word that belongs to the last one; a word that is shown twice."""
     kinds, count = source.kinds, 0
@@ -195,7 +196,7 @@ def _flaws(source: Source, passes: list[list[str]]) -> int:
                 count += 1
             if not tokens or shown.strip() == SAID_ELSEWHERE:
                 continue
-            content = [t for t in tokens if re.search(r"\w", t) and letters(t) and letters(t) not in kinds.light]
+            content = [token for token in tokens if re.search(r"\w", token) and not kinds.is_light(letters(token))]
             if not content:
                 count += 2
             if len(tokens) >= 2:
