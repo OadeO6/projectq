@@ -1,5 +1,6 @@
 """Repetitions that are found by their sound, and what else is measured of a voice."""
 
+import math
 from dataclasses import replace
 
 import numpy as np
@@ -178,6 +179,11 @@ def test_what_is_left_of_a_sound() -> None:
         pytest.approx((3.2, 4.5)),
     ]
     assert left_over(units, [(0.0, 1.9)], (0.0, 3.05), 0.2) == []
+    # What only touches a unit, or two, takes nothing from it. What has no length divides it.
+    assert left_over(units, [(2.0, 3.0), (5.0, 6.0)], (0.0, math.inf), 0.0) == units
+    assert left_over(units, [(1.0, 1.0)], (0.0, math.inf), 1.0) == [(0.0, 1.0), (1.0, 2.0), (3.0, 5.0)]
+    assert left_over(units, [(1.0, 1.0)], (0.0, math.inf), 1.5) == [(3.0, 5.0)]
+    assert left_over(units, [(1.5, 3.5), (1.0, 4.0)], (0.0, math.inf), 1.0) == [(0.0, 1.0), (4.0, 5.0)]
     assert together([(3, 4), (0, 1), (1.5, 2), (1.2, 1.4)], 0.5) == [(0, 2), (3, 4)]
 
 

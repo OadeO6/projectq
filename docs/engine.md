@@ -216,7 +216,7 @@ Otherwise than in engine1-fork, on purpose:
 - **The tables are made from the text when the engine starts** (3 s), not read from pickles. They were the same, entry by entry.
 - **The Arabic is Tanzil's** (decision 0012), in the folder of models as `quran.txt`, so that its checksum is part of the set's name. All 77,429 words have the letters that engine1-fork's text gave them, and all verses the same twins.
 
-**What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, 23 s) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model.
+**What it asks of the node:** the search and the likelihoods are compiled at their first use (numba, 23 s) and kept in `NUMBA_CACHE_DIR`, which belongs on the volume beside the cache of the compiled main model. The sound beside the words, which three passes ask for up to eleven times a round, is found in one sweep: 0.14 s of processor time for three hours of sound (19,636 words, 6,866 stretches), where engine1-fork needs 19 s each time and ours needed 59 s until 12-30.
 
 ### The passes, as they are now [the first round compared 2026-12-30]
 

@@ -5,6 +5,7 @@ have no level in common that would be "silent".
 """
 
 import math
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
@@ -147,13 +148,19 @@ class Flow:
 def left_over(
     units: Iterable[Interval], taken: Iterable[Interval], within: Interval, shortest: float
 ) -> list[Interval]:
-    """The parts of the units between these seconds that nothing takes, if they are at least as long as this."""
+    """The parts of the units between these seconds that nothing takes, if they are at least as long as this. The units
+    are one after the other."""
     start, end = within
-    parts = [(max(a, start), min(b, end)) for a, b in units if b > start and a < end]
-    for since, until in taken:
-        if until > start and since < end:
-            parts = [left for part in parts for left in _outside(part, since, until)]
-    return [(a, b) for a, b in parts if b - a >= shortest]
+    whole = [(max(a, start), min(b, end)) for a, b in units if b > start and a < end]
+    starts, ends = [a for a, _ in whole], [b for _, b in whole]
+    parts = [[unit] for unit in whole]
+    for (
+        since,
+        until,
+    ) in taken:  # each only from the units that it touches: three hours have 20,000 words and 7,000 units
+        for n in range(bisect_right(ends, since), bisect_left(starts, until)):
+            parts[n] = [left for part in parts[n] for left in _outside(part, since, until)]
+    return [(a, b) for of_unit in parts for a, b in of_unit if b - a >= shortest]
 
 
 def _outside(part: Interval, since: float, until: float) -> list[Interval]:
