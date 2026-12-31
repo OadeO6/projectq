@@ -25,6 +25,9 @@ from projectq_engine.quran import Verse
 
 Second = Callable[[], Numbers]
 
+_COPY = "clearer copy"
+"""As it is named among what failed."""
+
 
 @dataclass(frozen=True)
 class First:
@@ -60,8 +63,8 @@ class FirstWords:
         is_hard = understood.too_little()
         if self._is_talk is None:
             self._is_talk = is_hard and understood.is_talk(writing)
-        if is_hard and not self._is_talk:
-            passages = self._failures.unless_it_fails("clearer copy", passages, partial(self._with_copy, passages))
+        if is_hard and not self._is_talk and _COPY not in self._failures.of:  # it would fail again
+            passages = self._failures.unless_it_fails(_COPY, passages, partial(self._with_copy, passages))
 
         words = in_time(word for passage in passages for word in passage.words)
         words = not_held_too_long(outside_pauses(words, flow, quran), quran, writing)

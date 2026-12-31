@@ -2,10 +2,12 @@
 
 import math
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from copy import copy
 from dataclasses import dataclass
 from functools import cached_property, partial
+from typing import Any
 
 import numpy as np
 
@@ -120,6 +122,18 @@ class Recording:
     @cached_property
     def second_hearing(self) -> Hearing:
         return Hearing(self.second, self.spots, self.writing)
+
+    @contextmanager
+    def forgets_if_it_fails(self) -> Iterator[None]:
+        """What a pass noted here is no more true than the words that it did not come to give."""
+        noted: list[list[Any]] = [self.removed, self.inferred, self.left_out]
+        counts = [len(notes) for notes in noted]
+        try:
+            yield
+        except Exception:
+            for notes, count in zip(noted, counts, strict=True):
+                del notes[count:]
+            raise
 
     def remove(self, why: str, group: Sequence[Word], wrong: Iterable[Word]) -> None:
         """Notes that a pass takes these words out of a group. It takes them out itself."""

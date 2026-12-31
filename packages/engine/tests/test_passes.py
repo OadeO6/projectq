@@ -716,6 +716,9 @@ def test_words_that_the_main_model_contradicts_are_not_filled_in(tables: Tables)
 
 def test_a_pass_that_fails_leaves_the_words_as_they_were(tables: Tables, caplog: pytest.LogCaptureFixture) -> None:
     def fails(words: list[Word], recording: Recording) -> list[Word]:
+        recording.remove("said twice", words[:2], words[:1])
+        recording.inferred.append((8, 1, 2))
+        recording.left_out += [(9, 1, 2)]
         words[0].end = 99
         words.clear()
         raise ValueError("no")
@@ -725,11 +728,13 @@ def test_a_pass_that_fails_leaves_the_words_as_they_were(tables: Tables, caplog:
 
     voice, failures, seen = Voice(tables).verse(36, 12), Failures(), []
     recording = Recording(tables, voice.heard, Answers(voice), voice.said, seed=1)
+    recording.inferred.append((7, 1, 2))  # by a pass before it
     words = [replace(word) for word in voice.said]
     found = corrected([fails, adds], words, recording, failures, lambda step, words: seen.append((step, len(words))))
     assert at_the_times_of(found[:-1], voice.said, 0) and found[-1].number == 7
     assert failures.of == ["fails"] and "ValueError: no" in caplog.text
     assert seen == [("fails", len(voice.said)), ("adds", len(voice.said) + 1)]
+    assert (recording.removed, recording.inferred, recording.left_out) == ([], [(7, 1, 2)], [])
 
 
 @pytest.mark.parametrize("trouble", [MemoryError(), OSError(), no_model("no memory")], ids=repr)

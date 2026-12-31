@@ -130,9 +130,13 @@ def corrected(
     failures: Failures,
     watch: Watch | None = None,
 ) -> list[Word]:
+    def after(one: Pass, words: list[Word]) -> list[Word]:
+        with recording.forgets_if_it_fails():
+            return one(words, recording)
+
     for one in passes:
         before = [replace(word) for word in words]
-        words = failures.unless_it_fails(one.__name__, before, partial(one, words, recording))
+        words = failures.unless_it_fails(one.__name__, before, partial(after, one, words))
         if watch:
             watch(one.__name__, words)
     return words

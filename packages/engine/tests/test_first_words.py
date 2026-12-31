@@ -319,16 +319,21 @@ def test_the_second_model_hears_a_recording_once_however_often_it_is_asked(
 def test_a_clearer_copy_that_fails_leaves_the_words_as_they_were(
     tables: Tables, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    def fails(_: Samples) -> Samples:
+    asked = []
+
+    def fails(sound: Samples) -> Samples:
+        asked.append(len(sound))
         raise ValueError("no copy")
 
     monkeypatch.setattr("projectq_engine.listening.decoding.first.enhanced", fails)
     voice, failures = Voice(tables).verse(36, 12), Failures()
     for ayah in range(13, 18):
         voice.pause(0.5).verse(36, ayah, clear=0)
-    words = first(voice, Answers(voice), failures).words
-    assert places(voice, words) == f"36:12:1-{tables.quran.length[(36, 12)]}"
+    first_words = FirstWords(voice.heard, Answers(voice), tables, failures)
+    for words in (first_words.found().words, first_words.found({(36, 13)}).words):  # as in a second round
+        assert places(voice, words) == f"36:12:1-{tables.quran.length[(36, 12)]}"
     assert failures.of == ["clearer copy"] and "clearer copy" in caplog.text
+    assert len(asked) == 1, "what failed once fails again"
 
 
 def test_a_copy_that_got_no_memory_is_no_copy_that_failed(tables: Tables, monkeypatch: pytest.MonkeyPatch) -> None:
