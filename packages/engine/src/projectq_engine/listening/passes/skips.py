@@ -48,11 +48,13 @@ def _between(word: Word, following: Word, recording: Recording) -> list[Word]:
     start, end = word.start if shares else word.end, following.start
     if recording.flow.pauses_in(start + 0.05, end - 0.02, BREATH):
         return []
-    timed = by_letters(
-        range(word.number if shares else missing[0], following.number), start, end - start, recording.writing
-    )
-    if any(until - since < _LEAST_TIME for _, since, until in timed):
+    numbers = range(word.number if shares else missing[0], following.number)
+    counts = [len(recording.writing.letters(number)) for number in numbers]
+    # Of the time itself, and not from beginning to end of a word: at just 0.12 s the last digit decides, and it is
+    # another one after the time was added to the beginning.
+    if (end - start) * min(counts) / sum(counts) < _LEAST_TIME:
         return []
+    timed = by_letters(numbers, start, end - start, recording.writing)
     slots = timed[-len(missing) :]
     letters = recording.writing.letters_of(missing)
     if recording.spots.between(recording.beside_formulas, slots[0][1], slots[-1][2], letters).stands_out < _NOT_AGAINST:

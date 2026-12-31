@@ -36,6 +36,7 @@ from projectq_engine.listening.words import (
     Given,
     Word,
 )
+from projectq_engine.listening.writing import ROW
 from voices import Answers, Voice, after, at_the_times_of, letters, new, places, without
 
 # What several passes ask
@@ -683,6 +684,16 @@ def test_words_that_are_passed_over_in_one_flow_were_said(
     found = new(after(with_words_passed_over, voice, voice.said), UNITS)
     assert [word.number for word in found] == ([voice.said[2].number + n + 1 for n in range(missing)] if there else [])
     assert all(voice.said[2].end <= w.start < w.end <= voice.said[3].start for w in found)
+
+
+@pytest.mark.parametrize(("row", "there"), [(519, True), (110, False)])
+def test_at_the_least_time_the_last_digit_decides_as_in_engine1_fork(tables: Tables, row: int, there: bool) -> None:
+    """Three words of 4, 5 and 2 letters in 0.66 s: the last one has 0.12 s. When its end is reckoned first, and its
+    beginning taken from that, both cases turn round."""
+    words = tables.quran.numbers((36, 31))
+    known = [Word(words[6], (row - 25) * ROW, row * ROW), Word(words[10], (row + 33) * ROW, (row + 58) * ROW)]
+    found = after(with_words_passed_over, Voice(tables).hold(12), known)
+    assert [word.number for word in new(found, UNITS)] == (list(words[7:10]) if there else [])
 
 
 def test_a_word_that_was_made_to_reach_the_next_one_shares_its_time(tables: Tables) -> None:
