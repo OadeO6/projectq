@@ -397,7 +397,11 @@ _FINDERS = {theirs: ours for ours, theirs in FOUND_BY.items()}
 
 def _as_ours(theirs: Theirs) -> list[Word]:
     """With what the words that whole units added took from others (`Given`), and whether a breath is inside a word."""
-    given = {r["tag"]: Given(tuple(r["old"]), tuple(r["new"])) for w in theirs for r in w.get("u_rec", [])}
+    given = {
+        r["tag"]: Given(tuple(r["old"]), tuple(r["new"]), r["side"] == "head")
+        for w in theirs
+        for r in w.get("u_rec", [])
+    }
     return [
         Word(
             int(w["g"]),

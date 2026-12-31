@@ -119,7 +119,7 @@ def test_what_was_read_in_the_first_round_is_not_read_again(tables: Tables) -> N
 def given(tables: Tables, *more: Word) -> tuple[Word, Word, Word]:
     """A word that gave 0.3 s to the one before it and 0.2 s to the one after it."""
     (before, word, behind) = as_said(tables, [here(3, 1, 1.3), here(4, 1.3, 1.8), here(5, 1.8, 2)])
-    first, second = Given((1.0, 1.8), (1.3, 1.8)), Given((1.3, 2.0), (1.3, 1.8))
+    first, second = Given((1.0, 1.8), (1.3, 1.8), True), Given((1.3, 2.0), (1.3, 1.8), False)
     word.gave = first, second
     return replace(before, by=UNITS, took=first), word, replace(behind, by=UNITS, took=second)
 
@@ -151,6 +151,17 @@ def test_a_word_that_was_moved_since_keeps_its_time(tables: Tables) -> None:
     word.start, word.end = 1.31, 1.79
     (found,) = after(with_time_given_back, Voice(tables).hold(3), [word])
     assert (found.start, found.end) == (1.31, 1.79)
+
+
+@pytest.mark.parametrize(("at_start", "starts", "ends"), [(True, 1.98, 2.04), (False, 2.0, 2.06)])
+def test_a_short_word_gets_room_on_the_side_of_the_new_ones(
+    tables: Tables, at_start: bool, starts: float, ends: float
+) -> None:
+    """Also when it had given them nothing, because there was room beside it."""
+    (word,) = as_said(tables, [here(4, 2.0, 2.04)])
+    word.gave = (Given((2.0, 2.04), (2.0, 2.04), at_start),)
+    (found,) = after(with_time_given_back, Voice(tables).hold(3), [word])
+    assert (found.start, found.end) == pytest.approx((starts, ends))
 
 
 # fragments

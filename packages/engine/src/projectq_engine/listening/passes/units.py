@@ -160,7 +160,7 @@ def _added(new: range, beside: Word, unit: Interval, words: Sequence[Word], reco
     if placed is _Not.CLEAR and not _alone_beside(unit, at_start, words, recording):
         placed = _beside(new, beside, unit, recording) or placed
     if isinstance(placed, _Placed):
-        given = Given((beside.start, beside.end), placed.beside)
+        given = Given((beside.start, beside.end), placed.beside, at_start)
         beside.gave += (given,)
         beside.start, beside.end = placed.beside
         return [Word(*timed, UNITS, given) for timed in placed.new]

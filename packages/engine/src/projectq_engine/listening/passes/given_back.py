@@ -14,13 +14,11 @@ def with_time_given_back(words: list[Word], recording: Recording) -> list[Word]:
     words = in_time(words)
     there = {word.took for word in words}
     for word in recording.recited(words):
-        gave, word.gave = word.gave, ()
-        others = [other for other in words if other is not word]
+        gave, word.gave = [given for given in word.gave if given not in there], ()
+        others = [other for other in words if other is not word] if gave else []
         for given in gave:
-            if given in there:
-                continue
             (start, end), (new_start, new_end) = given.before, given.after
-            if new_start != start:
+            if given.at_start:
                 if abs(word.start - new_start) < _THE_SAME:
                     before = max((o.end for o in others if o.end <= word.start + 1e-6), default=0.0)
                     word.start = min(max(start, before) if start < word.start else word.start, word.end - LAST_LETTER)

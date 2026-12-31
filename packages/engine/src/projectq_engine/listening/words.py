@@ -26,6 +26,8 @@ class Given:
     before: tuple[float, float]
     """When the word began and ended before that."""
     after: tuple[float, float]
+    at_start: bool
+    """The new words stand before it. The times do not say so: where there was room, it gave nothing."""
 
 
 @dataclass(eq=False, slots=True)
