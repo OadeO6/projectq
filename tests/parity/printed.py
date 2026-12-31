@@ -204,8 +204,8 @@ def main() -> int:
     asked.text.write_text("".join(lines), encoding="utf-8")
     known = [_rows(scan) for scan in scans]
     for line in lines:
-        surah, ayah, said = line.split("|")
-        for few in not_found(words(said), known):
+        surah, ayah, text = line.split("|")
+        for few in not_found(words(text), known):
             print(f"{surah}:{ayah}  {few}")
     return 0
 

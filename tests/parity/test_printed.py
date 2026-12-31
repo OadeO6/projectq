@@ -76,7 +76,7 @@ def test_headings_and_footnotes_are_no_verse() -> None:
 
 def test_words_that_no_scan_has_in_a_row_are_shown() -> None:
     said = words("in the red-hotfire. And they")
-    scan = {("in", "the", "red"), ("the", "red", "hot"), ("hotfire", "and", "they")}
+    scan: set[tuple[str, ...]] = {("in", "the", "red"), ("the", "red", "hot"), ("hotfire", "and", "they")}
     assert not_found(said, [scan, scan]) == ["the red-hotfire.", "red-hotfire. And"]
     assert len(not_found(said, [scan, set()])) == 4
 
