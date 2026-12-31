@@ -1,6 +1,6 @@
 # Which verbs have their subject right behind them
 
-`bound.json`: for each verse of the Quran a string with a digit for each of its words, as Tanzil's text counts them (decision 0012): 1 for a verb whose subject is the next word, 0 for every other word. The engine does not like to end a caption between the two (`docs/licences.md`, "The replacements").
+`bound.json`: for each verse of the Quran a string with a digit for each of its words, as Tanzil's text counts them (decision 0012): 1 for a verb whose subject is the next word, 0 for every other word. A verb before "those who", "this" and the like has 0 too, on purpose: a caption may begin there. The engine does not like to end a caption between the two (`docs/licences.md`, "The replacements").
 
 **Derived from** MASAQ, the Morphologically-Analyzed and Syntactically-Annotated Quran Dataset, **version 5** (2024-11-11), by Majdi Sawalha, Sane Yagi, Faisal Alshargi, Bassam Hammo and Abdallah Alshdaifat, https://doi.org/10.17632/9yvrzxktmr.5, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: only this one mark for each word was taken from it, by `tests/parity/free_tables.py`, which says how; three marks were set by hand.
 

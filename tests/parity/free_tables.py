@@ -37,7 +37,7 @@ that nobody may use them commercially. So it is version 5 that we use, and name.
 Part = dict[str, str]
 """A line of MASAQ: what it says of a part of a word."""
 
-VERBS = {"PV", "IV", "CV", "PV_PASS", "IV_PASS", "UNINFLECTED_VERB"}
+VERBS = {"PV", "IV", "CV", "PV_PASS", "IV_PASS"}
 SUBJECTS = {"AGNT", "PASS_SUBJ", "SUBJ_COP_V"}
 """Of a verb, of one in the passive, and of `kana` and its like."""
 NO_NOUNS = ("PRON", "REL_PRON", "DEM_PRON", "IV", "CV")
@@ -70,7 +70,7 @@ def _joined(verse: Verse, words: Sequence[str], others: Sequence[str]) -> list[s
     at = 0
     for n, word in enumerate(words):
         one, two = (skeleton("".join(others[at : at + size])) for size in (1, 2))
-        two_are_one = len(others) - at > len(words) - n and one != skeleton(word) == two
+        two_are_one = one != skeleton(word) == two
         size = _APART.get((verse, n + 1), 2 if two_are_one else 1)
         found.append(" ".join(others[at : at + size]))
         at += size
@@ -121,22 +121,22 @@ def bound(spelling: dict[str, list[str]], parsed: dict[Verse, list[list[Part]]])
 def _binds(word: list[Part], after: list[Part]) -> bool:
     """Is the one a verb, and the next one the noun that is its subject? When the verb has its subject joined to it, the
     noun is that of an earlier verb: "fair-seeming to those who disbelieve is the life of the world" (2:212)."""
-    has_one = any(part["Syntactic_Role"] in SUBJECTS for part in word if part["Morph_Type"] != "Stem")
+    has_one = any(part["Syntactic_Role"] in SUBJECTS for part in word)
     return not has_one and _is_verb(word) and _is_subject(after)
 
 
 def _is_verb(word: list[Part]) -> bool:
-    """Before a subject MASAQ calls a verb a noun or a particle 23 times ("God knows", 2:187). Then it says no role of
-    it, and that its ending does not change; and no pronoun is joined to it."""
+    """Before a subject MASAQ calls some verbs a noun or a particle ("God knows", 2:187). Then it says no role of them,
+    and no pronoun is joined to them."""
     stem = _stem(word)
-    mistaken = not stem["Syntactic_Role"] and stem["Case_Mood"] == "INVARIABLE" and stem["Morph_Tag"] not in NO_NOUNS
-    return stem["Morph_Tag"] in VERBS or (mistaken and not any("PRON" in part["Morph_Tag"] for part in word))
+    mistaken = not stem["Syntactic_Role"] and not any("PRON" in part["Morph_Tag"] for part in word)
+    return stem["Morph_Tag"] in VERBS or mistaken
 
 
 def _is_subject(word: list[Part]) -> bool:
     stem = _stem(word)
     nominative = stem["Case_Mood"] == "NOMINATIVE"
-    if stem["Morph_Tag"].startswith((*NO_NOUNS, "PREP")) or stem["Case_Mood"] in ("ACCUSATIVE", "GENITIVE"):
+    if stem["Morph_Tag"].startswith((*NO_NOUNS, "PREP")) or stem["Case_Mood"] == "ACCUSATIVE":
         return False  # PREP: "whoever", which it takes for "from" (3:83)
     if stem["Morph_Tag"] in VERBS and not nominative:
         return False

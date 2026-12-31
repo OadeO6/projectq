@@ -90,6 +90,7 @@ def noun(role: str, case: str = "NOMINATIVE", tag: str = "NOUN_CONCRETE") -> lis
     [
         (VERB, SUBJECT, "1"),
         ([part(1, "IV", "IV", "NOMINATIVE")], SUBJECT, "1"),
+        ([part(1, "CV", "CV")], SUBJECT, "1"),
         ([part(1, "PV_PASS")], noun("PASS_SUBJ"), "1"),
         ([part(1, "IV_PASS", "IV_PASS", "NOMINATIVE")], noun("PASS_SUBJ"), "1"),
         ([part(1, "PV_PASS", "PV_PASS")], noun("PASS_SUBJ"), "1"),
@@ -128,6 +129,18 @@ def test_a_word_that_masaq_writes_otherwise_moves_no_mark() -> None:
         [part(3, "GERUND", "AGNT", "NOMINATIVE", text="نَصْرُ")],
     ]
     assert bound(spelling, {(1, 1): theirs}) == {"1:1": "0010"}
+
+
+def test_a_verb_that_masaq_writes_with_the_word_before_it_gets_no_mark() -> None:
+    """Else its first half would be taken for the verb, and the second for the subject."""
+    theirs = [[part(1, "PV", text="مادامت")], [part(2, "NOUN_CONCRETE", "AGNT", "NOMINATIVE", text="السماوات")]]
+    assert bound({"1:1": ["مَا", "دَامَتِ", "السَّمَاوَاتُ"]}, {(1, 1): theirs}) == {"1:1": "000"}
+
+
+def test_what_masaq_misses_is_set_by_hand() -> None:
+    words = [[part(n, "PREP", "PREP", text=chr(0x628 + n))] for n in range(1, 10)]
+    spelling = [word[0]["Word"] for word in words]
+    assert bound({"2:118": spelling}, {(2, 118): words}) == {"2:118": "000000001"}
 
 
 def test_the_kept_marks_fit_the_text(quran: Quran) -> None:
