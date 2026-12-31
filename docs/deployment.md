@@ -35,6 +35,8 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
   - **Every light worker gets the same folder,** and a new Source reaches all of them before the backend's `sources.json` enables it. One that is asked for a Source it has not says that this machine is in trouble, and the run is tried again, perhaps by another worker: three times.
   - **Other tables are another renderer:** `RENDERER` in `light.py` goes up with them. Nothing checks that. Two workers with different tables and one version would write different captions under one name; the name of the set stands in each worker's log at its start.
 
+**One kind of processor per engine role.** The engine's results depend slightly on the processor: the reading model, and our own sound measuring too. On one kind of AMD server, 1 of 688 recordings (`video-f8f8b9a9`) was heard over a slightly different stretch of sound, both times it ran there, and never on the other kinds (2026-12-31). So every server that runs the engine for one role has the same kind of processor, and a new kind is adopted only after the fast set gives the same results on it (`plans/later.md`).
+
 ## How parts are shipped
 
 - **Every part is a container image**, tagged with the git commit, which it also carries inside as `BUILD`: every trace, metric and log start says which build it is from. Each machine has one Compose file for its role. Deploying is: set the tag, pull, restart. No Kubernetes (R21).
