@@ -74,3 +74,30 @@ def test_its_symbols_stand_where_those_of_the_main_model_do(model: SecondModel) 
     assert (heard[:, SYMBOLS["|"]] == 0).all() and (heard[:, SYMBOLS["آ"]] == heard[:, SYMBOLS["ا"]]).all()
     unknown = [SYMBOLS["ز"], SYMBOLS["<s>"]]
     assert (heard[:, unknown] == -30).all()
+
+
+def test_a_long_sound_is_read_in_parts_that_end_where_it_is_quiet(
+    model: SecondModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    read: list[float] = []
+
+    def written(sound: Samples) -> str:
+        read.append(len(sound) / RATE)
+        return f"\u0671{len(read)}"
+
+    monkeypatch.setattr(model, "_written", written)
+    noise = np.random.default_rng(1).normal(0, 0.1, 60 * RATE).astype(np.float32)
+    for quiet in (18.0, 22.0, 45.0):  # a part has at least 20 s, so the first one is too early
+        noise[round((quiet - 0.1) * RATE) : round((quiet + 0.1) * RATE)] /= 100
+    assert model.read(noise) == "\u06271 \u06272 \u06273", "in the everyday spelling"
+    assert read == pytest.approx([22, 23, 15], abs=0.1)
+
+
+@pytest.mark.parametrize(("seconds", "read"), [(0.39, []), (0.41, [0.41]), (28, [28])])
+def test_what_is_too_short_is_not_read_and_28_seconds_are_read_at_once(
+    model: SecondModel, monkeypatch: pytest.MonkeyPatch, seconds: float, read: list[float]
+) -> None:
+    asked: list[float] = []
+    monkeypatch.setattr(model, "_written", lambda sound: str(asked.append(len(sound) / RATE)))  # type: ignore[func-returns-value]
+    model.read(np.zeros(round(seconds * RATE), np.float32))
+    assert asked == pytest.approx(read)

@@ -44,24 +44,36 @@ def placed(voice: Voice) -> list[Placed]:
 
 @pytest.fixture
 def trees(tmp_path: Path) -> Path:
-    """Two trees. The first asks whether the pause is above half a second, the second says 0.2 to everything."""
+    """Two trees. The first asks whether the pause is above half a second, the second whether the last measure is."""
+    return trees_that_ask(tmp_path, len(MEASURES) - 1)
+
+
+def trees_that_ask(folder: Path, last: int) -> Path:
     np.savez(
-        tmp_path / "trees.npz",
+        folder / "trees.npz",
         roots=np.array([0, 3], np.int32),
-        asks=np.array([MEASURES.index("dip"), -1, -1, -1], np.int32),
-        limits=np.array([0.5, 0, 0, 0]),
-        if_less=np.array([1, -1, -1, -1], np.int32),
-        if_more=np.array([2, -1, -1, -1], np.int32),
-        answers=np.array([0, 0.1, 1.0, 0.2]),
+        asks=np.array([MEASURES.index("dip"), -1, -1, last, -1, -1], np.int32),
+        limits=np.array([0.5, 0, 0, 0.5, 0, 0]),
+        if_less=np.array([1, -1, -1, 4, -1, -1], np.int32),
+        if_more=np.array([2, -1, -1, 5, -1, -1], np.int32),
+        answers=np.array([0, 0.1, 1.0, 0, 0.2, 0.6]),
     )
-    return tmp_path / "trees.npz"
+    return folder / "trees.npz"
 
 
 def test_the_trees_answer_together(trees: Path) -> None:
-    measures = np.zeros((4, len(MEASURES)))
-    measures[:, MEASURES.index("dip")] = [0.4, 0.5, 0.6, math.nan]
-    assert Trees(trees).likely(measures) == pytest.approx([0.15, 0.15, 0.6, 0.15])
+    measures = np.zeros((5, len(MEASURES)))
+    measures[:, MEASURES.index("dip")] = [0.4, 0.5, 0.6, math.nan, 0.6]
+    measures[4, -1] = 1
+    assert Trees(trees).likely(measures) == pytest.approx([0.15, 0.15, 0.6, 0.15, 0.8])
     assert len(Trees(trees).likely(measures[:0])) == 0
+
+
+@pytest.mark.parametrize("more", [-1, 1])
+def test_trees_that_learned_from_other_measures_are_refused(tmp_path: Path, more: int) -> None:
+    """They would answer all the same, and wrongly."""
+    with pytest.raises(ValueError, match="measures"):
+        Trees(trees_that_ask(tmp_path, len(MEASURES) - 1 + more))
 
 
 # What is measured between two words
@@ -162,6 +174,39 @@ def test_no_caption_is_too_long(tables: Tables) -> None:
     assert all(words[end - 1].end - words[end - n].start <= 12 for end, n in zip(ends, lengths, strict=True))
 
 
+@pytest.mark.parametrize(("held", "whole"), [(0.6, True), (1.3, False)])
+def test_a_caption_has_twelve_seconds(tables: Tables, held: float, whole: bool) -> None:
+    """Eight words with a long vowel after each, and nothing else that would end a caption."""
+    voice = Voice(tables)
+    for n in range(1, 9):
+        voice.verse(36, 12, n, n).hold(held)
+    seconds = voice.said[-1].end - voice.said[0].start
+    lengths = cut(voice, 0.001)
+    assert (lengths == [8]) is whole is (seconds <= 12)
+    ends = np.cumsum(lengths).tolist()
+    assert all(voice.said[end - 1].end - voice.said[end - n].start <= 12 for end, n in zip(ends, lengths, strict=True))
+
+
+def test_one_word_may_take_longer(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 12, 1, 3)
+    voice.said[1].end += 13
+    voice.said[2].start, voice.said[2].end = voice.said[1].end, voice.said[1].end + 0.5
+    assert 1 in cut(voice, 0.001)
+
+
+@pytest.mark.parametrize(
+    ("held", "likely", "found"),
+    [(2, 0.5, [2, 2]), (1.3, 0.5, [4]), (2, 0.49, [4]), (5, 0.001, [2, 2])],
+    ids=["a gap that the model takes for an end", "a shorter one", "the model does not", "a long one"],
+)
+def test_a_gap_ends_a_caption_if_the_model_says_so(
+    tables: Tables, held: float, likely: float, found: list[int]
+) -> None:
+    """The model alone would leave the four words together."""
+    voice = Voice(tables).verse(36, 12, 1, 2).hold(held).verse(36, 12, 3, 4)
+    assert cut(voice, [0.001, likely, 0.001]) == found
+
+
 def test_a_verb_is_not_torn_from_its_subject(tables: Tables) -> None:
     likely = [0.02] * 13
     likely[4] = likely[8] = 0.45
@@ -209,23 +254,51 @@ def test_no_caption_is_without_english(tables: Tables) -> None:
     assert not {4, 6} <= set(np.cumsum(cut(voice, likely, has_english=lambda number: number not in two)).tolist())
 
 
-def test_a_sharp_attack_after_a_dip_is_a_new_phrase(tables: Tables) -> None:
-    voice = Voice(tables).verse(36, 12, 1, 4).hold(0.8).verse(36, 12, 5, 8)
+def attacking(tables: Tables, dip: float = 8, rise: float = 40, gap: float = 0.8) -> tuple[Voice, Recording]:
+    """Between the fourth word and the fifth the level dips, but there is no pause, and the high notes of the fifth
+    begin suddenly. dip, rise: in decibels. gap: seconds."""
+    voice = Voice(tables).verse(36, 12, 1, 4).hold(gap - 0.1).verse(36, 12, 5, 8)
     word, after = voice.said[3:5]
     time = np.arange(len(voice.sound)) / RATE
     level = np.full(len(voice.symbols) * 2, -20.0, np.float32)
-    level[int(after.start * 100) - 12 : int(after.start * 100) - 4] = -28
+    level[int(after.start * 100) - 12 : int(after.start * 100) - 4] -= dip
     flow = Flow(Measured(level, np.zeros_like(level), np.zeros_like(level)))
     assert not flow.pauses
+    quiet = (time > word.end + 0.2) & (time < after.start)
+    high = np.where(quiet, 0.1 / 10 ** (rise / 20), 0.1) * np.sin(2 * np.pi * 3000 * time)
+    heard = Heard(tables, (high + voice.sound * 1e-6).astype(np.float32), voice.numbers, flow)
+    return voice, Recording(tables, heard, Answers(voice), voice.said, seed=1)
 
-    def begins(loud: float) -> bool:
-        high = np.where((time > word.end + 0.2) & (time < after.start), 0.001, loud) * np.sin(2 * np.pi * 3000 * time)
-        heard = Heard(tables, (high + voice.sound * 1e-4).astype(np.float32), voice.numbers, flow)
-        return attacks_again(word, after, Recording(tables, heard, Answers(voice), voice.said, seed=1))
 
-    assert begins(0.1) and not begins(0.002)
-    particle = replace(word, number=next(n for n in range(tables.quran.count) if len(tables.writing.letters(n)) == 2))
-    assert not attacks_again(particle, after, recording_of(voice))
+@pytest.mark.parametrize(
+    ("how", "found"),
+    [
+        ({}, [4, 4]),
+        ({"dip": 6}, [4, 4]),
+        ({"dip": 4}, [8]),
+        ({"rise": 17}, [4, 4]),
+        ({"rise": 11}, [8]),
+        ({"gap": 0.6}, [4, 4]),
+        ({"gap": 0.5}, [8]),
+    ],
+    ids=["clear", "a small dip", "none", "a small rise", "none in the high notes", "soon", "too soon"],
+)
+def test_a_sharp_attack_after_a_dip_is_a_new_phrase(tables: Tables, how: dict[str, float], found: list[int]) -> None:
+    voice, recording = attacking(tables, **how)
+    ends = np.full(len(voice.said) - 1, 0.001)
+    lengths = [len(places) for places in cuts(placed(voice), ends, recording, lambda _: False, lambda _: True)]
+    assert lengths == found
+
+
+def test_a_particle_does_not_end_a_phrase(tables: Tables) -> None:
+    voice, recording = attacking(tables)
+    word, after = voice.said[3:5]
+    of = tables.writing.letters
+    for letters, ends in ((4, True), (3, False)):
+        other = replace(word, number=next(n for n in range(tables.quran.count) if len(of(n)) == letters))
+        assert attacks_again(other, after, recording) is ends
+    formula = replace(word, number=tables.quran.formulas["basmala"][3])
+    assert not attacks_again(formula, after, recording)
 
 
 # When a word is on the screen
@@ -243,6 +316,24 @@ def test_letters_beside_a_word_that_are_its_own_give_it_time(tables: Tables) -> 
     assert late[n].end == word.end - 0.3, "the words that were given stay as they are"
     other = [replace(one, number=voice.said[n - 1].number) if one is late[n] else one for one in late]
     assert with_heard_edges(other, recording)[n].end == late[n].end, "they are the letters of another word"
+    one_letter = [*voice.said[:n], replace(word, end=word.end - 0.15), *voice.said[n + 1 :]]
+    assert with_heard_edges(one_letter, recording)[n].end == one_letter[n].end, "one letter may be anybody's"
+
+
+@pytest.mark.parametrize(("silent", "quieter", "own"), [(0.1, 50, True), (0.2, 50, False), (0.2, 20, True)])
+def test_letters_behind_a_silence_are_not_of_the_word_before_it(
+    tables: Tables, silent: float, quieter: float, own: bool
+) -> None:
+    voice = Voice(tables).verse(36, 12).hold(1)
+    word = max(voice.said[2:-2], key=lambda one: one.length)
+    n, end = voice.said.index(word), word.end - 0.3
+    level = np.full(len(voice.symbols) * 2, -20.0, np.float32)
+    level[round(end * 100) : round((end + silent) * 100)] -= quieter
+    flow = Flow(Measured(level, np.zeros_like(level), np.zeros_like(level)))
+    heard = Heard(tables, voice.sound, voice.numbers, flow)
+    recording = Recording(tables, heard, Answers(voice), voice.said, seed=1)
+    late = [*voice.said[:n], replace(word, end=end), *voice.said[n + 1 :]]
+    assert (with_heard_edges(late, recording)[n].end > end) is own
 
 
 def test_a_word_is_long_enough_to_be_seen() -> None:
@@ -288,14 +379,25 @@ def test_a_caption_begins_with_the_sound_of_its_word(tables: Tables) -> None:
     assert begins == pytest.approx(voice.said[4].start - 1, abs=0.05)
 
 
-def test_a_caption_does_not_stay_for_minutes(tables: Tables) -> None:
-    voice = Voice(tables).verse(36, 12).hold(40)
+TAILS: dict[str, tuple[Callable[[Voice], Voice], float]] = {
+    # What is heard after the last word, and how long after that word its caption goes.
+    "a voice for three seconds": (lambda v: v.sing(2.4).pause(2), 2.5 + 0.6),
+    "ten seconds at most": (lambda v: v.sing(40), 10),
+    "echo is no voice": (lambda v: v.hold(5).pause(2), 0.6),
+    "a voice, and then echo": (lambda v: v.sing(2).hold(3).pause(2), 2.1 + 0.6),
+    "a short echo": (lambda v: v.hold(2).pause(2), 2.1 + 0.6),
+    "somebody speaks": (lambda v: v.sing(1).talk("شكرا جزيلا").sing(3).pause(2), 1.1),
+    "less than five letters are nobody": (lambda v: v.sing(1).talk("شكر").sing(3).pause(2), 1.1 + 0.4 + 3 + 0.6),
+}
+
+
+@pytest.mark.parametrize("name", TAILS)
+def test_a_caption_does_not_stay_for_minutes(tables: Tables, name: str) -> None:
+    say, stays = TAILS[name]
+    voice = Voice(tables).verse(36, 12)
     last = voice.said[-1].end
-    assert times(voice, 14)[0][1] == pytest.approx(last + 0.6, abs=0.05), "it is no voice"
-    voice = Voice(tables).verse(36, 12).sing(40)
-    assert times(voice, 14)[0][1] == pytest.approx(last + 10)
-    voice = Voice(tables).verse(36, 12).sing(3.5).talk("شكرا جزيلا لكم").sing(20)
-    assert times(voice, 14)[0][1] < last + 4.5
+    say(voice)
+    assert times(voice, 14)[0][1] - last == pytest.approx(stays, abs=0.12)
 
 
 def test_a_louder_sound_does_not_hide_the_end(tables: Tables) -> None:
