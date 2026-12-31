@@ -165,6 +165,18 @@ def test_words_over_another_text_go(tables: Tables) -> None:
     assert at_the_times_of(found, voice.said, 0)
 
 
+def test_two_words_that_begin_in_one_pause_are_judged_in_the_order_in_which_they_are_shown(tables: Tables) -> None:
+    """The longer one goes on after the pause, so it is shown after the other. In its old place it would be the word
+    before, and 36:20:1 would go on from nothing."""
+    voice = Voice(tables).verse(36, 12).pause(1).talk(TALK)
+    breath = voice.now
+    voice.pause(1.2).talk(TALK).pause(1)
+    first, spoken = tables.quran.start[(36, 20)], breath + 1.2
+    long, short = Word(first + 1, breath + 0.1, spoken + 2), Word(first, breath + 0.2, breath + 0.4)
+    found = after(without_speech, voice, [*voice.said, long, short, Word(first + 2, spoken + 2.1, spoken + 2.6)])
+    assert at_the_times_of(found, voice.said, 0)
+
+
 @pytest.mark.parametrize(("clear", "goes"), [(0.95, True), (0.7, False)])
 def test_a_phrase_in_the_middle_of_speech_goes_if_the_recording_is_clear(
     tables: Tables, clear: float, goes: bool

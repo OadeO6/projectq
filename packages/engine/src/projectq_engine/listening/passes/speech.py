@@ -31,7 +31,7 @@ def without_speech(words: list[Word], recording: Recording) -> list[Word]:
     # Judged at the times that will be shown: no word goes on into a pause.
     shown = outside_pauses(words, recording.flow, recording.quran)
     of = dict(zip(shown, words, strict=True))
-    groups = _groups(shown, recording)
+    groups = _groups(in_time(shown), recording)  # two words that began in one pause may have changed places
     against = _against([_Written(group, groups, recording) for group in groups])
     gone = set[Word]()
     for group in (group for group, wrong in zip(groups, against, strict=True) if wrong):
