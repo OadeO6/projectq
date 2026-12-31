@@ -9,6 +9,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import pairwise
 
 import numpy as np
 from numpy.typing import NDArray
@@ -37,6 +38,13 @@ them. So what is 25 dB below the loudest of 30 s is silent too. (Four words once
 
 _STEADY, _SEMITONES, _HELD = 0.9, 1.0, 100
 """Of a held note: how steady the voice is, how far apart its pitches are at most (0.2 was measured), and frames."""
+
+
+BREATH = 0.2
+"""Seconds. The shortest pause after which a reciter may say again what was just said."""
+UNIT_PAUSE = 0.25
+"""Seconds. Units of sound are what lies between pauses of at least this length. What has none in it was said in one
+flow."""
 
 
 @dataclass(frozen=True)
@@ -117,7 +125,7 @@ class Flow:
         """The last one that has ended by then."""
         return next((p for p in reversed(self.pauses) if p.end <= time and p.length >= shortest), None)
 
-    def units(self, shortest_pause: float) -> list[Interval]:
+    def units(self, shortest_pause: float = UNIT_PAUSE) -> list[Interval]:
         """The sound between the pauses that are as long as this."""
         units, since = [], 0.0
         for pause in self.pauses:
@@ -136,7 +144,7 @@ class Flow:
         """Where there is sound, and where a word is less than 0.3 s away."""
         count = len(self.level)
         sound, near = np.zeros(count, bool), np.zeros(count, bool)
-        for start, end in self.units(0.25):
+        for start, end in self.units():
             if end - start >= 0.3:
                 sound[int(start / STEP) : int(end / STEP) + 1] = True
         sound &= self.level >= -50.0  # digital silence and a dead line are no sound; what noise is, no level can tell
@@ -219,7 +227,7 @@ def _rolling(level: Levels, width: int, percentile: int) -> Levels:
 def _runs(frames: Frames) -> list[tuple[int, int, bool]]:
     """From, to and the value, of stretches with one value."""
     edges: Sequence[int] = [0, *(np.flatnonzero(frames[1:] != frames[:-1]) + 1).tolist(), len(frames)]
-    return [(a, b, bool(frames[a])) for a, b in zip(edges, edges[1:], strict=False) if b > a]
+    return [(a, b, bool(frames[a])) for a, b in pairwise(edges) if b > a]
 
 
 def _without_blips(silent: Frames) -> Frames:

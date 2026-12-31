@@ -22,7 +22,7 @@ from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.passes.hearing import Hearing, ThirdHearing
 from projectq_engine.listening.passes.readings import Readings
 from projectq_engine.listening.passes.runs import Runs
-from projectq_engine.listening.sound.flow import Interval, left_over
+from projectq_engine.listening.sound.flow import BREATH, Interval, left_over
 from projectq_engine.listening.sound.held import HeldSound
 from projectq_engine.listening.sound.likeness import Likeness
 from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Timed, Word, in_time
@@ -32,10 +32,6 @@ from projectq_engine.quran import Verse, skeleton
 _AROUND = 0.12
 """Seconds on both sides of a word that are its own."""
 _MOST_FILLED = 4
-UNIT_PAUSE = 0.25
-"""Seconds. Units of sound are what lies between pauses of at least this length."""
-BREATH = 0.2
-"""Seconds. The shortest pause after which a reciter may say again what was just said."""
 _SOON = 8.0
 """Seconds. No reason is known for the number."""
 WRITTEN = {READ, UNITS}
@@ -200,7 +196,7 @@ class Recording:
 
     def unit_of(self, start: float, end: float, within: float = 0.05) -> Interval | None:
         """The unit of sound in which these seconds are. within: how far they may reach out of it."""
-        units = self.flow.units(UNIT_PAUSE)
+        units = self.flow.units()
         return next(((a, b) for a, b in units if a - within <= start and end <= b + within), None)
 
     def letters_as_in_text(self, numbers: Iterable[int]) -> Symbols:
@@ -216,7 +212,7 @@ class Recording:
     def without_word(self, words: Iterable[Word], before: float, after: float, shortest: float) -> list[Interval]:
         """The stretches of sound without a word, in time. before, after: what belongs to a word around its times."""
         taken = [(word.start - before, word.end + after) for word in words]
-        return left_over(self.flow.units(UNIT_PAUSE), taken, (0.0, math.inf), shortest)
+        return left_over(self.flow.units(), taken, (0.0, math.inf), shortest)
 
     def filled(self, words: Iterable[Word], shortest: float, find: "Find") -> list[Word]:
         """The words, and those that are found in stretches without one. After each find it begins again, because what
@@ -235,7 +231,7 @@ class Recording:
 
     def is_silent(self, start: float, end: float) -> bool:
         """Is there hardly any sound, in a pause that is longer than a breath? No word is there then."""
-        units = self.flow.units(UNIT_PAUSE)
+        units = self.flow.units()
         if self.sound_in(start, end) / max(end - start, 1e-6) >= _SOUNDING:
             return False
         middle = 0.5 * (start + end)
@@ -245,12 +241,12 @@ class Recording:
 
     def sound_in(self, start: float, end: float) -> float:
         """Seconds."""
-        return sum(max(0.0, min(b, end) - max(a, start)) for a, b in self.flow.units(UNIT_PAUSE))
+        return sum(max(0.0, min(b, end) - max(a, start)) for a, b in self.flow.units())
 
     def free(self, taken: Iterable[Interval], start: float, end: float, shortest: float = 0.2) -> list[Interval]:
         """The sound between these seconds beside what is taken."""
         taken = [(since - _BESIDE, until + _BESIDE) for since, until in taken]
-        return left_over(self.flow.units(UNIT_PAUSE), taken, (start, end), shortest)
+        return left_over(self.flow.units(), taken, (start, end), shortest)
 
     def pace(self, words: Iterable[Word], time: float) -> float | None:
         """Letters in a second around this time. None when there are too few words to say it."""

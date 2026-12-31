@@ -2,7 +2,6 @@
 what it says, that a rule which goes wrong is reported, and that the made-up words give every rule something to do."""
 
 import json
-import unicodedata
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -25,7 +24,7 @@ from tests.parity import side_by_side
 from tests.parity.frozen import Round, StoodIn, Theirs
 from tests.parity.kept import NotKept
 from tests.parity.made_up import MadeUp
-from tests.parity.quran import TEXT
+from tests.parity.quran import TEXT, letters
 from tests.parity.side_by_side import LEFT, Beside, Tally, words
 
 ALL = {
@@ -45,16 +44,12 @@ def models(tmp_path_factory: pytest.TempPathFactory) -> Path:
     (folder / "main").mkdir()
     (folder / "quran.txt").symlink_to(TEXT)
     quran = Quran(TEXT)
-    spelling = {f"{s}:{a}": [_letters(quran.words[n]) for n in quran.numbers((s, a))] for s, a in quran.verses}
+    spelling = {f"{s}:{a}": [letters(quran.words[n]) for n in quran.numbers((s, a))] for s, a in quran.verses}
     signs = sorted({c for spelled in spelling.values() for word in spelled for c in word})
     symbols = {sign: number for number, sign in enumerate(["<pad>", "<s>", "</s>", "<unk>", "|", *signs])}
     (folder / "main/vocab.json").write_text(json.dumps(symbols), encoding="utf-8")
     (folder / "spelling.json").write_text(json.dumps(spelling), encoding="utf-8")
     return folder
-
-
-def _letters(word: str) -> str:
-    return "".join(c for c in word.replace("ٱ", "ا") if unicodedata.category(c) == "Lo" and "ء" <= c <= "ي")
 
 
 @pytest.fixture

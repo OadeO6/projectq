@@ -9,10 +9,10 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from projectq_engine.listening.likelihood.spots import Spot
+from projectq_engine.listening.likelihood.spots import FEWER, Spot
 from projectq_engine.listening.passes.recording import Recording, first_after, last_before
 from projectq_engine.listening.passes.runs import FASTEST, SLOWEST, Bar, Match, by_letters, inside_or_a_letter
-from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.sound.flow import Interval, seconds_of
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import LAST_LETTER, READ, Timed, Word, in_time, times
 from projectq_engine.listening.writing import ROW, Symbols, rows
@@ -36,8 +36,6 @@ _MOST_WORDS = 14
 _ONCE_MORE, _NOT_LATER = 4, 10
 """Words back from the last one. The text may begin with up to 4 that were found already; and a reciter goes back up to
 10 when he repeats."""
-_OTHERS = 24
-"""Stretches that a match is held against (`Spots`)."""
 _HEARD, _LIKELY, _HEARD_WELL = 1.0, -5.0, 3.0
 """How much words must stand out for their times to be taken from the main model, how likely they must be, and how much
 they must stand out if they are not, because they are sung."""
@@ -173,14 +171,14 @@ def _heard(new: list[int], before: Word | None, stretch: Interval, recording: Re
     begin there: earlier beginnings are tried, and taken only if the words stand out much more so."""
     start, end = stretch
     numbers, letters = recording.beside_formulas, recording.writing.letters_of(new)
-    here = best = recording.spots.between(numbers, start - 0.1, end + 0.1, letters, _OTHERS, least=1)
+    here = best = recording.spots.between(numbers, start - 0.1, end + 0.1, letters, FEWER, least=1)
     if not here.rows or not before or start - before.end <= 0.12:
         return here
     since = start - 0.2
     earliest = max(before.end - 0.05, start - 0.1 - _HELD - 0.2)
     first_row = best_first_row = rows(start - 0.1, end)[0]
     while since >= earliest - 1e-9:
-        spot = recording.spots.between(numbers, since, end + 0.1, letters, _OTHERS, least=1)
+        spot = recording.spots.between(numbers, since, end + 0.1, letters, FEWER, least=1)
         if spot.stands_out > best.stands_out + 1e-9:
             best, best_first_row = spot, rows(since, end)[0]
         since -= 0.1
@@ -220,7 +218,7 @@ def _with_word_before(
         return []
     longer = [missing, *new]
     letters = writing.letters_of(longer)
-    spot = recording.spots.between(recording.beside_formulas, start - 0.1, stretch[1] + 0.1, letters, _OTHERS)
+    spot = recording.spots.between(recording.beside_formulas, start - 0.1, stretch[1] + 0.1, letters, FEWER)
     if not spot.rows:
         return []
     room = spot.rows[count] * ROW - start
@@ -239,7 +237,7 @@ def _spread(words: Sequence[int], stretch: Interval, recording: Recording) -> li
     start, end = stretch
     letters = len(recording.writing.letters_of(words))
     parts = recording.flow.units_within(start, end, 0.12, longer_than=0.05)
-    sound = sum(b - a for a, b in parts) or max(0.3, end - start)
+    sound = seconds_of(parts) or max(0.3, end - start)
     speed = max(3.0, min(10.0, letters / sound))
     return by_letters(words, start + 0.1, min(sound, letters / speed), recording.writing)
 

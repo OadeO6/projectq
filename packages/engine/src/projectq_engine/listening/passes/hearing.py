@@ -10,7 +10,7 @@ import numpy as np
 from projectq_engine.listening.decoding.again import FOLLOWED
 from projectq_engine.listening.likelihood.spots import NOWHERE, Spots, spotted
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.models.together import Asked
+from projectq_engine.listening.models.together import BESIDE, Asked
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import Timed, times_held
 from projectq_engine.listening.writing import ROW, Writing, read, rows, silence
@@ -69,8 +69,6 @@ class Hearing:
 _MOST_ASKED, _USUAL_LENGTH = 240.0, 600.0
 """Seconds that the third model is asked about in a recording of this length, and as many more in a longer one. A
 recording that needs more is too far gone."""
-_BESIDE = 2.0
-"""Seconds that it hears on both sides of what it is asked about."""
 
 
 class ThirdHearing:
@@ -92,6 +90,6 @@ class ThirdHearing:
             return None
         if self._seconds + (end - start) > _MOST_ASKED * max(1.0, len(self._numbers) * ROW / _USUAL_LENGTH):
             return None
-        self._seconds += end - start + _BESIDE
+        self._seconds = self._seconds + (end - start) + 2 * BESIDE
         numbers, since = self._asked.third(start, end)
         return Hearing(numbers, self._spots, self._writing, since) if len(numbers) else None

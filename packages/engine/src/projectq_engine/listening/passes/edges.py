@@ -5,10 +5,11 @@ word of a passage, and before its first one, a few words more are looked for (`_
 """
 
 from collections.abc import Sequence
+from itertools import pairwise
 
-from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, Recording
 from projectq_engine.listening.passes.runs import Bar, Match, inside
-from projectq_engine.listening.sound.flow import Interval, seconds_of, time_after
+from projectq_engine.listening.sound.flow import UNIT_PAUSE, Interval, seconds_of, time_after
 from projectq_engine.listening.words import EDGES, READ, Passage, Word, as_passages, as_words, in_time
 
 _MOST_MISSING, _FURTHEST = 6, 8.0
@@ -33,7 +34,7 @@ def with_edges_complete(words: list[Word], recording: Recording) -> list[Word]:
     passages = as_passages(words, quran)
     found = list(words)
     joined_to_next = set()
-    for n, (passage, following) in enumerate(zip(passages, passages[1:], strict=False)):
+    for n, (passage, following) in enumerate(pairwise(passages)):
         between = _between(passage.words[-1], following.words[0], recording)
         if between:
             found += between
@@ -68,9 +69,9 @@ def _between(last: Word, first: Word, recording: Recording) -> list[Word]:
         return []
     missing = range(last.number + 1, first.number)
     sound = flow.units_within(start, end, 0.12)
-    if sum(b - a for a, b in sound) < _SOUND * count:
+    if seconds_of(sound) < _SOUND * count:
         return []
-    begun = (0, 2, 3) if len(recording.writing.letters(missing[0])) >= 5 else (0,)
+    begun = recording.runs.begun(missing[0])
     runs = [(missing, letters) for letters in begun]
     match = recording.runs.best(recording.beside_formulas, start, end, runs, _BAR)
     if match:

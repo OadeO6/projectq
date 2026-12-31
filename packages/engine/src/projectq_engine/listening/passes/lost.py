@@ -15,8 +15,8 @@ from projectq_engine.listening.likelihood.fit import gained
 from projectq_engine.listening.likelihood.leaping import NO_LEAP, held
 from projectq_engine.listening.likelihood.spots import spotted
 from projectq_engine.listening.passes import judged
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
-from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.sound.flow import UNIT_PAUSE, Interval, seconds_of
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import LAST_LETTER, LOST, Timed, Word, in_time, runs_of, times
 from projectq_engine.listening.writing import ROW, rows
@@ -193,7 +193,7 @@ class _Tried:
         """unit: the one in which the edge of the chain is."""
         placed = [timed for timed in self.timed if timed[0] in self.new]
         start, end = placed[0][1], placed[-1][2]
-        sounding = sum(b - a for a, b in self.recording.flow.units_within(start, end, UNIT_PAUSE))
+        sounding = seconds_of(self.recording.flow.units_within(start, end, UNIT_PAUSE))
         if (
             self.chain_stands_out < _SURE
             or self._is_there(edge, unit, others)

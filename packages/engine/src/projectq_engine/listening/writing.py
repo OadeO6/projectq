@@ -4,6 +4,7 @@ import json
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -123,7 +124,7 @@ def read(numbers: Numbers, writing: Writing) -> list[Written]:
     begins = [0, *(np.flatnonzero(best[1:] != best[:-1]) + 1).tolist(), len(best)]
     words: list[Written] = []
     signs: list[tuple[str, int, int]] = []
-    for first, end in zip(begins, begins[1:], strict=False):
+    for first, end in pairwise(begins):
         symbol = int(best[first])
         if symbol == writing.gap:
             words += [Written(tuple(signs))] if signs else []

@@ -10,6 +10,8 @@ SURE = 4.0
 with the second model, and 8 of 4,716 wrong ones of the same length (16 real recordings)."""
 ENOUGH_LETTERS = 8
 """Fewer letters are too often there by chance."""
+ENOUGH_WORDS = 4
+"""Words in a row that are believed without a look at how well they fit."""
 LESS_SURE = 1.0
 """What the second model says counts so much less, or it would find more of what is not there."""
 

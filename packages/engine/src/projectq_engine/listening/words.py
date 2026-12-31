@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from projectq_engine.listening.writing import ROW
 from projectq_engine.quran import Quran
@@ -115,7 +116,7 @@ def one_after_the_other(words: Iterable[Word]) -> list[list[Word]]:
 
 
 def follow_each_other(words: Sequence[Word]) -> bool:
-    return all(b.number == a.number + 1 for a, b in zip(words, words[1:], strict=False))
+    return all(b.number == a.number + 1 for a, b in pairwise(words))
 
 
 def without(passages: Iterable[Passage], dropped: set[Word]) -> list[Passage]:

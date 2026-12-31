@@ -8,7 +8,7 @@ import numpy as np
 from projectq_engine.listening.decoding.search import Stretch
 from projectq_engine.listening.likelihood.aligned import aligned
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.sound.flow import Flow
+from projectq_engine.listening.sound.flow import BREATH, Flow
 from projectq_engine.listening.words import CONTINUES, Passage, Word
 from projectq_engine.listening.writing import ROW, Writing
 from projectq_engine.quran import Quran
@@ -21,9 +21,8 @@ _NEAR_WORDS, _NEAR_SECONDS = 8, 4.0
 _MOST_MISSING = 5
 """Words that are put in between two words of a verse, when there are at most 0.9 s for each: they were nearly surely
 recited."""
-_AGAIN_WORDS, _AGAIN_SECONDS, _BREATH = 2, 1.0, 0.2
-"""Going back by so little, so soon and without a pause of 0.2 s is the search's own unrest. After a pause it is a
-reciter who repeats."""
+_AGAIN_WORDS, _AGAIN_SECONDS = 2, 1.0
+"""Going back by so little, so soon and without a breath is the search's own unrest."""
 
 _MOST_ADDED, _ADDED_WITHIN, _HEARD = 6, 2.0, 0.35
 """Words that are added at an edge, one after the other, the seconds in which each is looked for, and how likely its
@@ -53,7 +52,7 @@ def passages(stretches: Sequence[Stretch], flow: Flow, quran: Quran) -> list[Pas
                     before += words
                     continue
                 again = -_AGAIN_WORDS <= further <= 0 and gap <= _AGAIN_SECONDS
-                if again and not flow.pauses_in(last.start, first.start, _BREATH):
+                if again and not flow.pauses_in(last.start, first.start, BREATH):
                     before += [word for word in words if word.number > last.number]
                     continue
         joined.append(words)

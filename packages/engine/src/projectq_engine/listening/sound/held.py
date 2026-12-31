@@ -13,9 +13,10 @@ from projectq_engine.listening.sound.flow import Flow, Interval
 from projectq_engine.listening.sound.measured import STEP
 from projectq_engine.listening.writing import ROW
 
-_STEADY, _QUIETER = 0.8, 15.0
-"""How steady a held sound is at least, and by how many decibels it may be quieter than the words before it: a slow fade
-is, the echo of a hall is not. No reason is known for the numbers in this file, unless one is given."""
+_STEADY = 0.8
+"""How steady a held sound is at least. No reason is known for the numbers in this file, unless one is given."""
+QUIETER = 15.0
+"""Decibels by which the held end of a word may be quieter than the word: a slow fade is, the echo of a hall is not."""
 _BRIDGED, _DIP, _GLITCH = 0.6, 0.12, 8
 """Seconds of a break after which the sound may go on (the stop of a hamza, a breath), and of one that is a new attack.
 And frames that are no break."""
@@ -51,9 +52,9 @@ class HeldSound:
         if last <= first + 3:
             return now
         loud = float(np.percentile(self._level[first:last], 75))
-        held = (self._steadiness >= _STEADY) & (self._level >= loud - _QUIETER)
+        held = (self._steadiness >= _STEADY) & (self._level >= loud - QUIETER)
         over: float | None = None
-        for since, until in self._flow.units(0.25):
+        for since, until in self._flow.units():
             if until < end - 0.05:
                 continue
             has_next = after is not None and since - 0.05 <= after <= until + 0.05
@@ -91,7 +92,7 @@ class HeldSound:
 
     def since(self, start: float, earliest: float) -> float:
         """When the sound of a word begins whose first letter is heard then. earliest: when the last one is over."""
-        unit = next((u for u in self._flow.units(0.25) if u[0] - 0.05 <= start <= u[1] + 0.05), None)
+        unit = next((u for u in self._flow.units() if u[0] - 0.05 <= start <= u[1] + 0.05), None)
         if unit is None:
             return start
         begins = max(unit[0], earliest)
@@ -101,7 +102,7 @@ class HeldSound:
         word = self._level[last : int(min(unit[1], start + 1.5) * 100)]
         if len(word) < 10:
             return start
-        if float(np.mean(self._level[first:last] >= float(np.percentile(word, 75)) - _QUIETER)) < _LOUD:
+        if float(np.mean(self._level[first:last] >= float(np.percentile(word, 75)) - QUIETER)) < _LOUD:
             return start
         letters = self.letters_in(int(begins / ROW), int(start / ROW) + 1)
         return start if len(letters) / max(start - begins, 0.2) > _LETTERS else begins

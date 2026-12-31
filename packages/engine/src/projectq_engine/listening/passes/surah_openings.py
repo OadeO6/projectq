@@ -11,7 +11,6 @@ from dataclasses import dataclass
 
 from projectq_engine.listening.decoding.times import outside_pauses
 from projectq_engine.listening.likelihood.evidence import LESS_SURE
-from projectq_engine.listening.passes.openings import is_letters
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import Interval, of_these, seconds_of, together
 from projectq_engine.listening.words import OPENING, Timed, Word, in_time
@@ -78,7 +77,7 @@ def _before(
     if last and quran.same_surah(last.number, word.number) and last.end <= word.start:
         return None
     missing = range(quran.start[(surah, 1)], word.number)
-    basmala = _basmala(word, last, shown, recording) if all(is_letters(n, quran) for n in missing) else None
+    basmala = _basmala(word, last, shown, recording) if all(quran.is_letters(n) for n in missing) else None
     bar = _LETTERS if basmala else _VERSE if whole_verse else _WORDS
 
     taken = [(w.start, w.end) for w in shown]

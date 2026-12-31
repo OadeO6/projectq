@@ -8,7 +8,7 @@ has only words that English gives to their neighbours.
 
 import math
 from collections.abc import Callable, Sequence
-from itertools import groupby
+from itertools import groupby, pairwise
 
 import numpy as np
 from numpy.typing import NDArray
@@ -123,7 +123,7 @@ def _without_lone_words(always: set[int], unless_alone: dict[int, float], count:
     left = dict(unless_alone)
     while True:
         ends = [-1, *sorted(always | left.keys()), count - 1]
-        for before, end in zip(ends, ends[1:], strict=False):
+        for before, end in pairwise(ends):
             around = [n for n in (before, end) if n in left]
             if end - before == 1 and around:
                 del left[min(around, key=lambda n: left[n])]
@@ -181,4 +181,4 @@ def _lacks_english(words: Sequence[Placed], recording: Recording, has_english: C
 
 
 def _pairs(words: Sequence[Placed]) -> list[tuple[Word, Word]]:
-    return [(one.word, after.word) for one, after in zip(words, words[1:], strict=False)]
+    return [(one.word, after.word) for one, after in pairwise(words)]

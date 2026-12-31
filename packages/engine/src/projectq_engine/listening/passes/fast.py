@@ -6,10 +6,12 @@ not write goes, if it writes another one of the group, so that the text is of th
 """
 
 from collections.abc import Sequence
+from itertools import pairwise
 
 from projectq_engine.listening.decoding.plausible import fast_places
 from projectq_engine.listening.likelihood.fit import gained
-from projectq_engine.listening.passes.recording import TOO_FAST, UNIT_PAUSE, WRITTEN, Recording
+from projectq_engine.listening.passes.recording import TOO_FAST, WRITTEN, Recording
+from projectq_engine.listening.sound.flow import UNIT_PAUSE
 from projectq_engine.listening.texts import shares
 from projectq_engine.listening.words import Word, in_time
 from projectq_engine.listening.writing import rows
@@ -162,5 +164,5 @@ def _leaves_a_skip(
         recording.quran.same_surah(one.number, other.number)
         and 1 < other.number - one.number <= _SILENT_SKIP
         and other.start - one.end < _IN_ONE_FLOW
-        for one, other in zip(beside, beside[1:], strict=False)
+        for one, other in pairwise(beside)
     )

@@ -9,7 +9,6 @@ from collections.abc import Sequence
 import numpy as np
 
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.passes.openings import is_letters
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import Word
 
@@ -36,7 +35,7 @@ class Doubts:
         if quran.is_formula(numbers[0]):
             return []
         start, end, letters = words[0].start, words[-1].end, writing.letters_of(numbers)
-        said_by_name = any(is_letters(number, quran) for number in numbers)
+        said_by_name = any(quran.is_letters(number) for number in numbers)
         fits = self._recording.spots.between(self._numbers, start - _AROUND, end + _AROUND, letters).stands_out
         found = []
         if not said_by_name and round(fits, 2) < _WEAK:
@@ -49,8 +48,8 @@ class Doubts:
 
     def _stand_elsewhere(self, numbers: Sequence[int]) -> bool:
         """Letter for letter."""
-        same = self._recording.writing.same_letters
+        same, last = self._recording.writing.same_letters, self._recording.quran.count - len(numbers)
         return any(
-            first != numbers[0] and all(same(first + n, number) for n, number in enumerate(numbers))
-            for first in range(self._recording.quran.count - len(numbers) + 1)
+            first != numbers[0] and first <= last and all(same(first + n, number) for n, number in enumerate(numbers))
+            for first in self._recording.texts.written_as(numbers[0])
         )

@@ -1,6 +1,5 @@
 """Rules for words that cannot stand where they are, or not as what they are, whatever put them there."""
 
-import unicodedata
 from collections.abc import Sequence
 from dataclasses import replace
 
@@ -8,7 +7,7 @@ from projectq_engine.listening.passes.foreign import PROVEN
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import GAPS, IN_FORMULA, LEAPS, LETTERS, OPENING, SEARCH, Passage, Word, in_time
 from projectq_engine.listening.writing import ROW, read
-from projectq_engine.quran import Verse
+from projectq_engine.quran import NO_BASMALA, Verse, without_marks
 
 _IN_27 = (27, 30)
 _WITH_FORMULA: dict[Verse, tuple[str, int, int]] = {_IN_27: ("basmala", 0, 5), (16, 98): ("istiadha", 1, 5)}
@@ -94,7 +93,6 @@ def without_words_in_words(words: list[Word], recording: Recording) -> list[Word
     return [word for word in words if word not in gone]
 
 
-_NO_BASMALA = 9
 _IN_BASMALA = "بسم"
 
 
@@ -106,7 +104,7 @@ def without_unannounced_surahs(words: list[Word], recording: Recording) -> list[
     gone = set[Word]()
     for n, word in enumerate(words):
         surah, ayah, place = quran.places[word.number]
-        if word.by == SEARCH or word in gone or surah <= 1 or surah == _NO_BASMALA or (ayah, place) != (1, 1):
+        if word.by == SEARCH or word in gone or surah <= 1 or surah == NO_BASMALA or (ayah, place) != (1, 1):
             continue
         last = next((w for w in reversed(words[:n]) if w not in gone and quran.places[w.number].surah >= 0), None)
         if last is None or last.number != word.number - 1 or _is_announced(last, word, recording):
@@ -118,7 +116,7 @@ def without_unannounced_surahs(words: list[Word], recording: Recording) -> list[
 def _is_announced(last: Word, word: Word, recording: Recording) -> bool:
     stretch = recording.numbers[max(0, int(last.start / ROW)) : int((word.start + 0.3) / ROW)]
     text = "".join(word.text for word in read(stretch, recording.writing)) if len(stretch) else ""
-    return _IN_BASMALA in "".join(sign for sign in text if unicodedata.category(sign).startswith("L"))
+    return _IN_BASMALA in without_marks(text)
 
 
 def _added_from(first: int, words: Sequence[Word], recording: Recording) -> set[Word]:

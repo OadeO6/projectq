@@ -5,13 +5,12 @@ to three words of the Quran are missing between them, these were said, unless th
 model clearly hears something else.
 """
 
-from projectq_engine.listening.passes.recording import BREATH, Recording
-from projectq_engine.listening.passes.runs import by_letters
+from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.passes.runs import LEAST_TIME, by_letters
+from projectq_engine.listening.sound.flow import BREATH
 from projectq_engine.listening.words import SEARCH, UNITS, Word, in_time
 
 _MOST = 3
-_LEAST_TIME = 0.12
-"""Seconds for a word."""
 _NOT_AGAINST = -2.0
 """How much the letters of the words must stand out: what is far below others is not what is heard."""
 
@@ -52,7 +51,7 @@ def _between(word: Word, following: Word, recording: Recording) -> list[Word]:
     counts = [len(recording.writing.letters(number)) for number in numbers]
     # Of the time itself, and not from beginning to end of a word: at just 0.12 s the last digit decides, and it is
     # another one after the time was added to the beginning.
-    if (end - start) * min(counts) / sum(counts) < _LEAST_TIME:
+    if (end - start) * min(counts) / sum(counts) < LEAST_TIME:
         return []
     timed = by_letters(numbers, start, end - start, recording.writing)
     slots = timed[-len(missing) :]

@@ -39,13 +39,18 @@ class ReadingModel:
 
     def read(self, sound: Samples, ways: int) -> str:
         """ways: how many readings are followed at once, of which the most likely one is given."""
+        return " ".join(part.text for part in self._written(sound, ways))
+
+    def _written(self, sound: Samples, ways: int) -> list[Any]:
+        """Its texts, with the window and the tokens of each."""
+        # A window is not told what was written of the one before it, as in engine1-fork.
         parts, _ = self._model.transcribe(sound, language="ar", beam_size=ways, condition_on_previous_text=False)
-        return " ".join(part.text for part in parts)
+        return list(parts)
 
     def read_whole(self, sound: Samples, ways: int, cut: int = 0) -> tuple[str, str]:
         """What it writes, and then the same without a part that is missing because it stopped: for whoever takes it as
         a sign that a word is not in the text. Such parts are read again in pieces. cut: how often this was done."""
-        parts = list(self._model.transcribe(sound, language="ar", beam_size=ways, condition_on_previous_text=False)[0])
+        parts = self._written(sound, ways)
         plain = " ".join(part.text for part in parts)
         tokens = Counter[int]()
         for part in parts:

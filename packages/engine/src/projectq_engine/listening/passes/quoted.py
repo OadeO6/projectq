@@ -13,8 +13,9 @@ from functools import cached_property
 
 from projectq_engine.listening.decoding.retrieval import consonants_of
 from projectq_engine.listening.likelihood.fit import gained
+from projectq_engine.listening.likelihood.spots import FEWER
 from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.retrieved import retrieved
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import QUOTED, Timed, Word, in_time
@@ -36,7 +37,7 @@ _LONGER, _LONGER_BY = 3, 0.2
 """Consonants that a text may have more or fewer than the verse, or this part of the verse's."""
 
 _NEAR, _NEAR_THE_FATIHA = 30.0, 10.0
-_STANDS_OUT, _OTHERS = 6.0, 24
+_STANDS_OUT = 6.0
 _THERE = -3.0
 """What a word that is in the sound costs at most for each letter (`gained`)."""
 _EDGE = 0.3
@@ -107,7 +108,7 @@ class _Written:
 
 
 def _written(words: Sequence[Word], recording: Recording) -> list[_Written]:
-    units = recording.flow.units(UNIT_PAUSE)
+    units = recording.flow.units()
     verses = _Verses(recording.quran)
     found = []
     for first in range(len(units)):
@@ -246,7 +247,7 @@ def _heard(
     letters_of = recording.writing.letters_of
     stretch: Numbers = recording.beside_formulas[max(0, int(room[0] / ROW)) : int(room[1] / ROW)]
     letters, words = letters_of(verse), list(verse)
-    if recording.spots.find(stretch, letters, _OTHERS).stands_out < _STANDS_OUT:
+    if recording.spots.find(stretch, letters, FEWER).stands_out < _STANDS_OUT:
         return []
     if len(words) > 1 and any(
         gained(stretch, letters_of(words[:n] + words[n + 1 :]), letters) < _THERE for n in range(len(words))

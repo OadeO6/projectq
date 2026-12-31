@@ -3,7 +3,7 @@ verse."""
 
 from collections.abc import Collection, Sequence
 
-from projectq_engine.listening.sound.flow import Flow
+from projectq_engine.listening.sound.flow import UNIT_PAUSE, Flow
 from projectq_engine.listening.words import Word
 from projectq_engine.listening.writing import Writing
 from projectq_engine.quran import Quran
@@ -53,7 +53,7 @@ def out_of_place(
     if not earlier:
         return False
     before = max(earlier, key=lambda word: word.end)
-    if start - before.end >= 1.0 or flow.pauses_in(before.end, start, 0.25):
+    if start - before.end >= 1.0 or flow.pauses_in(before.end, start, UNIT_PAUSE):
         return False
     (surah, ayah), (surah_before, ayah_before) = quran.verse(found[0].number), quran.verse(before.number)
     return surah == surah_before and ayah >= ayah_before + 2

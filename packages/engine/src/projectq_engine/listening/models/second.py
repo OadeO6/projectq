@@ -12,7 +12,7 @@ import torch
 from numpy.typing import NDArray
 
 from projectq_engine.listening.models import ALMOST_NEVER, THREADS, Numbers
-from projectq_engine.listening.models.windows import ROW, join, windows
+from projectq_engine.listening.models.windows import in_rows_of_main, joined, windows
 from projectq_engine.listening.sound import RATE, Samples
 from projectq_engine.listening.sound.quiet import quiet_place
 from projectq_engine.listening.spelling import everyday
@@ -43,11 +43,11 @@ class SecondModel:
     def hear(self, sound: Samples, rows: int) -> Numbers:
         """As the main model does: the logarithm of how likely each of the main model's symbols is, for each 20 ms.
         A symbol that this model does not know is never there. rows: how many the main model has."""
-        found = np.repeat(self._windows(sound), 2, axis=0)
+        found = in_rows_of_main(self._windows(sound))
         found = np.concatenate([found[_LATE:], np.repeat(found[-1:], _LATE, axis=0)])
         if len(found) < rows:
             found = np.concatenate([found, np.repeat(found[-1:], rows - len(found), axis=0)])
-        return found[:rows].astype(np.float16).astype(np.float32)  # what engine1-fork kept, and so used, was rounded
+        return found[:rows]
 
     def read(self, sound: Samples) -> str:
         """The words that it writes by itself, in the everyday spelling. Of any length, but it writes none for less than
@@ -67,14 +67,11 @@ class SecondModel:
         return " ".join("".join(signs).split())
 
     def _windows(self, sound: Samples) -> Numbers:
-        parts = windows(sound)
         with ThreadPoolExecutor(2 * THREADS) as several:
-            heard = list(several.map(self._hear, [part for _, part in parts]))
-        count = int(np.ceil(len(sound) / RATE / ROW))
-        numbers = np.full((count, heard[0].shape[1]), ALMOST_NEVER, np.float32)
-        numbers[:, -1] = 0.0  # "nothing" is its last symbol
-        join([start for start, _ in parts], heard, numbers)
-        return _with_columns(numbers, self._columns)
+            heard = list(several.map(self._hear, [part for _, part in windows(sound)]))
+        nothing = np.full(heard[0].shape[1], ALMOST_NEVER, np.float32)
+        nothing[-1] = 0.0  # its last symbol
+        return _with_columns(joined(sound, heard, nothing), self._columns)
 
     def _hear(self, sound: Samples) -> Numbers:
         features = self._features(sound)[None]

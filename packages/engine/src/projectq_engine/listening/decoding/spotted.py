@@ -64,7 +64,7 @@ class Spotting:
 
     def _unexplained(self, words: Sequence[Word]) -> list[Interval]:
         found: list[Interval] = []
-        for start, end in self._flow.units(0.25):
+        for start, end in self._flow.units():
             filled = sum(min(w.end, end) - max(w.start, start) for w in _inside(words, start, end))
             if filled >= _EXPLAINED * (end - start):
                 continue

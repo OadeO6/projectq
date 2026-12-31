@@ -5,7 +5,9 @@ A reciter who goes back takes a breath first. So a short passage that leaps back
 on, is held against the words that were leapt over.
 """
 
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.likelihood.spots import FEWER
+from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.sound.flow import UNIT_PAUSE
 from projectq_engine.listening.words import LEAPS, Word, as_passages, as_words, in_time, times
 
 _SHORT = 3
@@ -17,7 +19,6 @@ _NEAR = 3.0
 _LIKELY, _STANDS_OUT = -2.8, 2.5
 """What the words that were leapt over must reach in its place (`Spot`). It is less than elsewhere (3.5), because the
 text speaks for them."""
-_OTHERS = 24
 
 
 def without_leaps(words: list[Word], recording: Recording) -> list[Word]:
@@ -40,7 +41,7 @@ def without_leaps(words: list[Word], recording: Recording) -> list[Word]:
         for count in range(1, len(missed) + 1):  # the words just before those that follow
             candidate = missed[-count:]
             letters = recording.writing.letters_of(candidate)
-            spot = recording.spots.between(numbers, start, end, letters, _OTHERS)
+            spot = recording.spots.between(numbers, start, end, letters, FEWER)
             if spot.likely >= _LIKELY and spot.stands_out >= _STANDS_OUT:
                 if best is None or spot.stands_out > best.stands_out:
                     best, best_words = spot, candidate

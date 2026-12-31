@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from projectq_engine.listening.captions.times import Shown
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.quotations import quotations
 from projectq_engine.listening.sound.flow import left_over, seconds_of
 from projectq_engine.listening.sound.measured import STEP
@@ -123,7 +123,7 @@ class _Missing:
     ) -> Told | None:
         """beside: the seconds in which sound counts."""
         taken = [(caption.start, caption.end) for caption in self._captions]
-        voiced = seconds_of(left_over(self._recording.flow.units(UNIT_PAUSE), taken, beside, 0.0))
+        voiced = seconds_of(left_over(self._recording.flow.units(), taken, beside, 0.0))
         time = end if code == "verse_open_start" else start
         if voiced < _AT_EDGE or self._are_shown(missing, time, time) or self._are_shown_beside(missing, n):
             return None
@@ -197,7 +197,7 @@ def quoted(captions: Sequence[Shown], recording: Recording) -> list[list[Shown]]
     groups = quotations(
         [Passage(caption.words) for caption in verses],
         sorted(explained),
-        recording.flow.units(UNIT_PAUSE),
+        recording.flow.units(),
         recording.length,
         recording.quran,
     )

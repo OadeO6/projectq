@@ -2,6 +2,8 @@
 
 from collections.abc import Sequence
 
+import numpy as np
+
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound import RATE, Samples
 
@@ -24,12 +26,21 @@ def windows(sound: Samples) -> list[tuple[int, Samples]]:
     return [(start, sound[start : start + _WINDOW]) for start in starts]
 
 
-def join(starts: Sequence[int], heard: Sequence[Numbers], into: Numbers) -> None:
-    """Writes the numbers of each window where they belong. into: a row for each `ROW` of the sound."""
-    edge = int(_EDGE / ROW)
+def joined(sound: Samples, heard: Sequence[Numbers], unheard: Numbers) -> Numbers:
+    """The numbers of the windows of this sound, each where it belongs: a row for each `ROW`. unheard: the numbers of a
+    row that no window has."""
+    count = int(np.ceil(len(sound) / RATE / ROW))
+    numbers = np.tile(np.asarray(unheard, np.float32), (count, 1))
+    starts, edge = [start for start, _ in windows(sound)], int(_EDGE / ROW)
     for n, (start, window) in enumerate(zip(starts, heard, strict=True)):
         begin = round(start / RATE / ROW)
         first = 0 if n == 0 else edge
-        end = min(len(window) - (0 if n == len(starts) - 1 else edge), len(into) - begin)
+        end = min(len(window) - (0 if n == len(starts) - 1 else edge), count - begin)
         if end > first:
-            into[begin + first : begin + end] = window[first:end]
+            numbers[begin + first : begin + end] = window[first:end]
+    return numbers
+
+
+def in_rows_of_main(numbers: Numbers) -> Numbers:
+    """Each row twice. And rounded to 16 bits: what engine1-fork kept of these two models, and so used, was."""
+    return np.repeat(numbers, 2, axis=0).astype(np.float16).astype(np.float32)

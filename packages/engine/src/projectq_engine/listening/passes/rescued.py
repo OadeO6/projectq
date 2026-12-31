@@ -124,7 +124,7 @@ class _Rescued:
         if last.start <= first.end:
             return False
         held = self.recording.held_sound.between((first.start, first.end), (last.start, last.end))
-        units = self.recording.flow.units(0.25)
+        units = self.recording.flow.units()
         free = seconds_of(left_over(units, held, (first.end, last.start), 0.0))
         return free > 0 and letters / free <= FASTEST
 

@@ -13,7 +13,9 @@ from projectq_engine.listening.passes.judged import FILLER
 from projectq_engine.listening.passes.lost import _Tried, with_lost_edges
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import CUT, LOST, Word
-from voices import Answers, Voice, after, at_the_times_of, letters, new, without
+from voices import Answers, Voice, after, at_the_times_of, new, without
+
+from tests.parity.quran import letters
 
 
 def judge(

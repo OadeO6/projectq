@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from projectq_engine.listening.likelihood.spots import Spots, spotted
+from projectq_engine.listening.likelihood.spots import FEWER, Spots, above_chance, spotted
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import LAST_LETTER, Timed, times
@@ -17,10 +17,6 @@ _LONGEST_RUN = 8
 """Words. No reason is known for the number."""
 _FASTEST, _AT_LEAST = 22, 3
 """Letters in a second, and three more. No reason is known: a recitation seldom has more than 7.7."""
-_BEGUN = (0, 2, 3)
-"""Letters of the first word that may be missing, because it is sung or cut, if it has five or more."""
-_OTHERS = 24
-"""Stretches of the Quran that a run is held against."""
 _LONG_SOUND, _LIKELY_THERE = 4.0, -2.2
 """Seconds. In a longer stretch any letters find a better place, so they must be more likely."""
 _LONG_RUN, _CLEAR_THERE = 8, 4.0
@@ -32,6 +28,9 @@ the same, like the two `wa-la` of 5:2. No reason is known for the numbers."""
 SLOWEST, FASTEST = 1.0, 14.0
 """Letters in a second that a pass believes, which are more than anybody recites: the edges of a stretch are uncertain.
 No reason is known for the two."""
+
+LEAST_TIME = 0.12
+"""Seconds for a word that is put where nobody hears its letters. No reason is known for the number."""
 
 Run = tuple[range, int]
 """Words, and how many letters of the first one are left out."""
@@ -73,9 +72,13 @@ class Runs:
                 words = self._quran.run(first, count)
                 if words is None:
                     break
-                begun = _BEGUN if len(self._writing.letters(first)) >= 5 else (0,)
-                found += [(words, missing) for missing in begun]
+                found += [(words, missing) for missing in self.begun(first)]
         return found
+
+    def begun(self, first: int) -> tuple[int, ...]:
+        """How many letters of this first word of a run may be missing, because it is sung or cut, if it has five or
+        more."""
+        return (0, 2, 3) if len(self._writing.letters(first)) >= 5 else (0,)
 
     def best(
         self,
@@ -108,9 +111,8 @@ class Runs:
                 continue
             even = round(count / 2) * 2
             if even not in by_chance:
-                by_chance[even] = self._spots.by_chance(stretch, even, _OTHERS)
-            mean, deviation = by_chance[even]
-            stands_out = (likely - mean) / max(deviation, 0.25)
+                by_chance[even] = self._spots.by_chance(stretch, even, FEWER)
+            stands_out = above_chance(likely, by_chance[even])
             clear_enough = max(bar.stands_out, _CLEAR_THERE) if bar.stricter and count > _LONG_RUN else bar.stands_out
             away = min((abs(edge - word) for word in near for edge in (words[0], words[-1])), default=0)
             worth = stands_out - _NEARER * min(away, _FAR)

@@ -10,7 +10,8 @@ from collections.abc import Sequence
 from projectq_engine.listening.decoding.plausible import too_fast
 from projectq_engine.listening.likelihood.evidence import SURE, Evidence
 from projectq_engine.listening.likelihood.spots import spotted
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, WRITTEN, Recording
+from projectq_engine.listening.passes.recording import WRITTEN, Recording
+from projectq_engine.listening.sound.flow import UNIT_PAUSE
 from projectq_engine.listening.words import RETURNS, Word, as_words, in_time, times
 from projectq_engine.listening.writing import rows
 

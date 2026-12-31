@@ -5,11 +5,11 @@ them into one long word across the pause (`with_joined_words_split`), or finds n
 alone (`with_words_alone`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
-from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording, first_after, last_before
-from projectq_engine.listening.passes.runs import by_letters
+from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, Recording, first_after, last_before
+from projectq_engine.listening.passes.runs import LEAST_TIME, by_letters
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import Alike, alike
 from projectq_engine.listening.words import UNITS, Word, in_time
@@ -28,7 +28,7 @@ _HEARD = 0.7
 def with_joined_words_split(words: list[Word], recording: Recording) -> list[Word]:
     """A long word with a pause in it is two, if what is read of the sound before the pause ends with it, and what is
     read of the sound after it begins with it."""
-    units = recording.flow.units(UNIT_PAUSE)
+    units = recording.flow.units()
     found = []
     for word in recording.recited(words):
         letters = recording.writing.letters(word.number)
@@ -64,12 +64,10 @@ def _read(unit: Interval, recording: Recording) -> Symbols:
 _SHORT, _LONGEST = 0.4, 2.0
 """Seconds of a unit that may be some words alone. No reason is known for the numbers of this pass."""
 _MOST_WORDS = 3
-_NEXT_TO = 1.2
+NEXT_TO = 1.2
 """Seconds between it and the word that these lead to, or go on from."""
 _READ_WELL, _LETTERS = 0.75, 4
 """The part of the words' letters that must be read, and how many."""
-_LEAST_TIME = 0.12
-"""Seconds for a word."""
 
 
 def with_words_alone(words: list[Word], recording: Recording) -> list[Word]:
@@ -78,25 +76,31 @@ def with_words_alone(words: list[Word], recording: Recording) -> list[Word]:
     quran = recording.quran
     recited = recording.recited(words)
     found = in_time(words)
-    for start, end in recording.flow.units(UNIT_PAUSE):
-        if not _SHORT <= end - start <= _LONGEST:
-            continue
-        if any(word.start < end - 0.1 and word.end > start + 0.1 for word in found):
+    for start, end in recording.flow.units():
+        if not may_be_words_alone((start, end), found):
             continue
         after, before = first_after(recited, end - 0.05), last_before(recited, start + 0.05)
         text = _read((start, end), recording)
         if len(text) < _LETTERS:
             continue
         new = None
-        if after and after.start - end <= _NEXT_TO:
+        if after and after.start - end <= NEXT_TO:
             new = _best([quran.run(after.number - n, n) for n in range(1, _MOST_WORDS + 1)], after, text, recording)
-        if new is None and before and start - before.end <= _NEXT_TO:
+        if new is None and before and start - before.end <= NEXT_TO:
             new = _best([quran.run(before.number + 1, n) for n in range(1, _MOST_WORDS + 1)], before, text, recording)
-        if new is None or end - start < _LEAST_TIME * len(new):
+        if new is None or end - start < LEAST_TIME * len(new):
             continue
         for number, since, until in by_letters(new, start, end - start, recording.writing):
             found.append(Word(number, round(since, 3), round(until - 0.02, 3), UNITS))
     return in_time(found)
+
+
+def may_be_words_alone(unit: Interval, words: Iterable[Word]) -> bool:
+    """Is it short, and without a word?"""
+    start, end = unit
+    if not _SHORT <= end - start <= _LONGEST:
+        return False
+    return not any(word.start < end - 0.1 and word.end > start + 0.1 for word in words)
 
 
 def _best(candidates: Sequence[range | None], beside: Word, text: Symbols, recording: Recording) -> range | None:

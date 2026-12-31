@@ -37,7 +37,9 @@ from projectq_engine.listening.words import (
     Word,
 )
 from projectq_engine.listening.writing import ROW
-from voices import Answers, Voice, after, at_the_times_of, letters, new, places, without
+from voices import Answers, Voice, after, at_the_times_of, new, places, without
+
+from tests.parity.quran import letters
 
 # What several passes ask
 

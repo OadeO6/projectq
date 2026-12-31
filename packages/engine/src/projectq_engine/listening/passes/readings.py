@@ -11,7 +11,8 @@ from projectq_engine.listening.writing import Writing
 
 AROUND = 0.3
 """Seconds that are read on both sides of the part that is asked about."""
-_CAREFULLY, _QUICKLY = 5, 1
+CAREFULLY, QUICKLY = 5, 1
+"""Ways in which the reading model may go on that are followed at once."""
 _SHORT = 8.0
 """Seconds. The second model reads a unit that is shorter, if the search found a word in it: it reads that better. In
 others (talk, a prayer that quotes a verse) the reading model is the one that the passes were made for."""
@@ -33,7 +34,7 @@ class Readings:
         """first_words: when the words of the Quran are heard that were found before any pass."""
         self._first_words, self._writing = list(first_words), writing
         self.by_second = cache(asked.read_by_second)
-        self._quickly = cache(lambda start, end: asked.read(start, end, _QUICKLY))
+        self._quickly = cache(lambda start, end: asked.read(start, end, QUICKLY))
         self._asked = asked
         self._parts: dict[tuple[str, str], str] = {}
         self._whole: dict[tuple[str, str], tuple[str, str]] = {}
@@ -49,14 +50,14 @@ class Readings:
         # Two parts that begin and end at the same hundredth of a second are one: the second is not read again.
         name = f"{start:.2f}", f"{end:.2f}"
         if name not in self._parts:
-            self._parts[name] = self._asked.read(start, end, _CAREFULLY)
+            self._parts[name] = self._asked.read(start, end, CAREFULLY)
         return self._parts[name]
 
     def whole_part(self, start: float, end: float) -> tuple[str, str]:
         """The same text, and then without a part that is missing in it."""
         name = f"{start:.2f}", f"{end:.2f}"
         if name not in self._whole:
-            self._whole[name] = self._asked.read_whole(start, end, _CAREFULLY)
+            self._whole[name] = self._asked.read_whole(start, end, CAREFULLY)
         return self._parts.setdefault(name, self._whole[name][0]), self._whole[name][1]
 
     def of_unit(self, unit: Interval) -> str:

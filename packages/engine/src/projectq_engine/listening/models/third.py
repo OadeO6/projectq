@@ -14,7 +14,7 @@ from transformers import Wav2Vec2BertForCTC
 from transformers.models.wav2vec2_bert import modeling_wav2vec2_bert
 
 from projectq_engine.listening.models import ALMOST_NEVER, THREADS, Numbers
-from projectq_engine.listening.models.windows import ROW, join, windows
+from projectq_engine.listening.models.windows import in_rows_of_main, joined, windows
 from projectq_engine.listening.sound import RATE, Samples
 
 _SHORTEST = int(0.5 * RATE)
@@ -41,18 +41,14 @@ class ThirdModel:
         if len(sound) < _SHORTEST:
             return np.zeros((0, len(self._columns)), np.float32)
         torch.set_num_threads(THREADS)  # each time, as in `main`
-        parts = windows(sound)
-        heard = [self._hear(part) for _, part in parts]
-        count = int(np.ceil(len(sound) / RATE / ROW))
-        numbers = np.full((count, heard[0].shape[1]), np.log(1 / heard[0].shape[1]), np.float32)
-        join([start for start, _ in parts], heard, numbers)
-        own = torch.from_numpy(numbers)
-        found = torch.full((count, len(self._columns)), ALMOST_NEVER)
+        heard = [self._hear(part) for _, part in windows(sound)]
+        symbols = heard[0].shape[1]
+        own = torch.from_numpy(joined(sound, heard, np.full(symbols, np.log(1 / symbols), np.float32)))
+        found = torch.full((len(own), len(self._columns)), ALMOST_NEVER)
         for at, columns in enumerate(self._columns):
             if columns:
                 found[:, at] = torch.logsumexp(own[:, columns], -1)
-        each_twice = np.repeat(found.numpy(), 2, axis=0)
-        return each_twice.astype(np.float16).astype(np.float32)  # what engine1-fork kept, and so used, was rounded
+        return in_rows_of_main(found.numpy())
 
     def _hear(self, sound: Samples) -> Numbers:
         features, there = self._features(sound)

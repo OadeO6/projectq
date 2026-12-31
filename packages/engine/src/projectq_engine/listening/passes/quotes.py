@@ -7,7 +7,7 @@ that was said stood out by less than 2, and all 21 wrong ones did.
 
 from collections.abc import Iterable, Sequence
 
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.quotations import HOLE, TOGETHER, quotations
 from projectq_engine.listening.words import Passage, Word, in_time, runs_of
 
@@ -22,7 +22,7 @@ _OVERLAP = 0.1
 def without_unheard_quotations(words: list[Word], recording: Recording) -> list[Word]:
     passages = [Passage(run) for run in _runs(in_time(recording.recited(words)), recording)]
     explained = [(word.start, word.end) for word in words]
-    units = recording.flow.units(UNIT_PAUSE)
+    units = recording.flow.units()
     gone = set[Word]()
     for group in quotations(passages, explained, units, recording.length, recording.quran):
         heard: set[Word] = set()

@@ -5,11 +5,12 @@ rest of its sound is explained by nothing, or a stub stands in a pause where not
 """
 
 from collections.abc import Iterable, Sequence
+from itertools import pairwise
 
 from projectq_engine.listening.likelihood.spots import spotted
 from projectq_engine.listening.passes.overlaps import SHORTEST
-from projectq_engine.listening.passes.recording import BREATH, UNIT_PAUSE, Recording
-from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.passes.recording import Recording
+from projectq_engine.listening.sound.flow import BREATH, UNIT_PAUSE, Interval
 from projectq_engine.listening.words import LAST_LETTER, Passage, Word, in_time, times
 from projectq_engine.listening.writing import rows
 
@@ -92,11 +93,7 @@ def _reach_on(word: Word, after: Word | None, recording: Recording) -> None:
     start, held_from = word.start, word.end
     if unit is None:
         unit = next(
-            (
-                (a, b)
-                for a, b in recording.flow.units(UNIT_PAUSE)
-                if -0.05 <= a - word.end <= _REACH and a < until - 0.2
-            ),
+            ((a, b) for a, b in recording.flow.units() if -0.05 <= a - word.end <= _REACH and a < until - 0.2),
             None,
         )
         if unit is None:
@@ -157,7 +154,7 @@ def _share_by_letters(before: Word, stubs: Sequence[Word], after: Word | None, r
     if (
         abs(placed[0][0] - before.start) > 0.35
         or any(until - since < 0.04 * count for (since, until), count in zip(placed, counts, strict=True))
-        or any(one[1] > other[0] + 0.07 for one, other in zip(placed, placed[1:], strict=False))
+        or any(one[1] > other[0] + 0.07 for one, other in pairwise(placed))
         or (after and placed[-1][1] > after.start + 0.02)
     ):
         return False

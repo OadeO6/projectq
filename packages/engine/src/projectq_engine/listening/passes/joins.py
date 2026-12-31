@@ -8,6 +8,7 @@ some may be left out for a price?
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from projectq_engine.listening.likelihood.leaping import NO_LEAP, held
 from projectq_engine.listening.passes.recording import WRITTEN, Recording
@@ -78,7 +79,7 @@ def _jumps(recited: Sequence[Word], recording: Recording) -> list[tuple[int, int
     """Not back to words that are then said again, one after the other. That is a repetition, and echo may hide it from
     the main model."""
     found = []
-    for n, (word, after) in enumerate(zip(recited, recited[1:], strict=False)):
+    for n, (word, after) in enumerate(pairwise(recited)):
         back = after.number <= word.number and n + 2 < len(recited) and recited[n + 2].number == after.number + 1
         same = recording.quran.same_surah(word.number, after.number)
         if same and after.start - word.end <= _APART and after.number != word.number + 1 and not back:
@@ -102,7 +103,7 @@ def _excursions(recited: Sequence[Word], recording: Recording) -> list[tuple[int
 
 
 def _are_near(words: Sequence[Word], apart: float) -> bool:
-    return all(after.start - word.end <= apart for word, after in zip(words, words[1:], strict=False))
+    return all(after.start - word.end <= apart for word, after in pairwise(words))
 
 
 def _may_be_judged(cluster: Sequence[Word], recording: Recording) -> bool:
@@ -174,7 +175,7 @@ def _new_reading(cluster: Sequence[Word], recording: Recording) -> list[Word]:
     if len(text) > _MOST_TRIED or end - start > _LONGEST or len(stretch) < 8:
         return []
     now = held(stretch, [letters(number) for number in here], NO_LEAP, NO_LEAP)
-    leaps = sum(after != before + 1 for before, after in zip(here, here[1:], strict=False))
+    leaps = sum(after != before + 1 for before, after in pairwise(here))
     then = held(stretch, [letters(number) for number in text], _LEAP)
     if then.likelihood - (now.likelihood - _LEAP * leaps) < _BETTER:
         return []

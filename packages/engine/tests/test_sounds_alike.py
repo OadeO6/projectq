@@ -105,7 +105,7 @@ def test_the_place_that_sounds_like_an_example_is_found_with_its_times(tables: T
 
 def test_chance_is_known_only_where_there_is_other_sound(tables: Tables) -> None:
     voice = around(Voice(tables).verse(36, 12))
-    likeness, units = Likeness(sung(voice)), voice.flow.units(0.25)
+    likeness, units = Likeness(sung(voice)), voice.flow.units()
     end = voice.said[13].end
     chance = likeness.by_chance((0, end), [(0, end)], units, 8, end)
     assert chance is not None and chance[0] > 0.3

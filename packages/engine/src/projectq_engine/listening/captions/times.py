@@ -7,11 +7,13 @@ then. After it the caption stays a little longer, for half of the pause that fol
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 import numpy as np
 
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import Flow, Pause
+from projectq_engine.listening.sound.held import QUIETER
 from projectq_engine.listening.sound.measured import STEP, in_a_row
 from projectq_engine.listening.words import Word
 from projectq_engine.listening.writing import ROW
@@ -34,8 +36,8 @@ _SPEECH, _SPEECH_WITHIN = 5, 2.0
 
 _LOUDER, _LOUD, _REACH = 10.0, 20, 2.0
 """Decibels above the words, frames of 10 ms, and seconds in which a much louder sound may follow."""
-_QUIETER, _QUIET, _TAKEN_OUT = 15.0, 15, 3.0
-"""Decibels below the words, frames, and seconds of the louder sound."""
+_QUIET, _TAKEN_OUT = 15, 3.0
+"""Frames in which the end has faded, and seconds of the louder sound."""
 
 
 @dataclass(eq=False, slots=True)
@@ -59,7 +61,7 @@ def shown(words: Sequence[Word], captions: Sequence[range], recording: Recording
         begins = held.since(caption.start, before.end + _NEAR if before else 0.0)
         if begins < caption.start - 0.1:
             caption.start = caption.words[0].start = begins
-    for before, caption in zip(found, found[1:], strict=False):
+    for before, caption in pairwise(found):
         if caption.start < before.end:
             before.end = max(before.start + _AT_LEAST, caption.start)
     return found
@@ -116,7 +118,7 @@ def _end_before_louder(start: float, end: float, latest: float, flow: Flow) -> f
     without[first + at : int(min(begins + _TAKEN_OUT, latest) * 100)] = float(np.percentile(level, 5))
     pause = Flow(replace(flow.measured, level=without)).pause_from(end - _NEAR, _PAUSE)
     over = pause.start if pause else begins
-    faded = in_a_row(level[first : first + at][:-1] < loud - _QUIETER, _QUIET)
+    faded = in_a_row(level[first : first + at][:-1] < loud - QUIETER, _QUIET)
     if faded is not None:
         over = min(over, (first + faded) * STEP)
     return min(max(over, end), begins - 0.02)

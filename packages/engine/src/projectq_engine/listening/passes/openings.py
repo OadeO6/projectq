@@ -5,13 +5,12 @@ three are short, and the search looks for verses. So the sound before a recitati
 can stand there: first the letters, if the verse is one that they come before, then the basmala, then the isti'adha.
 """
 
-import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
-from projectq_engine.listening.likelihood.spots import Spot
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, WRITTEN, Recording
+from projectq_engine.listening.likelihood.spots import FEWER, Spot
+from projectq_engine.listening.passes.recording import WRITTEN, Recording
 from projectq_engine.listening.passes.runs import by_letters
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import alike
@@ -25,7 +24,7 @@ from projectq_engine.listening.words import (
     times,
 )
 from projectq_engine.listening.writing import ROW, Symbols
-from projectq_engine.quran import Quran
+from projectq_engine.quran import NO_BASMALA, Quran, without_marks
 
 # The first word of the first surah, alone
 
@@ -63,8 +62,6 @@ _ENOUGH = 3
 _NEW, _LOOKED_AT = 3.0, 45.0
 """Seconds without a word before a recitation that begins anew, and how many of them are looked at. No reason is known
 for the three."""
-_NO_BASMALA = 9
-"""The surah that begins without one."""
 
 
 def with_openings(words: list[Word], recording: Recording) -> list[Word]:
@@ -86,7 +83,7 @@ def with_openings(words: list[Word], recording: Recording) -> list[Word]:
             formulas = [passage for passage in known if since - 0.5 <= passage.start < start]
             units = [
                 (a, b)
-                for a, b in recording.flow.units(UNIT_PAUSE)
+                for a, b in recording.flow.units()
                 if since + 0.2 < b <= start + 0.1
                 and not a <= start + 0.05 <= b + 0.1  # the verse's own
                 and not any(formula.start - 0.1 <= (a + b) / 2 <= formula.end + 0.1 for formula in formulas)
@@ -142,7 +139,7 @@ def _explained(before: _Before, words: list[Word], recording: Recording) -> list
             words = [*words, said]
 
     surah, ayah = quran.verse(before.first)
-    if "basmala" not in before.known and surah != _NO_BASMALA and (surah, ayah) != (1, 1) and before.units:
+    if "basmala" not in before.known and surah != NO_BASMALA and (surah, ayah) != (1, 1) and before.units:
         last = before.units[-1][1]
         formula = _formula_heard("basmala", [(start, last) for start, _ in before.units], recording)
         if formula:
@@ -191,11 +188,7 @@ _NAMES = {
 """How each of them is said."""
 _ONE_WORD = {"يس": "ياسين"}
 """The model writes these two names as one word too."""
-_SURAHS = [2, 3, 7, *range(10, 16), 19, 20, *range(26, 33), 36, 38, *range(40, 47), 50, 68]
-"""Those that begin with letters. The 42nd has them in its second verse too."""
 
-_OTHERS = 24
-"""Stretches of the Quran that letters are held against (`Spots`)."""
 _STAND_OUT, _LIKELY = 2.5, -4.0
 """What the names must reach. No reason is known for the two."""
 _SHORTEST = 0.5
@@ -221,23 +214,12 @@ def _letters_before(first: int, quran: Quran) -> int | None:
     if ayah > 1 and quran.length[verse] > 1 or ayah == 1 and word == 1:
         return None
     letters = quran.start[verse]
-    return letters if is_letters(letters, quran) else None
-
-
-def is_letters(number: int, quran: Quran) -> bool:
-    """Is this word the letters that open a surah? They are said by their names."""
-    surah, ayah, word = quran.places[number]
-    opens = word == 1 and ((surah, ayah) == (42, 2) or (surah in _SURAHS and ayah == 1))
-    return opens and set(_bare(quran.words[number])) <= _NAMES.keys()
-
-
-def _bare(word: str) -> str:
-    return "".join(c for c in word if unicodedata.category(c).startswith("L"))
+    return letters if quran.is_letters(letters) else None
 
 
 def _spelled(number: int, recording: Recording) -> list[Symbols]:
     """The ways in which the model may write a word of letters."""
-    bare = _bare(recording.quran.words[number])
+    bare = without_marks(recording.quran.words[number])
     written = ["".join(_NAMES[letter] for letter in bare), bare]
     written += [_ONE_WORD[bare]] if bare in _ONE_WORD else []
     return [recording.writing.letters_in(text) for text in written]
@@ -251,7 +233,7 @@ def _letters_heard(number: int, before: _Before, recording: Recording) -> Word |
 
     def spot(since: float, until: float) -> Spot:
         spots = [
-            recording.spots.between(recording.beside_formulas, since, until, letters, _OTHERS)
+            recording.spots.between(recording.beside_formulas, since, until, letters, FEWER)
             for letters in _spelled(number, recording)
         ]
         return max(spots, key=lambda spot: spot.stands_out)
@@ -348,7 +330,7 @@ def _formula_heard(name: str, rooms: Iterable[Interval], recording: Recording) -
     best = None
     for room in rooms:
         if _FORMULA_SHORTEST <= room[1] - room[0] <= _FORMULA_LONGEST:
-            spot = recording.spots.between(recording.beside_formulas, *room, letters, _OTHERS)
+            spot = recording.spots.between(recording.beside_formulas, *room, letters, FEWER)
             clear = spot.rows and spot.likely >= _FORMULA_LIKELY and spot.stands_out >= _FORMULA_STANDS_OUT
             if clear and (best is None or spot.stands_out > best[0].stands_out):
                 best = spot, room
@@ -365,7 +347,7 @@ def _formula_read(name: str, units: Sequence[Interval], bar: _Bar, recording: Re
         texts = map(recording.writing.letters_in, recording.readings.of_unit_by_both((start, end)))
         if not any(len(text) >= _LEAST_READ and bar.holds(letters, text) for text in texts):
             continue
-        spot = recording.spots.between(recording.beside_formulas, start, end, letters, _OTHERS)
+        spot = recording.spots.between(recording.beside_formulas, start, end, letters, FEWER)
         if bar.stands_out is not None and not (spot.rows and spot.stands_out >= bar.stands_out):
             continue
         if spot.rows and spot.stands_out >= _TIMES_STAND_OUT and spot.likely >= _TIMES_LIKELY:

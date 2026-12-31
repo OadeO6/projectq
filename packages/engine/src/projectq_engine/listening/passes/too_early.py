@@ -6,6 +6,7 @@ none.
 """
 
 from collections.abc import Sequence
+from itertools import pairwise
 
 from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.passes.hearing import Hearing
@@ -102,6 +103,6 @@ def _laid(numbers: Sequence[int], since: float, room: float, hearing: Hearing, r
         return []
     if len(writing.letters_of(numbers)) / (timed[-1][2] - timed[0][1]) > FASTEST or timed[0][1] - since > _SOON:
         return []
-    if any(start - end > _APART for (_, _, end), (_, start, _) in zip(timed, timed[1:], strict=False)):
+    if any(start - end > _APART for (_, _, end), (_, start, _) in pairwise(timed)):
         return []
     return [] if any(recording.is_silent(start, end) for _, start, end in timed) else timed

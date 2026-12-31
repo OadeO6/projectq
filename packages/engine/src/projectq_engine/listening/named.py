@@ -9,6 +9,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from projectq_engine.listening.decoding.retrieval import consonants_of
+from projectq_engine.listening.passes.readings import QUICKLY
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import Passage
@@ -19,7 +20,7 @@ _ITS_OWN = 0.3
 """Seconds around a passage."""
 _ONE_STRETCH, _SHORTEST = 51, 100
 """Rows: letters that are no more than a second apart are of one stretch, and it is one if it has 2 s."""
-_AROUND, _QUICKLY = 0.5, 1
+_AROUND = 0.5
 _MOST = 3
 """Verses that are taken by their votes."""
 _FEWEST = 3
@@ -33,7 +34,7 @@ def named(passages: Sequence[Passage], recording: Recording) -> set[Verse]:
     """passages: what was found in the recording."""
     found = set[Verse]()
     for start, end in _without_words(passages, recording):
-        text = recording.asked.read(start - _AROUND, end + _AROUND, _QUICKLY)
+        text = recording.asked.read(start - _AROUND, end + _AROUND, QUICKLY)
         found |= _verses_of(text.split(), recording)
     return found
 

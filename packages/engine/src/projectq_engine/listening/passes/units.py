@@ -12,8 +12,10 @@ from enum import Enum, auto
 
 import numpy as np
 
-from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording
-from projectq_engine.listening.passes.runs import FASTEST
+from projectq_engine.listening.decoding.heard import PAUSE
+from projectq_engine.listening.passes.alone import NEXT_TO, may_be_words_alone
+from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, Recording
+from projectq_engine.listening.passes.runs import FASTEST, LEAST_TIME
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import InText
 from projectq_engine.listening.words import READ, UNITS, Given, Word, in_time, times_held
@@ -31,9 +33,6 @@ _ONE_IS_ENOUGH = 12
 _READ_WELL = 0.6
 _MOST_BEFORE, _MOST_AFTER = 4, 3
 """Words that are added. No reason is known for the numbers."""
-_SAME = 0.45
-"""Seconds from the edge of a unit within which a word is the same one, and not said again: the length of a pause that
-no word goes through. (With 0.25 a word was captioned twice; with 0.35 and 0.6 nothing else changes.)"""
 _OVERSHOT = 4
 """Words by which one that the reading model put in may be outside of what is read here, to be taken out again."""
 
@@ -41,7 +40,7 @@ _OVERSHOT = 4
 def with_whole_units(words: list[Word], recording: Recording) -> list[Word]:
     quran = recording.quran
     found = list(words)
-    for unit in recording.flow.units(UNIT_PAUSE):
+    for unit in recording.flow.units():
         start, end = unit
         if end - start < _SHORTEST:
             continue
@@ -65,8 +64,10 @@ def with_whole_units(words: list[Word], recording: Recording) -> list[Word]:
         first = min(in_run, key=lambda word: (word.number, word.start))
         last = min(in_run, key=lambda word: (-word.number, -word.end))
         recited = recording.recited(found)
-        at_start = {w.number for w in recited if w.end > start - _SAME and w.start < start + 0.45}
-        at_end = {w.number for w in recited if w.end > end - 0.45 and w.start < end + _SAME}
+        # A word is the same one, and not said again, if no pause is between that it could not go through. (With 0.25 s
+        # a word was captioned twice; with 0.35 and 0.6 nothing else changes.)
+        at_start = {w.number for w in recited if w.end > start - PAUSE and w.start < start + PAUSE}
+        at_end = {w.number for w in recited if w.end > end - PAUSE and w.start < end + PAUSE}
         before = range(max(run[0], first.number - _MOST_BEFORE), first.number)
         after = range(last.number + 1, min(run[-1], last.number + _MOST_AFTER) + 1)
         if before and not there.union(at_start).intersection(before) and quran.run(before[0], len(before)):
@@ -205,8 +206,8 @@ def _aligned(new: range, beside: Word, room: Interval, at_the_edge: bool, record
     return _Placed(placed, left)
 
 
-_A_WORD, _LEAST_TIME = 0.6, 0.12
-"""Seconds for a word that nobody hears, at most and at least."""
+_A_WORD = 0.6
+"""Seconds for a word that nobody hears, at most. `LEAST_TIME` is the least."""
 _TAKEN = 0.45
 """The part of its time that the word beside may lose for that, if it keeps 0.15 s."""
 
@@ -217,7 +218,7 @@ def _beside(new: range, beside: Word, unit: Interval, recording: Recording) -> _
     start, end = unit
     at_start = new[-1] < beside.number
     room = beside.start - start if at_start else end - beside.end
-    needed, taken = _LEAST_TIME * len(new), 0.0
+    needed, taken = LEAST_TIME * len(new), 0.0
     if room < needed:
         taken = min(_TAKEN * beside.length, needed - room + 0.05)
         if beside.length - taken < 0.15:
@@ -226,7 +227,7 @@ def _beside(new: range, beside: Word, unit: Interval, recording: Recording) -> _
     letters = len(recording.writing.letters_of(new))
     if room < needed or (letters >= _FEW and letters / room > FASTEST):
         return None
-    length = min(_A_WORD, max(0.12, room / len(new)))
+    length = min(_A_WORD, max(LEAST_TIME, room / len(new)))
     if at_start:
         left = beside.start + taken, beside.end
         return _Placed(_before(new, left[0], length, start), left)
@@ -245,9 +246,9 @@ def _cut_in_half(new: range, beside: Word, unit: Interval, recording: Recording)
     at_start = new[-1] < beside.number
     room = beside.start - start if at_start else end - beside.end
     touches = start <= _TOUCHES if at_start else end >= recording.length - _TOUCHES
-    if not touches or len(new) > 1 or room < _LEAST_TIME:
+    if not touches or len(new) > 1 or room < LEAST_TIME:
         return []
-    length = min(_A_WORD, max(_LEAST_TIME, room))
+    length = min(_A_WORD, max(LEAST_TIME, room))
     return _before(new, beside.start, length, start) if at_start else _after(new, beside.end, length, end)
 
 
@@ -272,12 +273,9 @@ def _after(new: range, start: float, length: float, latest: float) -> list[tuple
 def _alone_beside(unit: Interval, at_start: bool, words: Sequence[Word], recording: Recording) -> bool:
     """Is there a short unit without a word next to this one? Then the words are there, and `with_words_alone` finds
     them."""
-    units = recording.flow.units(UNIT_PAUSE)
+    units = recording.flow.units()
     n = units.index(unit) + (-1 if at_start else 1)
     if not 0 <= n < len(units):
         return False
-    start, end = units[n]
-    apart = unit[0] - end if at_start else start - unit[1]
-    if apart > 1.2 or not 0.4 <= end - start <= 2.0:
-        return False
-    return not any(word.start < end - 0.1 and word.end > start + 0.1 for word in words)
+    apart = unit[0] - units[n][1] if at_start else units[n][0] - unit[1]
+    return apart <= NEXT_TO and may_be_words_alone(units[n], words)

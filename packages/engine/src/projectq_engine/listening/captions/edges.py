@@ -3,6 +3,7 @@
 from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import replace
+from itertools import pairwise
 
 import numpy as np
 
@@ -71,7 +72,7 @@ def as_shown(words: Sequence[Word], end: float) -> list[Word]:
     """The words of a caption that is on the screen until then, one after the other, and each long enough to be seen:
     a short one before a long vowel was lit for one picture of the video. In hundredths of a second."""
     words = [replace(word) for word in words]
-    for word, after in zip(words, words[1:], strict=False):
+    for word, after in pairwise(words):
         if after.start < word.end:
             word.end = max(word.start, after.start)
     for n, word in enumerate(words):

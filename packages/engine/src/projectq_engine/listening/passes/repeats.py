@@ -11,9 +11,10 @@ talk behind it), and by 0.2 at most in 95 of 100. Other words of the same recite
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 from projectq_engine.listening.decoding.times import longest_held
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound import RATE
 from projectq_engine.listening.sound.flow import Interval, seconds_of, together
 from projectq_engine.listening.sound.likeness import FRAME, Same
@@ -101,7 +102,7 @@ class _Repeats:
             for word in recited
             if word.length > longest_held(word.number, recording.writing) + _TOO_LONG
         ]
-        for word, after in zip(recited, recited[1:], strict=False):
+        for word, after in pairwise(recited):
             if after.number == word.number + 1 and after.start - word.end >= _GAP:
                 if seconds_of(recording.free(taken, word.end, after.start, 0.1)) >= _GAP:
                     found.append((word.end, after.start))
@@ -235,7 +236,7 @@ class _Repeats:
         length = min(max(room[1] - room[0], (end - start) * 1.3), 3.0 * (end - start) + 4.0)
         times = 8
         self._pairs += times * ((end - start) / FRAME) * (length / FRAME)
-        units = self._recording.flow.units(UNIT_PAUSE)
+        units = self._recording.flow.units()
         chance = self._recording.likeness.by_chance((start, end), beside, units, times, length)
         if chance is None:
             return None

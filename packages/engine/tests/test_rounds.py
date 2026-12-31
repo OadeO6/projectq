@@ -16,7 +16,9 @@ from projectq_engine.listening.passes.stubs import without_lone_stubs
 from projectq_engine.listening.recited import recited
 from projectq_engine.listening.words import UNITS, Given, Word, as_passages
 from projectq_engine.quran import Verse
-from voices import Answers, Said, Voice, after, as_said, at_the_times_of, here, letters, places, there
+from voices import Answers, Said, Voice, after, as_said, at_the_times_of, here, places, there
+
+from tests.parity.quran import letters
 
 # Which verses are in what no word explains
 

@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
+from itertools import pairwise
 
 import numpy as np
 from numpy.typing import NDArray
@@ -163,7 +164,7 @@ class Retrieval:
         ]
         best = [value for _, value in options[0]]
         came_from: list[list[int]] = []
-        for before, here in zip(options, options[1:], strict=False):
+        for before, here in pairwise(options):
             came, now = [], []
             for offset, value in here:
                 ways = [so_far - _cost(old, offset) for so_far, (old, _) in zip(best, before, strict=True)]
@@ -269,7 +270,7 @@ def rows_of_formula(
     """
     rows = consonants.rows[formula.first : formula.end]
     groups = [[rows[0]]]
-    for before, after in zip(rows, rows[1:], strict=False):
+    for before, after in pairwise(rows):
         if (after[0] - before[1]) * ROW > 1.0 and paused(before[1] * ROW, after[0] * ROW):
             groups.append([])
         groups[-1].append(after)

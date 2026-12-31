@@ -10,7 +10,9 @@ from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.models.together import Models
 from projectq_engine.listening.passes.readings import Readings
 from projectq_engine.listening.sound import RATE
-from voices import Answers, Voice, letters
+from voices import Answers, Voice
+
+from tests.parity.quran import letters
 
 
 def test_each_model_gets_its_part_of_the_sound() -> None:
@@ -30,6 +32,24 @@ def test_each_model_gets_its_part_of_the_sound() -> None:
     models.read_by_second(-0.3, 1)
     assert models.third(3.0, 4.5)[1] == 2 and asked.pop() == ("third", 2, 3.5)
     assert asked == [("main", 1, 9), ("second", 0, 10, 500), ("reading", 2, 2.5, 5), ("second reads", 0, 1)]
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+def test_the_reading_model_judges_a_sound_backwards_too(backwards: bool) -> None:
+    """As loud and as high, and no word is in it: what is likely there is likely by chance."""
+    asked: list[Any] = []
+
+    def likely(*given: Any) -> list[float]:
+        asked.append(given)
+        return [0.5]
+
+    reading: Any = SimpleNamespace(likely=likely)
+    sound = np.arange(3 * RATE, dtype=np.float32)
+    models = Models(sound, 150, reading, reading, reading, reading)
+    assert models.likely(1, 2, ["a"], "before", backwards) == [0.5]
+    ((heard, *texts),) = asked
+    part = sound[RATE : 2 * RATE]
+    assert np.array_equal(heard, part[::-1] if backwards else part) and texts == [["a"], "before"]
 
 
 def test_a_model_that_fails_ends_the_attempt() -> None:

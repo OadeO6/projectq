@@ -8,8 +8,8 @@ import re
 
 import numpy as np
 
-from projectq_engine.listening.passes.judged import FILLER, after, before
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.judged import FILLER, after, before, room_after, room_before
+from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import CUT, Word, in_time
 from projectq_engine.listening.writing import rows
@@ -44,7 +44,7 @@ def _at_the_end(recited: list[Word], recording: Recording) -> Word | None:
     last, length = recited[-1], recording.length
     units = [
         (start, end)
-        for start, end in recording.flow.units(UNIT_PAUSE)
+        for start, end in recording.flow.units()
         if last.end + _PAUSE <= start <= last.end + _AWAY and end >= length - _TOUCHES and _is_a_piece((start, end))
     ]
     number = last.number + 1
@@ -61,7 +61,7 @@ def _at_the_end(recited: list[Word], recording: Recording) -> Word | None:
     others = [chance.randint(0, recording.quran.count - 1) for _ in range(_OTHERS)]
     texts = [recording.read_as([number]), FILLER, *(recording.read_as([other]) for other in others)]
     likely, filler, *by_chance = after(known, until, texts, recording)
-    heard = _goes_on(number, known, (max(0.0, known[0].start - 0.2), until), True, recording)
+    heard = _goes_on(number, known, room_after(known, until), True, recording)
     if likely < filler or not (heard >= _GOES_ON or (likely >= _LIKELY and likely > max(by_chance))):
         return None
     return Word(number, round(start, 3), round(min(length, end), 3), CUT)
@@ -73,7 +73,7 @@ def _at_the_beginning(recited: list[Word], recording: Recording) -> Word | None:
     first = recited[0]
     units = [
         (start, min(end, first.start))
-        for start, end in recording.flow.units(UNIT_PAUSE)
+        for start, end in recording.flow.units()
         if start <= _TOUCHES and (end > first.start - 0.05 - 1e-9 or end <= first.start - _PAUSE)
     ]
     units = [unit for unit in units if _is_a_piece(unit) and first.start - unit[1] <= _AWAY]
@@ -88,8 +88,7 @@ def _at_the_beginning(recited: list[Word], recording: Recording) -> Word | None:
     known = [word for word in recited if word.start >= first.start - 1e-6][:2]
     # Its first letters are cut, so that nobody can write it: how much more likely are the others with it than alone?
     likely, filler = before(start, known, [recording.read_as([number]), FILLER], recording)
-    room = max(0.0, start), min(recording.length, known[-1].end + 0.1)
-    heard = _goes_on(number, known, room, False, recording)
+    heard = _goes_on(number, known, room_before(start, known, recording), False, recording)
     if likely < filler or not (heard >= _GOES_ON or (heard >= _GOES_ON_A_LITTLE and likely >= _LIKELY_BEFORE)):
         return None
     return Word(number, round(start, 3), round(end, 3), CUT)

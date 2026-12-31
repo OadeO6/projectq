@@ -2,7 +2,6 @@
 
 import json
 import re
-import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
@@ -22,7 +21,7 @@ from projectq_engine.listening.words import Word
 from projectq_engine.listening.writing import ROW, Writing, spelled
 from projectq_engine.quran import Quran
 
-from tests.parity.quran import TEXT
+from tests.parity.quran import TEXT, letters
 
 SOME = [
     (1, 1, 7),
@@ -63,12 +62,6 @@ def make_tables(folder: Path) -> Tables:
     quran = Quran(folder / "quran.txt")
     writing = Writing(quran, folder / "symbols.json", folder / "spelling.json")
     return Tables(quran, writing, spelled(quran, folder / "spelling.json"))
-
-
-def letters(word: str) -> str:
-    """A word as the main model would write it if it knew no marks."""
-    word = word.replace("ٱ", "ا").replace("ـٰ", "ا")
-    return "".join(c for c in word if unicodedata.category(c) == "Lo" and "ء" <= c <= "ي")
 
 
 class Voice:

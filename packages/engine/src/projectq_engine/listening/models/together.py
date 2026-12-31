@@ -15,12 +15,13 @@ if TYPE_CHECKING:  # their libraries are large, and who has other answers does n
     from projectq_engine.listening.models.third import ThirdModel
 
 
-_BESIDE = 1.0
+BESIDE = 1.0
+"""Seconds that the third model hears before and after what it is asked about."""
 
 
 def beside(start: float, end: float) -> tuple[float, float]:
     """These seconds, and what the third model should hear on both sides of them."""
-    return max(0.0, start - _BESIDE), end + _BESIDE
+    return max(0.0, start - BESIDE), end + BESIDE
 
 
 def heard_by_third(start: float, end: float) -> tuple[float, float]:

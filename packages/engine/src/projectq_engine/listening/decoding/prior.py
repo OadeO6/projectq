@@ -4,7 +4,7 @@ import math
 from collections import defaultdict
 from collections.abc import Sequence
 
-from projectq_engine.listening.words import Passage, Word, in_time
+from projectq_engine.listening.words import Passage, Word, in_time, runs_of
 from projectq_engine.quran import Quran, Verse
 
 _SHARE = 0.75
@@ -47,19 +47,14 @@ def likely_verses(passages: Sequence[Passage], length: float, quran: Quran) -> l
 
 def _in_order(words: Sequence[Word], quran: Quran) -> dict[int, int]:
     """For each surah, how many of its words can be heard without ever going back in the text."""
-    of_surah: defaultdict[int, list[int]] = defaultdict(list)
+    of_surah: defaultdict[int, list[Word]] = defaultdict(list)
     for word in in_time(words):
-        of_surah[quran.verse(word.number)[0]].append(word.number)
+        of_surah[quran.verse(word.number)[0]].append(word)
     found = {}
-    for surah, numbers in of_surah.items():
-        runs: list[list[int]] = []
-        for number in numbers:
-            if runs and number == runs[-1][-1] + 1:
-                runs[-1].append(number)
-            else:
-                runs.append([number])
+    for surah, its in of_surah.items():
+        runs = runs_of(its)
         most: list[int] = []
         for n, run in enumerate(runs):
-            most.append(len(run) + max((most[m] for m in range(n) if runs[m][-1] <= run[0]), default=0))
+            most.append(len(run) + max((most[m] for m in range(n) if runs[m][-1].number <= run[0].number), default=0))
         found[surah] = max(most)
     return found

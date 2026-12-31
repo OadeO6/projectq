@@ -1,10 +1,11 @@
 """Listens a second time, to a clearer copy, where much of a recording was not understood."""
 
 from collections.abc import Sequence
+from itertools import pairwise
 
 from projectq_engine.listening.decoding.plausible import FASTEST, too_long
-from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, Evidence
-from projectq_engine.listening.sound.flow import Flow
+from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, ENOUGH_WORDS, SURE, Evidence
+from projectq_engine.listening.sound.flow import UNIT_PAUSE, Flow
 from projectq_engine.listening.sound.measured import STEP
 from projectq_engine.listening.words import Passage, Word, in_time, one_after_the_other
 from projectq_engine.listening.writing import ROW, Writing, Written, rows
@@ -24,9 +25,6 @@ sound, and it is not a recitation: talk, for which a clearer copy does nothing. 
 _NEAR = 0.15
 """Seconds around a word that are its own."""
 _BRIDGED = 3.0
-_BREATH = 0.25
-_ENOUGH = 4
-"""Words that are believed where it is not known which surah it is."""
 
 
 class Understood:
@@ -69,11 +67,11 @@ class Understood:
             return 1.0
         found = {word.number for word in words}
         missing = 0.0
-        for before, after in zip(words, words[1:], strict=False):
+        for before, after in pairwise(words):
             between = sum(number not in found for number in range(before.number + 1, after.number))
             if not between or after.start < before.end:
                 continue
-            pauses = self._flow.pauses_in(before.end, after.start, _BREATH)
+            pauses = self._flow.pauses_in(before.end, after.start, UNIT_PAUSE)
             silent = sum(min(p.end, after.start) - max(p.start, before.end) for p in pauses)
             missing += min(between, max(0.0, (after.start - before.end) - silent) / _SECONDS_A_WORD)
         return len(found) / (len(found) + missing)
@@ -120,7 +118,7 @@ def added(
             if not too_long(run, writing):
                 found.append(Passage(run))
             continue
-        if _against_the_text(run, before, after, flow, quran) or (not verses and len(run) < _ENOUGH):
+        if _against_the_text(run, before, after, flow, quran) or (not verses and len(run) < ENOUGH_WORDS):
             continue
         letters = writing.letters_of(word.number for word in run)
         if (
@@ -137,8 +135,8 @@ def _against_the_text(run: Sequence[Word], before: Word | None, after: Word | No
     """Without a pause before or after it, and yet from a later verse than the next word, or from an earlier one than
     the word before: that is the end of a sung word, and not words of its own."""
     first, last = quran.verse(run[0].number), quran.verse(run[-1].number)
-    joined_before = before is not None and not flow.pauses_in(before.end, run[0].start, _BREATH)
-    joined_after = after is not None and not flow.pauses_in(run[-1].end, after.start, _BREATH)
+    joined_before = before is not None and not flow.pauses_in(before.end, run[0].start, UNIT_PAUSE)
+    joined_after = after is not None and not flow.pauses_in(run[-1].end, after.start, UNIT_PAUSE)
     if after is not None and last > quran.verse(after.number) and (joined_after or joined_before):
         return True
     return before is not None and joined_before and first < quran.verse(before.number)

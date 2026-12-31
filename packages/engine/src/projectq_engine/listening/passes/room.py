@@ -6,7 +6,7 @@ left over there and resemble the word that should follow, and the main model, wh
 
 import numpy as np
 
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording
+from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import UNITS, Word, in_time
 
@@ -22,7 +22,7 @@ _LOOKED_AT = 4
 
 def with_half_read_words(words: list[Word], recording: Recording) -> list[Word]:
     found = in_time(words)
-    for start, end in recording.flow.units(UNIT_PAUSE):
+    for start, end in recording.flow.units():
         if end - start < _SHORTEST_UNIT:
             continue
         for at_start in (True, False):

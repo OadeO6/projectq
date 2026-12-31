@@ -7,9 +7,9 @@ search alone finds one, and with this pass six.
 
 from collections.abc import Sequence
 
-from projectq_engine.listening.passes.recording import UNIT_PAUSE, Recording, first_after, last_before
+from projectq_engine.listening.passes.recording import Recording, first_after, last_before
 from projectq_engine.listening.passes.runs import Bar, Match, inside
-from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.sound.flow import UNIT_PAUSE, Interval
 from projectq_engine.listening.words import GAPS, SEARCH, Word, as_passages, as_words
 
 _SHORTEST = 0.5

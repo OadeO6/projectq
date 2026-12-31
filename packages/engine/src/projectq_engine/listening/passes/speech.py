@@ -12,8 +12,8 @@ import numpy as np
 
 from projectq_engine.listening.decoding.times import outside_pauses
 from projectq_engine.listening.likelihood.fit import likelihoods
-from projectq_engine.listening.passes.recording import SPEECH, UNIT_PAUSE, Recording
-from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.passes.recording import SPEECH, Recording
+from projectq_engine.listening.sound.flow import UNIT_PAUSE, Interval
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import Word, in_time, runs_of
 from projectq_engine.listening.writing import ROW, Symbols, read, rows

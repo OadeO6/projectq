@@ -12,7 +12,9 @@ from projectq_engine.listening.passes.fast import without_words_too_fast
 from projectq_engine.listening.passes.returns import without_leaps_on
 from projectq_engine.listening.passes.speech import _against, without_speech
 from projectq_engine.listening.words import READ, RETURNS, SEARCH, Word
-from voices import Voice, after, at_the_times_of, letters, new, places, without
+from voices import Voice, after, at_the_times_of, new, places, without
+
+from tests.parity.quran import letters
 
 
 def squeezed(voice: Voice, numbers: range, start: float, end: float) -> list[Word]:

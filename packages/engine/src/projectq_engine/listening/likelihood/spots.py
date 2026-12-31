@@ -26,6 +26,10 @@ class Spot:
     """Of each letter. Empty when there is no room."""
 
 
+FEWER = 24
+"""Other stretches that letters are held against where many words or places are tried, which takes a while. Elsewhere it
+is 40. No reason is known for the two."""
+
 NOWHERE = Spot(_NEVER, -9.0, [])
 
 
@@ -52,14 +56,20 @@ class Spots:
         return Spot(found.likely, found.stands_out, [first + row for row in found.rows])
 
     def stands_out(self, numbers: Numbers, likely: float, count: int, others: int) -> float:
-        mean, deviation = self.by_chance(numbers, count, others)
-        return (likely - mean) / max(deviation, 0.25)
+        return above_chance(likely, self.by_chance(numbers, count, others))
 
     def by_chance(self, numbers: Numbers, count: int, others: int) -> tuple[float, float]:
         """The mean of `likely` for so many other stretches with as many letters, and its standard deviation."""
         rows = np.ascontiguousarray(numbers, dtype=np.float32)
         found = _best_of_each(rows, self._stream, self._others[:others], count)
         return float(found.mean()), float(found.std())
+
+
+def above_chance(likely: float, by_chance: tuple[float, float]) -> float:
+    """By how many standard deviations. One counts as 0.25 at least: where all stretches fit alike it would be next to
+    nothing. No reason is known for the number."""
+    mean, deviation = by_chance
+    return (likely - mean) / max(deviation, 0.25)
 
 
 def spotted(numbers: Numbers, letters: Symbols) -> tuple[float, list[int]]:

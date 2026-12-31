@@ -5,7 +5,7 @@ from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 
 from projectq_engine.listening.decoding.plausible import FASTEST, SLOWEST, out_of_place
-from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, Evidence
+from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, ENOUGH_WORDS, SURE, Evidence
 from projectq_engine.listening.likelihood.fit import likelihoods
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.words import (
@@ -28,8 +28,6 @@ _AROUND = 0.1
 """Seconds of sound on each side of words that are judged."""
 BETTER = 2.0
 """By how much the logarithm of a reading's likelihood must be higher."""
-_ENOUGH = 4
-"""Words at the speed of a recitation that are believed without a look at how well they fit."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -141,7 +139,7 @@ class Comparison:
         speed = len(letters) / max(end - start, 0.05)
         if speed > FASTEST or any(since <= start and end <= until for since, until in spans):
             return False  # inside a passage they would be words that it leaves out: later passes look for those
-        if len(words) >= _ENOUGH and speed >= SLOWEST:
+        if len(words) >= ENOUGH_WORDS and speed >= SLOWEST:
             return True
         if len(letters) < ENOUGH_LETTERS:
             return False

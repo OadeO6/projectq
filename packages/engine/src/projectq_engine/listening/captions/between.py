@@ -7,12 +7,12 @@ text: the signs of a pause that are printed in it, and which words begin or end 
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 from numpy.typing import NDArray
 
-from projectq_engine.listening.passes.recording import UNIT_PAUSE
-from projectq_engine.listening.sound.flow import Flow
+from projectq_engine.listening.sound.flow import UNIT_PAUSE, Flow
 from projectq_engine.listening.sound.measured import STEP
 from projectq_engine.listening.words import Word
 from projectq_engine.quran import Quran
@@ -70,7 +70,7 @@ class _Between:
         self._level = flow.measured.level
         self._pitch = flow.measured.pitch
         self._silent_below = np.percentile(self._level, _QUIET)
-        gaps = [after.word.start - one.word.end for one, after in zip(words, words[1:], strict=False)]
+        gaps = [after.word.start - one.word.end for one, after in pairwise(words)]
         self._gaps = gaps
         above = [gap for gap in gaps if gap > 0]
         self._usual_gap = np.median(above) if above else 0.1
@@ -78,7 +78,7 @@ class _Between:
 
     def rows(self) -> list[dict[str, float]]:
         rows = []
-        for n, (one, after) in enumerate(zip(self._words, self._words[1:], strict=False)):
+        for n, (one, after) in enumerate(pairwise(self._words)):
             row = dict.fromkeys(MEASURES, 0.0)
             row |= {"gap": self._gaps[n], "pause": self._gaps[n] / max(self._usual_gap, 0.05)}
             if self._quran.is_formula(one.word.number) or self._quran.is_formula(after.word.number):

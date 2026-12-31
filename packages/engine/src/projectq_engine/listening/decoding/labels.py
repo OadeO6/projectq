@@ -3,6 +3,7 @@ show. Here nothing but the numbers of words changes: the words, their letters an
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from projectq_engine.listening.words import Word, in_time
 from projectq_engine.listening.writing import Writing
@@ -129,7 +130,7 @@ def place_phrases(words: Sequence[Word], quran: Quran, writing: Writing) -> None
     """The same for the beginning of a verse: 2:254 and 2:267 begin with the same four words, and the fifth one shows
     which it is."""
     ordered = in_time(word for word in words if not quran.is_formula(word.number))
-    for n, (last, after) in enumerate(zip(ordered, ordered[1:], strict=False)):
+    for n, (last, after) in enumerate(pairwise(ordered)):
         if after.number == last.number + 1 or after.start - last.end > _NEAR:
             continue
         first = n

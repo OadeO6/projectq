@@ -38,6 +38,10 @@ SIGNS = set("ۖۗۘۙۚۛۜ۩")
 """Of a pause or a prostration. Tanzil writes them after a space, as if they were words."""
 _COUNT_AS_ONE = {(2, 181): 3, (8, 6): 4, (13, 37): 8, (37, 130): 3}
 """In these verses this word and the next one, which Tanzil writes apart, have one number (decision 0012)."""
+NO_BASMALA = 9
+"""The surah that begins without one."""
+_BEGIN_WITH_LETTERS = {2, 3, 7, *range(10, 16), 19, 20, *range(26, 33), 36, 38, *range(40, 47), 50, 68}
+"""Surahs whose first word is the names of letters. The 42nd has such a word in its second verse too."""
 
 
 class Quran:
@@ -124,6 +128,11 @@ class Quran:
         place = self.places[number]
         return place.word == self.length[place.verse]
 
+    def is_letters(self, number: int) -> bool:
+        """Is this word the letters that open a surah? They are said by their names."""
+        surah, ayah, word = self.places[number]
+        return word == 1 and ((surah, ayah) == (42, 2) or (ayah == 1 and surah in _BEGIN_WITH_LETTERS))
+
     def same_surah(self, one: int, other: int) -> bool:
         return self.places[one].surah == self.places[other].surah
 
@@ -144,7 +153,7 @@ def _words_of(verse: Verse, text: str) -> tuple[list[str], list[str]]:
             shown.append(before + part)
             before = ""
     for written in (words, shown):
-        if verse[1] == 1 and verse[0] not in (1, 9):
+        if verse[1] == 1 and verse[0] not in (1, NO_BASMALA):
             del written[:4]  # the basmala, which is a verse only of the first surah
         if joined := _COUNT_AS_ONE.get(verse):
             written[joined - 1 : joined + 1] = [" ".join(written[joined - 1 : joined + 1])]
@@ -213,4 +222,9 @@ def firm_letters(word: str) -> str:
 
 
 def _plain_letters(word: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", word) if unicodedata.category(c)[0] == "L")
+    return without_marks(unicodedata.normalize("NFD", word))
+
+
+def without_marks(text: str) -> str:
+    """Only its letters, one after the other."""
+    return "".join(c for c in text if unicodedata.category(c)[0] == "L")
