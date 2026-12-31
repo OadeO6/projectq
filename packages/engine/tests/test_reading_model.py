@@ -30,7 +30,8 @@ class Whisper:
         self.aligned: list[tuple[list[int], list[int], int]] = []
 
     def transcribe(self, sound: Samples, **how: Any) -> tuple[Any, None]:
-        assert how == {"language": "ar", "beam_size": 5, "condition_on_previous_text": False}
+        # Of every call, also for the pieces: with another temperature the library draws some texts at random.
+        assert how == {"language": "ar", "beam_size": 5, "condition_on_previous_text": False, "temperature": 0}
         seconds = round(len(sound) / RATE)
         self.asked.append(seconds)
         texts = self.texts.get(seconds, [(0, str(seconds), 5)])

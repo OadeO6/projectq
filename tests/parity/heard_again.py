@@ -7,6 +7,10 @@ that a pass asks about, the model here is asked too, about the very same samples
 letter by letter. The third model gives numbers, and they must be the same to the bit. What was kept goes on to the
 pass, so that a difference does not lead to other questions.
 
+engine1-fork's reading model draws a text at random where it is not sure of its first one, and ours never does
+(docs/engine.md, "Otherwise than in engine1-fork"). Where the kept text was drawn, the two differ, here as in any second
+run of engine1-fork, and nothing kept tells which texts those are: 33 of 7,865.
+
 It ends as `side_by_side` does: with 0 only when nothing differs and each model was asked something. What the second
 model reads for a doubt was never kept, and is counted, not compared.
 """

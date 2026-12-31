@@ -43,8 +43,15 @@ class ReadingModel:
 
     def _written(self, sound: Samples, ways: int) -> list[Any]:
         """Its texts, with the window and the tokens of each."""
-        # A window is not told what was written of the one before it, as in engine1-fork.
-        parts, _ = self._model.transcribe(sound, language="ar", beam_size=ways, condition_on_previous_text=False)
+        parts, _ = self._model.transcribe(
+            sound,
+            language="ar",
+            beam_size=ways,
+            condition_on_previous_text=False,  # what was written of the window before, as in engine1-fork
+            # A text that goes round in circles, or of which it is not sure, the library would else throw away and draw
+            # another at random, and the same sound would be read in other words each time. engine1-fork lets it.
+            temperature=0,
+        )
         return list(parts)
 
     def read_whole(self, sound: Samples, ways: int, cut: int = 0) -> tuple[str, str]:
