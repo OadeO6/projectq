@@ -416,6 +416,19 @@ def _as_ours(theirs: Theirs) -> list[Word]:
     ]
 
 
+def _for_later(words: Iterable[Word]) -> list[Any]:
+    """What no time shows, and a later pass goes by: the time that a word gave and took, and a breath inside it. What
+    was taken from a word that is gone says nothing any more."""
+    words = list(words)
+    there = {given for word in words for given in word.gave}
+
+    def said(given: Given | None) -> tuple[Any, ...]:
+        return (given.before, given.after, given.at_start) if given in there and given else ()
+
+    left = [(w.number, w.start, [said(given) for given in w.gave], said(w.took), w.breathes) for w in words]
+    return sorted(one for one in left if any(one[2:]))
+
+
 def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> None:
     with tempfile.TemporaryDirectory() as folder:  # one pass of engine1-fork reads the sound itself
         first.analysis["file"] = f"{folder}/sound.wav"
@@ -424,13 +437,16 @@ def _through_passes(b: Beside, first: Round, models: StoodIn, recording: PassesR
         _captions(b, first, _the_passages(b, first, words, recording, where), recording, where)
 
 
+LEFT = "what is left for later passes"
+
+
 def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: PassesRecording, where: str) -> Theirs:
     ours_by_name = {STEPS[one.__name__]: one for one in [*FIRST, *LAST, *END]}
     ours_by_name["clamp"] = lambda words, on: outside_pauses(words, on.flow, on.quran)
     theirs = first.words
     for name, their_pass in THEIR_PASSES.items():
-        before = words_of(theirs)
-        given = _as_ours(theirs)
+        before, given = words_of(theirs), _as_ours(theirs)
+        given_before = _for_later(given)
         try:
             numbers = np.asarray(first.analysis["lpq"])
             theirs = their_pass(b.frozen.repair, first.analysis, numbers, theirs, first.key)
@@ -443,6 +459,8 @@ def _through_each_pass(b: Beside, first: Round, models: StoodIn, recording: Pass
             continue
         found = sorted((word.number, word.start, word.end, FOUND_BY.get(word.by, word.by)) for word in ours)
         b.tally.hold(name, words_of(theirs), found, before, where)
+        later = _for_later(_as_ours(theirs)), _for_later(ours)
+        b.tally.hold(LEFT, *later, given_before, f"{where}, {name}")
     return theirs
 
 

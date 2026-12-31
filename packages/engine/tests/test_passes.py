@@ -11,6 +11,7 @@ from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.passes.alone import with_joined_words_split, with_words_alone
 from projectq_engine.listening.passes.edges import with_edges_complete
 from projectq_engine.listening.passes.gaps import with_words_in_gaps
+from projectq_engine.listening.passes.given_back import with_time_given_back
 from projectq_engine.listening.passes.leaps import without_leaps
 from projectq_engine.listening.passes.openings import with_openings, without_lone_fatiha
 from projectq_engine.listening.passes.order import corrected
@@ -22,7 +23,19 @@ from projectq_engine.listening.passes.skips import with_words_passed_over
 from projectq_engine.listening.passes.sung import with_sung_words
 from projectq_engine.listening.passes.units import with_whole_units
 from projectq_engine.listening.recited import recited
-from projectq_engine.listening.words import EDGES, FORMULAS, GAPS, LEAPS, LETTERS, READ, SEARCH, SUNG, UNITS, Word
+from projectq_engine.listening.words import (
+    EDGES,
+    FORMULAS,
+    GAPS,
+    LEAPS,
+    LETTERS,
+    READ,
+    SEARCH,
+    SUNG,
+    UNITS,
+    Given,
+    Word,
+)
 from voices import Answers, Voice, after, at_the_times_of, letters, new, places, without
 
 # What several passes ask
@@ -331,6 +344,16 @@ def test_a_long_word_with_a_pause_in_it_is_two(tables: Tables) -> None:
     found = after(with_joined_words_split, voice, [*voice.said[:2], joined, *voice.said[4:]])
     assert places(voice, found) == places(voice, voice.said)
     assert at_the_times_of(new(found, UNITS), [voice.said[3]])
+
+
+def test_the_second_half_of_a_long_word_gets_the_time_back_that_the_word_gave(tables: Tables) -> None:
+    voice = Voice(tables).verse(36, 20, 1, 3).pause(0.5).verse(36, 20, 3)
+    start, end = voice.said[2].start, voice.said[3].end
+    joined = replace(voice.said[2], end=end - 0.1, gave=(Given((start, end), (start, end - 0.1), at_start=False),))
+    halves = after(with_joined_words_split, voice, [*voice.said[:2], joined, *voice.said[4:]])
+    assert places(voice, halves) == places(voice, voice.said) and halves[3].end == end - 0.1
+    given_back = after(with_time_given_back, voice, halves)
+    assert given_back[3].end == end and given_back[2].end == halves[2].end
 
 
 def test_a_long_word_is_one_if_it_is_read_once(tables: Tables) -> None:

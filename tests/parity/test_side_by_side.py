@@ -4,6 +4,7 @@ what it says, that a rule which goes wrong is reported, and that the made-up wor
 import json
 import unicodedata
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,7 +18,7 @@ from projectq_engine.listening.decoding.stretches import passages
 from projectq_engine.listening.decoding.times import not_held_too_long, outside_pauses
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
-from projectq_engine.listening.words import GAPS, LEAPS, SEARCH, Passage, Word
+from projectq_engine.listening.words import GAPS, LEAPS, SEARCH, UNITS, Passage, Word
 from projectq_engine.quran import Quran
 
 from tests.parity import side_by_side
@@ -25,7 +26,7 @@ from tests.parity.frozen import Round, StoodIn, Theirs
 from tests.parity.kept import NotKept
 from tests.parity.made_up import MadeUp
 from tests.parity.quran import TEXT
-from tests.parity.side_by_side import Beside, Tally, words
+from tests.parity.side_by_side import LEFT, Beside, Tally, words
 
 ALL = {
     "the times of words",
@@ -179,8 +180,35 @@ def test_each_pass_gets_the_words_that_the_one_before_left_in_engine1_fork(
     first = Round("key", {"lpq": nothing}, [{"g": 1, "start": 0, "end": 1}])
     side_by_side._through_each_pass(beside, first, stood_in, SimpleNamespace(), "a recording")  # type: ignore[arg-type]
     tally = beside.tally
-    assert (tally.tried, tally.differ, tally.not_tried) == ({"D": 1, "B": 1}, {"D": 1}, {"W": 1})
+    assert (tally.tried, tally.differ, tally.not_tried) == ({"D": 1, "B": 1, LEFT: 2}, {"D": 1}, {"W": 1})
     assert "W is not compared: a recording: 5-6 s" in capsys.readouterr().out and not stood_in.failed
+
+
+@pytest.mark.parametrize("copies", [True, False])
+def test_what_a_pass_leaves_for_a_later_one_is_compared_too(
+    beside: Beside, monkeypatch: pytest.MonkeyPatch, copies: bool
+) -> None:
+    """The words and their times are the same. But when the word that took the time goes, another half gets it back."""
+
+    def split(words: list[Word], _: Any) -> list[Word]:
+        long = words[0]
+        half = replace(long, start=3, by=UNITS) if copies else Word(long.number, 3, long.end, UNITS)
+        long.end = 2
+        return [long, half, *words[1:]]
+
+    def their_split(r: Any, an: Any, lp: Any, words: Theirs, k: str) -> Theirs:
+        return [words[0] | {"end": 2}, words[0] | {"start": 3, "src": "U"}, *words[1:]]
+
+    monkeypatch.setattr(side_by_side, "FIRST", [split])
+    monkeypatch.setattr(side_by_side, "LAST", [])
+    monkeypatch.setattr(side_by_side, "END", [])
+    monkeypatch.setattr(side_by_side, "STEPS", {"split": "S"})
+    monkeypatch.setattr(side_by_side, "THEIR_PASSES", {"S": their_split})
+    gave = {"tag": 1, "side": "tail", "old": (0, 5), "new": (0, 4)}
+    words = [{"g": 1, "start": 0, "end": 4, "u_rec": [gave]}, {"g": 2, "start": 4, "end": 5, "src": "U", "u_tag": 1}]
+    first = Round("key", {"lpq": np.zeros((1, 1), np.float32)}, words)
+    side_by_side._through_each_pass(beside, first, StoodIn(), SimpleNamespace(), "a recording")  # type: ignore[arg-type]
+    assert beside.tally.differ == ({} if copies else {LEFT: 1}) and beside.tally.changed[LEFT] == 1
 
 
 def test_a_made_up_reader_writes_what_is_said_there_and_always_the_same(beside: Beside) -> None:

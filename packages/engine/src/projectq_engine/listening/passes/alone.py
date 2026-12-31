@@ -6,6 +6,7 @@ alone (`with_words_alone`).
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, UNIT_PAUSE, Recording, first_after, last_before
 from projectq_engine.listening.passes.runs import by_letters
@@ -50,7 +51,8 @@ def with_joined_words_split(words: list[Word], recording: Recording) -> list[Wor
             alike(letters, _read(before[-1], recording)[-near:]).share >= _HEARD
             and alike(letters, _read(after[0], recording)[:near]).share >= _HEARD
         ):
-            found.append(Word(word.number, pause.end, word.end, UNITS))
+            # Also with what the word gave to others: the end that it may get back is this one's.
+            found.append(replace(word, start=pause.end, by=UNITS))
             word.end = pause.start
     return in_time([*words, *found])
 
