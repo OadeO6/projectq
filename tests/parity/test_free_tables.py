@@ -2,13 +2,13 @@
 
 import json
 from pathlib import Path
-from unicodedata import normalize
+from typing import cast
 
 import pytest
 from projectq_engine.quran import Quran
 
-from tests.parity.free_tables import PLAIN, SIMPLE, Part, bound, differ, grammar, laid
-from tests.parity.quran import TEXT
+from tests.parity.free_tables import PLAIN, SIMPLE, Part, bound, differ, grammar, laid, notice
+from tests.parity.quran import TEXT, same_writing
 
 BOUND = Path(__file__).parents[2] / "data/grammar/bound.json"
 
@@ -23,19 +23,16 @@ def plain(quran: Quran) -> dict[str, list[str]]:
     return laid(quran, Quran(PLAIN))
 
 
-def same(one: str, other: str) -> bool:
-    """But for the order of the marks on a letter, which no eye sees."""
-    return normalize("NFC", one) == normalize("NFC", other)
-
-
 def test_every_word_has_its_own_spelling(quran: Quran, plain: dict[str, list[str]]) -> None:
     """A word too many or too few would give every word behind it the letters of its neighbour."""
     read_as = laid(quran, Quran(SIMPLE))
     for surah, ayah in quran.verses:
         count = quran.length[(surah, ayah)]
         assert len(plain[f"{surah}:{ayah}"]) == len(read_as[f"{surah}:{ayah}"]) == count
-    assert same(read_as["2:255"][6], "الْقَيُّومُ ۚ")  # with its pause, as the reading model writes
-    assert same(read_as["2:26"][0], "۞ إِنَّ")
+    pause = read_as["2:255"][6]
+    assert same_writing(pause, "الْقَيُّومُ ۚ") and pause[-2:] == " ۚ"  # as the reading model was trained to write it
+    assert same_writing(read_as["2:26"][0], "۞ إِنَّ")
+    assert same_writing(read_as["2:4"][3], "أُنزِلَ") and same_writing(plain["2:4"][3], "أُنْزِلَ")
 
 
 @pytest.mark.parametrize(
@@ -52,7 +49,24 @@ def test_every_word_has_its_own_spelling(quran: Quran, plain: dict[str, list[str
 )
 def test_words_written_apart_stay_one(plain: dict[str, list[str]], word: str, written: str) -> None:
     verse, _, number = word.rpartition(":")
-    assert same(plain[verse][int(number) - 1], written)
+    assert same_writing(plain[verse][int(number) - 1], written)
+
+
+class _Text:
+    """As much of a Quran as `laid` looks at."""
+
+    def __init__(self, words: list[str]) -> None:
+        self.words = self.shown = words
+        self.verses = [(1, 1)]
+
+    def numbers(self, verse: tuple[int, int]) -> range:
+        return range(len(self.words))
+
+
+def test_a_text_that_does_not_fit_is_refused() -> None:
+    """Or each word would be given the spelling of its neighbour."""
+    with pytest.raises(ValueError, match="cannot be laid"):
+        laid(cast(Quran, _Text(["قل", "هو"])), cast(Quran, _Text(["قل", "من", "هو"])))
 
 
 def part(word: int, tag: str, role: str = "", case: str = "INVARIABLE", kind: str = "Stem", text: str = "") -> Part:
@@ -63,26 +77,42 @@ def part(word: int, tag: str, role: str = "", case: str = "INVARIABLE", kind: st
 
 
 VERB = [part(1, "PV")]
-SUBJECT = [part(2, "DET", kind="Prefix"), part(2, "NOUN_PROP", "AGNT", "NOMINATIVE")]
+ARTICLE = part(2, "DET", kind="Prefix")
+SUBJECT = [ARTICLE, part(2, "NOUN_PROP", "AGNT", "NOMINATIVE")]
+
+
+def noun(role: str, case: str = "NOMINATIVE", tag: str = "NOUN_CONCRETE") -> list[Part]:
+    return [part(2, tag, role, case)]
 
 
 @pytest.mark.parametrize(
     ("first", "second", "mark"),
     [
         (VERB, SUBJECT, "1"),
-        ([part(1, "PV_PASS")], [part(2, "NOUN_CONCRETE", "PASS_SUBJ", "NOMINATIVE")], "1"),
-        (VERB, [part(2, "NOUN_PROP_FOREIGN", "AGNT", "")], "1"),  # "Moses": no ending that would show the case
+        ([part(1, "IV", "IV", "NOMINATIVE")], SUBJECT, "1"),
+        ([part(1, "PV_PASS")], noun("PASS_SUBJ"), "1"),
+        ([part(1, "IV_PASS", "IV_PASS", "NOMINATIVE")], noun("PASS_SUBJ"), "1"),
+        ([part(1, "PV_PASS", "PV_PASS")], noun("PASS_SUBJ"), "1"),
+        (VERB, noun("SUBJ_COP_V"), "1"),  # "was the promise"
+        (VERB, noun("AGNT", "", "NOUN_PROP_FOREIGN"), "1"),  # "Moses": no ending that would show the case
+        (VERB, noun("AGNT", tag="PV"), "1"),  # "promise", called a verb: no verb has that case
+        (VERB, noun("AGNT", "INVARIABLE", "PV"), "0"),  # and this is one
+        (VERB, [part(2, "DET", "AGNT", "", "Prefix"), *noun("PREP")], "1"),  # said of the article
+        (VERB, [part(2, "NOUN_PROP", "OBJ", ""), part(2, "POSS_PRON", "AGNT", kind="Suffix")], "0"),
         ([part(1, "GERUND")], SUBJECT, "1"),  # "God knows": a verb with a wrong name
         ([part(1, "PREP"), part(1, "PRON_3MP", kind="Suffix")], SUBJECT, "0"),  # "upon them"
         ([part(1, "PREP", "PREP")], SUBJECT, "0"),
-        (VERB, [part(2, "NOUN_CONCRETE", "", "NOMINATIVE")], "1"),  # nothing is said of it
-        ([*VERB, part(1, "SUBJ_PRON", "AGNT", kind="Suffix")], [part(2, "GERUND", "", "NOMINATIVE")], "0"),
-        (VERB, [part(2, "NOUN_PROP", "OBJ", "ACCUSATIVE")], "0"),
-        (VERB, [part(2, "NOUN_PROP", "AGNT", "ACCUSATIVE")], "0"),  # that is no subject, whatever is said
-        (VERB, [part(2, "GERUND", "SUBJ", "NOMINATIVE")], "0"),  # "he said: peace": something new begins
+        (VERB, noun(""), "1"),  # nothing is said of it
+        (VERB, noun("", ""), "0"),  # nothing at all
+        ([*VERB, part(1, "SUBJ_PRON", "AGNT", kind="Suffix")], SUBJECT, "0"),  # "they disbelieved": it has its subject
+        (VERB, noun("OBJ", "ACCUSATIVE"), "0"),
+        (VERB, noun("AGNT", "ACCUSATIVE"), "0"),  # that is no subject, whatever is said
+        (VERB, noun("SUBJ"), "0"),  # "he said: peace": something new begins
         (VERB, [part(2, "CONJ", kind="Prefix"), *SUBJECT], "0"),  # "and God"
-        (VERB, [part(2, "REL_PRON", "AGNT", "NOMINATIVE")], "0"),
-        (VERB, [part(2, "IV", "AGNT", "NOMINATIVE")], "0"),
+        (VERB, noun("AGNT", tag="REL_PRON"), "0"),
+        (VERB, noun("AGNT", tag="DEM_PRON_MS"), "0"),
+        (VERB, noun("AGNT", tag="PREP"), "0"),
+        (VERB, noun("AGNT", tag="IV"), "0"),
     ],
 )
 def test_only_a_verb_before_its_subject_is_marked(first: list[Part], second: list[Part], mark: str) -> None:
@@ -105,8 +135,11 @@ def test_the_kept_marks_fit_the_text(quran: Quran) -> None:
     assert {verse: len(marks) for verse, marks in kept.items()} == {
         f"{surah}:{ayah}": count for (surah, ayah), count in quran.length.items()
     }
+    assert sum(marks.count("1") for marks in kept.values()) == 2118
     # Without the mark these two were torn: "let a party stand", "let every soul look" (docs/licences.md).
     assert kept["4:102"][6] == kept["59:18"][5] == "1"
+    assert kept["2:118"][8] == kept["5:11"][8] == kept["11:107"][3] == "1"  # the three set by hand
+    assert kept["2:212"][2] == kept["8:50"][5] == "0"  # "those who disbelieve" / "the angels"
 
 
 def test_another_version_of_masaq_is_refused(tmp_path: Path) -> None:
@@ -117,3 +150,14 @@ def test_another_version_of_masaq_is_refused(tmp_path: Path) -> None:
 
 def test_each_other_word_is_told() -> None:
     assert differ({"1:1": "010", "1:2": ["a"]}, {"1:1": "011", "1:2": ["a"]}) == ["1:1:3  '1' there, '0' here"]
+
+
+def test_tables_of_another_text_are_not_compared() -> None:
+    with pytest.raises(ValueError, match="other verses"):
+        differ({"1:1": "0"}, {"1:2": "0"})
+    assert differ({"1:1": "01"}, {"1:1": "0"}) == ["1:1:2  '' there, '1' here"]
+
+
+def test_the_notice_is_tanzils() -> None:
+    assert "(Simple Plain, Version 1.1)" in notice() and "(Simple, Version 1.1)" in notice()
+    assert notice().count("CHANGING IT IS NOT ALLOWED") == 2

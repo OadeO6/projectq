@@ -12,7 +12,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 - **The main listening model's terms** (found 2026-12-30): its author forbade commercial use on 2026-12-10. Our copy is from before, under Apache 2.0. Recommended: ask the author in writing, build on with our copy meanwhile, and train one of our own before launch if the answer is no (`licences.md`, "The main listening model").
 - **Where the 34 captioned videos are from** on which the engine learned where people cut captions (`licences.md`, "To replace before launch").
-- **Yusuf Ali as printed in 1934, or as it is read today:** our copy has "Allah" and "messenger" throughout, which somebody put in later, and mistakes (`licences.md`).
+- **Yusuf Ali as printed in 1934, or as it is read today:** the print has "God" and "Apostle", our copy "Allah" and "messenger", which somebody put in later, and mistakes (`licences.md`). Pickthall gets the text of 1930 in any case: he wrote "Allah" himself.
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
