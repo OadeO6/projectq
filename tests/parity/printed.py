@@ -3,13 +3,14 @@
     uv run python -m tests.parity.printed COPY READINGS TEXT SCAN SCAN SCAN ...
 
 COPY: the translation as engine1-fork has it. It says which verse is where. Each SCAN is laid along it, and at each word
-the letters that most scans have are taken. When these are the letters of COPY, its signs and capitals stay too, unless
-all scans but one agree on others: a machine takes the number of a footnote for a quotation mark, and loses commas.
-READINGS: what a person decided by looking at the page (`data/translations/README.md`).
+the letters that most scans have are taken. When these are the letters of COPY, its capitals and its signs stay too,
+unless all scans but one agree on others. READINGS: what a person decided by looking at the page
+(`data/translations/README.md`).
 
-TEXT gets a line for each verse: 2|255|Allah! There is no God save Him ... What the scans do not settle is shown, with
-what each has, and then there is no TEXT. At the end each three words in a row are looked for in the scans again, and
-shown when fewer than two have them. Mostly a page ends there. The others are mistakes: read them.
+TEXT gets a line for each verse: 2|255|Allah! There is no God save Him ... There is none before all is decided. Shown is
+what the scans do not settle, with what each has: no reading that most have; most have another than COPY, and one has
+that of COPY, because a damaged page loses words; and a long piece that is not in COPY, which is a footnote or a clause
+that COPY has lost. At the end each three words in a row that fewer than two scans have are shown: read them.
 """
 
 import argparse
@@ -32,7 +33,7 @@ _FURTHEST = 600
 """Words between two such places in which the rest is looked for. More is an introduction to a surah, or a page that is
 not there."""
 _LONGEST_ADDED = 6
-"""Words. What is longer and not in our copy is a footnote."""
+"""Words. What is longer and not in our copy is a footnote, or a person says that it is not."""
 _HEADING = re.compile(r"KORAN|\b[A-Z]{3,}|\b[IVXLC]{2,}\b|[Ss].?[Rr][Aa][Hh]\b|footnote|Ar\.|\bno\.|\d")
 """What stands at the top of a page, before a surah or in a footnote, and in no verse."""
 
@@ -45,17 +46,23 @@ def letters(word: str) -> str:
 _GLUED = "\u2060"
 """After a dash between two words, which parts them here and not in print."""
 _ENDS = set("?!;:,.)")
+_MARKS = set("'\"*^")
+"""What a machine makes of the small number of a footnote."""
 _PLAIN = str.maketrans({"“": '"', "”": '"', "„": '"', "’": "'", "‘": "'", "`": "'", "—": "-", "–": "-"})
 
 
 def words(text: str) -> list[str]:
     """As they are printed, each with its signs, also with those that stand by themselves behind it."""
     found: list[str] = []
+    opens = ""
     for part in re.sub(r"(?<=\w)-+(?=\w)", rf"\g<0>{_GLUED} ", text.translate(_PLAIN)).split():
         if letters(part):
-            found.append(part)
-        elif found and set(part) <= _ENDS and found[-1][-1] not in _ENDS - {")"}:
-            found[-1] += part
+            found.append(opens + part)
+            opens = ""
+        elif part == "(":
+            opens = part
+        elif found and set(part) <= _ENDS | _MARKS and found[-1][-1] not in (_ENDS - {")"}) | {"-"}:
+            found[-1] += _signs(part)  # behind another sign it is the point after the number of a verse
         elif found and set(part) == {"-"}:
             found[-1] += f" {part}"
     return found
@@ -129,7 +136,14 @@ def _between(laid: Laid, copy: Sequence[str], printed: Sequence[str], first: int
             laid.at[first + start : first + end] = [" ".join(printed[begin:stop]), *[""] * (end - start - 1)]
 
 
-_SIGNED = re.compile(r"""["'(]*[A-Za-z][A-Za-z']*(-\u2060)?[)?!;:,.]*"?""")
+_PARTS = re.compile(r"([^A-Za-z]*)(.*?)([^A-Za-z]*)", re.DOTALL)
+"""What stands before a word, the word, and what stands behind it."""
+_HYPHEN = f"-{_GLUED}"
+
+
+def _signs(behind: str) -> str:
+    """Without quotation marks, dashes and the number of a footnote, which a machine takes for each other."""
+    return "".join(c for c in behind if c in _ENDS)
 
 
 def chosen(readings: Sequence[str | None], ours: str) -> str | None:
@@ -139,18 +153,61 @@ def chosen(readings: Sequence[str | None], ours: str) -> str | None:
         return None
     if len(known) == len(readings) and set(known) == {ours}:  # nearly always, and much quicker
         return ours
-    same, count = Counter("".join(map(letters, reading.split())) for reading in known).most_common(1)[0]
+    plain = [_plain(reading) for reading in known]
+    same, count = Counter(plain).most_common(1)[0]
     if count <= len(readings) / 2:
         return None
-    form, count = Counter(r for r in known if "".join(map(letters, r.split())) == same).most_common(1)[0]
-    if same != "".join(map(letters, ours.split())):
-        return form
-    sure = count >= len(readings) - 1 and _SIGNED.fullmatch(form) and form[-1] != "'"
-    return form if sure and not (form.isupper() and ours[1:].islower()) else ours  # "THE" is from a heading
+    alike = [reading for reading, letters_ in zip(known, plain, strict=True) if letters_ == same]
+    if same != _plain(ours):
+        return None if _plain(ours) in plain and ours else Counter(alike).most_common(1)[0][0]
+    return _signed(alike, ours, len(readings) - 1) if ours else ""
+
+
+def _plain(reading: str) -> str:
+    return "".join(map(letters, reading.split()))
+
+
+def _signed(alike: Sequence[str], ours: str, least: int) -> str:
+    """Our word with the capitals and signs of the scans, where so many agree on them."""
+
+    def agreed(theirs: Sequence[str], own: str) -> str:
+        form, count = Counter(theirs).most_common(1)[0]
+        return form if count >= least else own
+
+    befores, theirs, behinds = zip(*(_parts(reading) for reading in alike), strict=True)
+    before, word, behind = _parts(ours)
+    printed = agreed(theirs, word)
+    if printed.isupper() and word[1:].islower():  # "THE", from a heading
+        printed = word
+    opens = agreed(["(" * one.count("(") for one in befores], "(" * before.count("("))
+    signs = agreed([_signs(one) for one in behinds], _signs(behind))
+    if signs != _signs(behind):
+        behind = signs + "".join(c for c in behind if c not in _ENDS)
+    if _HYPHEN in behind and agreed([str("-" in one) for one in behinds], "") == "False":
+        behind = behind.replace(_HYPHEN, "")  # "no one"
+    if "-" not in behind and agreed([str(_HYPHEN in one) for one in behinds], "") == "True":
+        behind += _HYPHEN
+    return opens + before.replace("(", "") + printed + behind
+
+
+def _parts(word: str) -> tuple[str, str, str]:
+    found = _PARTS.fullmatch(word)
+    assert found
+    return found[1], found[2], found[3]
 
 
 def is_verse(added: str) -> bool:
     return len(added.split()) <= _LONGEST_ADDED and not _HEADING.search(added)
+
+
+def may_be_verse(added: str) -> bool:
+    return len(added.split()) > _LONGEST_ADDED and not _HEADING.search(added)
+
+
+def _added(readings: Sequence[str]) -> str | None:
+    if sum(map(may_be_verse, readings)) > 1:
+        return None
+    return chosen([one if is_verse(one) else "" for one in readings], "")
 
 
 def verses_of(copy: Path) -> dict[str, str]:
@@ -165,6 +222,15 @@ def not_found(said: Sequence[str], scans: Sequence[set[tuple[str, ...]]]) -> lis
         for at in range(len(said) - _FEW + 1)
         if sum(tuple(map(letters, said[at : at + _FEW])) in rows for rows in scans) < 2
     ]
+
+
+def _without_pages(laid: Laid) -> list[str]:
+    """A scan's words along the verses, without what stands between two pages."""
+    found: list[str] = []
+    for at, word in enumerate(laid.at):
+        added = laid.before.get(at, "")
+        found += words(f"{added if is_verse(added) else ''} {word or ''}")
+    return found
 
 
 def _rows(scan: Sequence[str]) -> set[tuple[str, ...]]:
@@ -188,13 +254,13 @@ def main() -> int:
         printed: list[str] = []
         for n, word in enumerate(said, 1):
             added = [scan.before.get(at, "") for scan in laid]
-            for place, readings, ours in (
-                (f"{verse}:{n}<", [one if is_verse(one) else "" for one in added], ""),
-                (f"{verse}:{n}", [scan.at[at] for scan in laid], word),
+            for place, readings, taken in (
+                (f"{verse}:{n}<", added, _added(added)),
+                (f"{verse}:{n}", at_word := [scan.at[at] for scan in laid], chosen(at_word, word)),
             ):
-                reading = decided.get(place, chosen(readings, ours))
+                reading = decided.get(place, taken)
                 if reading is None:
-                    open_.append(f'"{place}" = "{ours}"  # {readings}')
+                    open_.append(f'"{place}" = "{"" if place.endswith("<") else word}"  # {readings}')
                 printed.append(reading or "")
             at += 1
         lines.append(f"{verse.replace(':', '|')}|{written(printed)}\n")
@@ -202,7 +268,7 @@ def main() -> int:
         print(*open_, f"{len(open_)} places are not settled", sep="\n")
         return 1
     asked.text.write_text("".join(lines), encoding="utf-8")
-    known = [_rows(scan) for scan in scans]
+    known = [_rows(scan) | _rows(_without_pages(one)) for scan, one in zip(scans, laid, strict=True)]
     for line in lines:
         surah, ayah, text = line.split("|")
         for few in not_found(words(text), known):

@@ -1,10 +1,15 @@
 """The text of a printed book from several machine-read scans of it."""
 
 import json
+import re
 import sys
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from string import ascii_letters
 
 import pytest
+from projectq_engine.quran import Quran
 
 from tests.parity.printed import chosen, is_verse, lay, main, not_found, words, written
 from tests.parity.quran import TEXT
@@ -19,6 +24,8 @@ def test_words_are_put_together_as_they_were() -> None:
     assert words("Lo ! he said , Who ?") == ["Lo!", "he", "said,", "Who?"]
     assert words("the pairs, . 9") == ["the", "pairs,"]  # the point after the number of a verse
     assert words("(in worship) . And") == ["(in", "worship).", "And"]
+    assert words("and ( say ) :") == ["and", "(say):"]
+    assert words("a happening ?' Say this city- . And") == ["a", "happening?", "Say", "this", "city-", "And"]
 
 
 def test_a_scan_is_laid_along_the_copy() -> None:
@@ -52,16 +59,27 @@ def test_what_no_scan_reaches_is_not_known() -> None:
 @pytest.mark.parametrize(
     ("readings", "ours", "taken"),
     [
-        (["God", "God", "God", "Allah", "Cod"], "Allah", "God"),
+        (["God", "God", "God", "Gad", "Cod"], "Allah", "God"),
+        (["", "", "", "no", "no"], "no", None),  # a page that lost a word outvotes none that has it
+        (["he", "he", "he", "be", "be"], "be", None),
         (["God", "God", "Allah", "Allah", "Cod"], "Allah", None),  # not more than half
         (["God", "God", None, None, None], "God", None),
-        (["", "", "", "all", "all"], "all", ""),
+        (["", "", "", "", ""], "all", ""),
         (["best", "best", "best", "best", "Best"], "Best", "best"),
         (["best", "best", "best", "Best", "Best"], "Best", "Best"),  # signs and capitals: all but one
         (["reward,"] * 4 + ["reward"], "reward.", "reward,"),
         (["slave'"] * 5, "slave", "slave"),  # the number of a footnote
         (["THE"] * 4 + ["the"], "the", "the"),  # from a heading
         (["friend,"] * 3 + ["friend"] * 2, "guardian", "friend,"),
+        (["spirit.'", "Spirit.1", "Spirit.*", "Spirit^", "Spirit.”"], "spirit.", "Spirit."),  # whatever follows it
+        (["surrender", "surrender1", "surrender'", "surrender", "surrender"], "(surrender", "surrender"),
+        (["portent-", "portent-", "portent", "portent-", "portent-"], "portent -", "portent -"),
+        (["Aaron'!", "Aaron*!", "Aaron^!", "Aaron!", "Aaron"], "Aaron!", "Aaron!"),  # the footnote comes first
+        (["No", "No", "No", "No", "No"], "No-\u2060", "No"),  # "No one"
+        (["All-\u2060", "All-", "All-", "All-", "All-\u2060"], "All-\u2060", "All-\u2060"),  # a line ends there
+        (["ill-\u2060"] * 5, "ill", "ill-\u2060"),
+        (["resting-\u2060"] * 3 + ["resting"] * 2, "resting-\u2060", "resting-\u2060"),
+        (["'Thou", "'Thou", "'Thou", "'Thou", "Thou"], '"Thou', '"Thou'),
     ],
 )
 def test_most_scans_decide(readings: list[str | None], ours: str, taken: str | None) -> None:
@@ -81,6 +99,31 @@ def test_words_that_no_scan_has_in_a_row_are_shown() -> None:
     assert len(not_found(said, [scan, set()])) == 4
 
 
+def test_a_long_piece_that_our_copy_lacks_is_shown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It may be a clause that the copy has lost, as in 17:59."""
+    clause, more = "a clear portent", "save to warn and to call them unto the straight path"
+    lost, note = "but they did wrong in respect of her", "SURAH XVII See V. footnote of the page before this one"
+    assert not_settled(tmp_path, monkeypatch, f"{clause} {more}", [f"{clause} {lost} {more}"] * 3) == ["1:1:4<"]
+    assert not_settled(tmp_path, monkeypatch, f"{clause} {more}", [f"{clause} {note} {more}"] * 3) == []
+
+
+def not_settled(folder: Path, monkeypatch: pytest.MonkeyPatch, copy: str, scans: list[str]) -> list[str]:
+    (folder / "copy.json").write_text(json.dumps({"verses": {"1:1": copy}}))
+    (folder / "readings.toml").write_text("")
+    files = [folder / f"scan{n}" for n in range(len(scans))]
+    for file, scan in zip(files, scans, strict=True):
+        file.write_text(scan)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["", *map(str, (folder / "copy.json", folder / "readings.toml", folder / "text")), *map(str, files)],
+    )
+    shown = StringIO()
+    with redirect_stdout(shown):
+        main()
+    return re.findall(r'^"([^"]*)" =', shown.getvalue(), re.MULTILINE)
+
+
 def test_nothing_is_written_before_all_is_decided(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     said = "There is no Allah save Him the Lord"
     (tmp_path / "copy.json").write_text(json.dumps({"verses": {"1:1": said, "1:2": "of all the worlds and more"}}))
@@ -95,14 +138,56 @@ def test_nothing_is_written_before_all_is_decided(tmp_path: Path, monkeypatch: p
     assert (tmp_path / "text").read_text() == "1|1|There is no God save Him the Lord\n1|2|of all the worlds and more\n"
 
 
-def test_the_kept_text_has_every_verse_and_no_noise() -> None:
-    lines = [line.split("|") for line in (TRANSLATIONS / "pickthall-1930.txt").read_text(encoding="utf-8").splitlines()]
-    verses = [line.split("|")[:2] for line in TEXT.read_text(encoding="utf-8").splitlines() if line[:1].isdigit()]
-    assert [line[:2] for line in lines] == verses
-    said = {f"{surah}:{ayah}": text for surah, ayah, text in lines}
-    assert all(
-        text and set(text) <= set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,;:?!()'\"-")
-        for text in said.values()
-    )
-    assert said["2:163"] == "Your God is One God; there is no God save Him, the Beneficent, the Merciful."
-    assert not [verse for verse, text in said.items() if "no Allah" in text or "other Allah" in text]
+@pytest.fixture(scope="module")
+def pickthall() -> dict[str, str]:
+    text = (TRANSLATIONS / "pickthall-1930.txt").read_text(encoding="utf-8")
+    lines = [line.split("|") for line in text.splitlines()]
+    return {f"{surah}:{ayah}": said for surah, ayah, said in lines}
+
+
+def test_the_kept_text_has_every_verse_and_no_noise(pickthall: dict[str, str]) -> None:
+    assert list(pickthall) == [f"{surah}:{ayah}" for surah, ayah in Quran(TEXT).verses]
+    signs = set(".,;:?!()'\"- ")
+    assert all(said and all(c in signs or c in ascii_letters for c in said) for said in pickthall.values())
+    assert not [verse for verse, said in pickthall.items() if "no Allah" in said or "other Allah" in said]
+
+
+def test_its_brackets_are_closed_and_no_word_stands_twice(pickthall: dict[str, str]) -> None:
+    wrong = [verse for verse, said in pickthall.items() if not closed(said)]
+    twice = [verse for verse, said in pickthall.items() if re.search(r"\b(\w+) \1\b", said)]
+    assert wrong == []
+    # "came in in unbelief", "erreth erreth only against it", "give her her reward", "if they had had patience"
+    assert twice == ["5:61", "10:108", "33:31", "49:5"]
+
+
+def closed(said: str) -> bool:
+    depth = 0
+    for sign in re.findall("[()]", said):
+        depth += 1 if sign == "(" else -1
+        if depth not in (0, 1):
+            return False
+    return depth == 0
+
+
+@pytest.mark.parametrize(
+    ("verse", "part"),
+    [  # where a page of some scans is damaged, or our copy had lost a clause
+        ("2:163", "Your God is One God; there is no God save Him"),
+        ("2:193", "fight them until persecution is no more, and"),
+        ("2:194", "Observe your duty to Allah"),
+        ("2:195", "be not cast by your own hands to ruin"),
+        ("3:2", "There is no God save Him"),
+        ("4:60", "(in their disputes)"),
+        ("10:35", "that He should be followed"),
+        ("16:23", "He loveth not the proud."),
+        ("17:59", "a clear portent - but they did wrong in respect of her. We send not portents save to warn."),
+        ("30:47", "own folk. They brought them clear proofs (of Allah's Sovereignty). Then We took"),
+        ("41:37", "but adore Allah Who created them"),
+        ("2:247", "Allah is All-Embracing, All-Knowing."),
+        ("4:78", " a happening?"),
+        ("19:28", "O sister of Aaron! Thy father"),
+        ("49:12", "backbite one another. Would one of you"),
+    ],
+)
+def test_it_says_what_is_printed(pickthall: dict[str, str], verse: str, part: str) -> None:
+    assert part in pickthall[verse]

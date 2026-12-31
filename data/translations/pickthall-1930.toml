@@ -26,7 +26,7 @@
 "3:2:2" = "There"
 "3:2:3" = "is"
 "3:2:4" = "no"
-"3:2:5" = "god"
+"3:2:5" = "God"
 "3:2:6" = "save"
 "3:2:7" = "Him,"
 "8:1:1" = "They"
@@ -142,7 +142,6 @@
 "2:66:20" = ""
 "2:90:34" = "bondmen."
 "3:103:44" = "(how)"
-"5:89:26" = "which"
 "6:60:33" = "accomplished."
 "6:74:9" = "Takest"
 "6:123:16" = "they"
@@ -163,9 +162,43 @@
 "39:22:9" = "the Surrender (unto Him),"
 "40:15:11" = "casteth"
 
-# The printer's own slips, put right: committeth, similitudes, heretofore, measureth, whosoever.
+# The printer's own slips, put right: a letter that is missing or too much, "the the", a bracket that is not closed.
+"2:129:41<" = ""
+"4:24:8" = "you)"
+"5:89:26" = "which"
+"7:161:38<" = ""
+"32:29:3" = "them):"
+"71:17:13<" = ""
 "29:43:4" = "similitudes,"
 "33:30:10" = "committeth"
 "56:45:2" = "heretofore"
 "73:20:32" = "measureth"
 "74:55:2" = "whosoever"
+
+# Some scans have another word than our copy or none, and one has that of our copy. Read in the scans that are not
+# damaged there; 4:60 and 10:35 in the picture of the page.
+"2:193:7" = "no"
+"2:194:28" = "your"
+"2:195:13" = "by"
+"4:60:33" = "disputes)"
+"6:19:18" = ""
+"10:35:36" = "be"
+"16:23:19" = "proud."
+
+# All scans have a clause that our copy has lost.
+"17:59:24" = "portent -"
+"17:59:25<" = "but they did wrong in respect of her. We send not portents"
+"30:47:12<" = "They brought them clear proofs (of Allah's Sovereignty)."
+
+# Footnotes.
+"11:42:10<" = ""
+"28:61:1<" = ""
+
+# Signs and capitals that three or four scans agree on, where the others cannot be read.
+"2:53:11" = "Criterion"
+"2:61:23" = "he"
+"6:9:6" = "messenger),"
+"7:142:35" = "brother:"
+"22:15:59" = "rageth!"
+"32:1:3" = "Mim."
+"58:11:8" = "said,"
