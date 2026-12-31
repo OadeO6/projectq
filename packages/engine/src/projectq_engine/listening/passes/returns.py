@@ -25,13 +25,13 @@ _BETTER = 2.0
 def without_leaps_on(words: list[Word], recording: Recording) -> list[Word]:
     words = in_time(words)
     evidence = Evidence(recording.fit, recording.numbers, lambda: recording.second)
-    n = 0
-    while n < len(recited := recording.recited(words)) - 2:
+    recited, n = recording.recited(words), 0
+    while n < len(recited) - 2:
         group = _leapt_to(recited, n, recording)
         new = _instead(recited[n], group, recited[n + 1 + len(group)], evidence, recording) if group else []
         if new:
             words = in_time([*(word for word in words if word not in group), *new])
-            n = 0
+            recited, n = recording.recited(words), 0
         else:
             n += 1
     return words
