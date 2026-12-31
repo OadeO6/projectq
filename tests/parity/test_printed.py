@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.parity.printed import chosen, is_verse, lay, main, words, written
+from tests.parity.printed import chosen, is_verse, lay, main, not_found, words, written
 from tests.parity.quran import TEXT
 
 TRANSLATIONS = Path(__file__).parents[2] / "data/translations"
@@ -72,6 +72,13 @@ def test_headings_and_footnotes_are_no_verse() -> None:
     assert is_verse("approacheth death,") and is_verse("of everlasting youth,")
     for other in ("II THE COW", "sOrah", "See V. footnote.", "no.", "he put away his wife by merely saying"):
         assert not is_verse(other)
+
+
+def test_words_that_no_scan_has_in_a_row_are_shown() -> None:
+    said = words("in the red-hotfire. And they")
+    scan = {("in", "the", "red"), ("the", "red", "hot"), ("hotfire", "and", "they")}
+    assert not_found(said, [scan, scan]) == ["the red-hotfire.", "red-hotfire. And"]
+    assert len(not_found(said, [scan, set()])) == 4
 
 
 def test_nothing_is_written_before_all_is_decided(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -8,7 +8,8 @@ all scans but one agree on others: a machine takes the number of a footnote for 
 READINGS: what a person decided by looking at the page (`data/translations/README.md`).
 
 TEXT gets a line for each verse: 2|255|Allah! There is no God save Him ... What the scans do not settle is shown, with
-what each has, and then there is no TEXT.
+what each has, and then there is no TEXT. At the end each three words in a row are looked for in the scans again, and
+shown when fewer than two have them. Mostly a page ends there. The others are mistakes: read them.
 """
 
 import argparse
@@ -26,6 +27,7 @@ from pathlib import Path
 
 _ROW = 5
 """So many words in a row that stand once in both texts are the same place."""
+_FEW = 3
 _FURTHEST = 600
 """Words between two such places in which the rest is looked for. More is an introduction to a surah, or a page that is
 not there."""
@@ -156,6 +158,20 @@ def verses_of(copy: Path) -> dict[str, str]:
     return {verse: said if isinstance(said, str) else said["text"] for verse, said in held.items()}
 
 
+def not_found(said: Sequence[str], scans: Sequence[set[tuple[str, ...]]]) -> list[str]:
+    """Each three words of a verse in a row that fewer than two scans have, whatever this program made of them."""
+    return [
+        written(said[at : at + _FEW])
+        for at in range(len(said) - _FEW + 1)
+        if sum(tuple(map(letters, said[at : at + _FEW])) in rows for rows in scans) < 2
+    ]
+
+
+def _rows(scan: Sequence[str]) -> set[tuple[str, ...]]:
+    plain = [letters(word) for word in scan]
+    return set(zip(*(plain[at:] for at in range(_FEW)), strict=False))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     for name in ("copy", "readings", "text"):
@@ -165,7 +181,8 @@ def main() -> int:
     copy = {verse: words(said) for verse, said in verses_of(asked.copy).items()}
     decided: dict[str, str] = tomllib.loads(asked.readings.read_text(encoding="utf-8"))
     row = [word for said in copy.values() for word in said]
-    laid = [lay(row, words(_joined(scan.read_text(encoding="utf-8", errors="replace")))) for scan in asked.scans]
+    scans = [words(_joined(scan.read_text(encoding="utf-8", errors="replace"))) for scan in asked.scans]
+    laid = [lay(row, scan) for scan in scans]
     lines, open_, at = [], [], 0
     for verse, said in copy.items():
         printed: list[str] = []
@@ -185,6 +202,11 @@ def main() -> int:
         print(*open_, f"{len(open_)} places are not settled", sep="\n")
         return 1
     asked.text.write_text("".join(lines), encoding="utf-8")
+    known = [_rows(scan) for scan in scans]
+    for line in lines:
+        surah, ayah, said = line.split("|")
+        for few in not_found(words(said), known):
+            print(f"{surah}:{ayah}  {few}")
     return 0
 
 

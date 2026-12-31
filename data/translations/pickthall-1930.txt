@@ -291,7 +291,7 @@
 2|284|Unto Allah (belongeth) whatsoever is in the heavens and whatsoever is in the earth; and whether ye make known what is in your minds or hide it, Allah will bring you to account for it. He will forgive whom He will and He will punish whom He will. Allah is Able to do all things.
 2|285|The messenger believeth in that which hath been revealed unto him from his Lord and (so do) the believers. Each one believeth in Allah and His angels and His scriptures and His messengers - We make no distinction between any of His messengers - and they say: We hear, and we obey. (Grant us) Thy forgiveness, our Lord. Unto Thee is the journeying.
 2|286|Allah tasketh not a soul beyond its scope. For it (is only) that which it hath earned, and against it (only) that which it hath deserved. Our Lord! Condemn us not if we forget, or miss the mark! Our Lord! Lay not on us such a burden as Thou didst lay on those before us! Our Lord! Impose not on us that which we have not the strength to bear! Pardon us, absolve us and have mercy on us, Thou, our Protector, and give us victory over the disbelieving folk.
-3|1|Alim. Lam. Mim.
+3|1|Alif. Lam. Mim.
 3|2|Allah! There is no god save Him, the Alive, the Eternal.
 3|3|He hath revealed unto thee (Muhammad) the Scripture with truth, confirming that which was (revealed) before it, even as He revealed the Torah and the Gospel
 3|4|Aforetime, for a guidance to mankind; and hath revealed the Criterion (of right and wrong). Lo! those who disbelieve the revelations of Allah, theirs will be a heavy doom. Allah is Mighty, Able to Requite (the wrong).
@@ -689,7 +689,7 @@
 5|20|And (remember) when Moses said unto his people: O my people! Remember Allah's favour unto you, how He placed among you Prophets, and He made you kings, and gave you that (which) He gave not to any (other) of (His) creatures.
 5|21|O my people! Go into the holy land which Allah hath ordained for you. Turn not in flight, for surely ye turn back as losers:
 5|22|They said: O Moses! Lo! a giant people (dwell) therein, and lo! we go not in till they go forth from thence. When they go forth, then we will enter (not till then).
-5|23|Then out spake two of those who feared (their Lord, men) unto whom Allah had been gracious: Enter in upon them by the gate, for if ye enter by it, lo! ye will be victorious. So put your trust (in Allah) if ye are indeed believers.
+5|23|Then outspake two of those who feared (their Lord, men) unto whom Allah had been gracious: Enter in upon them by the gate, for if ye enter by it, lo! ye will be victorious. So put your trust (in Allah) if ye are indeed believers.
 5|24|They said: O Moses! We will never enter (the land) while they are in it. So go thou and thy Lord and fight! We will sit here.
 5|25|He said: My Lord! I have control of none but myself and my brother, so distinguish between us and the wrong-doing folk.
 5|26|(Their Lord) said: For this the land will surely be forbidden them for forty years that they will wander in the earth, bewildered. So grieve not over the wrongdoing folk.
@@ -1084,7 +1084,7 @@
 7|130|And We straitened Pharaoh's folk with famine and the dearth of fruits, that peradventure they might heed.
 7|131|But whenever good befell them, they said: This is ours; and whenever evil smote them they ascribed it to the evil auspices of Moses and those with him. Surely their evil auspice was only with Allah. But most of them knew not.
 7|132|And they said: Whatever portent thou bringest wherewith to bewitch us, We shall not put faith in thee.
-7|133|So We sent them the flood and the locusts and the vermin and the frogs and the blood - a succession of clear signs. But they were arrogant and became guilty. folk.
+7|133|So We sent them the flood and the locusts and the vermin and the frogs and the blood - a succession of clear signs. But they were arrogant and became guilty.
 7|134|And when the terror fell on them they cried: O Moses! Pray for us unto thy Lord, because He hath a covenant with thee. If thou removest the terror from us we verily will trust thee and will let the Children of Israel go with thee.
 7|135|But when We did remove from them the terror for a term which they must reach, behold! they broke their covenant.
 7|136|Therefore We took retribution from them; therefore We drowned them in the sea: because they denied Our revelations and were heedless of them.
@@ -1157,7 +1157,7 @@
 7|203|And when thou bringest not a verse for them they say: Why hast thou not chosen it? Say: I follow only that which is inspired in me from my Lord. This (Qur'an) is insight from your Lord, and a guidance and a mercy for a people that believe.
 7|204|And when the Qur'an is recited, give ear to it and pay heed, that ye may obtain mercy.
 7|205|And do thou (O Muhammad) remember thy Lord within thyself humbly and with awe, below thy breath, at morn and evening. And be not thou of the neglectful.
-7|206|Lo! those who are with thy Lord are not too proud to do Him service, but they praise Him and prostrate before Him.
+7|206|Lo! those who are with thy Lord are not too proud to do Him service, but they praise Him and adore Him.
 8|1|They ask thee (O Muhammad) of the spoils of war. Say: The spoils of war belong to Allah and the messenger, so keep your duty to Allah, and adjust the matter of your difference, and obey Allah and His messenger, if ye are (true) believers.
 8|2|They only are the (true) believers whose hearts feel fear when Allah is mentioned, and when the revelations of Allah are recited unto them they increase their faith, and who trust in their Lord;
 8|3|Who establish worship and spend of that We have bestowed on them.
@@ -2929,7 +2929,7 @@
 25|74|And who say: Our Lord! Vouchsafe us comfort of our wives and of our offspring, and make us patterns for (all) those who ward off (evil).
 25|75|They will be awarded the high place forasmuch as they were stedfast, and they will meet therein with welcome and the word of peace,
 25|76|Abiding there for ever. Happy is it as abode and station!
-25|77|Say (O Muhammad, unto the disbelievers): My Lord would not concern himself with you but for your prayer. But now ye have denied (the Truth), therefor there will be judgment.
+25|77|Say (O Muhammad, unto the disbelievers): My Lord would not concern himself with you but for your prayer. But now ye have denied (the Truth), therefor there will be judgement.
 26|1|Ta. Sin. Mim.
 26|2|These are revelations of the Scripture that maketh plain.
 26|3|It may be that thou tormentest thyself (O Muhammad) because they believe not.
@@ -3882,7 +3882,7 @@
 37|94|And (his people) came toward him, hastening.
 37|95|He said: Worship ye that which ye yourselves do carve
 37|96|When Allah hath created you and what ye make?
-37|97|They said: Build for him a building and fling him in the red-hotfire.
+37|97|They said: Build for him a building and fling him in the red-hot fire.
 37|98|And they designed a snare for him, but We made them the undermost.
 37|99|And he said: Lo! I am going unto my Lord Who will guide me
 37|100|My Lord! Vouchsafe me of the righteous.
@@ -4252,7 +4252,7 @@
 41|34|The good deed and the evil deed are not alike. Repel the evil deed with one which is better, then lo! he, between whom and thee there was enmity (will become) as though he was a bosom friend.
 41|35|But none is granted it save those who are stedfast, and none is granted it save the owner of great happiness.
 41|36|And if a whisper from the devil reach thee (O Muhammad) then seek refuge in Allah. Lo! He is the Hearer, the Knower.
-41|37|And of His portents are the night and the day and the sun and the moon. Adore not the sun nor the moon; but prostrate to Allah Who created them, if it is in truth Him whom ye worship.
+41|37|And of His portents are the night and the day and the sun and the moon. Adore not the sun nor the moon; but adore Allah Who created them, if it is in truth Him whom ye worship.
 41|38|But if they are too proud - still those who are with thy Lord glorify Him night and day, and tire not.
 41|39|And of His portents (is this): that thou seest the earth lowly, but when We send down water thereon it thrilleth and groweth. Lo! He who quickeneth it is verily the Quickener of the dead. Lo! He is Able to do all things.
 41|40|Lo! those who distort Our revelations are not hid from Us. Is he who is hurled into the Fire better, or he who cometh secure on the Day of Resurrection? Do what ye will. Lo! He is Seer of what ye do.
@@ -5593,7 +5593,7 @@
 76|2|Lo! We create man from a drop of thickened fluid to test him; so We make him hearing, knowing.
 76|3|Lo! We have shown him the way, whether he be grateful or disbelieving.
 76|4|Lo! We have prepared for disbelievers manacles and carcans and a raging fire.
-76|5|Lo! the righteous shall drink of a cup whereof the mixture is of Kafur,
+76|5|Lo! the righteous shall drink of a cup whereof the mixture is of water of Kafur,
 76|6|A spring wherefrom the slaves of Allah drink, making it gush forth abundantly,
 76|7|(Because) they perform the vow and fear a day whereof the evil is wide-spreading,
 76|8|And feed with food the needy wretch, the orphan and the prisoner, for love of Him,
