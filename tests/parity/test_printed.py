@@ -236,18 +236,30 @@ def test_nothing_is_written_before_all_is_decided(tmp_path: Path, monkeypatch: p
     assert (tmp_path / "text").read_text() == "1|1|There is no God save Him the Lord\n1|2|of all the worlds and more\n"
 
 
-@pytest.fixture(scope="module")
-def pickthall() -> dict[str, str]:
-    text = (TRANSLATIONS / "pickthall-1930.txt").read_text(encoding="utf-8")
-    lines = [line.split("|") for line in text.splitlines()]
+def kept(name: str) -> dict[str, str]:
+    lines = [line.split("|") for line in (TRANSLATIONS / name).read_text(encoding="utf-8").splitlines()]
     return {f"{surah}:{ayah}": said for surah, ayah, said in lines}
 
 
-def test_the_kept_text_has_every_verse_and_no_noise(pickthall: dict[str, str]) -> None:
-    assert list(pickthall) == [f"{surah}:{ayah}" for surah, ayah in Quran(TEXT).verses]
+@pytest.fixture(scope="module")
+def pickthall() -> dict[str, str]:
+    return kept("pickthall-1930.txt")
+
+
+@pytest.fixture(scope="module")
+def yusuf_ali() -> dict[str, str]:
+    return kept("yusuf-ali-1938.txt")
+
+
+@pytest.mark.parametrize("name", ["pickthall-1930.txt", "yusuf-ali-1938.txt"])
+def test_the_kept_text_has_every_verse_and_no_noise(name: str) -> None:
+    text = kept(name)
+    assert list(text) == [f"{surah}:{ayah}" for surah, ayah in Quran(TEXT).verses]
     signs = set(".,;:?!()'\"- ")
-    assert all(said and all(c in signs or c in ascii_letters for c in said) for said in pickthall.values())
-    assert not [verse for verse, said in pickthall.items() if "no Allah" in said or "other Allah" in said]
+    assert all(said and all(c in signs or c in ascii_letters for c in said) for said in text.values())
+    assert [verse for verse, said in text.items() if "no Allah" in said or "other Allah" in said] == []
+    assert [verse for verse, said in text.items() if "Section" in said] == []
+    assert [verse for verse, said in text.items() if not closed(said)] == []
 
 
 def test_a_verse_ends_without_a_stop_where_the_book_runs_on(pickthall: dict[str, str]) -> None:
@@ -255,12 +267,13 @@ def test_a_verse_ends_without_a_stop_where_the_book_runs_on(pickthall: dict[str,
     assert [verse for verse in runs_on if pickthall[verse].endswith(".")] == []
 
 
-def test_its_brackets_are_closed_and_no_word_stands_twice(pickthall: dict[str, str]) -> None:
-    wrong = [verse for verse, said in pickthall.items() if not closed(said)]
-    twice = [verse for verse, said in pickthall.items() if re.search(r"\b(\w+) \1\b", said)]
-    assert wrong == []
+def test_no_word_stands_twice(pickthall: dict[str, str], yusuf_ali: dict[str, str]) -> None:
+    def twice(text: dict[str, str]) -> list[str]:
+        return [verse for verse, said in text.items() if re.search(r"\b(\w+) \1\b", said)]
+
     # "came in in unbelief", "erreth erreth only against it", "give her her reward", "if they had had patience"
-    assert twice == ["5:61", "10:108", "33:31", "49:5"]
+    assert twice(pickthall) == ["5:61", "10:108", "33:31", "49:5"]
+    assert twice(yusuf_ali) == ["2:144", "2:246", "3:154", "10:81", "13:19", "37:168"]  # "that that", "had had"
 
 
 def closed(said: str) -> bool:
@@ -324,3 +337,33 @@ def closed(said: str) -> bool:
 )
 def test_it_says_what_is_printed(pickthall: dict[str, str], verse: str, part: str) -> None:
     assert part in pickthall[verse]
+
+
+@pytest.mark.parametrize(
+    ("verse", "part"),
+    [  # where our former copy is wrong, or the tool once was
+        ("2:31", "He taught Adam the nature of all things"),
+        ("2:233", "shall give suck to their offspring"),
+        ("2:249", "When Talut set forth"),
+        ("2:260", "Take four birds; tame them to turn to thee; put a portion of them on every hill"),
+        ("2:283", "If ye are on a journey, and cannot find a scribe"),
+        ("4:65", "But no, by thy Lord, they can"),
+        ("4:137", "will not forgive them nor guide them on the way."),
+        ("7:83", "she was of those who lagged behind."),
+        ("7:124", "on opposite sides"),
+        ("8:65", "O Apostle! rouse the Believers"),
+        ("9:43", "grant them exemption until"),
+        ("9:118", "for all its spaciousness"),
+        ("13:11", "Verily never will God change the condition of a people until they change it themselves"),
+        ("13:17", "like froth cast out"),
+        ("14:24", "and its branches (reach) to the heavens,-"),
+        ("18:51", "nor is it for Me to take as helpers such as lead (men) astray!"),
+        ("22:65", "from falling on the earth"),
+        ("41:47", "nor bring forth (Young), but by His Knowledge. The Day that"),
+        ("49:12", "nor speak ill of each other behind their backs"),
+        ("67:9", "ye are in nothing but an egregious delusion"),
+        ("69:4", "The Thamud and the 'Ad"),
+    ],
+)
+def test_yusuf_ali_says_what_is_printed(yusuf_ali: dict[str, str], verse: str, part: str) -> None:
+    assert part in yusuf_ali[verse]
