@@ -88,6 +88,22 @@ def bound(pairs: dict[str, str]) -> dict[str, str]:
     return {verse: "".join(str(int(kind == "B")) for kind in kinds) + "0" for verse, kinds in pairs.items()}
 
 
+def write_texts(models: Path) -> None:
+    """What comes from projectq's own copies of Tanzil's text, and nothing of engine1-fork."""
+    write_table(models, "spelling.json", everyday_spelling())
+    write_table(models, "read_as.json", spelling_of_reading())
+    (models / "tanzil.txt").write_text(notice(), encoding="utf-8")
+    shutil.copyfile(QURAN, models / "quran.txt")
+
+
+def remove_old(models: Path) -> None:
+    """All but the models themselves. In an older folder one is a link, and who writes to a link writes to
+    engine1-fork's own file."""
+    for file in models.iterdir():
+        if not file.is_dir():
+            file.unlink()
+
+
 def main() -> None:
     reference, models = (Path(a).resolve() for a in sys.argv[1:])
     for name, source in LINKED.items():
@@ -95,16 +111,14 @@ def main() -> None:
         link.parent.mkdir(parents=True, exist_ok=True)
         link.unlink(missing_ok=True)
         link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
+    remove_old(models)
     (tokens,) = TOKENS_KEPT.glob("*/tokenizer.json")
     shutil.copyfile(tokens, models / TOKENS)
     write(reference, models)
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
-    write_table(models, "spelling.json", everyday_spelling())
-    (models / "tanzil.txt").write_text(notice(), encoding="utf-8")
+    write_texts(models)
     pairs = json.loads((reference / "tree/data/morph/tight.json").read_text(encoding="utf-8"))
     (models / "bound.json").write_text(json.dumps(bound(pairs), indent=0) + "\n")
-    write_table(models, "read_as.json", spelling_of_reading())
-    shutil.copyfile(QURAN, models / "quran.txt")
     write_sums(models, "models.json")
 
 

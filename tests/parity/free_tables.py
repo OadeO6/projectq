@@ -165,7 +165,6 @@ def spelling_of_reading() -> dict[str, list[str]]:
 
 
 def write_table(folder: Path, name: str, table: dict[str, Any]) -> None:
-    (folder / name).unlink(missing_ok=True)  # in an older folder of models it is a link to engine1-fork's own file
     (folder / name).write_text(json.dumps(table, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
 
 

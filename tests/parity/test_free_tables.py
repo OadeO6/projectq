@@ -7,7 +7,16 @@ from typing import cast
 import pytest
 from projectq_engine.quran import Quran
 
-from tests.parity.free_tables import PLAIN, SIMPLE, Part, bound, differ, grammar, laid, notice, write_table
+from tests.parity.free_tables import (
+    Part,
+    bound,
+    differ,
+    everyday_spelling,
+    grammar,
+    laid,
+    notice,
+    spelling_of_reading,
+)
 from tests.parity.quran import TEXT, same_writing
 
 BOUND = Path(__file__).parents[2] / "data/grammar/bound.json"
@@ -19,13 +28,13 @@ def quran() -> Quran:
 
 
 @pytest.fixture(scope="module")
-def plain(quran: Quran) -> dict[str, list[str]]:
-    return laid(quran, Quran(PLAIN))
+def plain() -> dict[str, list[str]]:
+    return everyday_spelling()
 
 
 def test_every_word_has_its_own_spelling(quran: Quran, plain: dict[str, list[str]]) -> None:
     """A word too many or too few would give every word behind it the letters of its neighbour."""
-    read_as = laid(quran, Quran(SIMPLE))
+    read_as = spelling_of_reading()
     for surah, ayah in quran.verses:
         count = quran.length[(surah, ayah)]
         assert len(plain[f"{surah}:{ayah}"]) == len(read_as[f"{surah}:{ayah}"]) == count
@@ -174,12 +183,3 @@ def test_tables_of_another_text_are_not_compared() -> None:
 def test_the_notice_is_tanzils() -> None:
     assert "(Simple Plain, Version 1.1)" in notice() and "(Simple, Version 1.1)" in notice()
     assert notice().count("CHANGING IT IS NOT ALLOWED") == 2
-
-
-def test_a_table_takes_the_place_of_a_link_and_not_of_the_file_behind_it(tmp_path: Path) -> None:
-    theirs = tmp_path / "theirs.json"
-    theirs.write_text("theirs")
-    (tmp_path / "spelling.json").symlink_to(theirs)
-    write_table(tmp_path, "spelling.json", {"1:1": ["بسم"]})
-    assert theirs.read_text() == "theirs"
-    assert json.loads((tmp_path / "spelling.json").read_text(encoding="utf-8")) == {"1:1": ["بسم"]}
