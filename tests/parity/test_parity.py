@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -526,7 +527,12 @@ def test_the_end_of_a_verse_that_engine1_loses_is_no_difference(verse: str, thei
         r["captions"] = [r["captions"][0] | {"first": 0, "last": 0}]
 
     r, word = recognition("opening-formula", of_this_verse), word_at(f"{verse}:1")
-    assert (compare(rendered(r, (word, theirs)), rendered(r, (word, ours))) == []) is same
+    one, other = rendered(r, (word, theirs)), rendered(r, (word, ours))
+    assert (compare(one, other) == []) is same
+    # Our own engine loses none, so between two runs of it another end is another text.
+    made_by = r.made_by.model_copy(update={"build": "1234567"})
+    own = replace(one, recognition=r.model_copy(update={"made_by": made_by}), build="1234567")
+    assert [found.what for found in compare(own, other)] == ["another text (yusuf_ali)"]
 
 
 @pytest.mark.parametrize("wrong", ["", BASMALA.replace(" ", ""), BASMALA[2:], BASMALA.replace("ٱللَّهِ", "ٱللَّهُ")])
@@ -789,6 +795,10 @@ def write(folder: Path, name: str, *changes: Change, ran: bool = True, build: st
         np.save(folder / name / "logprobs-main.npy", np.zeros((2, 2)))
 
 
+def ON_A_GPU(r: Document) -> None:
+    r["made_by"]["mode"] = "gpu"
+
+
 def recordings(*names: str) -> list[Recording]:
     return [Recording(n, Path(f"/{n}.wav"), "real videos") for n in names]
 
@@ -814,7 +824,7 @@ def test_only_a_judged_difference_passes(tmp_path: Path) -> None:
     assert not made.passes
     text = made.text()
     head = """3 recordings compared: 1 the same, 1 timing only, 1 structural; 0 with something missing
-reference: build 6948987
+reference: build 6948987 (3); models 3f9a1c07b2de on cpu (3)
 new: build 1234567 (3); models 3f9a1c07b2de on cpu (3)
 """
     assert text.startswith(head)
@@ -872,7 +882,7 @@ def test_the_reference_is_the_reference_and_counts(tmp_path: Path) -> None:
     a, b, none = tmp_path / "a", tmp_path / "b", tmp_path / "none"
     write(a, "one")
     write(b, "one")
-    with pytest.raises(ValueError, match="is of build 1234567: that is not the reference"):
+    with pytest.raises(ValueError, match="a/one/result.json is of engine1-fork, .* Are the folders swapped"):
         report(recordings("one"), b, a, none)
     for itself in ((b, b), (a, a), (a, tmp_path / "b/../a")):
         with pytest.raises(ValueError, match="is compared with itself"):
@@ -903,7 +913,9 @@ def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:
     rest = "break, which engine1-fork does not write"
     write(a, "one")
     write(b, "one")
-    assert report(recordings("one"), a, b, none).answer == f"PASSES. NOT COMPARED: {rest}"
+    made = report(recordings("one"), a, b, none)
+    assert made.answer == f"PASSES. NOT COMPARED: {rest}"
+    assert "kinds of machine" not in made.text(), "engine1-fork's results never say, and that is known"
     made = report(recordings("one"), a, b, none, left_out=3)
     assert made.answer == f"PASSES IN PART. NOT COMPARED: 3 other recordings of the list; {rest}"
 
@@ -926,7 +938,7 @@ def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:
         assert report(recordings("one"), a, b, none).answer == answer
 
 
-def test_the_new_results_are_all_made_the_same_way_and_on_the_cpu(tmp_path: Path) -> None:
+def test_the_new_results_are_all_made_the_same_way(tmp_path: Path) -> None:
     for name in ("one", "two"):
         write(tmp_path / "a", name)
         write(tmp_path / "b", name)
@@ -940,10 +952,97 @@ def test_the_new_results_are_all_made_the_same_way_and_on_the_cpu(tmp_path: Path
     made = report(recordings("one", "two"), *where)
     assert not made.passes
     assert "\nnew: build 1234567 (2); models 3f9a1c07b2de on cpu (1) AND others on cpu (1)\n" in made.text()
-    write(tmp_path / "b", "two", lambda r: r["made_by"].update(mode="gpu"))
-    made = report(recordings("two"), *where)
+    write(tmp_path / "b", "two", ON_A_GPU)
+    made = report(recordings("one", "two"), *where)
     assert not made.passes
-    assert "missing: two: a result made on the CPU" in made.text()
+    assert "\nnew: build 1234567 (2); models 3f9a1c07b2de on cpu (1) AND 3f9a1c07b2de on gpu (1)\n" in made.text()
+
+
+def test_the_main_models_numbers_are_compared_within_one_mode_only(tmp_path: Path) -> None:
+    """A GPU and a processor never give the same to the bit. All else is compared, and the answer names the numbers."""
+    a, b, gpu, none = (tmp_path / name for name in ("a", "b", "gpu", "none"))
+    for folder, changes in ((a, []), (b, []), (gpu, [ON_A_GPU])):
+        write(folder, "one", *changes)
+        for which in ("main", "enhanced"):
+            np.save(folder / f"one/logprobs-{which}.npy", np.full((2, 2), float(folder == gpu)))
+    for reference, first in ((a, "break, which engine1-fork does not write; "), (b, "")):
+        made = report(recordings("one"), reference, gpu, none)
+        other_modes = "the main model's numbers of 1 recordings: one side is of a GPU, and the other of a processor"
+        assert made.answer == f"PASSES. NOT COMPARED: {first}{other_modes}"
+    write(tmp_path / "again", "one", ON_A_GPU)
+    for which in ("main", "enhanced"):
+        np.save(tmp_path / f"again/one/logprobs-{which}.npy", np.zeros((2, 2)))
+    [found] = report(recordings("one"), gpu, tmp_path / "again", none).compared.values()
+    assert [d.what[-14:] for d in found] == ["enhanced sound", "the main sound"]
+    # Whether there was a clearer copy is no question of the last bits.
+    (gpu / "one/logprobs-enhanced.npy").unlink()
+    [[missing]] = report(recordings("one"), a, gpu, none).compared.values()
+    assert (missing.what, missing.new) == ("an enhanced copy was heard", "none")
+
+
+def test_an_earlier_run_of_the_package_can_be_the_reference(tmp_path: Path) -> None:
+    before, after, none = tmp_path / "before", tmp_path / "after", tmp_path / "none"
+    for name in ("one", "two"):
+        write(before, name)
+        (before / name / "passes.json").unlink()  # it has no diagnostics: what failed has no result
+        write(after, name, build="7654321")
+    made = report(recordings("one", "two"), before, after, none)
+    assert made.answer == "PASSES. Everything was compared."
+    assert "\nreference: build 1234567 (2); models 3f9a1c07b2de on cpu (2)\nnew: build 7654321 (2); " in made.text()
+
+    def likelier(r: Document) -> None:
+        r["words"][0]["break"] = 0.25
+
+    write(after, "two", likelier, build="7654321")
+    made = report(recordings("one", "two"), before, after, none)
+    assert made.passes
+    assert "\n`break` is another for 1 words of 1 recordings, by up to 0.25. No caption shows it.\n" in made.text()
+
+    write(before, "two", build="7777777")
+    assert not report(recordings("one", "two"), before, after, none).passes  # a reference of two builds is none
+
+
+def test_texts_that_the_reference_does_not_have_are_named(tmp_path: Path) -> None:
+    """Else every translation could change, and the answer would be that everything was compared."""
+    before, after, none = tmp_path / "before", tmp_path / "after", tmp_path / "none"
+    write(before, "one", texts={})
+    write(after, "one")
+    made = report(recordings("one"), before, after, none)
+    assert made.answer == "PASSES. NOT COMPARED: the texts in yusuf_ali of 1 recordings"
+    write(after, "one", texts={})
+    made = report(recordings("one"), before, after, none)
+    assert made.answer == "PASSES. NOT COMPARED: the texts in any Source of 1 recordings"
+    (after / "one/result.json").unlink()
+    assert report(recordings("one"), before, after, none).answer == "DOES NOT PASS."
+
+
+def test_two_kinds_of_machine_are_told(tmp_path: Path) -> None:
+    before, after, none = tmp_path / "before", tmp_path / "after", tmp_path / "none"
+    for name, machine in (("one", "AuthenticAMD 25 1"), ("two", "GenuineIntel 6 106")):
+        write(before, name, machine="GenuineIntel 6 106")
+        write(after, name, machine=machine)
+    made = report(recordings("one", "two"), before, after, none)
+    assert made.passes
+    assert "; heard on AuthenticAMD 25 1 (1) AND GenuineIntel 6 106 (1)\n" in made.text()
+    assert "\n1 recordings were heard on two kinds of machine: the second model may write other" in made.text()
+    write(before, "one")
+    made = report(recordings("one", "two"), before, after, none)
+    assert "\n1 recordings may have been heard on two kinds of machine: one side does not say on which" in made.text()
+
+
+def test_an_enhanced_copy_of_which_neither_side_kept_the_numbers(tmp_path: Path) -> None:
+    """Two runs of the package, both with the answers that engine1-fork's results have."""
+    b, c, none = tmp_path / "b", tmp_path / "c", tmp_path / "none"
+    for folder in (b, c):
+        write(folder, "one", ran=False, numbers=KEPT, copy=True)
+    answer = report(recordings("one"), b, c, none).answer
+    assert answer.startswith("PASSES. NOT COMPARED: ") and "the enhanced copies of 1 recordings" in answer
+    write(c, "one")
+    np.save(c / "one/logprobs-enhanced.npy", np.zeros((2, 2)))  # one side has them: they are still not compared
+    assert "the enhanced copies of 1 recordings" in report(recordings("one"), b, c, none).answer
+    write(c, "one", ran=False, numbers=KEPT, copy=False)
+    [[found]] = report(recordings("one"), b, c, none).compared.values()
+    assert (found.what, found.new) == ("an enhanced copy was heard", "none")
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@ description = "The root of the Python workspace. Nothing is installed from here.
 requires-python = "==3.12.*"
 
 [dependency-groups]
-dev = ["import-linter", "jsonschema", "mypy", "numpy", "openapi-spec-validator", "pytest", "ruff", "types-jsonschema"]
+dev = ["import-linter", "jsonschema", "modal", "mypy", "numpy", "openapi-spec-validator", "pytest", "ruff", "types-jsonschema"]
 
 [tool.uv]
 package = false

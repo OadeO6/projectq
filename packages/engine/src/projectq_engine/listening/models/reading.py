@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import torch
 from faster_whisper import WhisperModel
 from faster_whisper.audio import pad_or_trim
 from faster_whisper.tokenizer import Tokenizer
@@ -31,10 +32,12 @@ _TIMES_CUT = 3
 
 
 class ReadingModel:
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, device: torch.device) -> None:
         if not (folder / "tokenizer.json").exists():  # the library would take one from the network, or go without
             raise FileNotFoundError(f"{folder} has no tokenizer.json")
-        self._model = WhisperModel(str(folder), device="cpu", compute_type="int8", cpu_threads=THREADS)
+        # On a GPU with 32 bits: with 16 it wrote other texts on one kind of card than on another, and lost words.
+        weights = "int8" if device.type == "cpu" else "float32"
+        self._model = WhisperModel(str(folder), device=device.type, compute_type=weights, cpu_threads=THREADS)
         self._last: tuple[Samples, tuple[Any, int]] | None = None
 
     def read(self, sound: Samples, ways: int) -> str:
