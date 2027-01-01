@@ -47,7 +47,7 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
 
 ## A new engine version: the careful one
 
-1. **Test before anything else.** Replay the census, the 101 real videos and the QAB excerpts on our CPU servers against the build in use, and read every changed caption: the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`. Never whole sets on Modal (cost). A build that passes is marked `accepted`.
+1. **Test before anything else.** Replay the census, the 101 real videos and the QAB excerpts on our CPU servers against the build in use, and read every changed caption: the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`. A build for a GPU is held against the run before it on Modal (`engine.md`, "Where the tests run"). A build that passes is marked `accepted`.
 2. **Roll out.** One CPU node first: stop it gracefully (it finishes its jobs, tested), start the new build. Then the others. Then Modal, followed by cold starts until its snapshots are made (`system-design.md`).
 3. **Old and new side by side is safe.** Work is not tied to a build: every Recognition records the build that made it, and any `accepted` build's result is reused.
 4. **If it turns out wrong**, mark the build `replaced`: its results stop being reused, and the next request for such a sound gets a new one. Deploy the previous tag. Files already handed out stay as they were.

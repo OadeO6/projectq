@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -16,6 +17,8 @@ from projectq_engine.listening.models.main import MainModel
 from projectq_engine.listening.sound import RATE, Samples, read
 from torch._dynamo.exc import FailOnRecompileLimitHit
 from transformers import Wav2Vec2Config, Wav2Vec2ForCTC
+
+CPU = torch.device("cpu")
 
 
 class Compiled:
@@ -47,7 +50,7 @@ def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def model(folder: Path) -> MainModel:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(torch, "compile", Compiled)
-        return MainModel(folder)
+        return MainModel(folder, CPU)
 
 
 def noise(seconds: float) -> Samples:
@@ -100,15 +103,32 @@ def test_the_compiled_model_hears_every_window_with_two_threads(model: MainModel
     assert compiled.threads == [2, 2, 2]
 
 
+def test_on_a_gpu_it_is_not_compiled_and_hears_there(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`meta` stands for a GPU: it computes nothing, but it keeps account of where things are."""
+    monkeypatch.setattr(torch, "compile", lambda *_, **__: pytest.fail("compiled"))
+    gpu = torch.device("meta")
+    model = MainModel(folder, gpu)
+    asked = []
+
+    def hear(sound: torch.Tensor) -> Any:
+        asked.append(sound.device)
+        return SimpleNamespace(logits=torch.zeros(1, 99, 32))
+
+    assert {weights.device for weights in model._model.parameters()} == {gpu}  # type: ignore[attr-defined]
+    model._model = hear
+    model.hear(noise(2))
+    assert asked == [gpu]
+
+
 def test_it_does_not_go_on_with_a_model_that_is_not_compiled(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     told = "told not to compile"
     with torch._dynamo.config.patch(disable=True), pytest.raises(RuntimeError, match=told):  # TORCH_COMPILE_DISABLE
-        MainModel(folder)
+        MainModel(folder, CPU)
     with torch._dynamo.config.patch(suppress_errors=True), pytest.raises(AssertionError, match="suppress_error"):
-        MainModel(folder)  # TORCHDYNAMO_SUPPRESS_ERRORS
+        MainModel(folder, CPU)  # TORCHDYNAMO_SUPPRESS_ERRORS
     monkeypatch.setenv("TORCHDYNAMO_DISABLE", "1")
     with pytest.raises(RuntimeError, match=told):
-        MainModel(folder)
+        MainModel(folder, CPU)
 
 
 @pytest.mark.filterwarnings("ignore:Dynamo detected a call")
@@ -117,7 +137,7 @@ def test_nor_when_torch_has_compiled_it_too_often(folder: Path, monkeypatch: pyt
     compile = torch.compile
     monkeypatch.setattr(torch, "compile", lambda model, dynamic: compile(model, dynamic=dynamic, backend="eager"))
     with torch._dynamo.config.patch(recompile_limit=1):
-        model = MainModel(folder)
+        model = MainModel(folder, CPU)
         model.hear(noise(2))
         with pytest.raises(FailOnRecompileLimitHit):
             model.hear(noise(0.5))

@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, get_args
@@ -13,6 +14,7 @@ from typing import Any, get_args
 import projectq_engine
 import pytest
 import soundfile
+import torch
 from made_source import make
 from projectq_contracts.node import Stage
 from projectq_contracts.recognition import MadeBy, Recognition
@@ -121,8 +123,8 @@ def test_what_is_known_of_the_captions_is_named_as_the_contract_does(tables: Tab
 class Other:
     """One of the three beside the main model. It understands nothing."""
 
-    def __init__(self, folder: Path, symbols: dict[str, int] | None = None) -> None:
-        assert folder.name == "reading" or (symbols and symbols["|"] == 4), "in whose rows two of them give theirs"
+    def __init__(self, folder: Path, *given: Any) -> None:
+        assert folder.name == "reading" or given[0]["|"] == 4, "the symbols in whose rows two of them give theirs"
 
     def read(self, sound: Any, ways: int = 0) -> str:
         return ""
@@ -137,7 +139,7 @@ def models(tables: Tables, folder: Path, tmp_path: Path, monkeypatch: pytest.Mon
         assert len(sound) == len(voice.sound)
         return voice.numbers
 
-    def main(own: Path) -> Any:
+    def main(own: Path, device: Any) -> Any:
         assert (own / "vocab.json").exists()
         return SimpleNamespace(hear=hear)
 
@@ -171,9 +173,41 @@ def test_an_engine_without_all_its_files_does_not_start(models: Path) -> None:
         Engine(models, "cpu", "b")
 
 
-def test_nor_one_for_another_device(models: Path) -> None:
-    with pytest.raises(ValueError, match="not on 'gpu'"):
+def test_nor_one_for_a_gpu_where_there_is_none(models: Path) -> None:
+    with pytest.raises(RuntimeError, match="torch finds none"):
         Engine(models, "gpu", "b")
+
+
+@pytest.fixture
+def newer_card(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A GPU that reckons with fewer than 32 bits by itself."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    reckoning: list[Any] = [torch.backends.cudnn, torch.backends.cuda.matmul]
+    before = [part.allow_tf32 for part in reckoning]
+    for part in reckoning:  # not by `monkeypatch`, which cannot put these back
+        part.allow_tf32 = True
+    yield
+    for part, allowed in zip(reckoning, before, strict=True):
+        part.allow_tf32 = allowed
+
+
+def test_on_a_gpu_all_but_the_second_model_hear_there_and_in_32_bits(
+    models: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer_card: None
+) -> None:
+    given: dict[str, list[str]] = {}
+    for name in ("main", "second", "third", "reading"):
+        module = sys.modules[f"projectq_engine.listening.models.{name}"]
+        kind = getattr(module, f"{name.capitalize()}Model")
+
+        def noted(folder: Path, *rest: Any, kind: Any = kind) -> Any:
+            given[folder.name] = [str(one) for one in rest if isinstance(one, torch.device)]
+            return kind(folder, *rest)
+
+        monkeypatch.setattr(module, f"{name.capitalize()}Model", noted)
+    engine = Engine(models, "gpu", "b")
+    assert given == {"main": ["cuda"], "second": [], "third": ["cuda"], "reading": ["cuda"]}
+    assert not torch.backends.cudnn.allow_tf32 and not torch.backends.cuda.matmul.allow_tf32
+    assert engine.listen(tmp_path / "sound.flac", lambda stage, part: None).made_by.mode == "gpu"
 
 
 def test_nor_one_without_room_for_a_model(models: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -87,15 +87,31 @@ def compare(reference: Result, new: Result) -> list[Difference]:
         found += _words(a, b, pairs)
         found += _notes(a, b, _moves(a, b, pairs))
         found += _figures(a, b, pairs)
-        # `break` and who made it are not compared, here and below: engine1-fork computes `break` but does not write it.
+        # Who made it is not compared, here and below, nor `break`: engine1-fork does not write it. See `breaks`.
         compared = {"made_by", "text", "words", "captions", "notes", "duration", "sound", "unexplained"}
         found += _other_fields("the result", a, b, compared, 0, length)
-    for which in reference.logprobs.keys() | new.logprobs.keys():
-        if which != "enhanced" or not new.copy_not_kept:
-            found += _main_model(which, reference.logprobs.get(which), new.logprobs.get(which), length)
-    if new.copy_not_kept and "enhanced" not in reference.logprobs:
-        found.append(Difference("structural", COPY_HEARD, 0, length, "none", "made, and its numbers not kept"))
+    if reference.made_copy != new.made_copy:  # it is made only when much of the sound was not understood
+        found.append(Difference("structural", COPY_HEARD, 0, length, _copy(reference), _copy(new)))
+    if not in_other_modes(reference, new):
+        for which in reference.logprobs.keys() & new.logprobs.keys():
+            found += _main_model(which, reference.logprobs[which], new.logprobs[which], length)
     return sorted(found, key=lambda d: (d.start, d.end, d.what))
+
+
+def in_other_modes(one: Result, other: Result) -> bool:
+    """A GPU and a processor never give the same numbers to the bit, so these are not compared then."""
+    a, b = one.recognition, other.recognition
+    return a is not None and b is not None and a.made_by.mode != b.made_by.mode
+
+
+def breaks(one: Result, other: Result) -> list[float]:
+    """By how much `break` is another, for each word of both where it is. No caption shows it: it says how captions may
+    be cut again one day (docs/recognition-format.md)."""
+    a, b = one.recognition, other.recognition
+    if not a or not b:
+        return []
+    apart = (abs((a.words[i].break_ or 0) - (b.words[j].break_ or 0)) for i, j in _same_words(a.words, b.words).items())
+    return [by for by in apart if by]
 
 
 def _nearest(near: Iterable[tuple[int, int, int]]) -> Pairs:
@@ -193,13 +209,13 @@ def _everything(result: Result) -> str:
 
 
 def _captions(reference: Result, new: Result, pairs: Pairs) -> Iterator[Difference]:
-    a, b = _shown(reference), _shown(new)
+    a, b, cut_off = _shown(reference), _shown(new), reference.of_engine1
     for left, right in _groups(a, b, pairs):
         if len(left) == len(right) == 1:
             one, other = a[left[0]], b[right[0]]
             here = [pairs.get(i) for i in range(one.cut.first, one.cut.last + 1)]
             if here == list(range(other.cut.first, other.cut.last + 1)):
-                yield from _caption(one, other)
+                yield from _caption(one, other, cut_off)
                 continue
         cuts = [a[m].cut for m in left] + [b[k].cut for k in right]
         gone = [w for m in left for i, w in _numbered(a[m]) if i not in pairs]
@@ -242,8 +258,8 @@ def _groups(a: Sequence[_Shown], b: Sequence[_Shown], pairs: Pairs) -> list[tupl
     return [(sorted(n for side, n in g if side == "a"), sorted(n for side, n in g if side == "b")) for g in apart]
 
 
-def _caption(one: _Shown, other: _Shown) -> Iterator[Difference]:
-    """Two captions of the same words."""
+def _caption(one: _Shown, other: _Shown, cut_off: bool) -> Iterator[Difference]:
+    """Two captions of the same words. cut_off: the first is of an engine that loses the end of some verses."""
     x, y, words = one.cut, other.cut, spoken(one.words)
     place = min(x.start, y.start), max(x.end, y.end)
     if x.start != y.start:
@@ -263,7 +279,7 @@ def _caption(one: _Shown, other: _Shown) -> Iterator[Difference]:
     yield from _other_fields(words, x, y, {"first", "last", "start", "end"}, *place)
     for source in one.texts.keys() & other.texts.keys():
         p, q = one.texts[source][1], other.texts[source][1]
-        if p != q and not _was_cut_off(source, one, p, q):
+        if p != q and not (cut_off and _was_cut_off(source, one, p, q)):
             yield Difference("structural", f"another text ({source})", *place, f"{words}: {p}", f"{words}: {q}")
 
 
@@ -345,13 +361,16 @@ def _other_fields(
             yield Difference("structural", f"another {name}", start, end, *shown)
 
 
-def _main_model(which: str, a: Path | None, b: Path | None, length: int) -> Iterator[Difference]:
+def _copy(result: Result) -> str:
+    """The enhanced copy of the sound that an engine made, if it did."""
+    if "enhanced" in result.logprobs:
+        return _numbers(result.logprobs["enhanced"])
+    return "made, and its numbers not kept" if result.copy_not_kept else "none"
+
+
+def _main_model(which: str, a: Path, b: Path, length: int) -> Iterator[Difference]:
     """What the main model gave for the same sound must be the same numbers: a difference below a thousandth has
     changed captions before (engine1-fork docs/ISSUES.md, Round 24)."""
-    if a is None or b is None:
-        if which == "enhanced":  # it is made only when much of the sound was not understood: one engine found so
-            yield Difference("structural", COPY_HEARD, 0, length, _numbers(a), _numbers(b))
-        return  # a side on which the main model did not run: report.py says so
     x, y = np.load(a), np.load(b)
     if np.array_equal(x, y):
         return
@@ -363,9 +382,7 @@ def _main_model(which: str, a: Path | None, b: Path | None, length: int) -> Iter
     yield Difference("structural", f"the main model's numbers for the {which} sound", 0, length, _numbers(a), said)
 
 
-def _numbers(file: Path | None) -> str:
-    if file is None:
-        return "none"
+def _numbers(file: Path) -> str:
     numbers = np.load(file)
     return f"{len(numbers)} steps of {numbers.shape[1]}, {hashlib.sha256(numbers.tobytes()).hexdigest()[:12]}"
 

@@ -23,10 +23,10 @@ from tests.parity.kept import Kept, NotKept
 from tests.parity.names import traced
 from tests.parity.quran import word_at
 from tests.parity.recordings import Recording
-from tests.parity.results import KEPT, read
+from tests.parity.results import KEPT, ROOT, read
 
-MADE_BY = {"build": "0123456", "models": "ab" * 6}
-OURS = MadeBy(engine="0", mode="cpu", **MADE_BY)
+MADE_BY = {"build": "0123456", "models": "ab" * 6, "mode": "cpu"}
+OURS = MadeBy.model_validate({"engine": "0"} | MADE_BY)
 OTHER_LIBRARIES, RealEngine = run_package.other_libraries, run_package.Engine
 """Some tests put another in its place."""
 
@@ -91,6 +91,7 @@ def test_what_is_kept_of_each_recording(recordings: list[Recording], results: Pa
     assert run_package.run(recordings, results, results, MADE_BY) == []
     result = json.loads((results / "2s/result.json").read_text())
     assert result | MADE_BY == result and len(result["sound"]) == 64 and result["error"] is None
+    assert result["machine"] == run_package.machine("cpu")
     assert np.load(results / "2s/logprobs-main.npy").shape == (2, 3)
     assert (
         result["copy"] is True
@@ -271,7 +272,7 @@ def test_what_was_read_is_found_by_the_names_that_the_reference_gave_it(referenc
         kept.read(0.1, 0.3, 5)
 
 
-@pytest.mark.parametrize("other", [{"build": "7654321"}, {"models": "cd" * 6}])
+@pytest.mark.parametrize("other", [{"build": "7654321"}, {"models": "cd" * 6}, {"mode": "gpu"}])
 @pytest.mark.parametrize("asked", [slice(0, 4), slice(1, 2)], ids=["for all", "only for another"])
 def test_results_of_two_engines_are_not_mixed(
     recordings: list[Recording], results: Path, other: dict[str, str], asked: slice
@@ -292,12 +293,12 @@ def test_what_a_run_left_behind_that_was_ended_is_no_result(recordings: list[Rec
 def in_place(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """As if the engine that runs were the one of this folder, with the libraries of its lockfile."""
     monkeypatch.setattr("projectq_engine.__file__", str(tmp_path / "packages/engine/src/projectq_engine/__init__.py"))
-    monkeypatch.setattr(run_package, "other_libraries", lambda lock: [])
+    monkeypatch.setattr(run_package, "other_libraries", lambda lock, mode: [])
 
 
 def test_an_engine_from_elsewhere_has_no_build_here(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="the engine that runs is .*/packages/engine/src/projectq_engine/__init__.py"):
-        run_package.build(tmp_path)
+        run_package.build(tmp_path, "cpu")
 
 
 def test_libraries_in_other_versions_than_the_lockfile_names_are_refused(tmp_path: Path, in_place: None) -> None:
@@ -306,23 +307,30 @@ def test_libraries_in_other_versions_than_the_lockfile_names_are_refused(tmp_pat
     entries = [*versions.items(), ("torch", version("torch"))]
     lock.write_text("".join(f'[[package]]\nname = "{name}"\nversion = "{v}"\n' for name, v in entries))
     wrong = f"typing-extensions {version('typing-extensions')} for 1.0"
-    assert OTHER_LIBRARIES(lock) == [wrong]
-    lock.write_text(
-        '[[package]]\nname = "torch"\nversion = "2.14.1+cu130"\n[[package]]\nname = "torch"\nversion = "2.14.1"\n'
-    )
-    assert OTHER_LIBRARIES(lock) == [f"torch {version('torch')} for 2.14.1+cu130"]
+    assert OTHER_LIBRARIES(lock, "cpu") == [wrong]
+    builds = ("2.14.1", "2.14.1+cu126", version("torch"))
+    lock.write_text("".join(f'[[package]]\nname = "torch"\nversion = "{v}"\n' for v in builds))
+    assert OTHER_LIBRARIES(lock, "cpu") == []
+    assert OTHER_LIBRARIES(lock, "gpu") == [f"torch {version('torch')} for 2.14.1+cu126"]
 
 
 def test_they_are_looked_at_before_a_build_is_named(
     tmp_path: Path, in_place: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(run_package, "other_libraries", lambda lock: ["numpy 1 for 2"])
+    monkeypatch.setattr(run_package, "other_libraries", lambda lock, mode: ["numpy 1 for 2"])
     with pytest.raises(SystemExit, match="not the libraries of uv.lock .*: numpy 1 for 2"):
-        run_package.build(tmp_path)
+        run_package.build(tmp_path, "cpu")
+
+
+def test_a_machine_is_named_by_its_card_and_its_processor(monkeypatch: pytest.MonkeyPatch) -> None:
+    processor = run_package.machine("cpu")
+    assert len(processor.split()) == 3 and "?" not in processor
+    monkeypatch.setattr("torch.cuda.get_device_name", lambda: "NVIDIA A10")
+    assert run_package.machine("gpu") == f"NVIDIA A10 with {processor}"
 
 
 def test_here_the_libraries_are_those_of_the_lockfile() -> None:
-    assert OTHER_LIBRARIES(run_package.ROOT / "uv.lock") == []
+    assert OTHER_LIBRARIES(ROOT / "uv.lock", "cpu") == []
 
 
 def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
@@ -331,7 +339,7 @@ def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
     switches |= {"NUMBA_DISABLE_JIT": "1", "NPY_DISABLE_CPU_FEATURES": "AVX512F", "ORT_LOGGING_LEVEL": "0"}
     harmless = {"NUMBA_CACHE_DIR": str(tmp_path)}
     said = subprocess.run(
-        ask, env=os.environ | switches | harmless, cwd=run_package.ROOT, capture_output=True, text=True, timeout=1200
+        ask, env=os.environ | switches | harmless, cwd=ROOT, capture_output=True, text=True, timeout=1200
     )
     first, second = said.stdout.splitlines()[:2]
     assert first.startswith("started again without ") and all(switch in first for switch in switches)
@@ -352,10 +360,10 @@ def test_the_build_is_the_commit_that_last_changed_the_engine(tmp_path: Path, in
         file.write_text(str(number))
         if file is engine:
             with pytest.raises(SystemExit, match="commit these first"):
-                run_package.build(tmp_path)
+                run_package.build(tmp_path, "cpu")
         git("add", "-A")
         git("commit", "-m", "a change")
-        builds.append(run_package.build(tmp_path))
+        builds.append(run_package.build(tmp_path, "cpu"))
     assert builds[0] == builds[1] != builds[2] and all(len(b) == 7 for b in builds)
 
 
@@ -366,7 +374,7 @@ def test_two_runs_do_not_work_in_one_folder(
     models.mkdir()
     (models / "models.json").write_text("{}")
     monkeypatch.setattr("sys.argv", ["run_package", str(models), str(results), "--only", "under-a-second"])
-    monkeypatch.setattr(run_package, "build", lambda root: "0123456")
+    monkeypatch.setattr(run_package, "build", lambda root, mode: "0123456")
     monkeypatch.setattr(run_package, "run", lambda *_: run_package.main())
     with pytest.raises(SystemExit, match="another run is at work"):
         run_package.main()
@@ -382,6 +390,6 @@ def test_no_run_begins_with_a_model_that_is_not_the_one_named(
     (models / "words.json").write_text("[]")
     (models / "models.json").write_text(json.dumps({"words.json": "0" * 64}))
     monkeypatch.setattr("sys.argv", ["run_package", str(models), str(results), "--only", "under-a-second"])
-    monkeypatch.setattr(run_package, "build", lambda root: "0123456")
+    monkeypatch.setattr(run_package, "build", lambda root, mode: "0123456")
     with pytest.raises(ValueError, match="words.json is not the file that models.json names"):
         run_package.main()
