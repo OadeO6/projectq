@@ -26,12 +26,13 @@ _LEAST = 1.1920928955078125e-07
 
 
 class ThirdModel:
-    def __init__(self, folder: Path, symbols: dict[str, int]) -> None:
+    def __init__(self, folder: Path, symbols: dict[str, int], device: torch.device) -> None:
         """symbols: those of the main model, each with its number."""
         if not hasattr(modeling_wav2vec2_bert, "_apply_relative_key_position_encoding"):
             raise RuntimeError("the library has another way to place the rows: see `_placed_apart`")
         modeling_wav2vec2_bert._apply_relative_key_position_encoding = _placed_apart
-        self._model: torch.nn.Module = Wav2Vec2BertForCTC.from_pretrained(folder, local_files_only=True)
+        model: torch.nn.Module = Wav2Vec2BertForCTC.from_pretrained(folder, local_files_only=True)
+        self._device, self._model = device, model.to(device)
         own: dict[str, int] = json.loads((folder / "vocab.json").read_text(encoding="utf-8"))["phonemes"]
         self._columns = _columns(symbols, own)
         self._bands = _bands()
@@ -53,8 +54,9 @@ class ThirdModel:
     def _hear(self, sound: Samples) -> Numbers:
         features, there = self._features(sound)
         with torch.inference_mode():
+            features, there = features.to(self._device), there.to(self._device)
             said = self._model(input_features=features, attention_mask=there).logits[0]
-            return np.asarray(torch.log_softmax(said.float(), -1).numpy(), np.float32)
+            return np.asarray(torch.log_softmax(said.float(), -1).cpu().numpy(), np.float32)
 
     def _features(self, sound: Samples) -> tuple[torch.Tensor, torch.Tensor]:
         """What the model was trained on (Kaldi's filter bank): the logarithm of the energy in 80 bands, for each 10 ms,
@@ -98,7 +100,7 @@ def _placed_apart(module, query, key):  # type: ignore[no-untyped-def]
     rows, others = query.shape[2], key.shape[2]
     furthest = module.left_max_position_embeddings
     by_distance = torch.matmul(query, module.distance_embedding.weight.to(query.dtype).t())
-    apart = torch.arange(others)[None, :] - torch.arange(rows)[:, None]
+    apart = torch.arange(others, device=query.device)[None, :] - torch.arange(rows, device=query.device)[:, None]
     place = torch.clamp(apart, -furthest, module.right_max_position_embeddings) + furthest
     return query, torch.gather(by_distance, 3, place.expand(*query.shape[:2], rows, others)) * module.scaling
 

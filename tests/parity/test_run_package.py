@@ -297,7 +297,7 @@ def in_place(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 def test_an_engine_from_elsewhere_has_no_build_here(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="the engine that runs is .*/packages/engine/src/projectq_engine/__init__.py"):
-        run_package.build(tmp_path)
+        run_package.build(tmp_path, "cpu")
 
 
 def test_libraries_in_other_versions_than_the_lockfile_names_are_refused(tmp_path: Path, in_place: None) -> None:
@@ -318,7 +318,7 @@ def test_they_are_looked_at_before_a_build_is_named(
 ) -> None:
     monkeypatch.setattr(run_package, "other_libraries", lambda lock: ["numpy 1 for 2"])
     with pytest.raises(SystemExit, match="not the libraries of uv.lock .*: numpy 1 for 2"):
-        run_package.build(tmp_path)
+        run_package.build(tmp_path, "cpu")
 
 
 def test_here_the_libraries_are_those_of_the_lockfile() -> None:
@@ -352,10 +352,10 @@ def test_the_build_is_the_commit_that_last_changed_the_engine(tmp_path: Path, in
         file.write_text(str(number))
         if file is engine:
             with pytest.raises(SystemExit, match="commit these first"):
-                run_package.build(tmp_path)
+                run_package.build(tmp_path, "cpu")
         git("add", "-A")
         git("commit", "-m", "a change")
-        builds.append(run_package.build(tmp_path))
+        builds.append(run_package.build(tmp_path, "cpu"))
     assert builds[0] == builds[1] != builds[2] and all(len(b) == 7 for b in builds)
 
 
