@@ -58,6 +58,7 @@ Done means: a new agent reading only these files would reach your conclusion and
 - `make generate`: after changing `packages/contracts/openapi/api.json`. How to change any contract: `packages/contracts/README.md`.
 - `make down` stops the setup and keeps its data; `make reset` deletes its data and secrets.
 - **Each git worktree has a setup of its own.** The first time in another worktree: `make up SLOT=1` (0 to 4; ports 18100 + 20 × the slot).
+- **On a machine of GitHub's instead of this one:** `dev/on-github.sh 'ANY COMMAND'`: a build, one test, `make check` (that one with `--services`, which runs `make up` first). It waits, prints the output, ends with the command's exit code, and brings files back with `--keep`. Run it in the background; several at once are fine, and free. Everything there is public, and the commit must be on GitHub already. A green `make check` there has left out the tests that need our translations or models: `docs/code-structure.md`, "Running on GitHub".
 - One part alone: `make go`, `make python`, or, once `make check` has run in this folder, `uv run pytest PATH`. Format with `gofmt -w backend packages/contracts` and `uv run ruff format .`
 
 ## Working here

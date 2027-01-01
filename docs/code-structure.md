@@ -12,6 +12,7 @@ Read this before writing, moving or reviewing code. These are the current best c
 | `packages/contracts/` | what the parts exchange, as language-neutral schemas with example documents | JSON Schema, OpenAPI |
 | `tests/` | tests that cross parts: a file in and captions out on the real path, the failure drills; `parity/`: is the engine as good as engine1-fork (`engine.md`) | |
 | `dev/` | the local setup: our Postgres, Hatchet with its Postgres, engine1-fork for the workers until M3, one command that runs every test | |
+| `.github/` | one workflow that runs any command on a machine of GitHub's; `dev/on-github.sh` starts it (below) | |
 | `deploy/` | images, one Compose file per machine role, the Modal app | |
 | `plans/` | milestones: what is built next and how we know it is done | |
 | `data/`, `docs/`, `spikes/` | data files with their licences; the design; the trials | |
@@ -28,6 +29,26 @@ Parts meet only through `packages/contracts` and the engine's three calls, never
 - **Go:** `internal/` makes it a compile error to import the backend's insides from elsewhere, and a module's insides from another module (below).
 - **Python:** an import check (import-linter) in the test command fails when a worker imports anything of the engine beyond its public calls.
 - **Contracts:** every example document in `packages/contracts` is read and written back by the Go side and the Python side in their tests. The Python types are also compared with the schemas keyword by keyword, and tried on good examples with something changed: what one refuses, the other must refuse. What only the types can say (a rule across fields) has wrong examples of its own. The Go side reads against the schemas themselves. So a change on one side that the other does not follow fails a test.
+
+## Running on GitHub
+
+This server is small and shared; GitHub's machines are free for a public repository. So any command can run there, when somebody asks (R43):
+
+```
+dev/on-github.sh 'cd backend && go test ./internal/health'
+dev/on-github.sh 'make .venv && uv run pytest tests/parity/test_on_modal.py'
+dev/on-github.sh --services 'make go'
+```
+
+`dev/on-github.sh` alone prints the rest. The machine is always new: Python needs `make .venv` first, and tests that use Postgres or Hatchet need `--services` and the Makefile's targets, which say where these are.
+
+- **It is a runner, not a check.** No push or pull request starts it, and no merge waits for it.
+- **The machine** has Ubuntu 24.04, 4 processors and 16 GB like our server, with the same ffmpeg and uv, Docker, and the Go that `backend/go.mod` names. It is new for every run and thrown away after it.
+- **It runs a commit that is on GitHub**: the one your folder is at, or `--ref main`. What is not pushed cannot run there, and what may be pushed is the owner's to say (`AGENTS.md`).
+- **Everything about a run is public**: the command, its output (for 90 days; `gh run delete ID` ends that sooner), the files kept (for 7). So no key goes there, and no model, recording, reference result or table of translations.
+- **Therefore `make check` there is not the whole one.** Left out are the tests that need the translations' tables or the models, among them the one of a recording's whole way through the parts (`tests/test_path.py`). A change that these could touch is also checked on this server. In place of R2 stands a small S3 server with nothing in it.
+- **When your session ends before the run does,** nothing is lost for 7 days: `gh run list --workflow run.yml` shows its number, and `dev/on-github.sh --run ID` waits for it again.
+- **Changing it:** the workflow is always taken from `main`, whatever commit it runs on. Actions of others are named by commit, never by version, and the job may only read.
 
 ## Inside each language
 
