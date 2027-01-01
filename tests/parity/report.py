@@ -18,7 +18,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from tests.parity.compare import Difference, breaks, clock, compare, in_other_modes
+from tests.parity.compare import UNEXPLAINED, Difference, breaks, clock, compare, in_other_modes
 from tests.parity.quran import arabic
 from tests.parity.recordings import Recording
 from tests.parity.results import MADE_BY, Result, check_apart, read
@@ -40,16 +40,21 @@ class Verdict:
     verdict: str
     by: str
     on: datetime.date
-    heard: tuple[float, float]
-    """From when to when it was listened to, in seconds of the recording."""
     why: str
+    heard: tuple[float, float] | None = None
+    """From when to when it was listened to, in seconds of the recording."""
+    follows: str = ""
+    """Instead of `heard`, for a figure about the whole recording: the difference that makes it another, by its id. That
+    one was listened to, and nobody has to claim that they heard all of an hour."""
 
     def __post_init__(self) -> None:
         if self.verdict not in ALLOWED:
             raise ValueError(f"the verdict is one of {ALLOWED}")
         if type(self.on) is not datetime.date or self.on > datetime.date.today() or not self.by.strip():
             raise ValueError("a verdict says who gave it (`by`) and when (`on`, a date that has been)")
-        if len(self.heard) != 2 or not 0 <= self.heard[0] < self.heard[1] < float("inf"):
+        if (self.heard is None) == (not self.follows):
+            raise ValueError("a verdict says which seconds were listened to (`heard`), or what it `follows` from")
+        if self.heard is not None and (len(self.heard) != 2 or not 0 <= self.heard[0] < self.heard[1] < float("inf")):
             raise ValueError("a verdict says which seconds were listened to (`heard`, from and to)")
         if len(self.why) < 25:
             raise ValueError("a verdict says in a sentence `why`")
@@ -155,7 +160,8 @@ class Report:
             *_readable("new:", d.new),
         ]
         if v := self.verdicts.get(recording.name, {}).get(d.id):
-            lines.append(f"      because:   {v.why} ({v.by}, {v.on}, heard {v.heard[0]:g} to {v.heard[1]:g} s)")
+            how = f"heard {v.heard[0]:g} to {v.heard[1]:g} s" if v.heard else f"follows from {v.follows}"
+            lines.append(f"      because:   {v.why} ({v.by}, {v.on}, {how})")
         return lines
 
 
@@ -231,6 +237,10 @@ def _check_heard(recording: Recording, made: Report, length: int) -> None:
         given = made.verdicts.get(recording.name, {}).get(d.id)
         if not given or not length:  # two refusals: there is nothing to listen to
             continue
+        if given.heard is None:
+            if d.what != UNEXPLAINED:
+                raise ValueError(f"{recording.name}.{d.id} has a place of its own: that is what has to be `heard`")
+            continue
         start, end = (round(1000 * t) for t in given.heard)
         if not (start <= d.start and min(d.end, length) <= end <= length):
             place = f"{clock(d.start)} to {clock(min(d.end, length))} of {clock(length)}"
@@ -257,6 +267,9 @@ def read_verdicts(path: Path) -> dict[str, dict[str, Verdict]]:
                 found.setdefault(recording, {})[id_] = Verdict(**v)
             except (TypeError, ValueError) as e:
                 raise ValueError(f"{recording}.{id_}: {e}") from e
+        for id_, judged in found.get(recording, {}).items():
+            if judged.follows and not ((from_ := found[recording].get(judged.follows)) and from_.heard):
+                raise ValueError(f"{recording}.{id_} follows from {judged.follows}, which nobody listened to")
     return found
 
 

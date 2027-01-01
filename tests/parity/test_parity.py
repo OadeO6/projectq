@@ -11,10 +11,10 @@ import pytest
 from projectq_contracts.recognition import Cut, Note, Recognition, Word
 
 from tests.parity import __main__ as command_line
-from tests.parity.compare import Difference, compare
+from tests.parity.compare import UNEXPLAINED, Difference, compare
 from tests.parity.quran import arabic, same_writing, word_at
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.report import read_verdicts, report
+from tests.parity.report import Report, read_verdicts, report
 from tests.parity.results import KEPT, Result, read
 
 EXAMPLES = Path(__file__).parents[2] / "packages/contracts/examples/recognition/good"
@@ -868,6 +868,33 @@ def test_a_verdict_is_for_what_was_listened_to(tmp_path: Path) -> None:
                 report(recordings("word"), *where)
 
 
+def test_only_a_figure_may_follow_from_what_was_listened_to(tmp_path: Path) -> None:
+    write(tmp_path / "a", "word")
+    write(tmp_path / "b", "word", without_word(3), unexplained(900))
+    where = tmp_path / "a", tmp_path / "b", tmp_path / "verdicts.toml"
+    figure, word = report(recordings("word"), *where).compared[recordings("word")[0]]
+    assert figure.what == UNEXPLAINED
+
+    def judged(of_figure: str, of_word: str) -> Report:
+        lines = (HEARD.format("as good").replace("heard = [2.0, 9.5]", how) for how in (of_figure, of_word))
+        where[2].write_text("".join(f"[word.{d.id}]\n{v}" for d, v in zip((figure, word), lines, strict=True)))
+        return report(recordings("word"), *where)
+
+    heard_, follows = "heard = [2.0, 9.5]", 'follows = "{}"'
+    made = judged(follows.format(word.id), heard_)
+    assert made.passes
+    assert f"(me, 2026-12-27, follows from {word.id})" in made.text()
+    for of_figure, of_word, why in (
+        (follows.format("0000beef"), heard_, "follows from 0000beef, which nobody listened to"),
+        (follows.format(figure.id), heard_, "which nobody listened to"),
+        ("heard = [0.0, 30.02]", follows.format(figure.id), f"word.{word.id} has a place of its own"),
+        ("", heard_, "or what it `follows` from"),
+        (heard_ + "\n" + follows.format(word.id), heard_, "or what it `follows` from"),
+    ):
+        with pytest.raises(ValueError, match=why):
+            judged(of_figure, of_word)
+
+
 def test_the_last_word_may_end_after_the_recording(tmp_path: Path) -> None:
     write(tmp_path / "a", "word")
     write(tmp_path / "b", "word", later("words", 22, "end", 500))  # to 30.56
@@ -1057,7 +1084,7 @@ def test_an_enhanced_copy_of_which_neither_side_kept_the_numbers(tmp_path: Path)
         ("on", "2999-01-01", "a date that has been"),
         ("why", '"a b c d"', "in a sentence"),
         ("on", None, "missing 1 required positional argument: 'on'"),
-        ("heard", None, "missing 1 required positional argument: 'heard'"),
+        ("heard", None, "which seconds"),
     ],
 )
 def test_a_verdict_says_who_when_what_and_why(tmp_path: Path, field: str, value: str | None, why: str) -> None:
