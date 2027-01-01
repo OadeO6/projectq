@@ -179,6 +179,28 @@ def models(tmp_path: Path) -> Path:
     return tmp_path / "models"
 
 
+@pytest.mark.parametrize("tip", [True, False], ids=["the last of a branch", "of none"])
+def test_git_knows_the_commit_on_a_machine_where_empty_folders_are_missing(tmp_path: Path, tip: bool) -> None:
+    def git(folder: Path, *command: str) -> str:
+        who = ["-c", "user.name=a", "-c", "user.email=a@example.invalid"]
+        ran = subprocess.run(["git", "-C", str(folder), *who, *command], check=True, capture_output=True, text=True)
+        return ran.stdout.strip()
+
+    root = tmp_path / "root"
+    root.mkdir()
+    git(root, "init")
+    for number in "12":
+        (root / "file").write_text(number)
+        git(root, "add", "file")
+        git(root, "commit", "-m", number)
+    git(root, "checkout", "--detach", "HEAD" if tip else "HEAD~1")
+    code = on_modal.clone(root, tmp_path / "code")
+    for folder, _, _ in os.walk(code, topdown=False):
+        if not os.listdir(folder):
+            os.rmdir(folder)
+    assert git(code, "log", "-1", "--format=%s") == ("2" if tip else "1") and not git(code, "status", "--porcelain")
+
+
 def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
     tmp_path: Path, models: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

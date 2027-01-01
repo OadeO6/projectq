@@ -122,7 +122,7 @@ def commit(root: Path, and_: Sequence[str] = ()) -> str:
 
 
 def _git(root: Path, *command: str) -> str:
-    return subprocess.run(["git", "-C", root, *command], check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "-C", root, *command], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
 def done(results: Path, made_by: dict[str, str]) -> set[str]:
