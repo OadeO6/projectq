@@ -161,7 +161,7 @@
 "39:22:9" = "the Surrender (unto Him),"
 "40:15:11" = "casteth"
 
-# The printer's own slips, put right: a letter that is missing or too much, "the the", a bracket that is not closed.
+# The printer's own slips, put right: a letter or a word that is missing or too much, a capital, "the the", a bracket that is not closed.
 "3:147:19" = "our"
 "4:94:30" = "art"
 "5:67:22" = "wilt"
@@ -169,6 +169,7 @@
 "17:33:35" = "be"
 "11:94:16" = "him"
 "20:109:20" = "word"
+"39:17:32" = "My"
 "39:22:18" = "his"
 "45:8:7" = "recited"
 "2:129:41<" = ""
@@ -228,7 +229,9 @@
 "11:49:40" = "(evil)."
 "11:61:18" = "Allah."
 "31:16:38" = "Lo!"
+"37:99:14" = "me."
 "37:153:11" = "sons."
 "38:19:9" = "Him."
+"46:19:25" = "wronged."
 "46:24:15" = "said:"
 "54:24:3" = "said:"
