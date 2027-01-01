@@ -54,8 +54,9 @@ PRICE = 0.000275 + CORES * 0.0000131 + MEMORY * 0.00000222
 """Dollars for a second of one machine (modal.com/pricing, 2027-01-01)."""
 ENGINES = 3
 """On each machine, side by side: most of the time the card waits for the processor."""
-START, PACE = 120, 6.0
-"""Seconds until the engines of a machine have begun, and how many seconds of sound one engine hears in a second."""
+START, PACE = 60, 6.0
+"""Seconds until the engines of a machine have begun and compiled what they compile at first, and how many seconds of
+sound one engine hears in a second: 5 to 15 in the first trial (2027-01-01)."""
 LONGEST = 3600
 """Seconds after which a machine is ended, whatever it does."""
 
@@ -98,7 +99,7 @@ def machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
             for result in out.glob("*/result.json"):
                 if result.parent.name != "under-way":
                     packed.add(result.parent, result.parent.name)
-    ask = ["nvidia-smi", "--query-gpu=name,driver_version,memory.used", "--format=csv,noheader"]
+    ask = ["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"]
     about = dict(line.split(":", 1) for line in Path("/proc/cpuinfo").read_text().splitlines() if ":" in line)
     cpu = {name.strip(): value.strip() for name, value in about.items()}
     return {

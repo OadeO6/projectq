@@ -3,7 +3,9 @@
 A wav2vec 2.0 of 1.2 GB, trained on recitation. It knows the letters and marks of written Arabic and no words.
 """
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -34,8 +36,8 @@ class MainModel:
         self._device = device
         torch.compiler.config.fail_on_recompile_limit_hit = True  # torch refuses this together with hiding errors
         model: torch.nn.Module = Wav2Vec2ForCTC.from_pretrained(folder, local_files_only=True)
+        self._model: Callable[..., Any] = model.to(device)
         if device.type != "cpu":
-            self._model = model.to(device)
             return
         self._model = torch.compile(model, dynamic=True)
         if self._model is model or torch._dynamo.config.disable:
