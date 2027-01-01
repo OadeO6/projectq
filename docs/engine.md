@@ -66,12 +66,19 @@ The answer is PASSES only when nothing is missing, every recording of the refere
 
 A structural difference needs a verdict in `verdicts.toml`: who gave it and when, which seconds were listened to (all of the place), and why. It is given to that one difference, as the report shows it: when anything about it changes, it is judged anew, and the report shows what is new. Captions with other words or another cut are judged together, with all a viewer would see of them.
 
-Runs are chosen, not repeated (R41), and both sides come from this server (R32). Heavy ones go at low priority, preferably overnight; nobody takes timings meanwhile.
+Runs are chosen, not repeated (R41).
+
+**Where the tests run [the owner's instruction, 2027-01-01, R42]: on Modal, on a GPU.** That holds for the comparison after each licence replacement and for the fast set with our own models. It takes the place of "never run whole-corpus sets on Modal" (rule 15 of engine1-fork's working agreements) for these tests.
+- **On this server only what needs the CPU itself:** how a CPU node behaves, or whether int8 on the CPU gives the same. Such a run goes alone and in the background; nobody takes timings meanwhile.
+- **Only the Modal profile in `engine1-fork/modal_settings.json`** (`second`).
+- **At most $10 a day, all runs together** (R30). Say before each run what it will cost, and after it what it did. A full run of about 700 recordings on a GPU was about $1.60 to $2.
+- **No container stays up between runs** (R27). Deploying what the tests need is covered by the instruction; anything else on Modal is asked first.
+- **A GPU may answer a little differently than a CPU.** Such differences are judged by the classes above (R41), like all others. The reference was made on the CPU, and `compare` says PASSES only for results from the CPU: not yet adapted to this.
 
 | Recordings | When | From |
 |---|---|---|
 | **The fast set** (`fast_set.toml` says which and why: 174 recordings, 4.8 hours of sound: the 101 real videos, 18 from real halls, 46 for the hard classes, 9 small files for `prepare`) | after each step | the saved output of the main model, which is two thirds of the time, when the step touches neither sound nor models; else from the file |
-| **The census** (514 more recordings, 19 hours; `--census`) | when the move is complete, and after each licence replacement (`licences.md`) | the saved output of the main model |
+| **The census** (514 more recordings, 19 hours; `--census`) | when the move is complete. After a licence replacement those recordings that it can touch: `licences.md` says for each which | the saved output of the main model |
 
 `render` is compared by itself, because it needs no model: `python -m tests.parity captions` gives it the Recognitions of the reference and holds whole caption files against those that engine1-fork makes of the same ones (`tests/parity/render_engine1.py`), in every Source. Nothing may differ. In Yusuf Ali, the Source the reference's results are written in, they are held against the results themselves as well. To the recordings come 156 made-up recitations, which take every verse of the Quran in captions of one word to thirty, and go back, leave words out and cross from verse to verse more often than any reciter; and others of nothing but the 15 verses that engine1-fork cuts off (below), each recited once or twice, whole or in part, in every way without a gap inside a caption. It is run again when `rendering/` or the tables change. Its quick sister is `packages/engine/tests/test_divisions_kept.py`: 118 small recitations made by chance, with the captions they had when all of this was the same. Of 407 small changes to the code they notice 351; of the rest, those that can change a caption are noticed by `test_dividing.py`. How the tables are read and put together is held by `test_render.py`.
 

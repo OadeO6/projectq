@@ -10,6 +10,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
+- **The main listening model's terms** (found 2026-12-30): its author forbade commercial use on 2026-12-10. Our copy is from before, under Apache 2.0. Whether to write to the author is not decided: **nothing is sent until the owner says so** (2027-01-01). We build on with our copy meanwhile. Recommended: ask in writing, and train one of our own before launch if the answer is no (`licences.md`, "The main listening model").
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
@@ -22,7 +23,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **Our own engine makes the whole way now** (M3, steps 1 to 5; merged on 2027-01-01; evidence in `plans/README.md`): `prepare` takes the sound out of a file, `listen` says what is recited in it and when, `render` writes the caption file. On the 688 test recordings its captions are engine1-fork's, in Arabic and in Yusuf Ali, but for one text that engine1-fork cuts off (68:20); 4 of them both engines refuse. The models' answers in that comparison were engine1-fork's own; with our own models two recordings have gone through everything.
 
-**Next:** the whole fast set from the files with our own models, and then our engine takes engine1-fork's place behind the CPU node (M3, step 6). The data inside the engine with unclear terms is replaced one table at a time, each checked with all 688 recordings (`licences.md`; branch `licences`). Then the GPU (M2), on the owner's word.
+**Next:** the whole fast set from the files with our own models, and then our engine takes engine1-fork's place behind the CPU node (M3, step 6). The data inside the engine with unclear terms is replaced one table at a time, each checked on Modal with the recordings it can touch (`licences.md`; `engine.md`, "Where the tests run"). Then the GPU (M2), on the owner's word.
 
 **Handover, 2027-01-01: our engine on a GPU, and its tests on Modal** (pane wR:p17, to a fresh session). The owner's instruction of that day: the engine's comparisons, and the fast set with our own models, run on Modal on a GPU, and not on this server. It comes into the docs with the merge of branch `licences` (`engine.md`, "Where the tests run"; R42). What is done and what is missing, step by step: `plans/README.md`, M3, "Our engine on a GPU".
 
@@ -39,7 +40,7 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
 - engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. Our own `render`, which writes what a viewer sees, shows the right ones.
-- What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch.
+- What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch. **Under way since 2026-12-30** (`plans/README.md`, M3, step 8): three tables are ready (both spellings from Tanzil, the grammar marks from MASAQ). They are put in now, one at a time. The rest is to do: the inner English reference, the model of cuts, the word by word meanings, and the text of Yusuf Ali. Pickthall as first printed is there (`data/translations/`), and needs tables of its own.
 - Whether audio re-encoded on a phone changes words. Until measured, clients send the original audio track.
 - How outside callers of the processing API, if any, are told apart, and what each may do. The product modules inside the backend need no key (decision 0015).
 
