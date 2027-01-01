@@ -34,6 +34,7 @@ PREPARE, MAIN, COPY, ROUNDS = "prepare", "main model", "clearer copy", "rounds"
 clearer copy of a recording that was hard to hear, and how often the recording was searched for words."""
 BEFORE_WORDS = {PREPARE, MAIN, COPY, ROUNDS}
 TAKEN = "what the models said, which was taken from engine1-fork's results"
+OF_COPY = "the samples of the clearer copy and the main model's numbers for it"
 OTHER_MODES = "the main model's numbers, of a GPU on one side and of a processor on the other"
 
 
@@ -138,16 +139,17 @@ def together(reference: Way, new: Way) -> Together:
     not_compared = []
     if _was_heard(reference):
         taken = reference.numbers_kept or new.numbers_kept
-        if taken or reference.mode != new.mode:
+        if other_numbers := taken or reference.mode != new.mode:
             not_compared.append(TAKEN if taken else OTHER_MODES)
             one.pop(MAIN, None)
             other.pop(MAIN, None)
-            if COPY in one and COPY in other:  # that both made one is compared
-                not_compared.append("the samples of the clearer copy and the main model's numbers for it")
-                one[COPY] = other[COPY]
         elif MAIN not in one:
             not_compared.append("the main model's numbers, which the reference did not keep")
             other.pop(MAIN, None)
+        neither_kept = isinstance(one.get(COPY), str) and isinstance(other.get(COPY), str)
+        if COPY in one and COPY in other and (other_numbers or neither_kept):
+            not_compared.append(OF_COPY)  # but that both made one is
+            one[COPY] = other[COPY]
         if ROUNDS not in one:
             not_compared.append(
                 "whether the reference searched once or twice: it read a text for that, and does not say"

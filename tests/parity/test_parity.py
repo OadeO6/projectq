@@ -913,7 +913,9 @@ def test_what_was_not_compared_stands_in_the_answer(tmp_path: Path) -> None:
     rest = "break, which engine1-fork does not write"
     write(a, "one")
     write(b, "one")
-    assert report(recordings("one"), a, b, none).answer == f"PASSES. NOT COMPARED: {rest}"
+    made = report(recordings("one"), a, b, none)
+    assert made.answer == f"PASSES. NOT COMPARED: {rest}"
+    assert "kinds of machine" not in made.text(), "engine1-fork's results never say, and that is known"
     made = report(recordings("one"), a, b, none, left_out=3)
     assert made.answer == f"PASSES IN PART. NOT COMPARED: 3 other recordings of the list; {rest}"
 

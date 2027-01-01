@@ -80,11 +80,11 @@ def test_it_says_the_price_and_begins_only_when_it_is_told_to(call: Call, begun:
     code, said = call("--machines", "1")
     assert code == 0 and not begun
     assert "on 2 machines" in call("--machines", "9")[1], "4 recordings are work for no more than that"
-    # An A10, 8 cores and 24 GiB: $0.99, $0.38 and $0.19 an hour. It is paid for 70 s before it does anything, takes
+    # An A10, 8 cores and 32 GiB: $0.99, $0.38 and $0.26 an hour. It is paid for 70 s before it does anything, takes
     # 60 s to begin, and hears 600 s of sound at 6 a second.
     assert said == (
         "build 1234567: 4 recordings, 11 minutes of sound, on 1 machines: about $0.10, "
-        "and $1.82 if each of them takes all of the time that it may\n"
+        "and $1.89 if each of them takes all of the time that it may\n"
     )
 
 
@@ -112,7 +112,7 @@ def test_a_folder_that_another_run_writes_to_is_left_alone(call: Call, begun: Be
 def test_what_is_there_already_is_not_run_again_and_what_failed_is_named(call: Call, begun: Begun) -> None:
     code, said = call("--machines", "2", "--go")
     assert begun == [[([["one"], ["three"]], False), ([["two"], ["refused"]], False)]]
-    assert code == 3 and said.endswith("100 seconds of machines: about $0.10\nFAILED: three\n")
+    assert code == 3 and said.endswith("100 seconds of machines: about $0.11\nFAILED: three\n")
     code, said = call("--machines", "2", "--go")
     assert begun[1:] == [[([["three"]], False)]]
     assert call("--only", "one", "--go") == (0, "ALL DONE\n") and len(begun) == 2
@@ -182,7 +182,8 @@ def models(tmp_path: Path) -> Path:
 def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
     tmp_path: Path, models: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    good: dict[str, Any] = {"seconds": 50.0, "said": "1/1 one: 3 s\n", "results": packed("one/result.json")}
+    log_ = "1/1 one: 3 s\nAN ENGINE ENDED with code -9\n"
+    good: dict[str, Any] = {"seconds": 50.0, "said": log_, "results": packed("one/result.json")}
     modal = Modal([TimeoutError("ended"), good | {"results": b"broken"}, good])
     monkeypatch.setitem(sys.modules, "modal", modal)
     monkeypatch.setenv("MODAL_PROFILE", "another")
@@ -198,12 +199,13 @@ def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
     assert took == on_modal.LONGEST + 50 + 50, "one that failed may have taken all of its time"
     assert (tmp_path / "results/one/result.json").read_text() == "{}", "the last, though both before it failed"
     [log] = [log for log in (tmp_path / "results/logs").iterdir() if log.name.endswith("-3.log")]
-    assert log.read_text() == "1/1 one: 3 s\n"
+    assert log.read_text() == log_
     said = capsys.readouterr().out.splitlines()
-    assert ["FAILED" in line for line in said] == [True, True, False]
+    assert ["FAILED" in line for line in said] == [True, True, False, False]
+    assert said[-1] == "  AN ENGINE ENDED with code -9", "here too, and not only in the log"
     assert os.environ["MODAL_PROFILE"] == "ours" and "MODAL_TOKEN_ID" not in os.environ
     asked = modal.asked
-    assert asked["cpu"] == (8.0, 8.0) and asked["memory"] == (24576, 24576), "no more than is paid for"
+    assert asked["cpu"] == (8.0, 8.0) and asked["memory"] == (32768, 32768), "no more than is paid for"
     assert (asked["timeout"], asked["startup_timeout"], asked["max_containers"]) == (3600, 600, 3)
     assert asked["single_use_containers"] and asked["gpu"] == "A10"
     assert asked["volumes"] == {"/store": "projectq-parity, read only"}
@@ -215,8 +217,11 @@ def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
 @pytest.mark.parametrize(
     ("then", "says"),
     [
-        ("exec sleep 60", "ENDED: it took too long\nAN ENGINE ENDED with code -9, and with what it had not done\n"),
-        ("kill -9 $$", "AN ENGINE ENDED with code -9, and with what it had not done\n"),
+        (
+            "exec sleep 60",
+            "ENDED: it took too long\nAN ENGINE ENDED with code -9, and its recordings are not all done\n",
+        ),
+        ("kill -9 $$", "AN ENGINE ENDED with code -9, and its recordings are not all done\n"),
         ("exit 3", ""),  # some recordings failed, and it has said so itself
     ],
 )

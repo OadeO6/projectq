@@ -13,7 +13,7 @@ from tests.parity.__main__ import main
 from tests.parity.names import traced
 from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, OWN
-from tests.parity.steps import OTHER_MODES, TAKEN, Followed, Together, follow
+from tests.parity.steps import OF_COPY, OTHER_MODES, TAKEN, Followed, Together, follow
 
 WORDS = [[10, 0.5, 1.0, "q"], [11, 1.0, 1.5, "q"]]
 TRACE = [["decode", WORDS], ["D", WORDS], ["clamp", WORDS], ["J", WORDS[:1]], ["clamp", WORDS[:1]]]
@@ -240,6 +240,8 @@ def test_a_copy_whose_numbers_are_lost_on_either_side_is_a_difference(tmp_path: 
     after = package(tmp_path / "later", TRACE, of_copy=NUMBERS)
     found = follow([Recording(NAME, tmp_path, "made")], before, after).found[NAME]
     assert found.parts_at == "clearer copy: made, and its numbers not kept, now numbers"
+    again = package(tmp_path / "again", TRACE, copy=True)
+    assert follow([Recording(NAME, tmp_path, "made")], before, again).found[NAME].not_compared == (OF_COPY,)
 
 
 def test_with_numbers_of_the_reference_only_that_both_made_a_copy_is_compared(tmp_path: Path) -> None:
