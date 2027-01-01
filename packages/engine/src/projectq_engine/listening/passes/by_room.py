@@ -7,8 +7,16 @@ long as they take at the pace of the words around, they were said. Their caption
 
 from collections.abc import Iterable, Sequence
 
-from projectq_engine.listening.passes.holes import AROUND, SHORTEST, Filled, Hole, taken_beside, with_holes_filled
-from projectq_engine.listening.passes.onward import room_beyond
+from projectq_engine.listening.passes.holes import (
+    AROUND,
+    ENOUGH,
+    SHORTEST,
+    Filled,
+    Hole,
+    taken_beside,
+    with_holes_filled,
+)
+from projectq_engine.listening.passes.onward import with_words_beyond
 from projectq_engine.listening.passes.recording import LONG_PAUSE, Recording
 from projectq_engine.listening.sound.flow import Interval, of_these, seconds_of, time_after, together
 from projectq_engine.listening.words import MISSING, Timed, Word, in_time
@@ -33,18 +41,14 @@ def with_words_by_room(words: list[Word], recording: Recording) -> list[Word]:
     recited, there = in_time(recording.recited(words)), {*words}
     words = with_holes_filled(words, recording, _in_hole)
     _note((word for word in words if word not in there), recording)
-    done: set[tuple[bool, Word]] = set()
-    for _ in range(2):
-        for at_end in (True, False):
-            words = in_time(words)
-            for word in recording.recited(words):
-                timed = _at_edge(word, words, recited, at_end, recording) if (at_end, word) not in done else []
-                if timed:
-                    done.add((at_end, word))
-                    new = [Word(number, round(start, 3), round(end, 3), MISSING) for number, start, end in timed]
-                    _note(new, recording)
-                    words = in_time([*words, *new])
-    return words
+
+    def beyond(word: Word, words: Sequence[Word], at_end: bool, room: Interval) -> list[Word]:
+        timed = _at_edge(word, room, words, recited, at_end, recording)
+        new = [Word(number, round(start, 3), round(end, 3), MISSING) for number, start, end in timed]
+        _note(new, recording)
+        return new
+
+    return with_words_beyond(words, _REACH, beyond, recording)
 
 
 def _note(words: Iterable[Word], recording: Recording) -> None:
@@ -65,24 +69,19 @@ def _in_hole(hole: Hole, words: Sequence[Word], recited: Sequence[Word], recordi
     middle = 0.5 * (before.end + after.start)
     timed = _spread(hole.missing, of_these(parts, [sound]), middle, recited, recording, _LONGER)
     if not timed or any(
-        recording.stands_out([stray.number], stray.start, stray.end, _BY_MAIN) >= _ANOTHER for stray in hole.strays
+        recording.stands_out([stray.number], stray.start, stray.end, ENOUGH) >= _ANOTHER for stray in hole.strays
     ):
         return None
     return Filled(timed, before.end) if _is_not_denied(timed, recording) else None
 
 
-_BY_MAIN = 2.0
-"""If the main model finds words so good, the second one is not asked."""
-
-
 def _at_edge(
-    word: Word, words: Sequence[Word], recited: Sequence[Word], at_end: bool, recording: Recording
+    word: Word, room: Interval, words: Sequence[Word], recited: Sequence[Word], at_end: bool, recording: Recording
 ) -> list[Timed]:
     quran = recording.quran
     verse = quran.numbers(quran.verse(word.number))
     missing = range(word.number + 1, verse[-1] + 1) if at_end else range(verse[0], word.number)
-    room = room_beyond(word, words, at_end, _REACH, recording)
-    if not missing or room is None or room[1] - room[0] < 0.2:
+    if not missing or room[1] - room[0] < 0.2:
         return []
     if not _is_anchored(word, recited, -1 if at_end else 1, 2):
         return []
@@ -139,4 +138,4 @@ def _spread(
 
 def _is_not_denied(timed: Sequence[Timed], recording: Recording) -> bool:
     numbers = [number for number, _, _ in timed]
-    return recording.stands_out(numbers, timed[0][1], timed[-1][2], _BY_MAIN) >= _DENIED
+    return recording.stands_out(numbers, timed[0][1], timed[-1][2], ENOUGH) >= _DENIED

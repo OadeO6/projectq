@@ -18,7 +18,7 @@ from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound import RATE
 from projectq_engine.listening.sound.flow import Interval, seconds_of, together
 from projectq_engine.listening.sound.likeness import FRAME, Same
-from projectq_engine.listening.words import REPEATED, Word, in_time, runs_of
+from projectq_engine.listening.words import LAST_LETTER, REPEATED, Word, in_time, runs_of
 
 Example = list[Word]
 
@@ -259,7 +259,7 @@ class _Repeats:
         for word in example:
             start, end = same.times(word.start, word.end)
             start, end = max(start, same.start), min(end, same.end)
-            if end - start >= 0.06:
+            if end - start >= LAST_LETTER:
                 new.append(Word(word.number, round(start, 3), round(end, 3), REPEATED))
         there = {one: next((word for word in words if _is_same(word, one)), None) for one in new}
         stay = {word for word in there.values() if word}
@@ -404,6 +404,6 @@ def _making_room(
                     word = replace(word, end=round(min(word.end, one.start), 3))
                 else:
                     word = replace(word, start=round(max(word.start, one.end), 3))
-        if word.length >= 0.06:
+        if word.length >= LAST_LETTER:
             left.append(word)
     return left

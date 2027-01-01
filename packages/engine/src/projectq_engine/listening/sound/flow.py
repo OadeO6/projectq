@@ -162,10 +162,8 @@ def left_over(
     whole = [(max(a, start), min(b, end)) for a, b in units if b > start and a < end]
     starts, ends = [a for a, _ in whole], [b for _, b in whole]
     parts = [[unit] for unit in whole]
-    for (
-        since,
-        until,
-    ) in taken:  # each only from the units that it touches: three hours have 20,000 words and 7,000 units
+    for since, until in taken:
+        # Each only from the units that it touches: three hours have 20,000 words and 7,000 units.
         for n in range(bisect_right(ends, since), bisect_left(starts, until)):
             parts[n] = [left for part in parts[n] for left in _outside(part, since, until)]
     return [(a, b) for of_unit in parts for a, b in of_unit if b - a >= shortest]

@@ -13,7 +13,7 @@ from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.likelihood.evidence import LESS_SURE
 from projectq_engine.listening.passes.hearing import Hearing
 from projectq_engine.listening.passes.recording import LONG_PAUSE, Judge, Recording
-from projectq_engine.listening.passes.runs import FASTEST
+from projectq_engine.listening.passes.runs import too_many_letters
 from projectq_engine.listening.passes.too_early import MOST_FOR_THIRD
 from projectq_engine.listening.sound.flow import Interval, of_these, seconds_of, together
 from projectq_engine.listening.words import MISSING, Timed, Word, in_time
@@ -21,8 +21,6 @@ from projectq_engine.listening.words import MISSING, Timed, Word, in_time
 _MOST_MISSING, _MOST_STRAYS = 40, 2
 """Words. No reason is known for the numbers in this file."""
 AROUND, SHORTEST = 0.05, 0.08
-_FEW = 4
-"""Letters. Fewer are never too fast."""
 ENOUGH = 2.0
 """How much the missing words must stand out."""
 KEEPS = 1.0
@@ -136,7 +134,7 @@ def _heard(hole: Hole, hearing: Hearing, judged: Judge, recording: Recording) ->
     if not timed:
         return _Not.SOUNDING
     numbers, (start, end) = [number for number, _, _ in timed], (timed[0][1], timed[-1][2])
-    if too_fast(numbers, end - start, recording):
+    if too_many_letters(numbers, end - start, writing):
         return _Not.CLEAR
     until = min(before.end, start)
     if until - before.start < SHORTEST or (
@@ -164,7 +162,7 @@ def _in_parts(
     best: tuple[list[Timed], float] | None = None
     for tried in [*([sound] for sound in sounds), *([sounds] if len(sounds) > 1 else [])]:
         inside: list[Interval] = of_these(parts, tried)
-        if too_fast(hole.missing, max(seconds_of(inside), 1e-3), recording):
+        if too_many_letters(hole.missing, max(seconds_of(inside), 1e-3), recording.writing):
             continue
         stands_out, timed = recording.main_hearing.in_parts(hole.missing, inside, AROUND)
         if not timed:
@@ -185,11 +183,6 @@ def _in_parts(
 def taken_beside(hole: Hole, words: Sequence[Word], recording: Recording) -> list[Interval]:
     """When there are words that nothing may be laid over. Strays go when something is found in the hole."""
     return [(w.start, w.end) for w in words if w not in hole.strays and recording.owns_its_sound(w)]
-
-
-def too_fast(numbers: Sequence[int], seconds: float, recording: Recording) -> bool:
-    letters = len(recording.writing.letters_of(numbers))
-    return letters >= _FEW and letters / seconds > FASTEST
 
 
 def sounding(timed: list[Timed], recording: Recording, at_start: bool = True, at_end: bool = True) -> list[Timed]:

@@ -11,17 +11,12 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from projectq_engine.listening.likelihood.leaping import NO_LEAP, held
+from projectq_engine.listening.passes.foreign import PROVEN
 from projectq_engine.listening.passes.recording import WRITTEN, Recording
 from projectq_engine.listening.words import (
-    EXPECTED,
     JOINS,
     LAST_LETTER,
     MISSING,
-    OPENING,
-    QUOTED,
-    READERS,
-    REPEATED,
-    SKIPPED,
     Word,
     in_time,
 )
@@ -30,7 +25,7 @@ from projectq_engine.listening.writing import ROW
 _LEAP, _BETTER = 5.0, 15.0
 """What it costs to leave out words, as in the search; one that the sound does not hold costs 25 to 45. And by how much
 the new reading must be more likely than the one that is there."""
-_NOT_BY_LETTERS = {REPEATED, QUOTED, EXPECTED, OPENING, SKIPPED, MISSING, READERS, JOINS, *WRITTEN}
+_NOT_BY_LETTERS = PROVEN | {MISSING, JOINS, *WRITTEN}
 """Words that are there for another reason than the main model's letters, which cannot judge them then."""
 
 # No reason is known for the numbers from here on, unless one is given.

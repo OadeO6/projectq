@@ -1,7 +1,7 @@
 """Which words of the Quran, one after the other, stand in a stretch of sound? Several runs are tried, and the one that
 stands out most is taken."""
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -125,6 +125,16 @@ class Runs:
 def most_letters(seconds: float) -> int:
     """With which words are looked for in so much sound."""
     return int(_FASTEST * seconds) + _AT_LEAST
+
+
+_FEW = 4
+"""Letters. Fewer are never too many: between two or three there may be only 0.1 s."""
+
+
+def too_many_letters(numbers: Sequence[int], seconds: float, writing: Writing) -> bool:
+    """Would these words be faster than anybody recites?"""
+    letters = len(writing.letters_of(numbers))
+    return letters >= _FEW and letters / seconds > FASTEST
 
 
 def by_letters(words: Iterable[int], start: float, seconds: float, writing: Writing) -> list[Timed]:

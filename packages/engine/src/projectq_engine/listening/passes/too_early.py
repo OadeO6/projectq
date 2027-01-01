@@ -12,7 +12,7 @@ from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.passes.hearing import Hearing
 from projectq_engine.listening.passes.recording import Judge, Recording
 from projectq_engine.listening.passes.runs import FASTEST
-from projectq_engine.listening.words import Timed, Word, in_time, runs_of
+from projectq_engine.listening.words import LAST_LETTER, Timed, Word, in_time, runs_of
 
 _UNEXPLAINED = 3.0
 """Seconds of sound without a word after the last one. A chain has no longer gap, or it is two."""
@@ -23,8 +23,8 @@ _BADLY, _WELL, _BETTER = 2.0, 3.0, 2.5
 _REACH = 60.0
 MOST_FOR_THIRD = 45.0
 """Seconds. The third model is not asked about longer parts."""
-_SOON, _APART = 6.0, 3.5
-"""Seconds to the first word that is placed, and between two of them."""
+SOON, APART = 6.0, 3.5
+"""Seconds to the first word that is laid anew into sound without a word, and between two of them."""
 
 
 def with_early_words_later(words: list[Word], recording: Recording) -> list[Word]:
@@ -99,10 +99,10 @@ def _laid(numbers: Sequence[int], since: float, room: float, hearing: Hearing, r
     for number, start, end in hearing.placed(numbers, since, room):
         start = max(start, since)
         timed.append((number, start, min(end, room, start + longest_held(number, writing))))
-    if not timed or any(end - start < 0.06 for _, start, end in timed):
+    if not timed or any(end - start < LAST_LETTER for _, start, end in timed):
         return []
-    if len(writing.letters_of(numbers)) / (timed[-1][2] - timed[0][1]) > FASTEST or timed[0][1] - since > _SOON:
+    if len(writing.letters_of(numbers)) / (timed[-1][2] - timed[0][1]) > FASTEST or timed[0][1] - since > SOON:
         return []
-    if any(start - end > _APART for (_, _, end), (_, start, _) in pairwise(timed)):
+    if any(start - end > APART for (_, _, end), (_, start, _) in pairwise(timed)):
         return []
     return [] if any(recording.is_silent(start, end) for _, start, end in timed) else timed

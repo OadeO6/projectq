@@ -1,6 +1,6 @@
 """Goes on where a chain of words stops in the middle of what is said, and before its first word in the same way."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from projectq_engine.listening.decoding.times import longest_held
 from projectq_engine.listening.passes.hearing import Hearing
@@ -10,12 +10,11 @@ from projectq_engine.listening.passes.holes import (
     SHORTEST,
     by_ear,
     sounding,
-    too_fast,
     with_holes_filled,
 )
 from projectq_engine.listening.passes.recording import Judge, Recording
-from projectq_engine.listening.passes.runs import FASTEST
-from projectq_engine.listening.passes.too_early import MOST_FOR_THIRD
+from projectq_engine.listening.passes.runs import FASTEST, too_many_letters
+from projectq_engine.listening.passes.too_early import APART, MOST_FOR_THIRD, SOON
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import MISSING, Timed, Word, in_time
 
@@ -26,8 +25,6 @@ _ENOUGH, _ENOUGH_FOR_THIRD = 5.0, 4.0
 """How much the new words must stand out: more than in a hole, because the text says less."""
 _VERSES, _MOST = 2, 60
 """Verses beyond this one, and words, that are tried."""
-_SOON, _APART = 6.0, 3.5
-"""Seconds to the first new word, and between two of them."""
 _AS_GOOD, _AS_GOOD_BY = 0.5, 0.05
 """Words that nobody said take 2 and more from how much a run stands out. So of runs that differ by less than this, or
 this part of it, the longest is right."""
@@ -39,27 +36,48 @@ def with_missing_words(words: list[Word], recording: Recording) -> list[Word]:
 
 
 def _continued(words: list[Word], recording: Recording) -> list[Word]:
+    def beyond(word: Word, words: Sequence[Word], at_end: bool, room: Interval) -> list[Word]:
+        if room[1] - room[0] < _ROOM or recording.sound_in(*room) < _ROOM:
+            return []
+        return _beyond(word, words, at_end, room, recording)
+
+    return with_words_beyond(words, _REACH, beyond, recording)
+
+
+Beyond = Callable[[Word, Sequence[Word], bool, Interval], list[Word]]
+"""Given a word at an edge, all words, whether it is the last one there or the first, and the time that is free beyond
+it: what is said there."""
+
+
+def with_words_beyond(words: list[Word], reach: float, beyond: Beyond, recording: Recording) -> list[Word]:
+    """Asks at each word where the text breaks off, and finds the first words of a chain after its last ones. reach:
+    seconds from the word."""
     done: set[tuple[bool, Word]] = set()
     for _ in range(2):  # what is found at one edge may be the edge of more
         for at_end in (True, False):
             words = in_time(words)
+            places = _places(words)
             for word in recording.recited(words):
-                if (at_end, word) in done:
-                    continue
-                room = room_beyond(word, words, at_end, _REACH, recording)
-                if room is None or room[1] - room[0] < _ROOM or recording.sound_in(*room) < _ROOM:
-                    continue
-                new = _beyond(word, words, at_end, room, recording)
+                room = None if (at_end, word) in done else _room_beyond(places[word], words, at_end, reach, recording)
+                new = beyond(word, words, at_end, room) if room else []
                 if new:
                     words = in_time([*words, *new])
+                    places = _places(words)
                     done.add((at_end, word))
     return words
 
 
-def room_beyond(word: Word, words: Sequence[Word], at_end: bool, reach: float, recording: Recording) -> Interval | None:
-    """The time to the next word, or to the one before. None if this word is no edge: the text goes on there, or words
-    are missing between the two, which is a hole."""
-    n = words.index(word) + (1 if at_end else -1)
+def _places(words: Sequence[Word]) -> dict[Word, int]:
+    """Where each is in the list. To look for each of them there would take minutes in a recording of three hours."""
+    return {word: n for n, word in enumerate(words)}
+
+
+def _room_beyond(
+    place: int, words: Sequence[Word], at_end: bool, reach: float, recording: Recording
+) -> Interval | None:
+    """The time from the word at this place to the next one, or to the one before. None if it is no edge: the text goes
+    on there, or words are missing between the two, which is a hole."""
+    word, n = words[place], place + (1 if at_end else -1)
     other = words[n] if 0 <= n < len(words) else None
     if other:
         further = other.number - word.number if at_end else word.number - other.number
@@ -163,14 +181,14 @@ def _placed(
     if not timed or recording.is_silent(*timed[0 if at_end else -1][1:]):
         return None
     timed = sounding(timed, recording, at_start=not at_end, at_end=at_end)
-    if (timed[0][1] - word.end if at_end else word.start - timed[-1][2]) > _SOON:
+    if (timed[0][1] - word.end if at_end else word.start - timed[-1][2]) > SOON:
         return None
 
     tried = []
     for count in range(1, len(timed) + 1):
         part = timed[:count] if at_end else timed[-count:]
         numbers, (start, end) = [number for number, _, _ in part], (part[0][1], part[-1][2])
-        if len(writing.letters_of(numbers)) >= 2 and not too_fast(numbers, end - start, recording):
+        if len(writing.letters_of(numbers)) >= 2 and not too_many_letters(numbers, end - start, writing):
             tried.append((judged(numbers, start, end), part))
     if not tried:
         return None
@@ -191,7 +209,7 @@ def _unbroken(timed: list[Timed], at_end: bool) -> list[Timed]:
         apart = 0.0
         if found:
             apart = one[1] - found[-1][2] if at_end else found[-1][1] - one[2]
-        if one[2] - one[1] < SHORTEST or apart > _APART:
+        if one[2] - one[1] < SHORTEST or apart > APART:
             break
         found.append(one)
     return found if at_end else found[::-1]

@@ -5,11 +5,9 @@ the search lets all candidates compete word by word, and what is left of the ver
 sound with few words is held against whole verses.
 """
 
-from collections import Counter, defaultdict
+from bisect import bisect_left
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from difflib import SequenceMatcher
-from functools import cached_property
 
 from projectq_engine.listening.decoding.retrieval import consonants_of
 from projectq_engine.listening.likelihood.fit import gained
@@ -18,6 +16,7 @@ from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.retrieved import retrieved
 from projectq_engine.listening.sound.flow import Interval
+from projectq_engine.listening.whole_verses import ALIKE, consonants_in, part_alike
 from projectq_engine.listening.words import QUOTED, Timed, Word, in_time
 from projectq_engine.listening.writing import ROW, read
 from projectq_engine.quran import Quran, Verse
@@ -28,13 +27,6 @@ file, unless one is given."""
 _SHORTEST, _LONGEST = 1.5, 30.0
 _WITH_WORDS = 0.4
 """The part of a stretch that may have words already."""
-
-_SEED = 4
-_FEWEST, _TRIED = 10, 40
-"""Consonants of a text, and verses that share most of its seeds."""
-_ALIKE = 0.85
-_LONGER, _LONGER_BY = 3, 0.2
-"""Consonants that a text may have more or fewer than the verse, or this part of the verse's."""
 
 _NEAR, _NEAR_THE_FATIHA = 30.0, 10.0
 _STANDS_OUT = 6.0
@@ -91,7 +83,7 @@ def _passages(recording: Recording) -> list[tuple[range, float, float]]:
             text[passage.first_written].first * ROW,
             text[passage.last_written].end * ROW,
         )
-        for passage in retrieved(text, len(recording.beside_formulas), recording)
+        for passage in retrieved(text, recording)
         if not passage.formula and passage.alike >= _RETRIEVED
     ]
 
@@ -109,7 +101,8 @@ class _Written:
 
 def _written(words: Sequence[Word], recording: Recording) -> list[_Written]:
     units = recording.flow.units()
-    verses = _Verses(recording.quran)
+    timed = in_time(words)
+    starts, longest = [word.start for word in timed], max((word.length for word in timed), default=0.0)
     found = []
     for first in range(len(units)):
         for last in range(first, min(first + _UNITS, len(units))):
@@ -118,57 +111,15 @@ def _written(words: Sequence[Word], recording: Recording) -> list[_Written]:
             start, end = units[first][0], units[last][1]
             if not _SHORTEST <= end - start <= _LONGEST:
                 continue
-            here = Word(0, start, end)
-            if sum(max(0.0, word.shared_with(here)) for word in words) > _WITH_WORDS * (end - start):
+            here, near = Word(0, start, end), slice(bisect_left(starts, start - longest), bisect_left(starts, end))
+            if sum(max(0.0, word.shared_with(here)) for word in timed[near]) > _WITH_WORDS * (end - start):
                 continue
             stretch = recording.beside_formulas[int(start / ROW) : int(end / ROW)]
             text = consonants_of([word.text for word in read(stretch, recording.writing)]).letters
-            alike = verses.like(text)
+            alike = recording.whole_verses.like(text)
             if alike:
                 found.append(_Written(start, end, text, alike))
     return found
-
-
-class _Verses:
-    def __init__(self, quran: Quran) -> None:
-        self._quran = quran
-
-    @cached_property
-    def _texts(self) -> dict[Verse, str]:
-        return {verse: _text(self._quran.numbers(verse), self._quran) for verse in self._quran.verses}
-
-    @cached_property
-    def _with(self) -> dict[str, set[Verse]]:
-        """For each four consonants in a row the verses that have them."""
-        found: defaultdict[str, set[Verse]] = defaultdict(set)
-        for verse, text in self._texts.items():
-            for at in range(len(text) - _SEED + 1):
-                found[text[at : at + _SEED]].add(verse)
-        return found
-
-    def like(self, text: str) -> list[tuple[float, Verse]]:
-        if len(text) < _FEWEST:
-            return []
-        votes: Counter[Verse] = Counter()
-        for at in range(len(text) - _SEED + 1):
-            for verse in self._with.get(text[at : at + _SEED], ()):
-                votes[verse] += 1
-        found = []
-        for verse, _ in votes.most_common(_TRIED):
-            wanted = self._texts[verse]
-            if abs(len(wanted) - len(text)) <= max(_LONGER, _LONGER_BY * len(wanted)):
-                alike = _alike(text, wanted)
-                if alike >= _ALIKE:
-                    found.append((alike, verse))
-        return sorted(found, key=lambda one: (-one[0], one[1]))
-
-
-def _text(words: Iterable[int], quran: Quran) -> str:
-    return "".join(quran.skeletons[number] for number in words)
-
-
-def _alike(one: str, other: str) -> float:
-    return SequenceMatcher(None, one, other, autojunk=False).ratio()
 
 
 # Is it a verse, and which?
@@ -179,7 +130,7 @@ def _which(written: _Written, outside: Sequence[Word], recording: Recording) -> 
     is said near it, or goes on from there: the end of a verse may read like another, shorter one."""
     quran, start, end = recording.quran, written.start, written.end
     near = [word.number for word in outside if word.end >= start - _NEAR and word.start <= end + _NEAR]
-    if _is_part(written.text, _text(near, quran)):
+    if _is_part(written.text, consonants_in(near, quran)):
         return None
     before = next((word for word in reversed(outside) if word.end <= start + _EDGE), None)
     after = next((word for word in outside if word.start >= end - _EDGE), None)
@@ -204,7 +155,7 @@ def _is_part(text: str, longer: str) -> bool:
     """Nearly, and of about its length."""
     count = len(text)
     return bool(longer) and any(
-        _alike(text, longer[at : at + length]) >= _ALIKE
+        part_alike(text, longer[at : at + length]) >= ALIKE
         for length in (count, count + 2, max(1, count - 2))
         for at in range(max(1, len(longer) - length + 1))
     )
@@ -222,7 +173,7 @@ def _goes_on(text: str, words: range, word: int, step: int, quran: Quran) -> boo
         numbers.append(number)
         number += step
     numbers.sort()
-    if not numbers or _alike(text, _text(numbers, quran)) < _ALIKE:
+    if not numbers or part_alike(text, consonants_in(numbers, quran)) < ALIKE:
         return False
     verse, count = list(words), len(numbers)
     return (numbers != verse[:count] and numbers != verse[-count:]) or not {*numbers} <= {*verse}

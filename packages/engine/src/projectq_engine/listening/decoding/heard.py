@@ -13,6 +13,7 @@ from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.texts import Texts
+from projectq_engine.listening.whole_verses import WholeVerses
 from projectq_engine.listening.words import Passage, Word
 from projectq_engine.listening.writing import ROW, Writing, read, silence
 from projectq_engine.quran import Quran, Verse
@@ -38,6 +39,7 @@ class Tables:
         self.retrieval = Retrieval(quran)
         self.candidates = Candidates(quran, writing, self.retrieval)
         self.texts = Texts(quran, writing)
+        self.whole_verses = WholeVerses(quran)
 
 
 class Heard:

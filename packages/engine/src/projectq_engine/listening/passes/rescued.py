@@ -33,7 +33,7 @@ _THE_SAME = 0.75
 def with_rescued_passages(passages: Sequence[Passage], recording: Recording) -> list[Passage]:
     text = read(recording.numbers, recording.writing)
     shown = list(passages)
-    for found in retrieved(text, len(recording.numbers), recording):
+    for found in retrieved(text, recording):
         if found.formula or found.alike < _ALIKE or not may_be_laid(found, text, recording):
             continue
         numbers = range(found.first, found.last + 1)

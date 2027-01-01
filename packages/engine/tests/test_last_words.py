@@ -1,6 +1,7 @@
 """The passes after the words are held to the pauses, and the passages that they leave."""
 
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -31,7 +32,22 @@ from projectq_engine.listening.words import (
     Word,
     in_time,
 )
-from voices import Answers, Said, Voice, after, as_said, at_the_times_of, here, new, places, there, without
+from voices import (
+    SOME,
+    Answers,
+    Said,
+    Voice,
+    after,
+    as_said,
+    at_the_times_of,
+    here,
+    make_folder,
+    make_tables,
+    new,
+    places,
+    there,
+    without,
+)
 
 TALK = "شكرا جزيلا لكم جميعا على حضوركم في هذا المكان"
 
@@ -193,12 +209,14 @@ def test_a_word_that_was_stretched_over_the_missing_one_gives_it_time(tables: Ta
     assert left_out(voice, words) == ("36:12:7-7", 0, 1)
 
 
-def test_nothing_is_shown_where_another_verse_goes_on_otherwise(tables: Tables) -> None:
-    """The first words of 2:254 and of 2:267 are the same, and other ones follow."""
-    voice = Voice(tables).verse(2, 254, 1, 5).verse(2, 254, 7)
-    assert left_out(voice, voice.said)[0] == "2:254:6-6"
-    voice = Voice(tables).verse(36, 12, 1, 3).verse(36, 12, 5)
-    assert left_out(voice, voice.said)[0] == "36:12:4-4"
+def test_nothing_is_shown_where_another_verse_has_another_word(tmp_path: Path) -> None:
+    """7:61 and 7:67 differ only there: "there is no error in me", "there is no folly in me"."""
+    for number, (verses, found) in enumerate({((7, 61),): "7:61:5-5", ((7, 61), (7, 67)): ""}.items()):
+        (tmp_path / str(number)).mkdir()
+        some = [*SOME, *((surah, ayah, ayah) for surah, ayah in verses)]
+        few = make_tables(make_folder(tmp_path / str(number), some))
+        voice = Voice(few).verse(7, 61, 1, 4).verse(7, 61, 6)
+        assert left_out(voice, voice.said)[0] == found
 
 
 # Words that only the other models hear

@@ -12,6 +12,7 @@ import math
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 
+from projectq_engine.listening.decoding.heard import PAUSE
 from projectq_engine.listening.likelihood.fit import gained
 from projectq_engine.listening.passes.recording import NEVER_SAID, SPEECH, WRITTEN, Recording
 from projectq_engine.listening.words import STRAY, Word, in_time
@@ -32,8 +33,8 @@ _NEAR, _LESS_SQUEEZED = 0.6, 0.10
 each letter."""
 _ONE_BY_ONE = 12
 """Neighbours that may go, one after the other."""
-_IN_NOTE, _LONG_PAUSE = 0.2, 0.45
-"""Seconds that a held note must have lasted before a word that begins in it, and of a silence that holds no word."""
+_IN_NOTE = 0.2
+"""Seconds that a held note must have lasted before a word that begins in it."""
 _LESS_DOUBT = 2.0
 """By how much less such a word may cost."""
 _WORDS_IN_NOTE = 3
@@ -151,6 +152,7 @@ def share_time(words: Sequence[Word], start: float, end: float, recording: Recor
     third = recording.third_hearing.of(max(0.0, start - 0.2), end + 0.2)
     begins = third.beginnings(numbers, start, end) if third else []
     if not begins or any(b - a < 0.15 for a, b in zip(begins, [*begins[1:], end], strict=True)):
+        # As `by_letters`, but added up in another order, and so with other last digits, as in engine1-fork.
         letters = [len(recording.writing.letters(number)) for number in numbers]
         begins = [start + (end - start) * sum(letters[:n]) / sum(letters) for n in range(len(words))]
     for word, since, until in zip(words, begins, [*begins[1:], end], strict=True):
@@ -166,7 +168,7 @@ def _without_doubted(words: list[Word], squeezed: Collection[Word], recording: R
     never_said += [(word.start, word.end) for word in squeezed]
     gone = _in_one_note(recited, recording)
     recited = [word for word in recited if word not in gone]
-    pauses = [pause for pause in recording.flow.pauses if pause.length >= _LONG_PAUSE]
+    pauses = [pause for pause in recording.flow.pauses if pause.length >= PAUSE]
     said = set[Word]()
     costs: dict[Word, tuple[float | None, _Context]] = {}
 

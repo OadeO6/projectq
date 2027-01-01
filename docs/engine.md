@@ -172,7 +172,7 @@ Seen, and kept as it is: a caption that shows the end of one verse and the begin
 
 ### The third model, as it is now [written 2026-12-30, not yet run with its weights]
 
-`listening/models/third.py`, 2.4 GB. It hears words in halls with loudspeakers that the other two do not, and takes about a second for each second of sound. So it is asked only about parts of a recording, by a few passes after the last round, and never about a whole one: `with_early_words_later`, `with_missing_words` and `without_what_was_never_said`. They ask about 240 s in ten minutes of sound at most, and not where the main model writes four letters a second or more, because it hears well there.
+`listening/models/third.py`, 2.4 GB. It hears words in halls with loudspeakers that the other two do not, and takes about a second for each second of sound. So it is asked only about parts of a recording, by a few passes after the last round, and never about a whole one: `with_early_words_later` and `with_missing_words`, to find words, and `without_what_was_never_said`, `without_more_that_was_never_said` and `with_words_only_read`, to share a stretch among words of which it is known that they are there (`share_time`). They ask about 240 s in ten minutes of sound at most, and not where the main model writes four letters a second or more, because it hears well there.
 
 - **It is loaded with the other models and stays** (row 1 below).
 - **One second more on both sides** of what it is asked about, in times of 0.1 s, and windows of 30 s with 28 s from one to the next, as for the second model (`models/windows.py`).
@@ -269,7 +269,7 @@ Otherwise than in engine1-fork, on purpose:
 | `without_words_in_words` | inside-word | a word inside the sound of another one | 2 |
 | `without_unannounced_surahs` | surah-open | the beginning of a surah that a pass added where no basmala is said | 1 |
 
-What they share is written once: `recording.py` (what is known of the recording and what several passes ask of its words), `runs.py` (which words, one after the other, stand in a stretch), `readings.py` (what the two models that write words made of a part, each part read once), `texts.py` (a written text among the words of the Quran), `likelihood/spots.py` and `likelihood/fit.py` (how well letters fit a stretch), `likelihood/leaping.py` (which of some words a stretch holds, when words may be left out), `judged.py` (how likely the reading model finds given words beside known ones).
+What they share is written once: `recording.py` (what is known of the recording and what several passes ask of its words), `runs.py` (which words, one after the other, stand in a stretch), `readings.py` (what the two models that write words made of a part, each part read once), `texts.py` (a written text among the words of the Quran), `likelihood/spots.py` and `likelihood/fit.py` (how well letters fit a stretch), `likelihood/leaping.py` (which of some words a stretch holds, when words may be left out), `judged.py` (how likely the reading model finds given words beside known ones), `hearing.py` (how well given words stand out in what the main, the second or the third model hears of a stretch, and where they are), `retrieved.py` (the passages that the letters of the whole recording show), `whole_verses.py` one folder up (which verse a text is, if it is a whole one).
 
 **The second round** (`recited.py`, `named.py`). When the first round is over, its words are held to the pauses, and what is left of the sound without a word is looked at. Of each stretch of 2 s or more in which the main model hears letters, the reading model writes the text. If that is a verse, or a few that resemble it, and one of them was not among those that the words were looked for, the whole recording is searched again with these added, and all passes run again on what comes out. Only the last round counts. What was learned of the recording stays: the surah, whether it is talk, the clearer copy, and what the models wrote of its parts. In the fast set 21 recordings were looked at like that. The passes at the end get the words as `at_likely_places` left them, not held to the pauses (engine1-fork's `clamp`, our `outside_pauses`): that is done again after them.
 
@@ -297,7 +297,7 @@ And with the models themselves, asked again about the very parts that the passes
 Each gets made-up words that give it more to do, as the others. And three functions that never ran in the fast set:
 
 - `skel_ambiguous` is called from nowhere in engine1-fork, only from a script for a trial. It does not move.
-- `held_ends` runs only when a pass of `complete.py` has refused the copies of a verse that is said many times. It moves with a test on made-up words.
+- `held_ends` runs only when a pass of `complete.py` has refused the copies of a verse that is said many times. It is moved (`_with_held_ends` in `repeats.py`), and no test holds it yet.
 - `rescue_keeps` runs only when the search has found next to nothing and a whole verse is laid over the sound. The same.
 
 ### Whole results, as they are now [compared 2027-01-01]

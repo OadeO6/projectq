@@ -65,12 +65,26 @@ def test_the_little_that_was_found_there_goes(tables: Tables) -> None:
     assert quoted(voice, [*others, *half]) == "", "too much of it has words"
 
 
-def test_a_word_that_is_said_beside_it_stays_and_then_nothing_is_found(tables: Tables) -> None:
-    voice = Voice(tables).verse(36, 2, 1, 1).verse(112, 3)
-    assert quoted(voice, voice.said[:1]) == ""
-    misheard = [Word(voice.said[0].number, voice.said[2].start, voice.said[2].end)]
-    alone = Voice(tables).verse(112, 3)
-    assert quoted(alone, [Word(misheard[0].number, 0.5, 0.8)]) == places(alone, alone.said)
+@pytest.mark.parametrize(("part", "found"), [(0.3, "112:3:1-4"), (0.5, "")])
+def test_a_long_word_may_cover_too_much_of_it(tables: Tables, part: float, found: str) -> None:
+    """It begins a little before the verse, and so before the sound in which words are counted."""
+    voice = Voice(tables).verse(112, 1).pause(1.5).verse(112, 3).pause(0.6)
+    begins, end = voice.said[4].start, voice.said[-1].end
+    held = Word(voice.said[0].number, begins - 0.2, begins + part * (end - begins))
+    assert quoted(voice, [*voice.said[:4], held]) == found
+
+
+def test_the_sound_of_a_word_that_reaches_into_it_stays_its_own(tables: Tables) -> None:
+    """And without the time for its first words the verse is not there as a whole."""
+    voice = Voice(tables).verse(112, 1).pause(1.5).verse(112, 3).pause(0.6)
+    begins, end = voice.said[4].start, voice.said[4].start + 0.3 * (voice.said[-1].end - voice.said[4].start)
+    for since, found in ((begins - 0.2, "112:3:1-4"), (begins - 1.0, "")):
+        assert quoted(voice, [*voice.said[:4], Word(voice.said[0].number, since, end)]) == found
+
+
+def test_a_word_that_was_misheard_in_it_goes(tables: Tables) -> None:
+    voice = Voice(tables).verse(112, 3)
+    assert quoted(voice, [Word(tables.quran.start[(36, 2)], 0.5, 0.8)]) == places(voice, voice.said)
 
 
 @pytest.mark.parametrize(("before", "after_it"), [((26, 8), None), ((26, 103), None), (None, (26, 123))])
@@ -125,14 +139,12 @@ def test_a_text_that_is_too_long_is_cut_at_its_longest_pause(tables: Tables, mon
     voice = Voice(tables).verse(36, 12).pause(0.5).verse(36, 13).pause(2).verse(36, 14).pause(0.5).verse(36, 15)
     recording = Recording(tables, voice.heard, Answers(voice), [], seed=1)
     text = read(recording.beside_formulas, tables.writing)
-    whole = retrieved(text, len(recording.beside_formulas), recording)
+    whole = retrieved(text, recording)
     assert [(p.first, p.last) for p in whole] == [(voice.said[0].number, voice.said[-1].number)]
-    monkeypatch.setattr(
-        module, "_LARGEST", module.size_of(whole[0], text, len(recording.beside_formulas), recording) - 1
-    )
-    halves = retrieved(text, len(recording.beside_formulas), recording)
+    monkeypatch.setattr(module, "_LARGEST", module.size_of(whole[0], text, recording) - 1)
+    halves = retrieved(text, recording)
     assert [p.first for p in halves] == [tables.quran.start[(36, 12)], tables.quran.start[(36, 14)]]
     assert text[halves[1].first_written].first * ROW > text[halves[0].last_written].end * ROW + 1.9
     monkeypatch.setattr(module, "_LARGEST", 1)
-    parts = retrieved(text, len(recording.beside_formulas), recording)
+    parts = retrieved(text, recording)
     assert parts and all(p.last_written - p.first_written < 3 for p in parts), "three words are not cut again"

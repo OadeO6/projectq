@@ -10,7 +10,7 @@ from projectq_engine.quran import Quran
 CONTINUES = 6.0
 """Seconds. Two words that follow each other in the Quran belong together if there is no more time between them."""
 LAST_LETTER = 0.06
-"""Seconds that a word goes on after the row of its last letter."""
+"""Seconds that a word goes on after the row of its last letter. A shorter word is none."""
 
 SEARCH, LEAPS, GAPS, READ, UNITS, SUNG, EDGES = "search", "leaps", "gaps", "read", "units", "sung", "edges"
 LETTERS, FORMULAS, LOST, CUT = "letters", "formulas", "lost", "cut"

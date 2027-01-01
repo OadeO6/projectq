@@ -15,7 +15,7 @@ import numpy as np
 from projectq_engine.listening.decoding.heard import PAUSE
 from projectq_engine.listening.passes.alone import NEXT_TO, may_be_words_alone
 from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, Recording
-from projectq_engine.listening.passes.runs import FASTEST, LEAST_TIME
+from projectq_engine.listening.passes.runs import LEAST_TIME, too_many_letters
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import InText
 from projectq_engine.listening.words import READ, UNITS, Given, Word, in_time, times_held
@@ -116,8 +116,6 @@ _NEEDED = 0.2
 """Seconds that there must be for them and the word beside them."""
 _EDGE = 0.1
 """Seconds around the unit in which a letter may still be."""
-_FEW = 4
-"""Letters. Fewer are never too fast: between two or three there may be only 0.1 s."""
 _STANDS_OUT = 1.5
 _ONE_LETTER = 0.3
 """How likely a word of one letter must be (the names of letters that begin a surah). No other test is possible."""
@@ -189,10 +187,8 @@ def _aligned(new: range, beside: Word, room: Interval, at_the_edge: bool, record
     letters, letters_beside = writing.letters_of(new), writing.letters(beside.number)
     if left[1] <= left[0] or any(end <= start for _, start, end in placed):
         return _Not.POSSIBLE
-    if len(letters_beside) >= _FEW and len(letters_beside) / (left[1] - left[0]) > FASTEST:
-        return _Not.POSSIBLE
     since, till = placed[0][1], placed[-1][2]
-    if len(letters) >= _FEW and len(letters) / (till - since) > FASTEST:
+    if too_many_letters([beside.number], left[1] - left[0], writing) or too_many_letters(new, till - since, writing):
         return _Not.POSSIBLE
     if len(letters) == 1:
         row = round(since / ROW)
@@ -224,8 +220,7 @@ def _beside(new: range, beside: Word, unit: Interval, recording: Recording) -> _
         if beside.length - taken < 0.15:
             taken = 0.0
         room += taken
-    letters = len(recording.writing.letters_of(new))
-    if room < needed or (letters >= _FEW and letters / room > FASTEST):
+    if room < needed or too_many_letters(new, room, recording.writing):
         return None
     length = min(_A_WORD, max(LEAST_TIME, room / len(new)))
     if at_start:

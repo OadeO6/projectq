@@ -84,7 +84,7 @@ class Recording:
         """Words that the reciter left out, and that are shown all the same. They get another one."""
         self.seed = seed
         self.quran, self.writing, self.texts = tables.quran, tables.writing, tables.texts
-        self.candidates = tables.candidates
+        self.candidates, self.whole_verses = tables.candidates, tables.whole_verses
         self.flow = heard.flow
         self.numbers: Numbers = heard.numbers
         """The main model's."""
