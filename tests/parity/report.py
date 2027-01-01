@@ -203,7 +203,7 @@ def report(
             elif "main-model" not in without and "main" not in one.logprobs:
                 no_numbers += 1
             copies += one.made_copy and other.made_copy and (one.copy_not_kept or other.copy_not_kept)
-            if not one.of_engine1:
+            if one.machine or not one.of_engine1:
                 unknown_machines += not (one.machine and other.machine)
                 other_machines += bool(one.machine and other.machine) and one.machine != other.machine
         made.reference.add(one)

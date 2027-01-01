@@ -35,6 +35,7 @@ clearer copy of a recording that was hard to hear, and how often the recording w
 BEFORE_WORDS = {PREPARE, MAIN, COPY, ROUNDS}
 TAKEN = "what the models said, which was taken from engine1-fork's results"
 OF_COPY = "the samples of the clearer copy and the main model's numbers for it"
+UNKNOWN_ROUNDS = "whether both searched equally often, once or twice, which one side does not say"
 OTHER_MODES = "the main model's numbers, of a GPU on one side and of a processor on the other"
 
 
@@ -132,6 +133,9 @@ class Way:
     mode: str
     numbers_kept: bool = False
     """The engine did not run the main model, but took the numbers that engine1-fork's results have."""
+    rounds_known: bool = True
+    """False for a result of engine1-fork that does not say whether it searched once or twice. Ours says it, but for the
+    earliest."""
 
 
 def together(reference: Way, new: Way) -> Together:
@@ -150,10 +154,9 @@ def together(reference: Way, new: Way) -> Together:
         if COPY in one and COPY in other and (other_numbers or neither_kept):
             not_compared.append(OF_COPY)  # but that both made one is
             one[COPY] = other[COPY]
-        if ROUNDS not in one:
-            not_compared.append(
-                "whether the reference searched once or twice: it read a text for that, and does not say"
-            )
+        if ROUNDS not in one or not new.rounds_known:
+            not_compared.append(UNKNOWN_ROUNDS)
+            one.pop(ROUNDS, None)
             other.pop(ROUNDS, None)
         if reference.steps.keys() <= BEFORE_WORDS:
             not_compared.append("the words after each step, which the reference did not keep")
@@ -178,9 +181,12 @@ def _way(folder: Path) -> Way:
     document = json.loads((folder / "result.json").read_text(encoding="utf-8"))
     if "json" in document:
         said, sound = document["json"], document["about"].get("sound")
-        error, rounds = said["error"]["code"] if "error" in said else None, _rounds(folder, document["about"])
+        mode = document.get("mode", MADE_BY["mode"])
+        error = said["error"]["code"] if "error" in said else None
+        # What its reading model read stays on the machine of Modal.
+        rounds = _rounds(folder, document["about"]) if mode == MADE_BY["mode"] else None
         told = ABOUT_THE_FILE & {warning["code"] for warning in said.get("summary", {}).get("warnings", [])}
-        made_by, mode = f"{MADE_BY['models']} {MADE_BY['build']}", MADE_BY["mode"]
+        made_by = f"{MADE_BY['models']} {MADE_BY['build']} on {mode}"
     else:
         sound, error, told, rounds = (document.get(name) for name in ("sound", "error", "warnings", "rounds"))
         if not error and not document["recognition"]:
@@ -203,7 +209,8 @@ def _way(folder: Path) -> Way:
     trace = json.loads(passes.read_text(encoding="utf-8")).get("trace") if passes.exists() else None
     for step, words in trace or []:
         steps[_once(step, steps)] = [tuple(w) for w in words]
-    return Way(steps, made_by, mode, document.get("numbers") == KEPT)
+    rounds_known = rounds is not None or "json" not in document
+    return Way(steps, made_by, mode, document.get("numbers") == KEPT, rounds_known)
 
 
 def _rounds(folder: Path, about: dict[str, Any]) -> int | None:
