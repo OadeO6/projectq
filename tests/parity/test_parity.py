@@ -504,6 +504,30 @@ def test_the_translation_of_each_caption_is_compared() -> None:
     assert (found.reference, found.new) == ("basmala:1-4: In the name of Allah", "basmala:1-4: In the name of God")
 
 
+@pytest.mark.parametrize(
+    ("surah", "theirs", "ours", "same"),
+    [
+        (
+            102,
+            "The mutual rivalry for piling",
+            "The mutual rivalry for piling up (the good things of this world)",
+            True,
+        ),
+        (102, "The mutual rivalry for piling", "The mutual rivalry (for the good things)", False),
+        (103, "By (the Token of)", "By (the Token of) Time", False),
+    ],
+    ids=["the lost end", "something else", "another verse"],
+)
+def test_the_end_of_a_verse_that_engine1_loses_is_no_difference(surah: int, theirs: str, ours: str, same: bool) -> None:
+    def of_first_verse(r: Document) -> None:
+        r["words"] = [word | {"ref": f"{surah}:1:1"} for word in r["words"][:1]]
+        r["captions"] = [r["captions"][0] | {"first": 0, "last": 0}]
+
+    r = recognition("opening-formula", of_first_verse)
+    word = word_at(f"{surah}:1:1")
+    assert (compare(rendered(r, (word, theirs)), rendered(r, (word, ours))) == []) is same
+
+
 @pytest.mark.parametrize("wrong", ["", BASMALA.replace(" ", ""), BASMALA[2:], BASMALA.replace("ٱللَّهِ", "ٱللَّهُ")])
 def test_the_arabic_is_that_of_the_captions_words(wrong: str) -> None:
     r = recognition("opening-formula")

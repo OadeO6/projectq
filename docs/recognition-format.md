@@ -28,13 +28,13 @@ Shortened, and with made-up `break` values:
 | times | whole milliseconds from the start of the audio |
 | `text` | the edition of the Quran text whose word numbers `ref` uses, with a checksum: the file in `../data/quran/`, record 0012. Editions divide words differently: without this a `ref` could one day point at the wrong word |
 | `ref` | surah:ayah:word, or `basmala:2`, `istiadha:1` for the opening formulas |
-| `break` | how likely a caption should end after this word, from the sound and the grammar; 1 = always (a clear pause) |
+| `break` | how likely a caption should end after this word, from the sound and the grammar, to three places; 1 = always (a clear pause, the end of a verse). The last word of all has none |
 | `captions` | the engine's own cut: ranges of `words`, and when each is on screen (a little longer than its words) |
 | `doubt`, `quoted` on a caption | weak evidence, with the reasons; a verse quoted inside speech |
 | `notes` | where something may be missing or was inferred: a code, a place (`start`, `end`), how much of it is voice (`voiced`), the words concerned as `ref`s. No sentences, and the same units as everywhere else: the engine writes seconds and separate surah and ayah numbers, the converter turns them into these |
 | `sound`, `unexplained` | how long there is sound, and how much of it no caption covers |
 
-**Tested** on 707 real engine results (23 hours, 14 218 captions, 62 964 words): turned into this and back, every caption was identical in every field, Arabic and English included. Only totals differ, by rounding. Size: 2.6 KB per minute of audio, 0.6 KB compressed. Not covered: a caption that crosses into the next verse (none of the 707 has one) and `break`, which the engine computes but does not write yet.
+**Tested** on 707 real engine results (23 hours, 14 218 captions, 62 964 words): turned into this and back, every caption was identical in every field, Arabic and English included. Only totals differ, by rounding. Size: 2.6 KB per minute of audio, 0.6 KB compressed. Not covered: a caption that crosses into the next verse (none of the 707 has one) and `break`, which engine1-fork computes and does not write. Our own engine writes it.
 
 ### Why `break` is there
 Today's cuts are not neutral. The engine cuts by sound and Arabic grammar, but also avoids captions whose words have no **English** of their own. In other languages some captions therefore come out empty, shown as "…":
@@ -43,7 +43,7 @@ Today's cuts are not neutral. The engine cuts by sound and Arabic grammar, but a
 |---|---|---|---|---|---|---|
 | 0.3 % | 0.5 % | 0.6 % | 0.8 % | 1.0 % | 1.3 % | **2.2 %** |
 
-(1 082 captions of the real videos.) With `break` stored, captions can be cut again for a language, or shorter for a small screen, from the Recognition alone. Tried on 3 recordings: cutting again from the stored numbers gave exactly the engine's captions, and "at most 4 words" worked. One thing is missing for real use: the moment a caption should disappear if it ended at *another* word. The engine should write that per word too. [proposed; nobody needs to use it for the first version]
+(1 082 captions of the real videos.) With `break` stored, captions can be cut again for a language, or shorter for a small screen, from the Recognition alone. Tried on 3 recordings: cutting again from the stored numbers gave exactly the engine's captions, and "at most 4 words" worked. One thing is missing for real use: the moment a caption should disappear if it ended at *another* word. The engine should write that per word too; it does not yet. [proposed; nobody needs to use it for the first version]
 
 ### Kept out on purpose
 - **The raw output of the main model**, which would allow deciding again without the first step: 56 values, 50 times a second, about 330 KB a minute even in half precision, a third to two thirds of the audio track itself, and only useful with the other models' output. We keep the audio.

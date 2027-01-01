@@ -55,6 +55,7 @@ _MORE_CUTS = 1.0
 _WITHOUT_ENGLISH, _MOST_WITHOUT = 40.0, 8
 """What a caption costs whose words have no English of their own, and the words from which on it is not looked at."""
 _NEVER = 1e-3
+ALWAYS = 1.0
 
 
 def cuts(
@@ -63,13 +64,18 @@ def cuts(
     recording: Recording,
     is_bound: Callable[[int], bool],
     has_english: Callable[[int], bool],
-) -> list[range]:
-    """The words of each caption, by their places. likely: that a phrase ends, after each word but the last. is_bound:
-    is a word a verb, and the next one its subject? has_english: has a word English of its own?"""
+) -> tuple[list[range], list[float]]:
+    """The words of each caption, by their places, and for each word but the last how likely a caption ends after it:
+    ALWAYS, or less where that depends on what is around it, so that others can cut again (docs/recognition-format.md).
+
+    likely: that a phrase ends there, as the model says. is_bound: is a word a verb, and the next one its subject?
+    has_english: has a word English of its own?"""
     if not words:
-        return []
+        return [], []
     likely = _without_torn(words, likely, recording, is_bound)
-    return _best(words, likely, _sure(words, likely, recording), recording, has_english)
+    sure = _sure(words, likely, recording)
+    breaks = [ALWAYS if n in sure else min(float(one), 1 - _NEVER) for n, one in enumerate(likely)]
+    return _best(words, likely, sure, recording, has_english), breaks
 
 
 def _without_torn(

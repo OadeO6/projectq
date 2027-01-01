@@ -71,14 +71,19 @@ def test_there_is_a_second_round_only_if_another_verse_is_named(
     tables: Tables, monkeypatch: pytest.MonkeyPatch, verse: Verse | None, rounds: int
 ) -> None:
     monkeypatch.setattr(module, "named", lambda *_: {verse} if verse else set())
-    voice, steps = Voice(tables).verse(36, 12), []
+    voice, steps, told = Voice(tables).verse(36, 12), list[str](), list[tuple[str, float | None]]()
     found, _ = recited(
-        voice.sound, voice.numbers, Answers(voice), tables, Failures(), lambda step, _: steps.append(step)
+        *(voice.sound, voice.numbers, Answers(voice), tables, Failures()),
+        on_progress=lambda stage, part: told.append((stage, part)),
+        watch=lambda step, _: steps.append(step),
     )
     assert [places(voice, passage.words) for passage in found] == [places(voice, voice.said)]
     first, last, end = ([one.__name__ for one in some] for some in (FIRST, LAST, END))
     held = "outside_pauses"
     assert steps == [*(["first_words", *first, held] * rounds), *last, held, *end]
+    assert told.count(("decode", None)) == rounds == told.count(("passes", 0.0))
+    of_last = [part for _, part in told[-len(steps) // rounds :] if part is not None]
+    assert of_last == sorted(of_last) and told[-1] == ("passes", 1.0)
 
 
 def test_in_the_second_round_the_words_are_looked_for_among_the_named_verses_too(tables: Tables) -> None:

@@ -11,18 +11,33 @@ from typing import Any
 
 import numpy as np
 import pytest
+from made_source import make
+from projectq_contracts.recognition import MadeBy, Recognition
+from projectq_engine import Sources
 from projectq_engine.failure import trouble
 from projectq_engine.listening.words import GAPS, READ, UNITS, Word
+from projectq_workers.engine1.recognition import TEXT
 
 from tests.parity import run_package
 from tests.parity.kept import Kept, NotKept
 from tests.parity.names import traced
+from tests.parity.quran import word_at
 from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, read
 
 MADE_BY = {"build": "0123456", "models": "ab" * 6}
+OURS = MadeBy(engine="0", mode="cpu", **MADE_BY)
 OTHER_LIBRARIES, RealEngine = run_package.other_libraries, run_package.Engine
 """Some tests put another in its place."""
+
+
+def recited(made_by: MadeBy, seconds: float, *notes: str) -> Recognition:
+    """112:1, in a quarter of a second for each word."""
+    words = [{"ref": f"112:1:{n + 1}", "start": n * 250, "end": (n + 1) * 250} for n in range(4)]
+    found = {"words": words, "captions": [{"first": 0, "last": 3, "start": 0, "end": 1000}]}
+    found |= {"notes": [{"code": code} for code in notes], "text": TEXT, "made_by": made_by.model_dump()}
+    lengths = {"duration": round(seconds * 1000), "sound": 0, "unexplained": 0}
+    return Recognition.model_validate({"format": 1} | found | lengths)
 
 
 class Engine:
@@ -31,8 +46,9 @@ class Engine:
     fails: list[int] = []
     heard: list[int] = []
 
-    def __init__(self, models: Path, kept: Path | None, without_models: bool) -> None:
+    def __init__(self, models: Path, made_by: MadeBy, kept: Path | None, without_models: bool) -> None:
         assert models.name == "results" and not without_models
+        self._made_by = made_by
 
     def listen(self, name: str, sound: Any) -> Any:
         seconds = len(sound) // 16000
@@ -42,7 +58,8 @@ class Engine:
         self.heard.append(seconds)
         words = [Word(100 - n, n, n + 0.123456, by="basmala" if n else GAPS) for n in range(seconds)]
         of_copy = np.full((seconds, 3), 0.25, np.float32) if seconds == 2 else None
-        return run_package.Listened(np.full((seconds, 3), 0.5, np.float32), of_copy, [("B", traced(words))])
+        numbers = np.full((seconds, 3), 0.5, np.float32)
+        return run_package.Listened(recited(self._made_by, seconds), numbers, of_copy, [("B", traced(words))])
 
 
 @pytest.fixture(autouse=True)
@@ -97,12 +114,24 @@ def test_what_the_models_of_the_reference_said_is_not_kept_again_and_their_resul
         run_package.run(recordings, results, results, MADE_BY)
 
 
-def test_a_result_without_a_recognition_is_no_result_for_the_comparison(
-    recordings: list[Recording], results: Path
+def test_it_is_a_result_for_the_comparison_with_the_texts_if_they_are_asked_for(
+    recordings: list[Recording], results: Path, tmp_path: Path
 ) -> None:
+    (tmp_path / "sources").mkdir()
+    make(tmp_path / "sources")
+    (tmp_path / "with-texts").mkdir()
+    run_package.run(
+        recordings[:1], results, tmp_path / "with-texts", MADE_BY, source=Sources(tmp_path / "sources")["names"]
+    )
     run_package.run(recordings[:1], results, results, MADE_BY)
-    with pytest.raises(ValueError, match="a recognition or an error"):
-        read(results / "1s/result.json")
+    plain, whole = (read(folder / "1s/result.json") for folder in (results, tmp_path / "with-texts"))
+    assert plain.recognition == whole.recognition == recited(OURS, 1)
+    assert plain.texts == {}
+    (caption,) = whole.texts["yusuf_ali"]
+    with pytest.raises(SystemExit, match="'source': 'none'.*take another folder"):
+        run_package.run(recordings, results, tmp_path / "with-texts", MADE_BY)
+    refs = [f"112:1:{n}" for n in range(1, 5)]
+    assert caption == (" ".join(map(word_at, refs)), " ".join(refs))
 
 
 def test_what_is_done_is_not_done_again(recordings: list[Recording], results: Path) -> None:
@@ -142,36 +171,40 @@ def listening(monkeypatch: pytest.MonkeyPatch) -> None:
     """The real `Engine`, with stand-ins behind it: the second half of `listen` asks each model once, and hears a copy
     twice as loud."""
 
-    def recited(sound: Any, numbers: Any, asked: Any, tables: Any, failures: Any, watch: Any) -> list[Word]:
-        words = [Word(len(asked.of_copy(2 * sound)), 0, float(asked.second()[0, 0]))]
-        watch("first_words", [])  # of a first round, of which nothing is kept
-        watch("without_leaps", [])
-        watch("first_words", words)
-        words += [Word(len(asked.read(0.1, 0.2, 5)), 1, 2, READ), Word(len(asked.read_by_second(0, 9)), 3, 4, UNITS)]
-        watch("with_edges_complete", words)
-        if sound[0] == 3:
-            failures.of.append("with_sung_words")
-        return words
+    class Listener:
+        def __init__(self, models: Path, made_by: MadeBy) -> None:
+            self.writing, self._made_by = SimpleNamespace(symbols={}), made_by
+
+        def listen(self, sound: Any, asked: Any, on_progress: Any, watch: Any) -> Recognition:
+            asked.main(lambda part: None)
+            words = [Word(len(asked.of_copy(2 * sound)), 0, float(asked.second()[0, 0]))]
+            watch("first_words", [])  # of a first round, of which nothing is kept
+            watch("without_leaps", [])
+            watch("first_words", words)
+            words += [
+                Word(len(asked.read(0.1, 0.2, 5)), 1, 2, READ),
+                Word(len(asked.read_by_second(0, 9)), 3, 4, UNITS),
+            ]
+            watch("with_edges_complete", words)
+            return recited(self._made_by, 1, *(["correction_failed"] if sound[0] == 3 else []))
 
     class Model:
-        def hear(self, sound: Any, rows: int = 50) -> Any:
-            return np.full((rows, 3), sound[0], np.float32)
+        def hear(self, sound: Any, *_: Any) -> Any:
+            return np.full((50, 3), sound[0], np.float32)
 
         def read(self, sound: Any, ways: int = 0) -> str:
             return "x" * (len(sound) // 1600)
 
     monkeypatch.setattr(run_package, "Engine", RealEngine)
-    monkeypatch.setattr(run_package, "recited", recited)
+    monkeypatch.setattr(run_package, "Listener", Listener)
     models = {"main": "MainModel", "second": "SecondModel", "third": "ThirdModel", "reading": "ReadingModel"}
     for module, name in models.items():
         stand_in: Any = SimpleNamespace(**{name: lambda *_: Model()})
         monkeypatch.setitem(sys.modules, f"projectq_engine.listening.models.{module}", stand_in)
-    for name in ("Quran", "Writing", "Tables", "spelled"):
-        monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
 
 
 def test_the_models_are_asked_about_the_recording(listening: None, tmp_path: Path) -> None:
-    heard = run_package.Engine(tmp_path, None).listen("a", np.ones(16000, np.float32))
+    heard = run_package.Engine(tmp_path, OURS).listen("a", np.ones(16000, np.float32))
     assert heard.of_copy is not None
     assert (heard.numbers == 1).all() and (heard.of_copy == 2).all()
     assert heard.trace == [
@@ -181,8 +214,8 @@ def test_the_models_are_asked_about_the_recording(listening: None, tmp_path: Pat
 
 
 def test_a_part_that_failed_is_a_failure_here(listening: None, tmp_path: Path) -> None:
-    with pytest.raises(RuntimeError, match="would go on without: with_sung_words"):
-        run_package.Engine(tmp_path, None).listen("a", np.full(16000, 3, np.float32))
+    with pytest.raises(RuntimeError, match="a part failed, and the package would go on without it"):
+        run_package.Engine(tmp_path, OURS).listen("a", np.full(16000, 3, np.float32))
 
 
 @pytest.fixture
@@ -201,16 +234,16 @@ def reference(tmp_path: Path) -> Path:
 
 
 def test_the_kept_answers_stand_in_for_the_models(listening: None, reference: Path) -> None:
-    heard = run_package.Engine(reference, reference).listen("a", np.zeros(16000, np.float32))
+    heard = run_package.Engine(reference, OURS, reference).listen("a", np.zeros(16000, np.float32))
     assert heard.of_copy is not None and (heard.numbers == 1).all() and (heard.of_copy == 2).all()
     # The second model's reading was not kept, so it is asked: 1 s has ten letters.
     assert heard.trace[1][1] == [(4, 1, 2, "W"), (10, 3, 4, "U"), (50, 0, 7, "q")]
     with pytest.raises(NotKept, match="the second model is needed for 0.00-9.00 s"):
-        run_package.Engine(reference, reference, without_models=True).listen("a", np.zeros(16000, np.float32))
+        run_package.Engine(reference, OURS, reference, without_models=True).listen("a", np.zeros(16000, np.float32))
 
 
 def test_the_kept_numbers_must_fit_the_sound(listening: None, reference: Path) -> None:
-    engine = run_package.Engine(reference, reference)
+    engine = run_package.Engine(reference, OURS, reference)
     with pytest.raises(
         ValueError, match="logprobs-main.npy has 50 rows, and this sound needs 51: it is of another one"
     ):

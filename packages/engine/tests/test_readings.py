@@ -25,13 +25,21 @@ def test_each_model_gets_its_part_of_the_sound() -> None:
     main = SimpleNamespace(hear=noted("main"))
     second = SimpleNamespace(hear=noted("second"), read=noted("second reads"))
     third, reading = SimpleNamespace(hear=noted("third")), SimpleNamespace(read=noted("reading"))
-    models: Any = Models(sound, 500, main, second, third, reading)  # type: ignore[arg-type]
+    models: Any = Models(sound, main, second, third, reading)  # type: ignore[arg-type]
+    part_done: Any = object()
+    models.main(part_done)
     models.of_copy(sound[RATE:])
     models.second()
     models.read(2, 4.5, 5)
     models.read_by_second(-0.3, 1)
     assert models.third(3.0, 4.5)[1] == 2 and asked.pop() == ("third", 2, 3.5)
-    assert asked == [("main", 1, 9), ("second", 0, 10, 500), ("reading", 2, 2.5, 5), ("second reads", 0, 1)]
+    assert asked == [
+        ("main", 0, 10, part_done),
+        ("main", 1, 9),
+        ("second", 0, 10, 500),
+        ("reading", 2, 2.5, 5),
+        ("second reads", 0, 1),
+    ]
 
 
 @pytest.mark.parametrize("backwards", [False, True])
@@ -45,7 +53,7 @@ def test_the_reading_model_judges_a_sound_backwards_too(backwards: bool) -> None
 
     reading: Any = SimpleNamespace(likely=likely)
     sound = np.arange(3 * RATE, dtype=np.float32)
-    models = Models(sound, 150, reading, reading, reading, reading)
+    models = Models(sound, reading, reading, reading, reading)
     assert models.likely(1, 2, ["a"], "before", backwards) == [0.5]
     ((heard, *texts),) = asked
     part = sound[RATE : 2 * RATE]
@@ -59,9 +67,10 @@ def test_a_model_that_fails_ends_the_attempt() -> None:
         raise RuntimeError("DefaultCPUAllocator: not enough memory")
 
     broken: Any = SimpleNamespace(hear=fails, read=fails)
-    models = Models(np.zeros(RATE, np.float32), 50, broken, broken, broken, broken)
+    models = Models(np.zeros(RATE, np.float32), broken, broken, broken, broken)
     copy = np.zeros(9, np.float32)
     for ask in (
+        lambda: models.main(lambda _: None),
         lambda: models.of_copy(copy),
         models.second,
         lambda: models.third(0, 1),

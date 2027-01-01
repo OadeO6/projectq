@@ -32,6 +32,8 @@ class Caption:
 @dataclass(frozen=True)
 class Captioned:
     captions: list[Caption]
+    breaks: list[float]
+    """After each word but the last of all: how likely a caption ends there (`cuts`)."""
     sound: float
     unexplained: float
     """Seconds of sound, and those of them that no caption explains."""
@@ -48,7 +50,7 @@ def captioned(passages: Sequence[Passage], recording: Recording, phrasing: Phras
     likely = np.zeros(0)
     if len(words) > 1:
         likely = phrasing.trees.likely(between(placed, recording.flow, recording.quran, phrasing.punctuation))
-    places = cuts(placed, likely, recording, phrasing.is_bound, phrasing.has_english)
+    places, breaks = cuts(placed, likely, recording, phrasing.is_bound, phrasing.has_english)
 
     on_screen = shown(with_heard_edges(words, recording), places, recording)
     doubts = Doubts(recording)
@@ -69,6 +71,7 @@ def captioned(passages: Sequence[Passage], recording: Recording, phrasing: Phras
         told.append(Told("correction_failed"))
     return Captioned(
         [Caption(one.words, one.start, one.end, why, one in quoted) for one, why in zip(seen, doubted, strict=True)],
+        breaks,
         sound,
         unexplained,
         told,

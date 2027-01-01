@@ -27,7 +27,7 @@ from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import Passage, Word, as_passages
 from projectq_engine.quran import Quran
-from voices import Answers, Voice, make_folder, make_tables, places
+from voices import Answers, Voice, make_folder, make_tables, make_trees, places
 
 
 def recording_of(voice: Voice) -> Recording:
@@ -42,38 +42,21 @@ def placed(voice: Voice) -> list[Placed]:
 # The model that learned from people
 
 
-@pytest.fixture
-def trees(tmp_path: Path) -> Path:
-    """Two trees. The first asks whether the pause is above half a second, the second whether the last measure is."""
-    return trees_that_ask(tmp_path, len(MEASURES) - 1)
-
-
-def trees_that_ask(folder: Path, last: int) -> Path:
-    np.savez(
-        folder / "trees.npz",
-        roots=np.array([0, 3], np.int32),
-        asks=np.array([MEASURES.index("dip"), -1, -1, last, -1, -1], np.int32),
-        limits=np.array([0.5, 0, 0, 0.5, 0, 0]),
-        if_less=np.array([1, -1, -1, 4, -1, -1], np.int32),
-        if_more=np.array([2, -1, -1, 5, -1, -1], np.int32),
-        answers=np.array([0, 0.1, 1.0, 0, 0.2, 0.6]),
-    )
-    return folder / "trees.npz"
-
-
-def test_the_trees_answer_together(trees: Path) -> None:
+def test_the_trees_answer_together(folder: Path) -> None:
+    trees = Trees(folder / "cuts.npz")
     measures = np.zeros((5, len(MEASURES)))
     measures[:, MEASURES.index("dip")] = [0.4, 0.5, 0.6, math.nan, 0.6]
     measures[4, -1] = 1
-    assert Trees(trees).likely(measures) == pytest.approx([0.15, 0.15, 0.6, 0.15, 0.8])
-    assert len(Trees(trees).likely(measures[:0])) == 0
+    assert trees.likely(measures) == pytest.approx([0.15, 0.15, 0.6, 0.15, 0.8])
+    assert len(trees.likely(measures[:0])) == 0
 
 
 @pytest.mark.parametrize("more", [-1, 1])
 def test_trees_that_learned_from_other_measures_are_refused(tmp_path: Path, more: int) -> None:
     """They would answer all the same, and wrongly."""
+    make_trees(tmp_path / "cuts.npz", len(MEASURES) - 1 + more)
     with pytest.raises(ValueError, match="measures"):
-        Trees(trees_that_ask(tmp_path, len(MEASURES) - 1 + more))
+        Trees(tmp_path / "cuts.npz")
 
 
 # What is measured between two words
@@ -124,7 +107,8 @@ def cut(
     """How many words each caption has."""
     words = placed(voice)
     ends = np.full(len(words) - 1, likely) if isinstance(likely, float) else np.array(likely, float)
-    found = cuts(words, ends, recording_of(voice), is_bound, has_english)
+    found, breaks = cuts(words, ends, recording_of(voice), is_bound, has_english)
+    assert len(breaks) == max(0, len(words) - 1)
     assert [n for places in found for n in places] == list(range(len(words)))
     return [len(places) for places in found]
 
@@ -207,6 +191,23 @@ def test_a_gap_ends_a_caption_if_the_model_says_so(
     assert cut(voice, [0.001, likely, 0.001]) == found
 
 
+def test_where_a_caption_may_end_is_kept(tables: Tables) -> None:
+    """For whoever cuts again without the sound: 1 where one always ends, and only there."""
+    voice = (
+        Voice(tables)
+        .verse(36, 12, 1, 3)
+        .pause(1)
+        .verse(36, 12, 4, 4)
+        .pause(0.6)
+        .verse(36, 12, 5, 6)
+        .verse(36, 13, 1, 2)
+    )
+    likely = np.array([0.2, 1.0, 0.1, 0.1, 0.1, 0.1, 0.1])
+    bound = voice.said[0].number
+    _, breaks = cuts(placed(voice), likely, recording_of(voice), lambda word: word == bound, lambda _: True)
+    assert breaks == pytest.approx([1 / (1 + 4 * math.exp(3)), 0.999, 1, 0.1, 0.1, 1, 0.1])
+
+
 def test_a_verb_is_not_torn_from_its_subject(tables: Tables) -> None:
     likely = [0.02] * 13
     likely[4] = likely[8] = 0.45
@@ -230,16 +231,15 @@ def test_a_verb_is_not_torn_from_its_subject(tables: Tables) -> None:
     ids=["let stand | a party", "and let look | a soul"],
 )
 def test_the_two_captions_for_which_there_is_that_rule(
-    tmp_path: Path, trees: Path, surah: int, ayah: int, likely: list[float], torn: list[int], whole: list[int]
+    tmp_path: Path, surah: int, ayah: int, likely: list[float], torn: list[int], whole: list[int]
 ) -> None:
     """With what the model said of two real recordings, `jaber-nisa` and `t__s_alafasy_059__tempo150`."""
     tables = make_tables(make_folder(tmp_path, [(surah, ayah, ayah + 1)]))
     length, verb = tables.quran.length, torn[0]
-    none = {f"{s}:{a}": "0" * length[(s, a)] for s, a in tables.quran.verses}
+    none = json.loads((tmp_path / "bound.json").read_text())
     marked = {f"{surah}:{ayah}": "0" * (verb - 1) + "1" + "0" * (length[(surah, ayah)] - verb)}
-    (tmp_path / "words.json").write_text(json.dumps({verse: [digits, digits] for verse, digits in none.items()}))
     (tmp_path / "bound.json").write_text(json.dumps(none | marked))
-    known = Phrasing(tables.quran, tmp_path / "words.json", tmp_path / "bound.json", trees)
+    known = Phrasing(tables.quran, *(tmp_path / name for name in ("words.json", "bound.json", "cuts.npz")))
     voice = Voice(tables).verse(surah, ayah, 1, 12)
     assert cut(voice, likely) == torn
     assert cut(voice, likely, known.is_bound) == whole
@@ -286,7 +286,7 @@ def attacking(tables: Tables, dip: float = 8, rise: float = 40, gap: float = 0.8
 def test_a_sharp_attack_after_a_dip_is_a_new_phrase(tables: Tables, how: dict[str, float], found: list[int]) -> None:
     voice, recording = attacking(tables, **how)
     ends = np.full(len(voice.said) - 1, 0.001)
-    lengths = [len(places) for places in cuts(placed(voice), ends, recording, lambda _: False, lambda _: True)]
+    lengths = [len(places) for places in cuts(placed(voice), ends, recording, lambda _: False, lambda _: True)[0]]
     assert lengths == found
 
 
@@ -549,12 +549,8 @@ def test_words_that_were_put_in_are_told_while_they_are_shown(tables: Tables) ->
 
 
 @pytest.fixture
-def phrasing(tables: Tables, tmp_path: Path, trees: Path) -> Phrasing:
-    quran = tables.quran
-    names = {f"{surah}:{ayah}": quran.length[(surah, ayah)] for surah, ayah in quran.verses}
-    (tmp_path / "words.json").write_text(json.dumps({name: ["0" * n, "0" * n] for name, n in names.items()}))
-    (tmp_path / "bound.json").write_text(json.dumps({name: "0" * n for name, n in names.items()}))
-    return Phrasing(quran, tmp_path / "words.json", tmp_path / "bound.json", trees)
+def phrasing(tables: Tables, folder: Path) -> Phrasing:
+    return Phrasing(tables.quran, folder / "words.json", folder / "bound.json", folder / "cuts.npz")
 
 
 def test_a_recitation_gets_its_captions(tables: Tables, phrasing: Phrasing) -> None:
@@ -593,12 +589,10 @@ def test_a_word_of_a_formula_has_no_facts(phrasing: Phrasing, tables: Tables) ->
 
 
 @pytest.mark.parametrize("wrong", ["punctuation", "english", "bound"])
-def test_tables_of_another_text_are_refused(
-    tables: Tables, tmp_path: Path, trees: Path, phrasing: Phrasing, wrong: str
-) -> None:
+def test_tables_of_another_text_are_refused(tables: Tables, folder: Path, tmp_path: Path, wrong: str) -> None:
     """As many words as the text in all, but one more in 36:1, and so one word too far from there to 36:12."""
-    facts = json.loads((tmp_path / "words.json").read_text())
-    pairs = json.loads((tmp_path / "bound.json").read_text())
+    facts = json.loads((folder / "words.json").read_text())
+    pairs = json.loads((folder / "bound.json").read_text())
     for verse, count in (("36:1", 2), ("36:12", 13)):
         if wrong == "bound":
             pairs[verse] = "0" * count
@@ -607,7 +601,7 @@ def test_tables_of_another_text_are_refused(
     (tmp_path / "words.json").write_text(json.dumps(facts))
     (tmp_path / "bound.json").write_text(json.dumps(pairs))
     with pytest.raises(ValueError, match="36:1 has 2 words, and 1 here"):
-        Phrasing(tables.quran, tmp_path / "words.json", tmp_path / "bound.json", trees)
+        Phrasing(tables.quran, tmp_path / "words.json", tmp_path / "bound.json", folder / "cuts.npz")
 
 
 def test_passages_stay_as_they_are(tables: Tables, phrasing: Phrasing) -> None:

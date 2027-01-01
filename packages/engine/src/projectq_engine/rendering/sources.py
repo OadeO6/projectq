@@ -4,7 +4,6 @@ A translation says a verse in other words and in another order than the Arabic. 
 the verse was learned from both texts beforehand; here are the numbers that this gave, for each verse.
 """
 
-import hashlib
 import json
 import re
 import unicodedata
@@ -132,10 +131,7 @@ class Shared:
     """What all Sources of a folder have in common."""
 
     def __init__(self, folder: Path) -> None:
-        text = folder / "quran.txt"
-        self.quran = Quran(text)
-        self.checksum = hashlib.sha256(text.read_bytes()).hexdigest()[:12]
-        """Of the text, as a Recognition names it: its words have the numbers of that text."""
+        self.quran = Quran(folder / "quran.txt")
         self.surahs: dict[str, str] = json.loads((folder / "surahs.json").read_text(encoding="utf-8"))
         self.inner: list[int] = np.load(folder / "inner.npy").tolist()
         if len(self.inner) != self.quran.count:

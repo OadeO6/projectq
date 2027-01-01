@@ -1,7 +1,7 @@
 """Runs the engine package over recordings and keeps what a comparison with engine1-fork needs.
 
     nice -n 10 uv run python -m tests.parity.run_package MODELS RESULTS
-        [--census] [--only NAME]... [--kept REFERENCE [--without-models]]
+        [--census] [--only NAME]... [--kept REFERENCE [--without-models]] [--sources FOLDER]
 
 MODELS is the folder that make_models.py makes. RESULTS gets a folder for each recording:
 
@@ -9,12 +9,15 @@ MODELS is the folder that make_models.py makes. RESULTS gets a folder for each r
                          file, the Recognition, or why the file was refused
     logprobs-main.npy    what the main model gave, to the bit
     logprobs-enhanced.npy    the same for the clearer copy of the recording, if the engine made one
-    passes.json          the words after each step that the package has
+    passes.json          the words after each step
 
 With --kept, the models are not asked, and what they said stands in for them, from the reference's folder of results and
 its `tree/work`. That spares nearly all of the time. `steps` does not count the models as compared then, nor the samples
 of the clearer copy: `side_by_side.py` holds these against the reference's. Only what the second model reads for a doubt
 was not kept: it is loaded when a pass asks for that. With --without-models too, such a recording counts as failed.
+
+With --sources, a folder that make_sources.py makes, `compare` can hold the texts of the captions against the
+reference's too, in Yusuf Ali: that Source must be in it, and no other one is needed.
 
 It can be stopped and started at any time: what is done is not done again. All results in a folder are of one commit of
 the engine and one set of models; after a change to either, take another folder. A recording on which the engine fails
@@ -22,9 +25,6 @@ is tried again at the next start. Ends with 0 when all are done, and with 3 when
 
 Before it begins it makes sure that those names are true: the engine is the one of this folder, its libraries are those
 of uv.lock, every model is the file that models.json names, and no switch from somebody's shell reaches a library.
-
-So far `listen` goes as far as its tenth pass. There is no Recognition yet, and `compare` refuses such results;
-`python -m tests.parity steps` compares as far as they go.
 """
 
 import argparse
@@ -40,31 +40,24 @@ import time
 import tomllib
 import traceback
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from functools import cached_property
+from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import projectq_engine
-from projectq_engine import EngineError, Prepared, prepare
-from projectq_engine.listening.decoding.heard import Tables
-from projectq_engine.listening.failures import Failures
-from projectq_engine.listening.models import Numbers
-from projectq_engine.listening.models.together import Asked, Models
-from projectq_engine.listening.recited import FIRST_WORDS, recited
+from projectq_contracts.recognition import MadeBy, Recognition
+from projectq_engine import EngineError, Prepared, Source, Sources, prepare, render
+from projectq_engine.listening.engine import VERSION
+from projectq_engine.listening.listener import Listener
+from projectq_engine.listening.models import Numbers, OnPart
+from projectq_engine.listening.models.loaded import Loaded
+from projectq_engine.listening.models.together import Asked
+from projectq_engine.listening.recited import FIRST_WORDS
 from projectq_engine.listening.sound import Samples, read
 from projectq_engine.listening.words import Word
-from projectq_engine.listening.writing import Writing, spelled
-from projectq_engine.quran import Quran
 from projectq_engine.runtime.models import checked
-
-if TYPE_CHECKING:
-    from projectq_engine.listening.models.main import MainModel
-    from projectq_engine.listening.models.reading import ReadingModel
-    from projectq_engine.listening.models.second import SecondModel
-    from projectq_engine.listening.models.third import ThirdModel
 
 from tests.parity.kept import Kept
 from tests.parity.names import STEPS, Traced, traced
@@ -75,6 +68,8 @@ from tests.parity.run_engine1 import NOT_DONE, check_disk, write
 from tests.parity.switches import start_clean
 
 ROOT = Path(__file__).parents[2]
+SOURCE = "yusuf_ali"
+"""In which the reference's results are written."""
 ENGINE = ("packages/engine/src", "packages/engine/pyproject.toml", "uv.lock")
 """What a result depends on."""
 
@@ -122,92 +117,68 @@ def done(results: Path, made_by: dict[str, str]) -> set[str]:
     return found
 
 
-@dataclass
+@dataclass(frozen=True)
 class Listened:
+    recognition: Recognition
     numbers: Numbers
     """The main model's."""
-    of_copy: Numbers | None = None
+    of_copy: Numbers | None
     """The same for the clearer copy, if one was made."""
-    trace: list[tuple[str, list[Traced]]] = field(default_factory=list)
+    trace: list[tuple[str, list[Traced]]]
     """The words after each step, as the reference keeps them."""
 
 
 class Watched:
-    """The models of one recording. It notes what the main one hears in a clearer copy."""
+    """The models of one recording. It notes what the main one hears, in it and in a clearer copy."""
 
-    def __init__(self, asked: Asked, into: Listened) -> None:
-        self._into = into
+    def __init__(self, asked: Asked) -> None:
+        self._asked = asked
         self.second, self.third, self.read_by_second = asked.second, asked.third, asked.read_by_second
         self.read, self.read_whole, self.likely = asked.read, asked.read_whole, asked.likely
-        self._of_copy = asked.of_copy
+        self.heard: list[Numbers] = []
+
+    def main(self, on_part: OnPart) -> Numbers:
+        return self._noted(self._asked.main(on_part))
 
     def of_copy(self, copy: Samples) -> Numbers:
-        self._into.of_copy = self._of_copy(copy)
-        return self._into.of_copy
+        return self._noted(self._asked.of_copy(copy))
+
+    def _noted(self, numbers: Numbers) -> Numbers:
+        self.heard.append(numbers)
+        return numbers
 
 
 class Engine:
-    """As much of `listen` as there is."""
+    """The package's own `listen`, with a look at each step, and with kept answers in the place of the models if they
+    are given."""
 
-    def __init__(self, models: Path, kept: Path | None, without_models: bool = False) -> None:
+    def __init__(self, models: Path, made_by: MadeBy, kept: Path | None = None, without_models: bool = False) -> None:
         """kept: the reference's results, for what the models said."""
-        self._models, self._kept, self._without_models = models, kept, without_models
-        quran = Quran(models / "quran.txt")
-        self._writing = Writing(quran, models / "main/vocab.json", models / "spelling.json")
-        self._tables = Tables(quran, self._writing, spelled(quran, models / "read_as.json"))
-
-    # Each is imported when it is asked: with --kept nobody needs their libraries, which are large.
-
-    @cached_property
-    def _main(self) -> "MainModel":
-        from projectq_engine.listening.models.main import MainModel
-
-        return MainModel(self._models / "main")
-
-    @cached_property
-    def _second(self) -> "SecondModel":
-        from projectq_engine.listening.models.second import SecondModel
-
-        return SecondModel(self._models / "second", self._writing.symbols)
-
-    @cached_property
-    def _third(self) -> "ThirdModel":
-        from projectq_engine.listening.models.third import ThirdModel
-
-        return ThirdModel(self._models / "third", self._writing.symbols)
-
-    @cached_property
-    def _reading(self) -> "ReadingModel":
-        from projectq_engine.listening.models.reading import ReadingModel
-
-        return ReadingModel(self._models / "reading")
+        self._kept, self._without_models = kept, without_models
+        self._listener = Listener(models, made_by)
+        self.models = Loaded(models, self._listener.writing.symbols)
 
     def listen(self, name: str, sound: Samples) -> Listened:
         """Raises when any part fails, also where the package itself would go on without it."""
-        asked: Asked
-        if self._kept:
-            kept = self.kept(self._kept, name, sound)
-            asked, made = kept, Listened(kept.main())
-        else:
-            made = Listened(self._main.hear(sound))
-            asked = Models(sound, len(made.numbers), self._main, self._second, self._third, self._reading)
+        asked = Watched(self.kept(self._kept, name, sound) if self._kept else self.models.on(sound))
+        trace: list[tuple[str, list[Traced]]] = []
 
         def watch(step: str, words: Sequence[Word]) -> None:
             if step == FIRST_WORDS:
-                made.trace.clear()  # of a first round nothing is kept, as in the reference
-            made.trace.append((STEPS[step], traced(words)))
+                trace.clear()  # of a first round nothing is kept, as in the reference
+            trace.append((STEPS[step], traced(words)))
 
-        failures = Failures()
-        recited(sound, made.numbers, Watched(asked, made), self._tables, failures, watch)
-        if failures.of:
-            raise RuntimeError(f"failed, and the package would go on without: {', '.join(failures.of)}")
-        return made
+        recognition = self._listener.listen(sound, asked, lambda stage, part: None, watch)
+        if any(note.code == "correction_failed" for note in recognition.notes):
+            raise RuntimeError("a part failed, and the package would go on without it: the log says which")
+        main, *copy = asked.heard
+        return Listened(recognition, main, copy[0] if copy else None, trace)
 
     def kept(self, results: Path, name: str, sound: Samples) -> Kept:
         return Kept(results, name, sound, None if self._without_models else self._read_by_second)
 
     def _read_by_second(self, sound: Samples) -> str:
-        return self._second.read(sound)
+        return self.models.second.read(sound)
 
 
 def sound_of(recording: Recording) -> tuple[Prepared, Samples]:
@@ -217,7 +188,9 @@ def sound_of(recording: Recording) -> tuple[Prepared, Samples]:
         return prepare(recording.file, sound, Path(folder) / "track", LONGEST), read(sound)
 
 
-def one(engine: Engine, recording: Recording, out: Path, keep_numbers: bool) -> dict[str, Any]:
+def one(
+    engine: Engine, recording: Recording, out: Path, keep_numbers: bool, source: Source | None = None
+) -> dict[str, Any]:
     """What result.json holds beside who made it. Raises when the engine fails."""
     try:
         made, sound = sound_of(recording)
@@ -232,8 +205,18 @@ def one(engine: Engine, recording: Recording, out: Path, keep_numbers: bool) -> 
         if listened.of_copy is not None:
             np.save(out / COPY_NUMBERS, listened.of_copy)
     (out / "passes.json").write_text(json.dumps({"trace": listened.trace}))
-    heard = {"sound": made.sound_hash, "warnings": made.warnings, "copy": listened.of_copy is not None}
-    return {"recognition": None, "error": None, "texts": {}, **heard}
+    recognition, texts = listened.recognition, {}
+    if source:
+        captions = render(recognition, source).captions
+        texts[SOURCE] = [(caption.arabic, caption.text) for caption in captions]
+    return {
+        "recognition": json.loads(recognition.to_json()),
+        "error": None,
+        "sound": made.sound_hash,
+        "warnings": made.warnings,
+        "texts": texts,
+        "copy": listened.of_copy is not None,
+    }
 
 
 def run(
@@ -243,9 +226,11 @@ def run(
     made_by: dict[str, str],
     kept: Path | None = None,
     without_models: bool = False,
+    source: Source | None = None,
 ) -> list[str]:
-    """The names of those that failed. kept, without_models: see Engine."""
-    made_by = made_by | {"numbers": KEPT if kept else OWN}
+    """The names of those that failed. kept, without_models: see Engine. source: for the texts of the captions."""
+    engine_is = MadeBy(engine=VERSION, mode="cpu", **made_by)
+    made_by = made_by | {"numbers": KEPT if kept else OWN, "source": SOURCE if source else "none"}
     under_way = results / "under-way"
     shutil.rmtree(under_way, ignore_errors=True)  # of a run that was ended
     there = done(results, made_by)
@@ -253,14 +238,14 @@ def run(
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
     if not left:
         return []
-    engine, failed = Engine(models, kept, without_models), []
+    engine, failed = Engine(models, engine_is, kept, without_models), []
     for number, recording in enumerate(left, 1):
         check_disk(results)
         shutil.rmtree(under_way, ignore_errors=True)
         under_way.mkdir()
         began = time.monotonic()
         try:
-            result = one(engine, recording, under_way, keep_numbers=not kept)
+            result = one(engine, recording, under_way, not kept, source)
         except Exception:
             failed.append(recording.name)
             print(f"{number}/{len(left)} {recording.name}: FAILED\n{traceback.format_exc()}", flush=True)
@@ -280,6 +265,7 @@ def main() -> int:
     args.add_argument("--only", action="append", default=[], metavar="NAME")
     args.add_argument("--kept", type=Path, metavar="REFERENCE")
     args.add_argument("--without-models", action="store_true")
+    args.add_argument("--sources", type=Path, metavar="FOLDER")
     a = args.parse_args()
     if a.without_models and not a.kept:
         args.error("--without-models needs --kept: somebody must have heard the recordings")
@@ -295,7 +281,8 @@ def main() -> int:
             raise SystemExit(f"another run is at work in {a.results}") from None
         lock.write(str(os.getpid()))
         lock.flush()
-        failed = run(recordings, a.models, a.results, made_by, a.kept, a.without_models)
+        source = Sources(a.sources)[SOURCE] if a.sources else None
+        failed = run(recordings, a.models, a.results, made_by, a.kept, a.without_models, source)
     print(f"FAILED: {' '.join(failed)}" if failed else "ALL DONE", flush=True)
     return NOT_DONE if failed else 0
 

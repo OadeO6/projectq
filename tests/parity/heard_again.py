@@ -21,6 +21,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from projectq_contracts.recognition import MadeBy
+from projectq_engine.listening.engine import VERSION
 from projectq_engine.listening.models import Numbers
 from projectq_engine.listening.sound import Samples, part
 
@@ -98,13 +100,18 @@ class Again(Kept):
         self._tally.hold(who, kept, now, "", f"{self._name}, {start:.2f} to {end:.2f} s")
 
 
+MADE_BY = MadeBy(engine=VERSION, build="any", models="any", mode="cpu")
+"""Nothing is kept here of what the engine makes of the answers."""
+
+
 class Listener(Engine):
     def __init__(self, models: Path, results: Path) -> None:
-        super().__init__(models, results)
+        super().__init__(models, MADE_BY, results)
         self.tally = Tally()
 
     def kept(self, results: Path, name: str, sound: Samples) -> Kept:
-        return Again(results, name, sound, self._reading, self._second, lambda: self._third, self.tally)
+        models = self.models
+        return Again(results, name, sound, models.reading, models.second, lambda: models.third, self.tally)
 
 
 def main() -> int:

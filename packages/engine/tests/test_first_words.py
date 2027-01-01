@@ -21,7 +21,7 @@ from projectq_engine.listening.decoding.times import not_held_too_long, outside_
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, Evidence
 from projectq_engine.listening.likelihood.fit import Fit
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import Numbers, rows_of
 from projectq_engine.listening.models.together import Models
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.words import Passage, Word, one_after_the_other
@@ -47,7 +47,7 @@ def test_a_spelling_that_divides_words_otherwise_is_refused(tables: Tables, fold
     spelling["36:12"] = spelling["36:12"][:last]
     (folder / "other.json").write_text(json.dumps(spelling), encoding="utf-8")
     with pytest.raises(ValueError, match=r"other.json: 36:1 has 2 words, and 1 here"):
-        Writing(tables.quran, folder / "symbols.json", folder / "other.json")
+        Writing(tables.quran, folder / "main/vocab.json", folder / "other.json")
 
 
 def test_what_is_recited_is_found_with_its_times(tables: Tables) -> None:
@@ -310,10 +310,10 @@ def test_the_second_model_hears_a_recording_once_however_often_it_is_asked(
             heard.append(rows)
             return voice.numbers
 
-    asked: Any = Models(voice.sound, len(voice.numbers), None, Second(), None, None)  # type: ignore[arg-type]
+    asked: Any = Models(voice.sound, None, Second(), None, None)  # type: ignore[arg-type]
     asked.of_copy = lambda copy: voice.numbers
     first(voice, asked, Failures())
-    assert heard == [len(voice.numbers)]
+    assert heard == [rows_of(voice.sound)]
 
 
 def test_a_clearer_copy_that_fails_leaves_the_words_as_they_were(

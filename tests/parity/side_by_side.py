@@ -61,7 +61,7 @@ from projectq_engine.listening.decoding.times import not_held_too_long, outside_
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import Evidence
 from projectq_engine.listening.likelihood.fit import Fit
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import Numbers, OnPart
 from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.order import END, FIRST, LAST
 from projectq_engine.listening.passes.recording import Recording as PassesRecording
@@ -509,6 +509,7 @@ def _captions(b: Beside, first: Round, passages: list[list[Timed]], recording: P
         for one in ours.captions
     ]
     b.tally.hold("the captions", theirs.captions, captions, [], where)
+    b.tally.hold("where captions may end", theirs.breaks, ours.breaks, [], where)
     summary = theirs.summary
     sounds = [(summary["sound_seconds"], summary["unexplained_sound_seconds"])]
     notes = [*sounds, *(note for warning in summary["warnings"] for note in _their_notes(warning))]
@@ -547,6 +548,9 @@ class _MadeUpModels:
     numbers: Numbers
     of_third: Numbers
     likelihood: Callable[[float, float, str, str], float]
+
+    def main(self, on_part: OnPart) -> Numbers:
+        raise AssertionError("no pass asks the main model again")
 
     def of_copy(self, copy: Samples) -> Numbers:
         raise AssertionError("no pass asks for a clearer copy")

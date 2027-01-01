@@ -4,8 +4,8 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import TYPE_CHECKING, Protocol
 
-from projectq_engine.listening.failures import trouble_if_it_fails
-from projectq_engine.listening.models import Numbers
+from projectq_engine.failure import trouble_if_it_fails
+from projectq_engine.listening.models import Numbers, OnPart, rows_of
 from projectq_engine.listening.sound import Samples, part
 
 if TYPE_CHECKING:  # their libraries are large, and who has other answers does not need them
@@ -31,14 +31,17 @@ def heard_by_third(start: float, end: float) -> tuple[float, float]:
 
 
 class Asked(Protocol):
-    """What is asked of the models after the main one has heard the recording."""
+    """What is asked of the models about one recording."""
+
+    def main(self, on_part: OnPart) -> Numbers:
+        """What the main model hears in the whole of it. Asked first, and once: it takes two thirds of all the time."""
 
     def of_copy(self, copy: Samples) -> Numbers:
         """What the main model hears in a clearer copy."""
 
     def second(self) -> Numbers:
-        """What the second model hears, in as many rows as the main one has. It is asked for in many places, so whoever
-        answers this remembers it."""
+        """What the second model hears in the whole of it. It is asked for in many places, so whoever answers this
+        remembers it."""
 
     def read(self, start: float, end: float, ways: int) -> str:
         """What the reading model writes of these seconds (`ReadingModel.read`)."""
@@ -65,15 +68,17 @@ class Models:
     def __init__(
         self,
         sound: Samples,
-        rows: int,
         main: "MainModel",
         second: "SecondModel",
         third: "ThirdModel",
         reading: "ReadingModel",
     ) -> None:
-        """rows: how many the main model has for this sound."""
-        self._sound, self._rows = sound, rows
+        self._sound = sound
         self._main, self._second, self._third, self._reading = main, second, third, reading
+
+    def main(self, on_part: OnPart) -> Numbers:
+        with trouble_if_it_fails("the main model"):
+            return self._main.hear(self._sound, on_part)
 
     def of_copy(self, copy: Samples) -> Numbers:
         with trouble_if_it_fails("the main model"):
@@ -85,7 +90,7 @@ class Models:
     @cached_property
     def _by_second(self) -> Numbers:
         with trouble_if_it_fails("the second model"):
-            return self._second.hear(self._sound, self._rows)
+            return self._second.hear(self._sound, rows_of(self._sound))
 
     def third(self, start: float, end: float) -> tuple[Numbers, float]:
         since, until = heard_by_third(start, end)

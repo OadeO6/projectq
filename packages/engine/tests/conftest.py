@@ -7,7 +7,7 @@ from voices import make_folder, make_tables
 
 @pytest.fixture(scope="session")
 def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Of models, without the models: the text, the symbols and the spelling."""
+    """Of models, without the models."""
     return make_folder(tmp_path_factory.mktemp("tables"))
 
 

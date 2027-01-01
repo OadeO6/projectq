@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from projectq_engine.listening.models.loaded import Loaded
 from projectq_engine.listening.sound import RATE
 
 from tests.parity import run_package
@@ -113,14 +114,21 @@ def test_what_was_not_kept_is_counted_and_answered_by_the_model(results: Path) -
 
 
 def test_the_whole_way_asks_them(results: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def recited(sound: Any, numbers: Any, asked: Any, *_: Any) -> None:
-        asked.read(1, 2.5, 5)
+    class Way:
+        """In the place of `listen`."""
 
-    monkeypatch.setattr(run_package, "recited", recited)
-    for name in ("Quran", "Writing", "Tables", "spelled"):
-        monkeypatch.setattr(run_package, name, lambda *_: SimpleNamespace(symbols={}))
-    for name in ("_reading", "_second", "_third"):
-        monkeypatch.setattr(Listener, name, SimpleNamespace(read=reads))
+        writing = SimpleNamespace(symbols={})
+
+        def __init__(self, *_: Any) -> None: ...
+
+        def listen(self, sound: Any, asked: Any, *_: Any) -> Any:
+            asked.main(lambda part: None)
+            asked.read(1, 2.5, 5)
+            return SimpleNamespace(notes=[])
+
+    monkeypatch.setattr(run_package, "Listener", Way)
+    for name in ("reading", "second", "third"):
+        monkeypatch.setattr(Loaded, name, SimpleNamespace(read=reads))
     listener = Listener(results, results)
     listener.listen("a", SOUND)
     assert listener.tally.tried == {"the reading model, 5 ways": 1} and not listener.tally.differ

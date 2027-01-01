@@ -94,7 +94,9 @@ def test_the_compiled_model_hears_every_window_with_two_threads(model: MainModel
     assert isinstance(compiled, Compiled)
     compiled.threads.clear()
     torch.set_num_threads(5)  # as another library in the process may do
-    model.hear(noise(100))
+    parts: list[float] = []
+    model.hear(noise(100), parts.append)
+    assert parts == pytest.approx([1 / 3, 2 / 3, 1]), "and tells how far it is"
     assert compiled.threads == [2, 2, 2]
 
 

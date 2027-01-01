@@ -4,12 +4,16 @@ A word is known by its number: its place among all 77,429 words of the Quran, fr
 the two formulas that are said before a recitation and are not part of a surah. The text is Tanzil's (decision 0012).
 """
 
+import hashlib
 import re
 import unicodedata
 from collections import defaultdict
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
+
+EDITION = "tanzil uthmani 1.1"
+"""The text, as a Recognition names it (docs/recognition-format.md)."""
 
 Verse = tuple[int, int]
 """Surah and ayah."""
@@ -47,6 +51,8 @@ _BEGIN_WITH_LETTERS = {2, 3, 7, *range(10, 16), 19, 20, *range(26, 33), 36, 38, 
 class Quran:
     def __init__(self, text: Path) -> None:
         """text: Tanzil's file, Uthmani, with pause marks."""
+        self.checksum = hashlib.sha256(text.read_bytes()).hexdigest()[:12]
+        """Which text it is. The numbers of the words are true of this one."""
         self.words: list[str] = []
         """As they are written, each with the signs that follow it."""
         self.shown: list[str] = []

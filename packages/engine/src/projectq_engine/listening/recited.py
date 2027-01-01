@@ -2,6 +2,7 @@
 
 import hashlib
 import zlib
+from collections.abc import Callable, Sequence
 from functools import partial
 
 import numpy as np
@@ -25,6 +26,11 @@ from projectq_engine.listening.words import Passage, Word, as_passages, in_time
 
 FIRST_WORDS = "first_words"
 """The step before the passes of a round."""
+_STEPS = len(FIRST) + len(LAST) + len(END) + 2
+"""After the first words. Twice the words are held to the pauses."""
+
+OnProgress = Callable[[str, float | None], None]
+"""Is told which stage begins, and how much of it is done, from 0 to 1, where that is known."""
 
 
 def seed_of(sound: Samples) -> int:
@@ -39,24 +45,36 @@ def recited(
     asked: Asked,
     tables: Tables,
     failures: Failures,
-    watch: Watch | None = None,
+    on_progress: OnProgress = lambda stage, part: None,
+    watch: Watch = lambda step, words: None,
 ) -> tuple[list[Passage], Recording]:
     """The passages, and what was learned of the recording, for the captions (`captions/captioned.py`). numbers: what
-    the main model hears in the sound."""
+    the main model hears in the sound. on_progress: `decode` begins, and `passes` is so far. Of a second round both are
+    told anew."""
+    done = 0
+
+    def after(step: str, words: Sequence[Word]) -> None:
+        nonlocal done
+        done = 0 if step == FIRST_WORDS else done + 1
+        on_progress("passes", done / _STEPS)
+        watch(step, words)
+
+    on_progress("decode", None)
     heard = Heard(tables, sound, numbers, Flow(measured(sound)))
     first_words = FirstWords(heard, asked, tables, failures)
 
     first = first_words.found()
     recording = Recording(tables, heard, asked, first.words, seed_of(sound), first.of_one, first.is_hard)
-    words, passages = _round(first, recording, failures, watch)
+    words, passages = _round(first, recording, failures, after)
     more = named(passages, recording)
     if not more <= first.verses:
+        on_progress("decode", None)
         first = first_words.found(more)
         recording = recording.after(first)
-        words, _ = _round(first, recording, failures, watch)
+        words, _ = _round(first, recording, failures, after)
 
-    words = corrected(LAST, words, recording, failures, watch)
-    words = corrected(END, _held_to_pauses(words, recording, watch), recording, failures, watch)
+    words = corrected(LAST, words, recording, failures, after)
+    words = corrected(END, _held_to_pauses(words, recording, after), recording, failures, after)
     return passages_of(words, recording, failures), recording
 
 
@@ -67,19 +85,15 @@ def passages_of(words: list[Word], recording: Recording, failures: Failures) -> 
     return failures.unless_it_fails("rescued passages", passages, partial(with_rescued_passages, passages, recording))
 
 
-def _round(
-    first: First, recording: Recording, failures: Failures, watch: Watch | None
-) -> tuple[list[Word], list[Passage]]:
+def _round(first: First, recording: Recording, failures: Failures, watch: Watch) -> tuple[list[Word], list[Passage]]:
     """The words as the passes leave them, and the passages that would be shown of them."""
-    if watch:
-        watch(FIRST_WORDS, first.words)
+    watch(FIRST_WORDS, first.words)
     words = corrected(FIRST, first.words, recording, failures, watch)
     shown = _held_to_pauses(words, recording, watch)
     return words, without_lone_stubs(as_passages(shown, recording.quran), recording)
 
 
-def _held_to_pauses(words: list[Word], recording: Recording, watch: Watch | None) -> list[Word]:
+def _held_to_pauses(words: list[Word], recording: Recording, watch: Watch) -> list[Word]:
     held = outside_pauses(words, recording.flow, recording.quran)
-    if watch:
-        watch(outside_pauses.__name__, held)
+    watch(outside_pauses.__name__, held)
     return held

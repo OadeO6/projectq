@@ -23,6 +23,7 @@ import numpy as np
 from projectq_contracts.recognition import Cut, Note, Recognition, Word
 from pydantic import BaseModel
 
+from tests.parity.captions import LOSES_THE_END
 from tests.parity.quran import same_writing, word_at
 from tests.parity.results import Result
 
@@ -257,8 +258,14 @@ def _caption(one: _Shown, other: _Shown) -> Iterator[Difference]:
     yield from _other_fields(words, x, y, {"first", "last", "start", "end"}, *place)
     for source in one.texts.keys() & other.texts.keys():
         p, q = one.texts[source][1], other.texts[source][1]
-        if p != q:
+        if p != q and not _was_cut_off(source, one, p, q):
             yield Difference("structural", f"another text ({source})", *place, f"{words}: {p}", f"{words}: {q}")
+
+
+def _was_cut_off(source: str, caption: _Shown, text: str, new: str) -> bool:
+    """engine1-fork loses the end of some very short verses (docs/engine.md). Ours must begin with what it has."""
+    short = {f"{surah}:{ayah}:" for surah, ayah in LOSES_THE_END.get(source, ())}
+    return new.startswith(text) and any(word.ref.startswith(verse) for word in caption.words for verse in short)
 
 
 def _moves(a: Recognition, b: Recognition, pairs: Pairs) -> Moves:

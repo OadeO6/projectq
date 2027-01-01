@@ -128,7 +128,7 @@ def corrected(
     words: list[Word],
     recording: Recording,
     failures: Failures,
-    watch: Watch | None = None,
+    watch: Watch = lambda step, words: None,
 ) -> list[Word]:
     def after(one: Pass, words: list[Word]) -> list[Word]:
         with recording.forgets_if_it_fails():
@@ -137,6 +137,5 @@ def corrected(
     for one in passes:
         before = [replace(word) for word in words]
         words = failures.unless_it_fails(one.__name__, before, partial(after, one, words))
-        if watch:
-            watch(one.__name__, words)
+        watch(one.__name__, words)
     return words

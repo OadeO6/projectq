@@ -5,19 +5,17 @@ the package asks about a part of a recording about which engine1-fork never aske
 """
 
 import json
-import math
 from collections.abc import Callable, Sequence
 from functools import cached_property
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import Numbers, OnPart, rows_of
 from projectq_engine.listening.models.together import beside
 from projectq_engine.listening.passes.readings import AROUND
-from projectq_engine.listening.sound import RATE, Samples, part
+from projectq_engine.listening.sound import Samples, part
 from projectq_engine.listening.spelling import everyday
-from projectq_engine.listening.writing import ROW
 
 from tests.parity.names import may_be_rounded_to
 from tests.parity.results import COPY_NUMBERS, MAIN_NUMBERS
@@ -46,7 +44,7 @@ class Kept:
         self._stretches = _kept(work / "whisper_verses" / f"{key}.json")
         self._likely = _kept(work / "whisper_scores" / f"{key}.json")
 
-    def main(self) -> Numbers:
+    def main(self, on_part: OnPart = lambda part: None) -> Numbers:
         return kept_numbers(self._folder / MAIN_NUMBERS, self._sound)
 
     def of_copy(self, copy: Samples) -> Numbers:
@@ -119,6 +117,6 @@ def kept_numbers(file: Path, sound: Samples) -> Numbers:
     """What the reference's main model gave for this sound. That it is the same sound nobody knows here, but for its
     length."""
     numbers: Numbers = np.load(file)
-    if len(numbers) != (rows := math.ceil(len(sound) / RATE / ROW)):
+    if len(numbers) != (rows := rows_of(sound)):
         raise ValueError(f"{file} has {len(numbers)} rows, and this sound needs {rows}: it is of another one")
     return numbers

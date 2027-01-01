@@ -190,6 +190,9 @@ class Captions:
 
     measures: Any
     """A row for each word but the last one."""
+    breaks: list[float] = field(default_factory=list)
+    """For each word but the last how likely a caption ends after it, 1 for always. It reckons that and does not write
+    it. For less than always 0.999 at most, as where it cuts."""
     captions: list[tuple[Any, ...]] = field(default_factory=list)
     """The number of each word and its times, the time on the screen, the doubts, and whether it is quoted."""
     summary: dict[str, Any] = field(default_factory=dict)
@@ -213,7 +216,13 @@ def captions(frozen: Frozen, analysis: dict[str, Any], key: str, likely: Callabl
     words = frozen.boundary_data.seq_of(analysis)
     rows = cutting.features2(analysis, words)
     found = Captions(np.nan_to_num(np.array([[row[name] for name in cutting.FEATS2] for row in rows], float)))
-    ranges = cutting.segment2(analysis, words, likely(len(words) - 1)) if words else []
+    ranges = []
+    if words:
+        chances = likely(len(words) - 1)
+        ranges = cutting.segment2(analysis, words, chances)
+        chances = cutting.tight_prior(analysis, words, chances)
+        always = {*cutting.hard_breaks(analysis, words, p=chances)}
+        found.breaks = [1.0 if n in always else min(float(one), 0.999) for n, one in enumerate(chances)]
 
     numbers: list[list[int]] = []
     confidence = writer._confidence

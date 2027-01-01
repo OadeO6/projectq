@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from projectq_engine.listening.captions.between import MEASURES
 from projectq_engine.listening.decoding.heard import Heard, Tables
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import Numbers, OnPart
 from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.order import Pass
 from projectq_engine.listening.passes.recording import Recording
@@ -42,7 +43,8 @@ SOME += [(surah, 1, 11) for surah in range(101, 115)]
 
 
 def make_folder(folder: Path, some: Sequence[tuple[int, int, int]] = SOME) -> Path:
-    """With the text, the main model's symbols and the spelling, as the folder of models has them."""
+    """All tables of a folder of models, and no model. They say little: nothing follows a word in the English text, and
+    a caption ends where there is half a second of silence."""
     kept = []
     for line in TEXT.read_text(encoding="utf-8").splitlines():
         verse = re.match(r"(\d+)\|(\d+)\|", line)
@@ -53,15 +55,34 @@ def make_folder(folder: Path, some: Sequence[tuple[int, int, int]] = SOME) -> Pa
     spelling = {f"{s}:{a}": [letters(quran.words[n]) for n in quran.numbers((s, a))] for s, a in quran.verses}
     signs = sorted({c for words in spelling.values() for word in words for c in word})
     symbols = {sign: number for number, sign in enumerate(["<pad>", "<s>", "</s>", "<unk>", "|", *signs])}
-    (folder / "symbols.json").write_text(json.dumps(symbols), encoding="utf-8")
-    (folder / "spelling.json").write_text(json.dumps(spelling), encoding="utf-8")
+    nothing = {f"{s}:{a}": "0" * quran.length[(s, a)] for s, a in quran.verses}
+    (folder / "main").mkdir()
+    (folder / "main/vocab.json").write_text(json.dumps(symbols), encoding="utf-8")
+    for name in ("spelling.json", "read_as.json"):
+        (folder / name).write_text(json.dumps(spelling), encoding="utf-8")
+    (folder / "words.json").write_text(json.dumps({verse: [digits] * 2 for verse, digits in nothing.items()}))
+    (folder / "bound.json").write_text(json.dumps(nothing))
+    make_trees(folder / "cuts.npz", len(MEASURES) - 1)
     return folder
+
+
+def make_trees(file: Path, last: int) -> None:
+    """Two trees. The first asks whether the pause is above half a second, the second whether this last measure is."""
+    np.savez(
+        file,
+        roots=np.array([0, 3], np.int32),
+        asks=np.array([MEASURES.index("dip"), -1, -1, last, -1, -1], np.int32),
+        limits=np.array([0.5, 0, 0, 0.5, 0, 0]),
+        if_less=np.array([1, -1, -1, 4, -1, -1], np.int32),
+        if_more=np.array([2, -1, -1, 5, -1, -1], np.int32),
+        answers=np.array([0, 0.1, 1.0, 0, 0.2, 0.6]),
+    )
 
 
 def make_tables(folder: Path) -> Tables:
     quran = Quran(folder / "quran.txt")
-    writing = Writing(quran, folder / "symbols.json", folder / "spelling.json")
-    return Tables(quran, writing, spelled(quran, folder / "spelling.json"))
+    writing = Writing(quran, folder / "main/vocab.json", folder / "spelling.json")
+    return Tables(quran, writing, spelled(quran, folder / "read_as.json"))
 
 
 class Voice:
@@ -188,6 +209,11 @@ class Answers:
         self._whole, self._likely, self._third = whole, likely, third
         self.times = Counter[str]()
         """How often each model was asked."""
+
+    def main(self, on_part: OnPart) -> Numbers:
+        self.times["main"] += 1
+        on_part(1.0)
+        return self._voice.numbers
 
     def of_copy(self, copy: Samples) -> Numbers:
         assert self._copy, "no copy is needed here"
