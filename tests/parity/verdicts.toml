@@ -1,0 +1,2159 @@
+# What was decided about each structural difference (docs/engine.md, "How the two are compared"). report.py reads it.
+#
+# 2027-01-01: our engine on a GPU (build 253c09a, the base run) against engine1-fork on the CPU, 54 recordings.
+# Nobody with ears has listened: an agent did, by these means, and no place had all of them.
+# - The letters that the main model writes, with their times. Both engines start from them, so they say more about when
+#   than about what.
+# - Where words or cuts differ: what the second model reads of the same stretch by itself. It was trained apart and is
+#   built differently. Both engines ask it too, here and there.
+# - Where only the time of a word differs: the words of each version laid on the main model's numbers, in a stretch
+#   around both times, by a small program apart from both engines. "Is heard at" is the first or last letter of a word
+#   in the version that fits better, "is laid at" the same where the fit is weak. Most of these reasons, about 180, were
+#   written by that program from its numbers, and the verdict by the rule below.
+# - The level of the sound, every 0.1 s, and in five places earshot, where its name stands. It tells voice, pauses,
+#   held notes and hisses apart, and no words.
+# `heard` is the place of the difference, and what was looked at is that or more.
+# A word that stands inside a caption counts as worse only when its time is 0.3 s further from where it is heard: no
+# viewer sees it. A caption that appears more than 0.06 s further from its first letter does.
+
+["video-097e0c9d"."b6d9aaa9"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [76.68, 77.65]
+why = "The second model reads wa-qila lahum, the main one hardly any letter. The level rises at 76.6 s: the new beginning is 0.1 s from it, the reference's 0.3 s. The caption stands still."
+
+["video-097e0c9d"."9d8a4255"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [76.68, 77.65]
+why = "The second model reads wa-qila lahum. The level falls at 77.7 s: the reference ends there, the new result 0.25 s before. The caption stays on the screen as long as before."
+
+["video-11a5cc40"."63d21725"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [26.52, 41.57]
+why = "fa-shahadatu (24:6:10) is heard from 33.46 s. The new cut stands before it, so 'no evidence but their own' stays one caption and 'their solitary evidence' begins the next."
+
+["video-11a5cc40"."abb4bcd3"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [32.92, 37.5]
+why = "The first letter of 24:6:10 is heard at 33.46 s: the new time is 0.00 s from it, the reference's 0.54. It opens a caption on one side only, which is judged with the cut."
+
+["video-256a3b95"."d4ed07f8"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [6.44, 8.0]
+why = "The first letter of 10:5:7 is laid at 6.58 s: the new time is 0.14 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["video-256a3b95"."981e9309"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [6.44, 8.0]
+why = "The last letter of 10:5:7 is laid at 7.76 s and the next word at 8.56: the new end is 0.00 s outside of that, the reference's 0.00. Its caption ends as before, or within 0.1 s of that. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["video-256a3b95"."9d4d5087"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [14.68, 15.48]
+why = "The first letter of 10:5:7 is heard at 14.68 s: the new time is 0.00 s from it, the reference's 0.04. The word stands inside a caption: nothing on the screen moves."
+
+["video-600904be"."f385a609"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [0.48, 6.83]
+why = "No breath between wa-mimman and hamalna (0.1 s apart, the level does not fall). In one caption of 6.4 s 'of those who We carried' is not torn after 'those'."
+
+["video-938fc939"."f1f0f9d7"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [7.38, 7.76]
+why = "The last letter of 2:155:7 is laid at 7.66 s and the next word at 7.76: the new end is 0.00 s outside of that, the reference's 0.02. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["video-bfa92a09"."f1f0f9d7"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [7.38, 7.76]
+why = "The last letter of 2:155:7 is laid at 7.66 s and the next word at 7.76: the new end is 0.00 s outside of that, the reference's 0.02. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["video-c000c524"."78e37e2a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [10.38, 11.3]
+why = "The last letter of 10:98:7 is laid at 10.92 s and the next word at 11.30: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["video-c000c524"."836b3346"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [11.3, 12.08]
+why = "The last letter of 10:98:8 is laid at 11.82 s and the next word at 12.08: the new end is 0.00 s outside of that, the reference's 0.02. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["video-c537e267"."5bf87425"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [31.5, 32.52]
+why = "The last letter of 54:4:1 is laid at 32.34 s and the next word at 32.52: the new end is 0.04 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["video-d2c83126"."f1f0f9d7"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [7.38, 7.76]
+why = "The last letter of 2:155:7 is laid at 7.66 s and the next word at 7.76: the new end is 0.00 s outside of that, the reference's 0.02. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir"."88bca9a3"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [83.34, 83.94]
+why = "The beginning of llahi moved by 40 ms inside a caption; the letters run on from the word before, and nothing on the screen moves."
+
+["luhaidan-fatir"."fcad03f8"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [83.34, 83.94]
+why = "Where llahi ends and turja'u begins cannot be told here: letters are heard at 83.56 and again from 83.98 s, and either may be the border. Both words stand inside a caption."
+
+["luhaidan-fatir"."b23fe261"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [83.52, 84.26]
+why = "Where llahi ends and turja'u begins cannot be told here: letters are heard at 83.56 and again from 83.98 s, and either may be the border. Both words stand inside a caption."
+
+["luhaidan-fatir"."599efa61"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [84.36, 86.5]
+why = "Where al-umuru ends cannot be told: no model writes it, and the voice goes on without a dip until the next verse at 87.2 s. The new caption stays 1.7 s longer on a voice that is still heard."
+
+["luhaidan-fatir"."ef294a31"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [87.16, 98.81]
+why = "The second model reads haqqun fa-la taghurranna ... al-hayata d-dunya: 35:5:8 is recited, and the new captions leave it out, so 'deceive you' is missing from the sentence. That haqqun gets a better time does not make up for it."
+
+["luhaidan-fatir"."7a7da2c4"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [92.3, 94.8]
+why = "The last letter of 35:5:5 is heard at 93.02 s and the next word at 93.14: the new end is 0.00 s outside of that, the reference's 1.66. Whether its caption goes too early is judged by itself."
+
+["luhaidan-fatir"."192aea47"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [671.84, 678.94]
+why = "basirun (35:31:16) is heard from 678.08 s: the new time is 678.14, the reference's 676.64, 1.4 s before it is said."
+
+["luhaidan-fatir"."5499bfb4"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [678.21, 680.15]
+why = "The first letter of 35:32:1 is heard at 679.38 s: the new time is 0.44 s from it, the reference's 1.17. The caption begins with it."
+
+["luhaidan-fatir"."5c26e69c"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [678.21, 680.15]
+why = "thumma is heard until 680.42 s: the new end is 0.27 s before that, the reference's 0.63 s."
+
+["luhaidan-fatir"."a9d2b9f0"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [678.21, 686.75]
+why = "thumma is heard from 679.38 s, after basirun. The caption comes 0.44 s too early now, with the reference 1.17 s."
+
+["luhaidan-fatir"."1c92f4f8"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [679.79, 681.36]
+why = "After thumma (until 680.42 s) the next letters are heard from 680.60: the new beginning of awrathna is 0.45 s early, the reference's 0.81 s."
+
+["luhaidan-fatir"."e61417b0"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [704.7, 709.07]
+why = "The last letter of al-kabiru is heard at 708.78 s and jannatu from 708.98. Both ends are within 0.1 s of that."
+
+["luhaidan-fatir"."6a949b88"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [707.62, 709.07]
+why = "The first letter of 35:32:21 is laid at 706.66 s: the new time is 1.01 s from it, the reference's 0.96. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir"."020760dc"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [707.62, 709.07]
+why = "The last letter of 35:32:21 is laid at 708.78 s and the next word at 708.98: the new end is 0.09 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir"."20adac3e"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [708.95, 710.47]
+why = "The first letter of 35:33:1 is heard at 708.98 s: the new time is 0.09 s from it, the reference's 0.03. The caption begins with it."
+
+["luhaidan-fatir"."3e674b5d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [708.95, 710.47]
+why = "The last letter of 35:33:1 is heard at 710.74 s and the next word at 710.88: the new end is 0.27 s outside of that, the reference's 0.46. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir"."0dca100d"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [708.95, 730.49]
+why = "The new captions tear 'bracelets | of gold' and leave the screen empty from 717.4 to 720.7 s, while the voice goes on at full level (-9 to -14 dB) and letters are heard."
+
+["luhaidan-fatir"."55880ce4"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [710.28, 711.86]
+why = "The first letter of 35:33:2 is laid at 710.88 s: the new time is 0.41 s from it, the reference's 0.60. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir"."6c71e7c6"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [710.28, 711.86]
+why = "The last letter of 35:33:2 is laid at 711.62 s and the next word at 711.88: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir"."e3cc6e54"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [711.64, 713.62]
+why = "The first letter of 35:33:3 is heard at 711.88 s: the new time is 0.00 s from it, the reference's 0.24. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir"."a3a2bf91"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [711.64, 713.62]
+why = "The last letter of 35:33:3 is heard at 713.36 s and the next word at 713.64: the new end is 0.00 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+
+["luhaidan-fatir"."26a6b910"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [821.82, 828.38]
+why = "The last letter of an-nadhiru is heard at 827.96 s. The caption is taken away at 827.48, before the word is finished."
+
+["luhaidan-fatir"."3c320bec"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [826.18, 828.38]
+why = "The last letter of 35:37:20 is heard at 827.96 s and the next word at 828.48: the new end is 0.48 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+
+["luhaidan-fatir"."d02c6d98"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [827.48, 830.0]
+why = "The first letter of 35:37:21 is heard at 828.48 s: the new time is 1.00 s from it, the reference's 0.10. The caption begins with it."
+
+["luhaidan-fatir"."8e66463b"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [827.48, 834.51]
+why = "fa-dhuqu is heard from 828.48 s. The caption appears at 827.48, 1.0 s early and over the end of an-nadhiru; the reference is 0.1 s early."
+
+["luhaidan-fatir"."62178939"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [829.98, 830.9]
+why = "The first letter of 35:37:22 is heard at 830.00 s: the new time is 0.00 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir"."e5821b14"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [829.98, 830.9]
+why = "The last letter of 35:37:22 is heard at 830.36 s and the next word at 830.68: the new end is 0.22 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir"."216b122d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [830.68, 832.2]
+why = "The first letter of 35:37:23 is heard at 830.68 s: the new time is 0.22 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir"."ecbc6f78"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [833.3, 834.24]
+why = "The last letter of 35:37:25 is heard at 834.32 s and the next word at 834.56: the new end is 0.08 s outside of that, the reference's 0.58. Whether its caption goes too early is judged by itself."
+
+["luhaidan-fatir"."db5974f5"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [969.42, 970.02]
+why = "Where fi begins cannot be told closely: the main model writes something like it from 969.66 to 969.94 s. The reference has it 0.24 s before that, the new result 0.20 s after its beginning. The word stands inside a caption."
+
+["luhaidan-fatir"."0eb2dce8"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [992.04, 998.22]
+why = "The last letter of tahwilan is heard at 997.64 s and the next verse from 998.22. The caption is taken away at 997.48, before the word is finished."
+
+["luhaidan-fatir"."2525c52d"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [996.24, 997.22]
+why = "The last letter of 35:43:25 is heard at 996.22 s and the next word at 996.38: the new end is 0.47 s outside of that, the reference's 0.84. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir"."93ea925a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [996.85, 998.2]
+why = "Where tahwilan begins cannot be told: the main model writes other letters from 996.5 s on, and the voice has no dip. The word stands inside a caption."
+
+["luhaidan-fatir"."c3f40222"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [996.85, 998.2]
+why = "The last letter of 35:43:26 is laid at 997.64 s and the next word at 998.22: the new end is 0.18 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir"."44e45815"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [997.48, 998.88]
+why = "The first letter of 35:44:1 is heard at 998.22 s: the new time is 0.74 s from it, the reference's 0.00. The caption begins with it."
+
+["luhaidan-fatir"."24ffea4c"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [997.48, 1009.54]
+why = "kayfa (35:44:6) is heard from 1002.9 s (main model and second model): the reference has it at 1003.04, the new result at 1001.62, on fa-yanzuru. So it ends the caption before and is torn from 'what was the end'."
+
+["luhaidan-fatir"."3461c4bb"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [1001.32, 1002.99]
+why = "The last letter of 35:44:5 is heard at 1002.90 s and the next word at 1003.04: the new end is 1.28 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+
+["prayer-baqarah-yasin"."d54d3e68"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "db129e34"
+why = "13.4 s more count as explained, and those are the takbirs that are taken for 29:45 (from 255.9 s)."
+
+["prayer-baqarah-yasin"."d9acb407"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [229.26, 295.92]
+why = "The stretch without captions ends earlier only because the takbirs after 255.9 s are taken for 29:45. The reference is right to call all of it not captioned."
+
+["prayer-baqarah-yasin"."49ed82c1"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [254.36, 255.86]
+why = "It says that the beginning of 29:45 is missing before the takbir at 255.9 s. No verse is recited there, so the note is wrong as the caption is."
+
+["prayer-baqarah-yasin"."db129e34"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [255.86, 261.25]
+why = "Before it both models hear sami'a llahu liman hamidah, rabbana wa-laka l-hamd, and here Allahu akbar alone: the prayer, and no verse. Earshot shows single calls between silences of 7 and 11 s. The new result shows it as 29:45, 'of Allah is the greatest'."
+
+["prayer-baqarah-yasin"."f857ed1d"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [267.8, 269.3]
+why = "It says that the beginning of 29:45 is missing before the takbir at 269.3 s. No verse is recited there, so the note is wrong as the caption is."
+
+["prayer-baqarah-yasin"."ac084274"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [269.3, 273.12]
+why = "The second model reads 'Allahu akbar' alone, between two silences: the takbir of the prayer, shown as 29:45."
+
+["prayer-baqarah-yasin"."18762b19"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [273.92, 275.42]
+why = "It says that the beginning of 29:45 is missing before the takbir at 275.4 s. No verse is recited there, so the note is wrong as the caption is."
+
+["prayer-baqarah-yasin"."36e4870b"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [275.42, 277.8]
+why = "The second model reads 'Allahu akbar' alone, between two silences: the takbir of the prayer, shown as 29:45."
+
+["prayer-baqarah-yasin"."0f627c63"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [288.92, 293.87]
+why = "Both models hear 'Allahu akbar, Allahu akbar': two takbirs of the prayer. The new result shows 29:45 and makes 'And Allah' of the second."
+
+["witr-muawwidhat"."1c05b65f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [299.9, 301.1]
+why = "The first letter of 114:4:1 is heard at 299.90 s: the new time is 0.02 s from it, the reference's 0.00. The caption begins with it."
+
+["witr-muawwidhat"."630e1702"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [299.9, 307.38]
+why = "It moved by 20 ms, and its first letter is heard within 20 ms of both times. Nobody sees that."
+
+["fath-4min"."ef2a6c46"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [7.08, 8.66]
+why = "The first letter of 48:1:5 is heard at 7.08 s: the new time is 0.00 s from it, the reference's 0.46. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."819c62a8"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [8.98, 21.39]
+why = "fi kitabin is heard at 14.0 to 14.7 s and inna at 17.3 to 17.8. inna has the better time now, but the cut moved between illa and fi: 'All this is easy to Allah' is shown from 14.04 s, 3.5 s before it is said."
+
+["fatir-b4"."b6ceca07"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [11.1, 11.82]
+why = "The last letter of 35:11:26 is heard at 11.82 s and the next word at 13.20: the new end is 0.28 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+
+["fatir-b4"."6fa7f820"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [13.18, 13.72]
+why = "The first letter of 35:11:27 is heard at 13.20 s: the new time is 0.02 s from it, the reference's 0.00. It opens a caption on one side only, which is judged with the cut."
+
+["fatir-b4"."af5acda1"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [13.96, 14.34]
+why = "The first letter of 35:11:28 is heard at 13.98 s: the new time is 0.06 s from it, the reference's 0.02. It opens a caption on one side only, which is judged with the cut."
+
+["fatir-b4"."a64d099d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [13.96, 14.34]
+why = "The last letter of 35:11:28 is heard at 14.16 s and the next word at 14.34: the new end is 0.00 s outside of that, the reference's 0.08. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."82bbec73"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [14.08, 14.7]
+why = "The first letter of 35:11:29 is heard at 14.34 s: the new time is 0.04 s from it, the reference's 0.26. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."e052ea65"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [14.08, 14.7]
+why = "Letters of kitabin are heard until 14.70 s, and then a held note until inna at 17.3. The new end is at 14.70, the reference's 0.36 s before."
+
+["fatir-b4"."6248ef88"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [197.54, 208.74]
+why = "The reciter goes back to fa-innama, heard from 206.78 s. The caption of the first time ends before it now, and no longer stands over the repeat."
+
+["fatir-b4"."10d98fed"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [198.94, 200.06]
+why = "The last letter of 35:18:28 is heard at 199.78 s and the next word at 199.96: the new end is 0.10 s outside of that, the reference's 0.46. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."2c934477"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [199.96, 201.34]
+why = "The first letter of 35:18:29 is heard at 199.96 s: the new time is 0.12 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."2f98bba2"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [199.96, 201.34]
+why = "The last letter of 35:18:29 is heard at 201.34 s and the next word at 201.60: the new end is 0.32 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."36b3a5aa"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [201.04, 202.16]
+why = "The first letter of 35:18:30 is heard at 201.60 s: the new time is 0.56 s from it, the reference's 0.06. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."09bb32ff"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [201.04, 202.16]
+why = "The last letter of 35:18:30 is heard at 202.70 s and the next word at 202.90: the new end is 0.72 s outside of that, the reference's 0.54. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."89459255"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [204.2, 208.69]
+why = "wa-ila ends before the reciter goes back to fa-innama (heard from 206.78 s). The reference holds it until 208.69, over the repeat."
+
+["fatir-b4"."6e3cb5b9"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [206.16, 213.39]
+why = "The reciter says fa-innama yatazakka li-nafsihi a second time: letters of fa-innama at 199.96 and again at 206.78 s. The new captions show it, the reference has wa-ila stand still over it."
+
+["fatir-b4"."87d7818c"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [208.74, 210.22]
+why = "The first letter of 35:18:31 is heard at 209.34 s: the new time is 0.06 s from it, the reference's 0.60. It opens a caption on one side only, which is judged with the cut."
+
+["fatir-b4"."1a0c2da5"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [214.74, 215.54]
+why = "The first letter of 35:19:3 is heard at 214.76 s: the new time is 0.02 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."0a1e95dc"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [216.1, 217.52]
+why = "The last letter of 35:19:4 is heard at 217.60 s and the next word at 217.86: the new end is 0.08 s outside of that, the reference's 0.70. Its caption ends as before, or within 0.1 s of that."
+
+["fatir-b4"."608af3e5"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [217.86, 220.49]
+why = "After az-zulumatu (218.2 to 218.9 s) a long held note follows until 222.9, the end of wa-la n-nur. The new caption ends with 'the depths of Darkness' and leaves 'and the Light' out."
+
+["fatir-b4"."8cf2eb2b"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [218.94, 220.54]
+why = "The note is true of the new result only: it lacks 35:20:3 to 35:22:1, which are recited here and which the reference has."
+
+["fatir-b4"."9f64da30"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [219.47, 234.59]
+why = "wa-la z-zillu is heard at 222.9 and wa-la l-haruru from 224.1 s: 35:21. The s of yastawi comes only at 227.95 s (earshot's picture of the sound). The new captions show 35:22 from 220.54 s: a verse that is not being recited."
+
+["fatir-b4"."f51cd655"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [230.06, 232.82]
+why = "The last letter of 35:22:5 is heard at 234.52 s and the next word at 234.64: the new end is 1.70 s outside of that, the reference's 2.68. Whether its caption goes too early is judged by itself."
+
+["fatir-b4"."49f697c8"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [232.56, 240.0]
+why = "inna (35:22:6) is heard from 234.64 s, where the new result has it and the reference is 2 s early. But yasha'u, which the second model reads at the end, is missing now, and a lost word weighs more. wa-ma after it is read by neither model."
+
+["fatir-b4"."d18f718a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [236.54, 237.42]
+why = "The first letter of 35:22:8 is heard at 234.64 s: the new time is 1.90 s from it, the reference's 1.92. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."14a3f5bd"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [236.54, 237.42]
+why = "The last letter of 35:22:8 is heard at 237.28 s and the next word at 237.52: the new end is 0.02 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."8e80693d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [237.42, 240.0]
+why = "The first letter of 35:22:9 is heard at 237.52 s: the new time is 0.00 s from it, the reference's 0.10. The word stands inside a caption: nothing on the screen moves."
+
+["fatir-b4"."0e050133"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [237.42, 240.0]
+why = "After man (until 237.86 s) the second model reads yasha'u. The new result holds man until the end of the recording, 2.2 s, over the words that it lacks."
+
+["luhaidan-fatir-4min"."cdb4a154"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "d0b3a0dd"
+why = "2.6 s more count as explained only because wa-ma is held over the last 3 s, where the reference has tahmilu min."
+
+["luhaidan-fatir-4min"."63bf8961"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [29.9, 46.51]
+why = "The new captions show 'there is none can withhold: what He doth withhold,' as one: the end of a sentence with the beginning of the next. That yumsik has its right time now (41.22 s) is inside a caption, where nobody sees it."
+
+["luhaidan-fatir-4min"."63cc5789"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [41.0, 42.56]
+why = "The first letter of 35:2:10 is heard at 40.46 s: the new time is 0.54 s from it, the reference's 0.96. It opens a caption on one side only, which is judged with the cut."
+
+["luhaidan-fatir-4min"."d1f85d86"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [41.0, 42.56]
+why = "The last letter of 35:2:10 is heard at 40.98 s and the next word at 41.22: the new end is 0.00 s outside of that, the reference's 1.34. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."1e23cc11"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [42.0, 42.77]
+why = "The first letter of 35:2:12 is heard at 42.00 s: the new time is 0.00 s from it, the reference's 0.68. It opens a caption on one side only, which is judged with the cut."
+
+["luhaidan-fatir-4min"."5b590cbb"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [42.0, 42.77]
+why = "The last letter of 35:2:12 is heard at 42.62 s and the next word at 42.72: the new end is 0.02 s outside of that, the reference's 0.05. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."209ad9d4"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [42.56, 42.77]
+why = "The reference says that yumsik fa-la were passed over in 0.2 s. They are recited from 41.2 to 42.6 s, and the new result has them there."
+
+["luhaidan-fatir-4min"."cd1436d4"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [42.72, 43.4]
+why = "The first letter of 35:2:13 is heard at 42.72 s: the new time is 0.00 s from it, the reference's 0.05. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."7d4ab2f9"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [50.98, 73.99]
+why = "The words are the same and heard in both. The new cuts tear both sentences: 'the grace of Allah | unto you! is there a creator, | other than Allah' and 'from heaven | or earth?'."
+
+["luhaidan-fatir-4min"."ef294a31"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [87.16, 98.81]
+why = "The same place as in luhaidan-fatir: 35:5:8 (taghurrannakum) is read by the second model and missing from the new captions, and with it 'deceive you'."
+
+["luhaidan-fatir-4min"."7a7da2c4"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [92.3, 94.8]
+why = "The last letter of 35:5:5 is heard at 93.02 s and the next word at 93.14: the new end is 0.00 s outside of that, the reference's 1.66. Whether its caption goes too early is judged by itself."
+
+["luhaidan-fatir-4min"."e1e3d55e"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [105.47, 108.66]
+why = "The last letter of al-gharuru is heard at 108.56 s. The caption is taken away at 108.20, before the word is finished."
+
+["luhaidan-fatir-4min"."c0e76656"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [107.58, 108.64]
+why = "The last letter of 35:5:14 is heard at 108.56 s and the next word at 108.70: the new end is 0.36 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+
+["luhaidan-fatir-4min"."8913d295"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [108.2, 108.83]
+why = "The last letter of al-gharuru is heard at 108.56 s, and inna comes after it. The reference has it at 108.66, the new result at 108.20, and the caption begins with it."
+
+["luhaidan-fatir-4min"."788f69a6"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [108.2, 116.15]
+why = "inna is heard from 108.70 s. The caption appears at 108.20, 0.5 s early and over the end of al-gharuru; the reference has it within 0.04 s."
+
+["luhaidan-fatir-4min"."b424a685"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [108.82, 109.44]
+why = "The first letter of 35:6:2 is heard at 109.40 s: the new time is 0.58 s from it, the reference's 0.57. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."09104869"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [211.5, 224.4]
+why = "'Those that lay Plots of Evil, for them is a Penalty terrible' is one caption now, and wa-makru, heard after shadidun, begins the next. The reference tears lahum from adhabun."
+
+["luhaidan-fatir-4min"."733717dd"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [217.72, 218.66]
+why = "The first letter of 35:10:20 is heard at 217.40 s: the new time is 0.32 s from it, the reference's 0.92. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."ad4521ca"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [217.72, 218.66]
+why = "The last letter of 35:10:20 is heard at 218.66 s and the next word at 219.06: the new end is 0.34 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+
+["luhaidan-fatir-4min"."e401a49b"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [219.06, 219.7]
+why = "The first letter of 35:10:21 is heard at 219.06 s: the new time is 0.00 s from it, the reference's 0.06. It opens a caption on one side only, which is judged with the cut."
+
+["luhaidan-fatir-4min"."4ec165fe"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [219.92, 222.64]
+why = "The first letter of 35:10:22 is heard at 220.04 s: the new time is 0.00 s from it, the reference's 0.12. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."8ca42b0e"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [219.92, 222.64]
+why = "The last letter of 35:10:22 is heard at 222.68 s and the next word at 222.82: the new end is 0.04 s outside of that, the reference's 0.18. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."d0b3a0dd"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [224.4, 240.0]
+why = "At the end the second model writes scraps (wa-ma, a word that begins with ta, min), which fit wa-ma tahmilu min, as the reference has it. The new result keeps only wa-ma, holds it until 240.0 s, and 'And no female conceives' is not shown."
+
+["luhaidan-fatir-4min"."da13e310"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [225.42, 226.74]
+why = "The last letter of 35:11:2 is heard at 226.66 s and the next word at 226.96: the new end is 0.00 s outside of that, the reference's 0.22. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."d1ec0846"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [226.7, 227.5]
+why = "The first letter of 35:11:3 is laid at 226.70 s: the new time is 0.06 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir-4min"."60224273"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [226.7, 227.5]
+why = "The last letter of 35:11:3 is laid at 226.88 s and the next word at 227.56: the new end is 0.00 s outside of that, the reference's 0.02. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir-4min"."e7fd000f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [227.44, 228.1]
+why = "The first letter of 35:11:4 is laid at 227.56 s: the new time is 0.04 s from it, the reference's 0.12. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir-4min"."c4df3a4a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [228.54, 229.28]
+why = "Where thumma begins cannot be told: the main model writes other letters from 227.6 to 230.0 s. It opens a caption on one side only, which is judged with the cut."
+
+["luhaidan-fatir-4min"."b367a603"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [228.54, 229.28]
+why = "The last letter of 35:11:5 is laid at 228.94 s and the next word at 230.26: the new end is 0.26 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir-4min"."459cb7cb"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [228.68, 230.36]
+why = "The first letter of 35:11:6 is heard at 230.26 s: the new time is 1.58 s from it, the reference's 0.98. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."71638e22"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [228.68, 230.36]
+why = "The last letter of 35:11:6 is heard at 231.24 s and the next word at 231.30: the new end is 1.92 s outside of that, the reference's 0.88. The word stands inside a caption: nothing on the screen moves."
+
+["luhaidan-fatir-4min"."c45dc3f2"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [233.96, 234.92]
+why = "The first letter of 35:11:9 is laid at 234.02 s: the new time is 0.02 s from it, the reference's 0.06. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir-4min"."19884af9"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [233.96, 234.92]
+why = "The last letter of 35:11:9 is laid at 234.96 s and the next word at 235.02: the new end is 0.30 s outside of that, the reference's 0.04. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir-4min"."51928967"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [234.92, 236.02]
+why = "The first letter of 35:11:10 is laid at 235.02 s: the new time is 0.24 s from it, the reference's 0.10. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["luhaidan-fatir-4min"."19034919"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [236.66, 239.46]
+why = "The first letter of 35:11:11 is heard at 236.74 s: the new time is 0.02 s from it, the reference's 0.08. It opens a caption on one side only, which is judged with the cut."
+
+["luhaidan-fatir-4min"."2f7fb393"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [236.66, 239.46]
+why = "The last letter of 35:11:11 is heard at 237.16 s and the next word at 237.36: the new end is 2.10 s outside of that, the reference's 0.36. Whether its caption goes too early is judged by itself."
+
+["luhaidan-qiyamah"."1bc69aea"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "2b95e4d8"
+why = "The 0.2 s more without an explanation come from wa-la d-dallin, which is recited at 34.0 s and missing."
+
+["luhaidan-qiyamah"."2b95e4d8"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [31.4, 46.19]
+why = "wa-la d-dallin, the end of the Fatiha, begins at 34.04 s (the main model writes ad-da at 34.58, and a long held note follows). From 41.75 s earshot hears a choir in the place of the one voice, as when all say amin. The new result leaves the words out, and with them 'and who go not astray'."
+
+["luhaidan-qiyamah"."a0b5657f"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [32.96, 40.22]
+why = "The last letter of 1:7:7 is heard at 33.88 s and the next word at 34.04: the new end is 6.18 s outside of that, the reference's 0.02. Whether its caption goes too early is judged by itself."
+
+["minshawi-luqman-4min"."93dec402"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "10b0e4b4"
+why = "The 0.7 s more without an explanation come from 31:6:16 to 18, recited at 107.9 to 111.0 s and missing now."
+
+["minshawi-luqman-4min"."10b0e4b4"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [105.81, 111.16]
+why = "The second model reads ula'ika lahum adhabun muhinun word for word: the end of 31:6. Earshot shows two long hummed notes there, as in adhabum-muhin, and no hiss of an f. The new result shows 31:5, 'These are on (true) guidance'."
+
+["minshawi-luqman-4min"."85c1207e"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [107.78, 109.1]
+why = "It says that words of 31:5 are missing. 31:5 is not recited here: 31:6 is."
+
+["minshawi-luqman-4min"."37839e4e"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [107.78, 109.1]
+why = "It says that the end of 31:5 is missing. 31:5 is not recited here: 31:6 is."
+
+["minshawi-luqman-4min"."175a39d8"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [107.78, 109.1]
+why = "It says that the beginning of 31:5 is missing. 31:5 is not recited here: 31:6 is."
+
+["minshawi-luqman-4min"."7e97f1f2"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [112.12, 112.97]
+why = "The first letter of 31:7:2 is heard at 112.14 s: the new time is 0.02 s from it, the reference's 0.48. The word stands inside a caption: nothing on the screen moves."
+
+["minshawi-luqman-4min"."692ecf1e"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [112.12, 112.97]
+why = "The last letter of 31:7:2 is heard at 112.74 s and the next word at 113.02: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["taraweeh-mid4"."f0cba3ad"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "4c864656"
+why = "The 0.34 s more without an explanation are the last ones of the recording, where the reference has wa-idha with three doubts."
+
+["taraweeh-mid4"."4c864656"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [239.63, 240.0]
+why = "After a silence the voice begins again 0.37 s before the recording ends. Neither model writes a word there. wa-idha is the next one and may be it, but nobody can read a caption of 0.37 s."
+
+["dev__muqattaat_dev_01__hard_combo"."0a467522"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [138.33, 138.92]
+why = "The first letter of 7:2:1 is laid at 138.34 s: the new time is 0.00 s from it, the reference's 0.01. The caption begins with it. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__muqattaat_dev_01__hard_combo"."84dc9b30"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [138.33, 143.4]
+why = "It moved by 10 ms, and its first letter is heard within 20 ms of both times. Nobody sees that."
+
+["dev__muqattaat_dev_01__hard_combo"."35bad34c"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [142.3, 143.06]
+why = "The first letter of 7:2:5 is heard at 142.30 s: the new time is 0.02 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__repdense_dev_01__pa_mosque"."1eb4917e"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [0.96, 1.52]
+why = "The last letter of 77:35:2 is heard at 1.38 s and the next word at 1.52: the new end is 0.00 s outside of that, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__repdense_dev_01__pa_mosque"."ed753d93"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [1.52, 1.98]
+why = "The last letter of 77:35:3 is heard at 1.66 s and the next word at 1.98: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["sectionpause_1"."53c02450"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "29f2bba6"
+why = "0.8 s more are explained, by amara llahu bihi standing where they are heard. Nobody sees the figure."
+
+["sectionpause_1"."29f2bba6"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [178.98, 194.96]
+why = "The second model reads ma amara llahu bihi. a-mara begins at 186.72 s, the level falls by 10 dB, and Allahu follows at 188.1: the new captions change there, and the reference changes 2.4 s later. Against that the cut tears amara from Allahu. It is at a pause, and the English is the same."
+
+["sectionpause_1"."3a00c7ad"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [190.72, 192.6]
+why = "The second model reads an yusala, but where an begins cannot be told: the voice goes on without a dip from 188.4 to 193.7 s. The word stands inside a caption."
+
+["sectionpause_1"."e65b066a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [190.72, 192.6]
+why = "The second model reads an yusala, but where an ends cannot be told: the voice goes on without a dip from 188.4 to 193.7 s. The word stands inside a caption."
+
+["sectionpause_1"."078e96f8"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [192.07, 194.1]
+why = "The second model reads an yusala, but where yusala begins cannot be told: the voice goes on without a dip from 188.4 to 193.7 s. The word stands inside a caption."
+
+["sectionpause_1"."c22c80e2"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [192.07, 194.1]
+why = "The voice is heard until 194.2 s, and only then the level falls. The new end is at 194.1, the reference's 0.8 s early."
+
+["fresh__quote_hold_01"."c68a106f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.76, 62.7]
+why = "The first letter of 96:5:2 is heard at 60.76 s: the new time is 0.00 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["dev__mix_dev_04"."3d2b875e"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [83.8, 128.14]
+why = "The end of the stretch without captions moved by 10 ms, one step in which the engine measures sound."
+
+["dev__mix_dev_04"."290310ed"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [128.13, 128.94]
+why = "The first letter of 87:4:1 is heard at 128.14 s: the new time is 0.01 s from it, the reference's 0.00. The caption begins with it."
+
+["dev__mix_dev_04"."ae54e41d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [128.13, 132.75]
+why = "It moved by 10 ms, and its first letter is heard within 20 ms of both times. Nobody sees that."
+
+["dev__mix_dev_04"."2eedd351"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [128.13, 166.16]
+why = "The beginning of the quoted stretch moved by 10 ms, one step in which the engine measures sound."
+
+["dev__own_a624ffec__hard_combo"."2a4a5c05"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "f6d52dfc"
+why = "15.9 s less without an explanation: 41:30:12 to 19 are found from 18.3 to 34.2 s."
+
+["dev__own_a624ffec__hard_combo"."7d1ee3f2"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [0.32, 17.08]
+why = "takhafu wa-la is heard at 18.3 to 19.9 s by both models, not at 11.6 to 13.8, and tu'adun is not heard at 15.2. The new captions stop at alla."
+
+["dev__own_a624ffec__hard_combo"."29aa5b11"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [5.62, 7.02]
+why = "The first letter of 41:30:6 is laid at 5.66 s: the new time is 0.00 s from it, the reference's 0.04. It opens a caption on one side only, which is judged with the cut. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_a624ffec__hard_combo"."769dba6c"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [5.62, 7.02]
+why = "The last letter of 41:30:6 is laid at 6.96 s and the next word at 7.16: the new end is 0.00 s outside of that, the reference's 0.18. Whether its caption goes too early is judged by itself. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_a624ffec__hard_combo"."b60c180a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [7.02, 8.44]
+why = "The first letter of 41:30:7 is heard at 7.16 s: the new time is 0.14 s from it, the reference's 0.04. It opens a caption on one side only, which is judged with the cut."
+
+["dev__own_a624ffec__hard_combo"."88d4283f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [7.02, 8.44]
+why = "The last letter of 41:30:7 is heard at 8.16 s and the next word at 8.44: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["dev__own_a624ffec__hard_combo"."0ca58f18"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [8.44, 9.86]
+why = "The first letter of 41:30:8 is laid at 8.44 s: the new time is 0.00 s from it, the reference's 0.16. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_a624ffec__hard_combo"."4c9dbb3b"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [8.44, 9.86]
+why = "The last letter of 41:30:8 is laid at 9.72 s and the next word at 9.86: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_a624ffec__hard_combo"."fee1b59d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [9.86, 10.78]
+why = "The first letter of 41:30:9 is heard at 9.86 s: the new time is 0.00 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["dev__own_a624ffec__hard_combo"."458ccb7c"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [10.78, 14.18]
+why = "The first letter of 41:30:10 is heard at 10.78 s: the new time is 0.00 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["dev__own_a624ffec__hard_combo"."9972e05c"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [10.78, 14.18]
+why = "The last letter of 41:30:10 is heard at 14.08 s and the next word at 14.18: the new end is 0.00 s outside of that, the reference's 2.90. The word stands inside a caption: nothing on the screen moves."
+
+["dev__own_a624ffec__hard_combo"."4e8ef820"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [13.78, 15.2]
+why = "The words that the note calls missing (41:30:14 to 18) are shown now, from 20.2 s."
+
+["dev__own_a624ffec__hard_combo"."7677f963"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [16.12, 34.56]
+why = "The 18 s that the note calls not captioned are captioned now."
+
+["dev__own_a624ffec__hard_combo"."f6d52dfc"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [18.32, 22.07]
+why = "Both models read yakhafu wa-la here (18.32 to 19.88 s), and the second goes on with yahzanu-. The reference shows nothing from 17 to 34.6 s."
+
+["dev__own_a624ffec__hard_combo"."fe5fae73"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [22.26, 34.2]
+why = "The verse goes on after takhafu wa-la tahzanu, which is clear just before. In this noise only single letters are heard (wa-, l, qul, k-m): they fit the words and do not prove each of them. The reference shows nothing for 12 s of recitation."
+
+["dev__own_c6d8d9b4__pa_mosque"."0f90333a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [8.6, 9.7]
+why = "The last letter of 40:39:1 is laid at 9.52 s and the next word at 9.70: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_c6d8d9b4__pa_mosque"."a5c40602"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [9.7, 11.56]
+why = "The last letter of 40:39:2 is laid at 11.26 s and the next word at 11.56: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_c6d8d9b4__pa_mosque"."f1fdf747"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [12.56, 13.54]
+why = "The end of al-hayatu (-atu) is heard from 13.08 to 13.54 s, so the word begins well before it, as the reference has it (12.56). The new beginning, 13.04, is about 0.5 s late."
+
+["t__s_alafasy_059__reverb_heavy"."38ef8865"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [113.14, 114.0]
+why = "The first letter of 59:22:2 is heard at 113.18 s: the new time is 0.00 s from it, the reference's 0.04. The word stands inside a caption: nothing on the screen moves."
+
+["t__s_alafasy_059__reverb_heavy"."22a67764"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [114.02, 114.88]
+why = "The last letter of 59:22:3 is heard at 114.68 s and the next word at 114.96: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__s_alafasy_059__reverb_heavy"."69ecf714"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [114.9, 115.76]
+why = "The first letter of 59:22:4 is heard at 114.96 s: the new time is 0.00 s from it, the reference's 0.06. The word stands inside a caption: nothing on the screen moves."
+
+["t__s_alafasy_059__reverb_heavy"."1f66b663"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [114.9, 115.76]
+why = "The last letter of 59:22:4 is heard at 115.08 s and the next word at 116.64: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["dev__clipped_dev_02__hard_combo"."f04a4ace"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [23.88, 24.76]
+why = "The last letter of 41:37:14 is laid at 24.52 s and the next word at 24.76: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__clipped_dev_02__hard_combo"."90a52c94"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [24.76, 26.06]
+why = "The first letter of 41:37:15 is heard at 24.76 s: the new time is 0.00 s from it, the reference's 0.40. The word stands inside a caption: nothing on the screen moves."
+
+["dev__own_a624ffec__pa_mosque"."b852d066"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [54.16, 55.66]
+why = "The last letter of 41:31:16 is heard at 55.66 s and the next word at 58.34: the new end is 0.00 s outside of that, the reference's 0.96. Its caption ends as before, or within 0.1 s of that."
+
+["dev__own_a624ffec__pa_mosque"."ecc20e91"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [58.32, 58.92]
+why = "The first letter of 41:32:1 is heard at 58.34 s: the new time is 0.00 s from it, the reference's 0.02. The caption begins with it."
+
+["dev__own_a624ffec__pa_mosque"."aa1e3a79"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [58.32, 64.54]
+why = "It moved by 20 ms, and its first letter is heard within 20 ms of both times. Nobody sees that."
+
+["dev__own_a624ffec__reverb_mid"."c1234fab"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [82.3, 83.76]
+why = "The second model reads wa-amila salihan. After amila (until 82.3 s) the level dips at 82.4 and rises at once: salihan begins there, as the reference has it. The new beginning is 0.5 s late."
+
+["dev__own_a624ffec__reverb_mid"."75fcba87"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [82.3, 83.76]
+why = "The voice is heard until 83.7 s, and then the level falls by 10 dB: the new end of salihan is there, the reference's 0.8 s early."
+
+["dev__own_c537e267__noise10"."21aec075"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [31.52, 32.52]
+why = "The last letter of 54:4:1 is laid at 32.34 s and the next word at 32.52: the new end is 0.04 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_c537e267__pa_mosque"."21aec075"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [31.52, 32.52]
+why = "The last letter of 54:4:1 is laid at 32.34 s and the next word at 32.52: the new end is 0.04 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__own_e388d45d__reverb_mid"."70cf6f3f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [45.78, 46.32]
+why = "The first letter of 39:55:10 is laid at 45.78 s: the new time is 0.00 s from it, the reference's 0.30. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__repabab_dev_01__hard_combo"."c7bb6e61"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "b1c188f5"
+why = "0.2 s less without an explanation: wa-laqad stands where it is heard now."
+
+["dev__repabab_dev_01__hard_combo"."b930cd3a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [57.96, 67.21]
+why = "The last letter of tafsiran is heard at 66.12 s, and the level falls at 66.5. Both ends are after that, and before wa-laqad at 67.54."
+
+["dev__repabab_dev_01__hard_combo"."42821b42"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.16, 67.54]
+why = "It says that 25:34 is missing between 25:33 and 25:35. It is: neither model hears any of it. The reference has the same note, but for its last word."
+
+["dev__repabab_dev_01__hard_combo"."7f425de9"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.16, 67.98]
+why = "The note counts ten words of 25:34 before sabilan, which nobody says. The note in its place says that the whole verse is missing, which is so."
+
+["dev__repabab_dev_01__hard_combo"."943736f0"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.48, 67.98]
+why = "Without the false sabilan no verse is begun in its middle, so there is nothing to note."
+
+["dev__repabab_dev_01__hard_combo"."b7413dc7"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.54, 68.86]
+why = "The first letter of 25:35:1 is heard at 67.54 s: the new time is 0.00 s from it, the reference's 0.98. The caption begins with it."
+
+["dev__repabab_dev_01__hard_combo"."599deeed"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.54, 68.86]
+why = "The last letter of 25:35:1 is heard at 68.24 s and the next word at 68.38: the new end is 0.00 s outside of that, the reference's 0.48. The word stands inside a caption: nothing on the screen moves."
+
+["dev__repabab_dev_01__hard_combo"."ed2b0503"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.54, 77.04]
+why = "wa-laqad is heard from 67.5 s, where the caption begins now, and 'and appointed his brother Aaron' is no longer torn after 'appointed'."
+
+["dev__repabab_dev_01__hard_combo"."b1c188f5"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.98, 68.52]
+why = "Neither model hears sabilan: after tafsiran both go on with wa-laqad. The reference shows it for 0.5 s with two doubts and the words 'Path, most'."
+
+["dev__repabab_dev_01__hard_combo"."dea13716"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [68.38, 69.56]
+why = "wa-laqad is heard until 68.24 s, and the next word begins after it: the new time is 68.38, the reference's 0.52 s later. Nothing on the screen moves."
+
+["dev__repabab_dev_01__hard_combo"."70669c71"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [68.38, 69.56]
+why = "The last letter of 25:35:2 is laid at 69.44 s and the next word at 69.56: the new end is 0.00 s outside of that, the reference's 0.04. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__s_abdul_basit_murattal_023__talk_bg"."ff7af43d"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "11ac3d86"
+why = "The 0.1 s more without an explanation come from hatta idha, recited at 140.6 to 143.0 s and missing."
+
+["dev__s_abdul_basit_murattal_023__talk_bg"."83f72700"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [133.54, 144.29]
+why = "The caption of 23:63 stays 4.2 s longer, until 144.29 s, over hatta idha (140.6 to 143.0), which belongs to 23:64."
+
+["dev__s_abdul_basit_murattal_023__talk_bg"."1e79a682"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [137.82, 143.02]
+why = "amiluna is heard until 139.9 s, and then hatta idha (from 140.58). The new result holds amiluna until 143.02, over those two words."
+
+["dev__s_abdul_basit_murattal_023__talk_bg"."11ac3d86"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [140.58, 152.54]
+why = "The main model writes hatta idha clearly (until 141.3 and from 142.6 to 143.02 s), before akhadhna. Earshot hears a pause at 140.75 and the voice beginning anew at 141.18. The new result leaves both words out, and the verse begins 3.8 s late."
+
+["dev__s_abdul_basit_murattal_023__talk_bg"."b05e28da"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [143.02, 144.34]
+why = "The note is true, hatta idha is recited and missing, but only the new result lacks them."
+
+["dev__s_abdul_basit_murattal_051__noise10"."3f73561c"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.22, 61.17]
+why = "Both models hear wa-fi amwalihim in one go: 51:19. The reference calls the wa-fi 51:20 and shows '...' for it."
+
+["dev__s_abdul_basit_murattal_051__noise10"."f0c6a36f"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.22, 62.07]
+why = "The first letter of 51:19:1 is heard at 60.22 s: the new time is 0.00 s from it, the reference's 1.00. The caption begins with it."
+
+["dev__s_abdul_basit_murattal_051__noise10"."6fb07ebf"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.22, 62.07]
+why = "The last letter of 51:19:1 is heard at 60.62 s and the next word at 62.10: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_abdul_basit_murattal_051__noise10"."6043bc9e"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.22, 69.84]
+why = "wa-fi is heard from 60.22 s: the caption appears with it now, and with the reference a second late, after a false one."
+
+["dev__s_abdul_basit_murattal_051__noise10"."4158173e"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [62.1, 63.66]
+why = "The first letter of 51:19:2 is heard at 62.10 s: the new time is 0.00 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_abdul_basit_murattal_051__noise5"."3b9ee92e"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+follows = "adeb7944"
+why = "0.9 s less without an explanation: the wa-fi before amwalihim (60.22 s) belongs to its verse now."
+
+["dev__s_abdul_basit_murattal_051__noise5"."adeb7944"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.22, 69.9]
+why = "Both models hear wa-fi amwalihim in one go: 51:19. The reference calls the wa-fi 51:20 and shows '...' for it."
+
+["dev__s_abdul_basit_murattal_051__reverb_light"."813998f1"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.24, 61.19]
+why = "The models hear wa-fi amwalihim in one go: 51:19. The reference calls the wa-fi 51:20 and shows '...' for it."
+
+["dev__s_abdul_basit_murattal_051__reverb_light"."c9891691"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.24, 62.05]
+why = "The first letter of 51:19:1 is heard at 60.24 s: the new time is 0.00 s from it, the reference's 1.00. The caption begins with it."
+
+["dev__s_abdul_basit_murattal_051__reverb_light"."ebadf807"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.24, 62.05]
+why = "The last letter of 51:19:1 is heard at 60.64 s and the next word at 62.10: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_abdul_basit_murattal_051__reverb_light"."b7583841"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.24, 69.87]
+why = "wa-fi is heard from 60.24 s: the caption appears with it now, and with the reference a second late, after a false one."
+
+["dev__s_abdullah_basfar_005__noise5"."1666958e"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [2.08, 3.11]
+why = "The first letter of 5:70:3 is heard at 2.10 s: the new time is 0.00 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_abdullah_basfar_005__noise5"."082a324e"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [2.08, 3.11]
+why = "The last letter of 5:70:3 is heard at 3.02 s and the next word at 3.16: the new end is 0.00 s outside of that, the reference's 0.82. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_abdullah_basfar_005__noise5"."b1d062f6"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [2.2, 5.1]
+why = "The second model reads bani isra'il here. The main one writes the word before it from 2.10 s, so bani begins later: the new result has it at 3.16 s, the reference at 2.20 already, for 2.9 s. Nothing on the screen moves."
+
+["dev__s_abdullah_basfar_005__noise5"."1d059f48"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [2.2, 5.1]
+why = "The last letter of 5:70:4 is laid at 3.50 s and the next word at 5.12: the new end is 0.00 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__s_abdullah_basfar_021__hard_combo"."683ed7b2"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [146.88, 159.05]
+why = "The second model reads wa-la an zuhurihim and nothing after it until 159.0 s. wa-la hum yunsarun, which the reference shows in the last 1.2 s, is heard by neither model; it only inferred it."
+
+["dev__s_abdullah_basfar_021__hard_combo"."473724f4"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [156.61, 158.45]
+why = "The words that the note calls inferred are not shown any more, and neither model hears them."
+
+["dev__s_abdullah_basfar_021__hard_combo"."d82aecb3"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [156.61, 158.45]
+why = "zuhurihim begins between the two times: after an (156.34 s) no model gives its first letter. The word stands inside a caption."
+
+["dev__s_abdullah_basfar_021__hard_combo"."2f81d6fb"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [156.61, 158.45]
+why = "zuhurihim is held until 158.5 s, and then the level falls: the new end is there. The reference ends it 1.2 s early, to make room for words that nobody says."
+
+["dev__s_abdullah_basfar_021__noise20"."b4cabf91"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [156.88, 158.52]
+why = "The voice is heard until 158.4 s, and then the level falls by 10 dB: the reference ends 0.1 s after that, the new result 0.35 s before. The caption stays on the screen as long as before."
+
+["dev__s_abdurrahmaan_as-sudais_059__hard_combo"."e1d04d69"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [63.48, 64.02]
+why = "The first letter of 59:6:12 is laid at 63.48 s: the new time is 0.00 s from it, the reference's 0.02. The caption begins with it. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__s_abdurrahmaan_as-sudais_059__hard_combo"."eadfc39a"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [63.48, 65.23]
+why = "It moved by 20 ms, and its first letter is heard within 20 ms of both times. Nobody sees that."
+
+["dev__s_abdurrahmaan_as-sudais_059__hard_combo"."11fac7d9"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [131.6, 132.76]
+why = "The last letter of 59:8:12 is heard at 132.76 s and the next word at 133.06: the new end is 0.00 s outside of that, the reference's 0.22. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_abdurrahmaan_as-sudais_059__reverb_heavy"."796e4b49"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [34.58, 50.7]
+why = "Both models hear usuliha fa-bi-idhni llahi once. The new captions tear 'or ye left them | standing on their roots' and show 'it was by leave' twice."
+
+["dev__s_abdurrahmaan_as-sudais_059__reverb_heavy"."d44c23de"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [43.1, 46.08]
+why = "The last letter of 59:5:10 is heard at 46.10 s and the next word at 46.18: the new end is 2.74 s outside of that, the reference's 0.02. Whether its caption goes too early is judged by itself."
+
+["dev__s_abdurrahmaan_as-sudais_059__reverb_heavy"."c1d10495"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [43.96, 45.21]
+why = "usuliha is heard once, at 41.9 to 42.8 s. The caption shows it again at 43.96, over the echo of fa-bi-idhni (43.1 to 46.1)."
+
+["dev__s_abdurrahmaan_as-sudais_059__talk_bg"."53992c72"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [16.04, 17.96]
+why = "The first letter of 59:4:2 is heard at 16.04 s: the new time is 0.10 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_ghamadi_065__pa_mosque"."3772efca"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [9.34, 9.76]
+why = "The last letter of 65:4:7 is laid at 9.56 s and the next word at 9.62: the new end is 0.14 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["dev__s_ghamadi_065__pa_mosque"."b77a6d4d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [9.62, 10.54]
+why = "The first letter of 65:4:8 is heard at 9.62 s: the new time is 0.14 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_ghamadi_065__pa_mosque"."419e604f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [41.47, 42.44]
+why = "The first letter of 65:4:8 is heard at 41.58 s: the new time is 0.11 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["dev__s_ghamadi_065__talk_bg"."6e492965"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [148.26, 154.03]
+why = "The level of the last word falls from 153.3 s on and is 15 dB lower at 153.8, where the caption ends now. The reference keeps it 0.23 s longer, in the silence."
+
+["dev__s_hani_rifai_089__noise5"."05700049"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [76.84, 77.86]
+why = "Where the second dakkan begins cannot be told: after the first (until 76.24 s) the main model writes nothing, and the noise hides every dip. Nothing on the screen moves."
+
+["fresh__clause_dev_01__pa_mosque"."68eec363"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [115.67, 118.08]
+why = "The first letter of 65:4:1 is heard at 115.68 s: the new time is 0.00 s from it, the reference's 0.01. The caption begins with it."
+
+["fresh__clause_dev_01__pa_mosque"."e91a991f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [115.67, 123.68]
+why = "It moved by 10 ms, and its first letter is heard within 20 ms of both times. Nobody sees that."
+
+["fresh__s_abdul_basit_murattal_043__hard_combo"."f3a58a86"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [60.16, 61.44]
+why = "The first letter of 43:85:8 is heard at 60.16 s: the new time is 0.06 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_abdul_basit_murattal_043__hard_combo"."1866bdbb"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [64.18, 64.94]
+why = "The last letter of 43:85:10 is heard at 64.84 s and the next word at 64.96: the new end is 0.36 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_ghamadi_046__hard_combo"."f2e41e48"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [18.62, 19.68]
+why = "The last letter of 46:7:7 is heard at 19.46 s and the next word at 19.60: the new end is 0.00 s outside of that, the reference's 0.08. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_ghamadi_046__hard_combo"."673ab166"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [19.6, 20.1]
+why = "The first letter of 46:7:8 is heard at 19.60 s: the new time is 0.00 s from it, the reference's 0.10. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_ghamadi_046__hard_combo"."9dbcbd5b"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [71.47, 71.87]
+why = "The first letter of 46:10:4 is heard at 71.32 s: the new time is 0.15 s from it, the reference's 0.24. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_ghamadi_046__hard_combo"."dbfa0c65"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [71.47, 71.87]
+why = "The last letter of 46:10:4 is heard at 71.76 s and the next word at 71.86: the new end is 0.06 s outside of that, the reference's 0.01. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_ghamadi_046__hard_combo"."1f3f3cf6"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [71.72, 72.21]
+why = "The first letter of 46:10:5 is heard at 71.86 s: the new time is 0.14 s from it, the reference's 0.03. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_ghamadi_046__hard_combo"."ef5dc8e6"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [71.72, 72.21]
+why = "The last letter of 46:10:5 is heard at 72.12 s and the next word at 72.20: the new end is 0.17 s outside of that, the reference's 0.01. The word stands inside a caption: nothing on the screen moves."
+
+["fresh__s_ghamadi_046__hard_combo"."92dc7163"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [72.2, 72.82]
+why = "The first letter of 46:10:6 is heard at 72.20 s: the new time is 0.00 s from it, the reference's 0.03. The word stands inside a caption: nothing on the screen moves."
+
+["ho2__longverse2_01__hard_combo"."681448ce"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [35.98, 37.07]
+why = "The last letter of 9:40:36 is heard at 36.76 s and the next word at 37.46: the new end is 0.00 s outside of that, the reference's 0.00. Its caption ends as before, or within 0.1 s of that."
+
+["ho2__longverse2_03"."92ed12ec"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [2.34, 3.14]
+why = "The first letter of 60:10:2 is heard at 2.42 s: the new time is 0.02 s from it, the reference's 0.08. The word stands inside a caption: nothing on the screen moves."
+
+["ho2__muqattaat2_03"."b785a159"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [3.32, 5.56]
+why = "The first letter of basmala:4 is laid at 3.50 s: the new time is 0.18 s from it, the reference's 0.16. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."8c0765be"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [20.24, 23.06]
+why = "al-akhirati is heard at 21.58 s, right after al-millati, without a pause. The new cut stands between the two and shows it with 'this is nothing but a made-up tale'. The English is the same on both sides; the Arabic is torn for nothing."
+
+["t__q03min_diban-sad.mp3"."27d3dda1"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [30.82, 32.11]
+why = "The last letter of wa-l-ardi is heard at 32.08 s: the new end is 0.03 s after it, the reference's 0.08 s before. Both are within the 0.1 s of docs/engine.md."
+
+["t__q03min_diban-sad.mp3"."2dde6bbf"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [31.82, 32.11]
+why = "The first letter of 38:10:5 is laid at 31.82 s: the new time is 0.02 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."de37c23c"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [31.82, 32.11]
+why = "The last letter of 38:10:5 is laid at 32.08 s and the next word at 32.14: the new end is 0.00 s outside of that, the reference's 0.12. Whether its caption goes too early is judged by itself. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."e2c026e2"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [31.84, 32.24]
+why = "wa-l-ardi wa-ma are heard (31.9 to 32.5 s) and captioned. The note only informs: it asks for no review, and no caption shows it."
+
+["t__q03min_diban-sad.mp3"."6bcd72d8"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [32.0, 32.24]
+why = "The main model writes wa- and two of the letters after it from 32.14 s. The caption begins with the word: 0.03 s before that now, and with the reference 0.14 s."
+
+["t__q03min_diban-sad.mp3"."791a052f"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [32.0, 33.64]
+why = "wa-ma is heard from 32.14 s: the caption begins 0.03 s before it now, and with the reference 0.14 s."
+
+["t__q03min_diban-sad.mp3"."f8e9d9a5"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [47.16, 47.58]
+why = "wa-qalu is heard from 47.28 s and captioned. The note only informs: it asks for no review, and no caption shows it."
+
+["t__q03min_diban-sad.mp3"."76235cf8"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [47.16, 47.58]
+why = "The first letter of 38:16:1 is heard at 47.28 s: the new time is 0.12 s from it, the reference's 0.00. The caption begins with it."
+
+["t__q03min_diban-sad.mp3"."850acec7"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [47.16, 48.8]
+why = "wa-qalu is heard from 47.28 s, where the reference has it. The caption comes 0.12 s early, on the last letter of fawaqin (47.16)."
+
+["t__q03min_diban-sad.mp3"."6db0369f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [56.68, 56.94]
+why = "The first letter of 38:19:4 is heard at 56.78 s: the new time is 0.00 s from it, the reference's 0.10. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."5e1b8e90"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [56.94, 57.36]
+why = "The last letter of 38:19:5 is heard at 57.26 s and the next word at 57.36: the new end is 0.00 s outside of that, the reference's 0.02. Its caption ends as before, or within 0.1 s of that."
+
+["t__q03min_diban-sad.mp3"."6fdb5cd9"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [57.36, 57.84]
+why = "The last letter of 38:20:1 is heard at 57.80 s and the next word at 57.84: the new end is 0.00 s outside of that, the reference's 0.16. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."6d95ffd6"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [57.66, 58.12]
+why = "The first letter of 38:20:2 is laid at 57.84 s: the new time is 0.00 s from it, the reference's 0.18. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."cf65d01f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [57.66, 58.12]
+why = "The last letter of 38:20:2 is laid at 58.10 s and the next word at 58.12: the new end is 0.00 s outside of that, the reference's 0.15. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."8464008f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [57.97, 58.56]
+why = "The first letter of 38:20:3 is laid at 58.12 s: the new time is 0.00 s from it, the reference's 0.15. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."78826629"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [59.18, 59.76]
+why = "The last letter of 38:20:6 is heard at 59.64 s and the next word at 59.76: the new end is 0.00 s outside of that, the reference's 0.00. Its caption ends as before, or within 0.1 s of that."
+
+["t__q03min_diban-sad.mp3"."f8a501ec"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [61.94, 64.76]
+why = "qalu is heard from 63.6 s. The cut stands before it now: 'and he was terrified of them, | they said: Fear not'. The reference cuts before fa-fazi'a and mixes both."
+
+["t__q03min_diban-sad.mp3"."56f05257"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [63.44, 63.68]
+why = "The first letter of 38:22:6 is laid at 63.46 s: the new time is 0.02 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."d7845356"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [63.6, 63.84]
+why = "The first letter of 38:22:7 is heard at 63.70 s: the new time is 0.00 s from it, the reference's 0.10. It opens a caption on one side only, which is judged with the cut."
+
+["t__q03min_diban-sad.mp3"."382b3b22"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [63.76, 64.06]
+why = "The first letter of 38:22:8 is heard at 63.94 s: the new time is 0.10 s from it, the reference's 0.18. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."0423ac79"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [63.76, 64.06]
+why = "The last letter of 38:22:8 is heard at 64.00 s and the next word at 64.06: the new end is 0.00 s outside of that, the reference's 0.10. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."0287de52"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.06, 67.32]
+why = "The first letter of 38:22:18 is heard at 67.12 s: the new time is 0.00 s from it, the reference's 0.06. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."7ec4b8c1"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.06, 67.32]
+why = "The last letter of 38:22:18 is heard at 67.26 s and the next word at 67.32: the new end is 0.00 s outside of that, the reference's 0.08. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."1285f76f"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [69.64, 71.14]
+why = "The reciter says tis'un wa-tis'una in 0.6 s; the second begins at 70.70 s. The caption ends with its last word now, and not 0.34 s into the next."
+
+["t__q03min_diban-sad.mp3"."446d2f9b"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [69.64, 71.14]
+why = "The caption is shorter now, because tis'un ends where it is heard to end, so its five words count as too fast. They are all heard."
+
+["t__q03min_diban-sad.mp3"."1073e4d6"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [69.8, 70.14]
+why = "The first letter of 38:23:2 is heard at 69.86 s: the new time is 0.00 s from it, the reference's 0.06. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."9c1a5772"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [69.8, 70.14]
+why = "The last letter of 38:23:2 is heard at 70.10 s and the next word at 70.14: the new end is 0.00 s outside of that, the reference's 0.18. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."a9e41071"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [69.92, 70.32]
+why = "The first letter of 38:23:3 is laid at 70.14 s: the new time is 0.00 s from it, the reference's 0.22. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."93fb090f"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [69.92, 70.32]
+why = "The last letter of 38:23:3 is laid at 70.34 s and the next word at 70.46: the new end is 0.02 s outside of that, the reference's 0.14. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."523a6f14"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [70.22, 70.5]
+why = "The first letter of 38:23:4 is laid at 70.46 s: the new time is 0.14 s from it, the reference's 0.24. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."1f67d2cc"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [70.46, 71.04]
+why = "The first letter of 38:23:5 is heard at 70.46 s: the new time is 0.00 s from it, the reference's 0.34. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."1c88d99e"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [70.46, 71.04]
+why = "The last letter of 38:23:5 is heard at 70.68 s and the next word at 70.70: the new end is 0.00 s outside of that, the reference's 0.34. Whether its caption goes too early is judged by itself."
+
+["t__q03min_diban-sad.mp3"."b1d5af99"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [70.7, 71.22]
+why = "The main model writes tus'u wa-tus'u from 70.40 to 71.04 s in one go, and the second of them begins about the middle, at 70.70 s. The new caption begins there, the reference's 0.46 s later, when both are over."
+
+["t__q03min_diban-sad.mp3"."644fa081"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [70.7, 71.22]
+why = "The last letter of 38:23:6 is laid at 71.08 s and the next word at 71.10: the new end is 0.00 s outside of that, the reference's 0.12. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__q03min_diban-sad.mp3"."f9253c5a"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [70.7, 72.5]
+why = "wa-tis'una is heard from 70.70 s: the caption begins with it now, and with the reference 0.46 s late."
+
+["t__q03min_diban-sad.mp3"."9682564d"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [71.1, 71.5]
+why = "The first letter of 38:23:7 is heard at 71.10 s: the new time is 0.00 s from it, the reference's 0.12. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."2ff61ae3"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [72.5, 72.8]
+why = "The last letter of 38:23:11 is heard at 72.80 s and the next word at 72.82: the new end is 0.16 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."b181fd77"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [72.64, 73.24]
+why = "The first letter of 38:23:12 is heard at 72.82 s: the new time is 0.18 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."b93cc329"]
+verdict = "better"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [75.42, 81.02]
+why = "wa-inna kathiran is heard in one go from 78.14 s. The cut stands before it now, and the two sentences have a caption each, not three captions of 1.5 s."
+
+["t__q03min_diban-sad.mp3"."592c4618"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [118.54, 121.9]
+why = "One caption of 3.4 s in the place of two of 1.5 and 1.8 s, with the same words. It is long, but it stays twice as long: as much to read in a second."
+
+["t__q03min_diban-sad.mp3"."f6331fd8"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [138.14, 138.3]
+why = "The first letter of 38:38:3 is heard at 138.22 s: the new time is 0.04 s from it, the reference's 0.08. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."de5b1374"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [138.26, 138.66]
+why = "The first letter of 38:38:4 is heard at 138.24 s: the new time is 0.06 s from it, the reference's 0.02. The word stands inside a caption: nothing on the screen moves."
+
+["t__q03min_diban-sad.mp3"."e1aaa5a1"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [141.34, 143.68]
+why = "The last word is held 0.18 s longer, so the caption no longer counts as too fast. Its words and its beginning are the same."
+
+["t__q03min_diban-sad.mp3"."4cb63952"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [143.2, 143.68]
+why = "The last letter of 38:40:6 is heard at 143.54 s and the next word at 143.68: the new end is 0.00 s outside of that, the reference's 0.04. Whether its caption goes too early is judged by itself."
+
+["t__q03min_diban-sad.mp3"."ff0a2069"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [146.23, 146.57]
+why = "ash-shaytanu is heard (146.4 to 146.7 s) and captioned. The note only informs: it asks for no review, and no caption shows it."
+
+["t__q03min_diban-sad.mp3"."89a4d2ab"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [146.23, 146.57]
+why = "The first letter of 38:41:9 is laid at 146.32 s: the new time is 0.09 s from it, the reference's 0.07. The word stands inside a caption: nothing on the screen moves. The fit is weak: the main model hardly writes this word, so the place is a guess."
+
+["t__x_badri-juz-tabarak_0"."dda6b265"]
+verdict = "as good"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [64.16, 70.68]
+why = "The cut reads better: 'and it will be said (to them):' and then what is said. Both begin within 0.1 s of where their first word is heard. But inside the first caption five words have worse times, judged one by one."
+
+["t__x_badri-juz-tabarak_0"."66f15788"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [65.58, 66.81]
+why = "The first letter of 67:27:4 is heard at 65.92 s: the new time is 0.34 s from it, the reference's 0.00. It opens a caption on one side only, which is judged with the cut."
+
+["t__x_badri-juz-tabarak_0"."2928823d"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [65.58, 66.81]
+why = "The last letter of 67:27:4 is heard at 66.84 s and the next word at 66.86: the new end is 0.82 s outside of that, the reference's 0.03. The word stands inside a caption: nothing on the screen moves."
+
+["t__x_badri-juz-tabarak_0"."fe688f84"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.04, 67.16]
+why = "The first letter of 67:27:5 is heard at 66.86 s: the new time is 0.82 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__x_badri-juz-tabarak_0"."8d3f2cbd"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.04, 67.16]
+why = "The last letter of 67:27:5 is heard at 67.16 s and the next word at 67.20: the new end is 0.67 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__x_badri-juz-tabarak_0"."af52d021"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.51, 67.58]
+why = "The first letter of 67:27:6 is heard at 67.20 s: the new time is 0.69 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__x_badri-juz-tabarak_0"."8bd04bc1"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.51, 67.58]
+why = "The last letter of 67:27:6 is heard at 67.58 s and the next word at 67.64: the new end is 0.62 s outside of that, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__x_badri-juz-tabarak_0"."4b637a8d"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.98, 67.96]
+why = "The first letter of 67:27:7 is heard at 67.64 s: the new time is 0.66 s from it, the reference's 0.00. The word stands inside a caption: nothing on the screen moves."
+
+["t__x_badri-juz-tabarak_0"."69252c66"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [66.98, 67.96]
+why = "The last letter of 67:27:7 is heard at 67.96 s and the next word at 68.04: the new end is 0.54 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+
+["t__x_badri-juz-tabarak_0"."a9f5f442"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.44, 68.34]
+why = "The main model writes al-ladhina kafaru until 67.96 s and qila from 68.14. wa-qila begins between them: the reference has 67.98, the new result 67.44, on al-ladhina."
+
+["t__x_badri-juz-tabarak_0"."f7b655a8"]
+verdict = "worse"
+by = "Claude (the engine-gpu session)"
+on = 2027-01-01
+heard = [67.44, 68.34]
+why = "The main model writes qila from 68.14 to 68.32 s. The reference ends it at 68.34, the new result at 67.89, before its letters are heard."

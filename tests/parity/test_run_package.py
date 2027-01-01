@@ -371,6 +371,7 @@ def test_two_runs_do_not_work_in_one_folder(
     models.mkdir()
     (models / "models.json").write_text("{}")
     monkeypatch.setattr("sys.argv", ["run_package", str(models), str(results), "--only", "under-a-second"])
+    monkeypatch.setattr(run_package, "fast_set", lambda: [Recording("under-a-second", tmp_path, "made")])
     monkeypatch.setattr(run_package, "build", lambda root, mode: "0123456")
     monkeypatch.setattr(run_package, "run", lambda *_: run_package.main())
     with pytest.raises(SystemExit, match="another run is at work"):
@@ -387,6 +388,7 @@ def test_no_run_begins_with_a_model_that_is_not_the_one_named(
     (models / "words.json").write_text("[]")
     (models / "models.json").write_text(json.dumps({"words.json": "0" * 64}))
     monkeypatch.setattr("sys.argv", ["run_package", str(models), str(results), "--only", "under-a-second"])
+    monkeypatch.setattr(run_package, "fast_set", lambda: [Recording("under-a-second", tmp_path, "made")])
     monkeypatch.setattr(run_package, "build", lambda root, mode: "0123456")
     with pytest.raises(ValueError, match="words.json is not the file that models.json names"):
         run_package.main()
