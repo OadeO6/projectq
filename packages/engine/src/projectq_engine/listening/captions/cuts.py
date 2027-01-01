@@ -2,7 +2,7 @@
 
 A clear pause, the end of a verse and a leap always end a caption. Between them the cuts are chosen together, so that
 the whole is most likely: by what the voice does between two words (`likely.py`), and by how long captions are that
-people cut. The text has a say in two things only: a verb is not torn from its subject without need, and no caption
+people cut. The text has a say in two things only: a verb is not torn from its noun without need, and no caption
 has only words that English gives to their neighbours.
 """
 
@@ -26,8 +26,9 @@ says so too. From the longer one on it always does: somebody may have spoken the
 _AROUND = 0.05
 
 _BREATH, _TORN = 0.3, 3.0
-"""Between a verb and its subject: seconds of a pause that may stand there, and by how much less likely a cut is
-otherwise (in natural logarithms of the odds). People cut there in 12 of 524 places."""
+"""Between a verb and the noun that belongs to it: seconds of a pause that may stand there, and by how much less likely
+a cut is otherwise (in natural logarithms of the odds). Before a subject people cut in 12 of 524 places. Before an
+object nobody has counted."""
 
 _CUT_BY_PEOPLE = {
     1: 10,
@@ -68,7 +69,7 @@ def cuts(
     """The words of each caption, by their places, and for each word but the last how likely a caption ends after it:
     ALWAYS, or less where that depends on what is around it, so that others can cut again (docs/recognition-format.md).
 
-    likely: that a phrase ends there, as the model says. is_bound: is a word a verb, and the next one its subject?
+    likely: that a phrase ends there, as the model says. is_bound: does a verb belong with the next word?
     has_english: has a word English of its own?"""
     if not words:
         return [], []
@@ -81,7 +82,7 @@ def cuts(
 def _without_torn(
     words: Sequence[Placed], likely: NDArray[np.float64], recording: Recording, is_bound: Callable[[int], bool]
 ) -> NDArray[np.float64]:
-    """Where the model is not sure and nobody breathes, a cut between a verb and its subject is less likely."""
+    """Where the model is not sure and nobody breathes, a cut between a verb and its noun is less likely."""
     likely = likely.copy()
     for n, (word, after) in enumerate(_pairs(words)):
         if (
