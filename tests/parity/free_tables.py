@@ -11,7 +11,7 @@ MASAQ: the file MASAQ.csv, version 5. TABLES then holds, each with an entry for 
 
 MODELS: a folder with such tables from elsewhere. Every word that is other there is then shown.
 
-They are not in use yet. make_models.py makes these files from engine1-fork's data, until `listen` is found equal to it.
+They are not in use yet: make_models.py still makes these files from engine1-fork's data. They go in one at a time.
 """
 
 import argparse

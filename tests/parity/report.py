@@ -127,7 +127,7 @@ def report(
     made = Report(verdicts=read_verdicts(verdicts), not_compared=[NEVER])
     made.left_out += [PARTS[part] for part in sorted(without)]
     made.left_out += [f"{left_out} other recordings of the list"] if left_out else []
-    no_numbers = 0
+    no_numbers = copies = 0
     for recording in recordings:
         files = [folder / recording.name / "result.json" for folder in (reference, new)]
         if missing := [str(f) for f in files if not f.exists()]:
@@ -146,6 +146,7 @@ def report(
             if "main" in one.logprobs and "main" not in other.logprobs:
                 made.absent.append((recording, PARTS["main-model"]))
             no_numbers += "main-model" not in without and "main" not in one.logprobs
+        copies += other.copy_not_kept and "enhanced" in one.logprobs
         made.builds[other.build] += 1
         if other.recognition:
             how = other.recognition.made_by
@@ -155,6 +156,9 @@ def report(
         made.compared[recording] = compare(one, other)
         _check_heard(recording, made, max(r.recognition.duration if r.recognition else 0 for r in (one, other)))
     made.not_compared += [f"{PARTS['main-model']} of {no_numbers} recordings"] if no_numbers else []
+    made.not_compared += (
+        [f"the enhanced copies of {copies} recordings, but that both engines made one"] if copies else []
+    )
     return made
 
 

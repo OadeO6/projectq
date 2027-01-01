@@ -131,10 +131,11 @@ packages/engine/src/<package>/
   quran.py     the text: its words, their numbers and letters. Listening and rendering both need it, and one reading
                of it keeps a word's number the same in both
   preparing/   probe with the allowlists, decode once, the sound's hash, the stored copy
-  listening/   the models, the decode, the repair passes: sound to Recognition
+  listening/   the models, the decode, the repair passes, the captions: sound to Recognition. engine (the call), listener
+               (the way, whoever answers for the models)
   rendering/   Recognition plus a Source to captions: sources (what is known of each verse), dividing, edges and lone
                (one verse among its captions), passes (all captions of a recitation), marks, captions (the call)
-  runtime/     loading models, the device, progress reports; checking a folder of models or Sources
+  runtime/     is a folder of models or Sources whole, and what is it called
 ```
 
 A folder never has the name of a call: `from projectq_engine import prepare` could then mean either, and the import check refuses the call as if it were the folder (tried).

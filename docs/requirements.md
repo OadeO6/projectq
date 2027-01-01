@@ -25,7 +25,7 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 
 ## Translations
 
-- **R14 [owner 12-19]** One main translation source, plus a list of enabled alternatives. A user can ask for another source than the one first used. Producing every source for every audio is wasteful. **The main one is Yusuf Ali [owner 12-31]:** "letes leave the Yusf ali as the default", said when Pickthall was proposed for the launch because the United States may still protect Yusuf Ali (`licences.md`).
+- **R14 [owner 12-19]** One main translation source, plus a list of enabled alternatives. A user can ask for another source than the one first used. Producing every source for every audio is wasteful. **The main one is Yusuf Ali [owner 12-31]:** "letes leave the Yusf ali as the default", said when Pickthall was proposed for the launch because the United States may still protect Yusuf Ali (`licences.md`). **His text is shown exactly as printed in 1938, with "God" and "Apostle" [owner 2027-01-01]:** its content is not changed.
 - **R15 [owner, engine rules]** Only published, named, standard translations; never generated ones. Licence status per source: `engine1-fork/docs/LICENCES.md`.
 
 ## Input and output
@@ -40,6 +40,7 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 
 - **R27 [owner 12-21]** No container is kept running on Modal, or started before there is a job: "we are just starting out and not much traffic yet so I don't want unnecessary credit to waste".
 - **R30 [owner 12-22]** Before production, our own limit on GPU spending is **$10 a day**. Modal's monthly limit is the owner's to set on their account.
+- **R42 [owner, passed on by the design session 2027-01-01]** The engine's tests run on Modal, on a GPU, not on this server, unless a test needs the CPU itself. Within the $10 a day of R30, with what it will cost said before each run and what it did cost after; and no container is kept running between runs (R27). How: `engine.md`, "Where the tests run".
 - **R28 [owner 12-21]** The texts we build on must be usable without a licence problem: "getting something we can use without issue shouldn't be difficult".
 
 ## The present phase [owner 12-23]

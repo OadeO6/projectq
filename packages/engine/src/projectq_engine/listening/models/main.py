@@ -3,22 +3,17 @@
 A wav2vec 2.0 of 1.2 GB, trained on recitation. It knows the letters and marks of written Arabic and no words.
 """
 
-import math
 from pathlib import Path
 
 import numpy as np
 import torch
-from numpy.typing import NDArray
 from transformers import Wav2Vec2ForCTC
 
-from projectq_engine.listening.models import THREADS
+from projectq_engine.listening.models import ROW, THREADS, Numbers, OnPart, rows_of
 from projectq_engine.listening.sound import RATE, Samples
 
-FRAME = 320
-"""Samples that share one row of its numbers: 20 ms."""
-
-Numbers = NDArray[np.float32]
-"""A row for each 20 ms, and in it for each symbol the logarithm of how likely it is. The first symbol is no letter."""
+FRAME = round(RATE * ROW)
+"""Samples that share one row of its numbers."""
 
 _WINDOW, _STEP, _EDGE = 40 * RATE, 36 * RATE, 2 * RATE
 """A long sound is heard in windows that share 4 s with the next. Of these, each gives the 2 s that are further from its
@@ -40,16 +35,18 @@ class MainModel:
         if self._model is model or torch._dynamo.config.disable:
             raise RuntimeError("torch is told not to compile (TORCHDYNAMO_DISABLE or TORCH_COMPILE_DISABLE)")
 
-    def hear(self, sound: Samples) -> Numbers:
+    def hear(self, sound: Samples, on_part: OnPart = lambda part: None) -> Numbers:
         """One window at a time. Several at once would be faster and give slightly other numbers, enough to turn a close
         decision between two verses."""
         torch.set_num_threads(THREADS)  # each time: it holds for the whole process, and other libraries set it too
         shared = _WINDOW - _STEP  # a window that would hold no more than this has nothing new to hear
         starts = range(0, max(1, len(sound) - shared), _STEP)
-        windows = [self._window(sound[start : start + _WINDOW]) for start in starts]
+        windows = []
+        for start in starts:
+            windows.append(self._window(sound[start : start + _WINDOW]))
+            on_part(len(windows) / len(starts))
 
-        # Divided in this order: for some lengths it comes to one row more than there are 20 ms.
-        numbers = np.zeros((math.ceil(len(sound) / RATE / 0.02), windows[0].shape[1]), np.float32)
+        numbers = np.zeros((rows_of(sound), windows[0].shape[1]), np.float32)
         for start, heard in zip(starts, windows, strict=True):
             first = start // FRAME
             begin = first if start == starts[0] else first + _EDGE // FRAME
