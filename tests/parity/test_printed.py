@@ -11,7 +11,7 @@ from string import ascii_letters
 import pytest
 from projectq_engine.quran import Quran
 
-from tests.parity.printed import chosen, is_verse, lay, main, not_found, words, written
+from tests.parity.printed import _added, _joined, chosen, is_verse, lay, main, not_found, words, written
 from tests.parity.quran import TEXT
 
 TRANSLATIONS = Path(__file__).parents[2] / "data/translations"
@@ -25,6 +25,9 @@ def test_words_are_put_together_as_they_were() -> None:
     assert words("the pairs, . 9") == ["the", "pairs,"]  # the point after the number of a verse
     assert words("(in worship) . And") == ["(in", "worship).", "And"]
     assert words("and ( say ) :") == ["and", "(say):"]
+    assert words("sight is confounded 8 . And the moon") == ["sight", "is", "confounded", "And", "the", "moon"]
+    assert words("transgression*—and if") == ["transgression*-\u2060", "and", "if"]
+    assert words("“Thou ’tis”") == ['"Thou', "'tis\""]
     assert words("a happening ?' Say this city- . And") == ["a", "happening?", "Say", "this", "city-", "And"]
 
 
@@ -79,6 +82,8 @@ def test_what_no_scan_reaches_is_not_known() -> None:
         (["All-\u2060", "All-", "All-", "All-", "All-\u2060"], "All-\u2060", "All-\u2060"),  # a line ends there
         (["ill-\u2060"] * 5, "ill", "ill-\u2060"),
         (["resting-\u2060"] * 3 + ["resting"] * 2, "resting-\u2060", "resting-\u2060"),
+        (["Allah-", "Allah -", "Allah-", "Allah-", "Allah"], "Allah", "Allah -"),
+        (["transgression*-\u2060"] * 5, "transgression? -", "transgression -"),
         (["'Thou", "'Thou", "'Thou", "'Thou", "Thou"], '"Thou', '"Thou'),
     ],
 )
@@ -90,6 +95,17 @@ def test_headings_and_footnotes_are_no_verse() -> None:
     assert is_verse("approacheth death,") and is_verse("of everlasting youth,")
     for other in ("II THE COW", "sOrah", "See V. footnote.", "no.", "he put away his wife by merely saying"):
         assert not is_verse(other)
+
+
+def test_a_word_broken_at_the_end_of_a_line_is_one() -> None:
+    assert _joined("the right-\neous and the All-\nKnowing") == "the righteous and the All-\nKnowing"
+
+
+def test_what_stands_before_a_word_is_taken_only_when_it_can_be_of_the_verse() -> None:
+    assert _added(["was", "was", "was", "", ""]) == "was"
+    assert _added(["SURAH XI", "SURAH XI", "SURAH XI", "SURAH XI", ""]) == ""
+    long = "but they did wrong in respect of her"
+    assert _added([long, "", "", "", ""]) == "" and _added([long, long, "", "", ""]) is None
 
 
 def test_words_that_no_scan_has_in_a_row_are_shown() -> None:
@@ -152,6 +168,11 @@ def test_the_kept_text_has_every_verse_and_no_noise(pickthall: dict[str, str]) -
     assert not [verse for verse, said in pickthall.items() if "no Allah" in said or "other Allah" in said]
 
 
+def test_a_verse_ends_without_a_stop_where_the_book_runs_on(pickthall: dict[str, str]) -> None:
+    runs_on = ("70:22", "75:7", "75:8", "80:3", "92:1", "92:2", "113:1")
+    assert [verse for verse in runs_on if pickthall[verse].endswith(".")] == []
+
+
 def test_its_brackets_are_closed_and_no_word_stands_twice(pickthall: dict[str, str]) -> None:
     wrong = [verse for verse, said in pickthall.items() if not closed(said)]
     twice = [verse for verse, said in pickthall.items() if re.search(r"\b(\w+) \1\b", said)]
@@ -180,6 +201,17 @@ def closed(said: str) -> bool:
         ("4:60", "(in their disputes)"),
         ("10:35", "that He should be followed"),
         ("16:23", "He loveth not the proud."),
+        ("2:85", "by sin and transgression - and if they came"),
+        ("3:147", "make our foothold sure"),
+        ("4:77", "pay the poor-due, but"),
+        ("4:84", "in the way of Allah - Thou art not taxed"),
+        ("4:94", "Thou art not a believer"),
+        ("5:55", "pay the poor-due, and"),
+        ("5:67", "thou wilt not have conveyed"),
+        ("7:53", "act otherwise than we used to act?"),
+        ("17:33", "he will be helped."),
+        ("45:8", "the revelations of Allah recited unto him"),
+        ("106:4", "against hunger and hath made them safe"),
         ("17:59", "a clear portent - but they did wrong in respect of her. We send not portents save to warn."),
         ("30:47", "own folk. They brought them clear proofs (of Allah's Sovereignty). Then We took"),
         ("41:37", "but adore Allah Who created them"),
