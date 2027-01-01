@@ -50,7 +50,7 @@ dev/on-github.sh --services 'make go'
   | | There | Here |
   |---|---|---|
   | `make check` | 7.5 minutes; 10 from the call to the answer | not measured that day |
-  | the tests of `tests/parity`, 424 | 1.5 minutes, beside the rest of the check | 36 minutes, alone |
+  | the tests of `tests/parity`, about 420 | 1.5 minutes, beside the rest of the check | 36 minutes, alone |
   | the backend built from nothing | 55 seconds | not done after 9 minutes 40 |
 
 - **Everything about a run is public**: the command, its output (for 90 days; `gh run delete ID` ends that sooner), the files kept (for 7). So no key goes there, and no model, recording, reference result or table of translations.

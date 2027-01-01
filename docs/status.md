@@ -12,7 +12,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
-- **May a session push its own branch to GitHub?** Today only `main` may be pushed, after a merge, and a command can only run there on a commit that GitHub has: so work is checked there after it is merged, not before. Recommended: yes, for branches that hold nothing private; the repository is public already.
+- **May a session push its own branch to GitHub?** Today a session pushes only what you said yes to, which is `main` after a merge, and a command can only run there on a commit that GitHub has: so work is checked there after it is merged, not before. Recommended: yes, for branches that hold nothing private. What is pushed is public at once, before its review.
 
 ## Next
 
