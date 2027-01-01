@@ -60,8 +60,9 @@ _MISSED = _places(
     "2:118:9 5:11:9 11:107:4 2:83:19 2:91:23 4:13:8 5:87:16 7:197:6 12:23:18 18:31:15 27:45:8 33:39:2 34:45:10 26:19:1"
 )
 """Verbs in which MASAQ is wrong or silent. Before their subject: "or a sign come to us", "when a people thought", "as
-long as the heavens last". Before their object: "and establish / prayer", "has made good / my dwelling", "and thou
-didst / thy deed" and the like. Found by reading the marks of the table before this one that are missing here."""
+long as the heavens last". Before their object: "and establish / prayer", "has made good / my dwelling" and the
+like. And 26:19, "and thou didst / thy deed": a noun made from its own verb, as in "punish / twice" (9:101), has no mark
+elsewhere, but here it is what was done. They were found in the reviews."""
 _OF_ANOTHER = _places(
     "2:59:3 2:59:12 3:151:5 3:186:14 5:85:4 8:12:15 9:40:35 9:98:6 9:99:10 16:85:4 16:86:4 16:96:10 18:49:22 18:56:17"
     " 19:76:4 22:72:10 24:57:4 30:29:4 41:27:3 42:49:10 42:49:14 42:50:7 45:10:8 57:27:16 73:17:4 74:31:20 76:12:3"

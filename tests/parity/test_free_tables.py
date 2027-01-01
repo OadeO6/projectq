@@ -125,10 +125,8 @@ def noun(role: str, case: str = "NOMINATIVE", tag: str = "NOUN_CONCRETE") -> lis
         (VERB, noun("OBJ", "ACCUSATIVE"), "1"),  # "sends back" / "the others"
         ([*VERB, part(1, "SUBJ_PRON", "AGNT", kind="Suffix")], noun("OBJ", "ACCUSATIVE"), "1"),
         (VERB, [part(2, "CONJ", kind="Prefix"), *noun("OBJ", "ACCUSATIVE")], "0"),
-        (VERB, noun("OBJ", "ACCUSATIVE", "REL_PRON"), "0"),
-        (VERB, noun("OBJ", "ACCUSATIVE", "INTERROG_PRON"), "0"),  # "see" / "how many"
         (VERB, noun("ADV_TIME", "ACCUSATIVE"), "0"),
-        *((VERB, noun("OBJ", "ACCUSATIVE", tag), "0") for tag in BEGINS),  # "lay not on us" / "what we have no..."
+        *((VERB, noun("OBJ", "ACCUSATIVE", tag), "0") for tag in BEGINS),  # "see" / "how many"
         *((SAY, noun("SUBJ", tag=tag), "0") for tag in BEGINS),
         *(([part(1, "CV", text=form)], noun("PRED"), "1") for form in ("قال", "قول", "قل", "قيل")),
         ([part(1, "GERUND")], noun("OBJ", "ACCUSATIVE"), "0"),
@@ -136,7 +134,6 @@ def noun(role: str, case: str = "NOMINATIVE", tag: str = "NOUN_CONCRETE") -> lis
         (SAY, [part(2, "INTERROG", kind="Prefix"), *noun("AGNT")], "1"),  # "so they said" / "shall mortals"
         (SAY, noun("VOC", "ACCUSATIVE"), "0"),  # "said" / "my Lord"
         (SAY, [part(2, "VOC_PART", "VOC_PART")], "0"),
-        (SAY, noun("SUBJ", tag="DEM_PRON"), "0"),
         ([part(1, "GERUND", text="قول")], noun("PRED"), "0"),  # "a word"
         (VERB, noun("AGNT", "ACCUSATIVE"), "0"),  # that is no subject, whatever is said
         (VERB, noun("SUBJ"), "0"),  # "he said: peace": something new begins
