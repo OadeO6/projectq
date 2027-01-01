@@ -12,7 +12,11 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
+- **May a session push its own branch to GitHub?** Today a session pushes only what you said yes to, which is `main` after a merge, and a command can only run there on a commit that GitHub has: so work is checked there after it is merged, not before. Recommended: yes, for branches that hold nothing private. What is pushed is public at once, before its review.
+
 ## Next
+
+**Any command can run on a machine of GitHub's** (2027-01-01; R43): `dev/on-github.sh`, described in `code-structure.md`, "Running on GitHub". It is free, and much faster than this server when that is busy. Nothing runs there by itself.
 
 **M1 steps 1, 2, 3 and 5 are done** (2026-12-27 and 28; evidence in `plans/README.md`): what is stored, the rules a job follows, sending, storage on R2, and the API. A job can be made with a key (`make up` prints where it is), its file goes straight to storage, and the docs page shows every call. What is needed but not now, with the moment each must be done by: `plans/later.md`.
 

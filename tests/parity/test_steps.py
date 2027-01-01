@@ -354,7 +354,7 @@ def test_a_folder_is_not_compared_with_itself_nor_the_wrong_way_round(tmp_path: 
 @pytest.mark.parametrize(
     ("new", "only", "code", "answer"),
     [
-        ({"trace": TRACE}, True, 3, "173 other recordings of the list"),
+        ({"trace": TRACE}, True, 3, "2 other recordings of the list"),
         ({}, True, 1, "THEY PART on 1 recordings"),
         ({"sound": "cd"}, True, 1, "THEY PART on 1 recordings"),
         (None, True, 1, "1 of them have no new result"),
@@ -374,8 +374,8 @@ def test_the_answer_for_a_list(
     (tmp_path / "new").mkdir(exist_ok=True)
     if new is not None:
         package(tmp_path, **new)
-    if not only:
-        monkeypatch.setattr("tests.parity.__main__.fast_set", lambda: [Recording(NAME, tmp_path, "made")])
+    listed = [Recording(name, tmp_path, "made") for name in ((NAME, "b", "c") if only else (NAME,))]
+    monkeypatch.setattr("tests.parity.__main__.fast_set", lambda: listed)
     ask = [*(["--only", NAME] if only else []), "steps", str(tmp_path / "reference"), str(tmp_path / "new")]
     monkeypatch.setattr("sys.argv", ["parity", *ask])
     assert main() == code and answer in capsys.readouterr().out.splitlines()[-1]
