@@ -31,7 +31,7 @@ Shortened, and with made-up `break` values:
 | `break` | how likely a caption should end after this word, from the sound and the grammar, to three places; 1 = always (a clear pause, the end of a verse). The last word of all has none |
 | `captions` | the engine's own cut: ranges of `words`, and when each is on screen (a little longer than its words) |
 | `doubt`, `quoted` on a caption | weak evidence, with the reasons; a verse quoted inside speech |
-| `notes` | where something may be missing or was inferred: a code, a place (`start`, `end`), how much of it is voice (`voiced`), the words concerned as `ref`s. No sentences, and the same units as everywhere else: the engine writes seconds and separate surah and ayah numbers, the converter turns them into these |
+| `notes` | where something may be missing or was inferred: a code, a place (`start`, `end`), how much of it is voice (`voiced`), the words concerned as `ref`s. No sentences, and the same units as everywhere else |
 | `sound`, `unexplained` | how long there is sound, and how much of it no caption covers |
 
 **Tested** on 707 real engine results (23 hours, 14 218 captions, 62 964 words): turned into this and back, every caption was identical in every field, Arabic and English included. Only totals differ, by rounding. Size: 2.6 KB per minute of audio, 0.6 KB compressed. Not covered: a caption that crosses into the next verse (none of the 707 has one) and `break`, which engine1-fork computes and does not write. Our own engine writes it.
