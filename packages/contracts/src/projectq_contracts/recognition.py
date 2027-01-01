@@ -4,7 +4,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, StringConstraints, model_validator
 
-from projectq_contracts._base import Code, Codes, Mode, Model, Ms, Text, WordRef
+from projectq_contracts._base import Code, Codes, Model, Ms, Text, WordRef
+from projectq_contracts._base import Mode as Mode  # the engine is told its mode in these words
 
 
 class TextEdition(Model):

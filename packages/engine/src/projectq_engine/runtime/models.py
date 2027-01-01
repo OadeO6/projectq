@@ -22,4 +22,9 @@ def checked(folder: Path, list_: str = LIST) -> str:
         with (folder / name).open("rb") as file:
             if hashlib.file_digest(file, "sha256").hexdigest() != expected:
                 raise ValueError(f"{folder / name} is not the file that {list_} names")
+    return named(folder, list_)
+
+
+def named(folder: Path, list_: str = LIST) -> str:
+    """The name alone. Whether the files are those of the list, `checked` says."""
     return hashlib.sha256((folder / list_).read_bytes()).hexdigest()[:12]

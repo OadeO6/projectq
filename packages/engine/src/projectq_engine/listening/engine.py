@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from projectq_contracts.recognition import MadeBy, Recognition
+from projectq_contracts.recognition import MadeBy, Mode, Recognition
 
 from projectq_engine.failure import trouble_if_it_fails
 from projectq_engine.listening.listener import Listener
@@ -18,17 +18,15 @@ VERSION = "0"
 class Engine:
     """The models and tables, loaded once. It hears one recording at a time."""
 
-    def __init__(self, models: Path, device: str, build: str) -> None:
-        """models: the folder that tests/parity/make_models.py makes. build: the commit of this engine, which it cannot
-        know itself.
+    def __init__(self, models: Path, mode: Mode, build: str) -> None:
+        """models: the folder that tests/parity/make_models.py makes. mode: where it hears. build: the
+        commit of this engine, which it cannot know itself.
 
-        Raises when anything is missing or damaged, and when there is no memory for all of it: 5 GB, with the first
-        recording. Then it is no engine, and whoever starts it looks for the cause."""
-        if device != "cpu":
-            raise ValueError(f"the engine runs on the cpu only, and not on {device!r}")
-        made_by = MadeBy(engine=VERSION, build=build, models=checked(models), mode="cpu")
+        Raises when anything is missing or damaged, when there is no GPU for `gpu`, and when there is no memory for all
+        of it: 5 GB, with the first recording. Then it is no engine, and whoever starts it looks for the cause."""
+        made_by = MadeBy(engine=VERSION, build=build, models=checked(models), mode=mode)
         self._listener = Listener(models, made_by)
-        self._models = Loaded(models, self._listener.writing.symbols)
+        self._models = Loaded(models, self._listener.writing.symbols, mode)
         self._models.load()
 
     @trouble_if_it_fails("listening")

@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import torch
 from projectq_engine.listening.models.reading import ReadingModel
 from projectq_engine.listening.sound import RATE, Samples
 from projectq_engine.listening.sound.quiet import quiet_place
@@ -20,7 +21,7 @@ class Whisper:
     """Writes in each window of 30 s how many seconds it hears, or what `texts` has for so many seconds."""
 
     def __init__(self, folder: str, **options: Any) -> None:
-        assert options["device"] == "cpu" and options["compute_type"] == "int8"
+        self.reckons = options["device"], options["compute_type"]
         self.asked: list[int] = []
         self.encoded: list[int] = []
         self.texts: dict[int, list[tuple[int, str, int]]] = {}
@@ -77,7 +78,10 @@ def reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ReadingMode
     )
     monkeypatch.setattr("projectq_engine.listening.models.reading.Tokenizer", Tokens)
     (tmp_path / "tokenizer.json").write_text("{}")
-    return ReadingModel(tmp_path), made[0]
+    read = ReadingModel(tmp_path, torch.device("cpu"))
+    ReadingModel(tmp_path, torch.device("cuda"))
+    assert [whisper.reckons for whisper in made] == [("cpu", "int8"), ("cuda", "float32")]
+    return read, made[0]
 
 
 def sound(seconds: float, *quiet: float) -> Samples:
@@ -91,7 +95,7 @@ def sound(seconds: float, *quiet: float) -> Samples:
 def test_without_its_tokens_it_does_not_start(tmp_path: Path) -> None:
     """Its library would fetch some from the network."""
     with pytest.raises(FileNotFoundError, match="tokenizer"):
-        ReadingModel(tmp_path)
+        ReadingModel(tmp_path, torch.device("cpu"))
 
 
 def test_what_it_writes_is_one_text(reader: tuple[ReadingModel, Whisper]) -> None:

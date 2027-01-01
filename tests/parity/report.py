@@ -2,9 +2,12 @@
 
 Each structural difference needs a verdict, given after reading it against the sound and listening: `better`, `as good`
 or `worse`. One that is worse, or not judged yet, or a recording without a result, and the answer is no. So it is when
-the new results come from several builds, hold no texts, or not what the main model gave, unless a run without those was
-asked for (`without`). Whatever was not compared, for this or any other reason, stands in the answer itself, and what
-was left out because somebody asked for it makes the answer PASSES IN PART.
+the results of a side come from several builds, or the new ones lack texts or numbers of the main model that the
+reference has, unless a run without those was asked for (`without`). Whatever was not compared, for this or any other
+reason, stands in the answer itself, and what was left out because somebody asked for it makes the answer PASSES IN
+PART.
+
+The reference is engine1-fork, or an earlier run of the package: then the question is what a change to it did.
 """
 
 import datetime
@@ -15,7 +18,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from tests.parity.compare import Difference, clock, compare
+from tests.parity.compare import Difference, breaks, clock, compare, in_other_modes
 from tests.parity.quran import arabic
 from tests.parity.recordings import Recording
 from tests.parity.results import MADE_BY, Result, check_apart, read
@@ -25,8 +28,11 @@ VERDICTS = Path(__file__).with_name("verdicts.toml")
 ALLOWED = ("better", "as good", "worse")
 PARTS = {"texts": "the texts", "main-model": "the main model's numbers"}
 """What a run may leave out, when it is asked to: the rendered texts, and the numbers of the main model, which has not
-run when they were taken from the reference."""
+run when they were taken from engine1-fork's results."""
 NEVER = "break, which engine1-fork does not write"
+OTHER_MODES = "one side is of a GPU, and the other of a processor"
+UNKNOWN = "one side does not say on which. If so, the second model may write other texts there."
+TWO_KINDS = "the second model may write other texts there, whatever else was changed (docs/engine.md, `Repeatable`)."
 
 
 @dataclass(frozen=True)
@@ -50,12 +56,42 @@ class Verdict:
 
 
 @dataclass
+class Makers:
+    """What made the results of one side, and on which kinds of machine."""
+
+    builds: Counter[str] = field(default_factory=Counter)
+    models: Counter[str] = field(default_factory=Counter)
+    machines: Counter[str] = field(default_factory=Counter)
+
+    def add(self, result: Result) -> None:
+        self.builds[result.build] += 1
+        if result.recognition:
+            how = result.recognition.made_by
+            self.models[f"{how.models} on {how.mode}"] += 1
+            self.machines.update([result.machine] if result.machine else [])
+
+    @property
+    def are_one(self) -> bool:
+        """Results of several builds or sets of models are no answer about any."""
+        return len(self.builds) == 1 and len(self.models) <= 1
+
+    def __str__(self) -> str:
+        made = f"build {_counted(self.builds)}; models {_counted(self.models)}"
+        return made + (f"; heard on {_counted(self.machines)}" if self.machines else "")
+
+
+@dataclass
 class Report:
     compared: dict[Recording, list[Difference]] = field(default_factory=dict)
     absent: list[tuple[Recording, str]] = field(default_factory=list)
-    builds: Counter[str] = field(default_factory=Counter)
-    models: Counter[str] = field(default_factory=Counter)
-    """What made the new results. More than one build or set of models, and they are no answer about any."""
+    reference: Makers = field(default_factory=Makers)
+    new: Makers = field(default_factory=Makers)
+    breaks: dict[Recording, list[float]] = field(default_factory=dict)
+    """Where `break` is another, and by how much: compare.py says why that is no difference to judge."""
+    other_machines: int = 0
+    """How many recordings the two runs heard on two kinds of machine."""
+    unknown_machines: int = 0
+    """And of how many one of the two does not say on which."""
     left_out: list[str] = field(default_factory=list)
     """Not compared because somebody asked for it."""
     not_compared: list[str] = field(default_factory=list)
@@ -73,12 +109,14 @@ class Report:
     @property
     def passes(self) -> bool:
         unsettled = self.absent or self.structural("worse") or self.structural("not judged")
-        return len(self.builds) == 1 and len(self.models) <= 1 and not unsettled
+        return self.reference.are_one and self.new.are_one and not unsettled
 
     @property
     def answer(self) -> str:
         said = ("PASSES IN PART" if self.left_out else "PASSES") if self.passes else "DOES NOT PASS"
-        return f"{said}. NOT COMPARED: {'; '.join(self.left_out + self.not_compared)}"
+        if lacking := "; ".join(self.left_out + self.not_compared):
+            return f"{said}. NOT COMPARED: {lacking}"
+        return f"{said}. Everything was compared." if self.passes else f"{said}."
 
     def text(self) -> str:
         kinds = [{d.kind for d in found} for found in self.compared.values()]
@@ -87,8 +125,8 @@ class Report:
         lines = [
             f"{len(kinds)} recordings compared: {sum(not k for k in kinds)} the same, {timing} timing only, "
             f"{structural} structural; {len(self.absent)} with something missing",
-            f"reference: build {MADE_BY['build']}",
-            f"new: build {_counted(self.builds)}; models {_counted(self.models)}",
+            f"reference: {self.reference}",
+            f"new: {self.new}",
         ]
         lines += [f"  missing: {r.name}: {what}" for r, what in self.absent]
         for verdict in ("worse", "not judged", "as good", "better"):
@@ -101,6 +139,13 @@ class Report:
         if any(moved.values()):
             lines += ["", "TIMING ONLY, ends that moved a little:"]
             lines += [f"  {r.name}: {len(found)}, such as {_short(found[0])}" for r, found in moved.items() if found]
+        if self.other_machines:
+            lines += ["", f"{self.other_machines} recordings were heard on two kinds of machine: {TWO_KINDS}"]
+        if self.unknown_machines:
+            lines += ["", f"{self.unknown_machines} recordings may have been heard on two kinds of machine: {UNKNOWN}"]
+        if apart := [by for found in self.breaks.values() for by in found]:
+            where = f"{len(apart)} words of {len(self.breaks)} recordings, by up to {max(apart):.2g}"
+            lines += ["", f"`break` is another for {where}. No caption shows it."]
         return "\n".join([*lines, "", self.answer]) + "\n"
 
     def _lines(self, recording: Recording, d: Difference) -> list[str]:
@@ -124,19 +169,19 @@ def report(
 ) -> Report:
     """`left_out`: how many recordings of the list are not among these."""
     check_apart(reference, new)
-    made = Report(verdicts=read_verdicts(verdicts), not_compared=[NEVER])
+    made = Report(verdicts=read_verdicts(verdicts))
     made.left_out += [PARTS[part] for part in sorted(without)]
     made.left_out += [f"{left_out} other recordings of the list"] if left_out else []
-    no_numbers = copies = 0
+    no_texts, no_numbers, copies, other_modes, other_machines, unknown_machines = Counter[str](), 0, 0, 0, 0, 0
     for recording in recordings:
         files = [folder / recording.name / "result.json" for folder in (reference, new)]
         if missing := [str(f) for f in files if not f.exists()]:
             made.absent.append((recording, " and ".join(missing)))
             continue
         one, other = map(read, files)
-        if one.build != MADE_BY["build"]:
-            raise ValueError(f"{files[0]} is of build {one.build}: that is not the reference. Are the folders swapped?")
-        if why := why_not(files[0].parent):
+        if other.of_engine1 and not one.of_engine1:
+            raise ValueError(f"{files[1]} is of engine1-fork, and {files[0]} is not. Are the folders swapped?")
+        if one.of_engine1 and (why := why_not(files[0].parent)):
             made.absent.append((recording, f"a reference that counts ({why})"))
         if "main-model" in without:
             one, other = _without_main(one), _without_main(other)
@@ -145,20 +190,30 @@ def report(
                 made.absent.append((recording, f"the texts of {', '.join(sorted(sources))}"))
             if "main" in one.logprobs and "main" not in other.logprobs:
                 made.absent.append((recording, PARTS["main-model"]))
-            no_numbers += "main-model" not in without and "main" not in one.logprobs
-        copies += other.copy_not_kept and "enhanced" in one.logprobs
-        made.builds[other.build] += 1
-        if other.recognition:
-            how = other.recognition.made_by
-            made.models[f"{how.models} on {how.mode}"] += 1
-            if how.mode != "cpu":
-                made.absent.append((recording, "a result made on the CPU, as the reference was"))
+            if "texts" not in without:
+                no_texts.update(other.texts.keys() - one.texts.keys() or ([] if one.texts else ["any Source"]))
+            if in_other_modes(one, other):
+                other_modes += 1
+            elif "main-model" not in without and "main" not in one.logprobs:
+                no_numbers += 1
+            copies += one.made_copy and other.made_copy and (one.copy_not_kept or other.copy_not_kept)
+            if not one.of_engine1:
+                unknown_machines += not (one.machine and other.machine)
+                other_machines += bool(one.machine and other.machine) and one.machine != other.machine
+        made.reference.add(one)
+        made.new.add(other)
+        if not one.of_engine1 and (apart := breaks(one, other)):
+            made.breaks[recording] = apart
         made.compared[recording] = compare(one, other)
         _check_heard(recording, made, max(r.recognition.duration if r.recognition else 0 for r in (one, other)))
+    made.not_compared += [NEVER] if MADE_BY["build"] in made.reference.builds else []
+    made.not_compared += [f"the texts in {source} of {n} recordings" for source, n in sorted(no_texts.items())]
     made.not_compared += [f"{PARTS['main-model']} of {no_numbers} recordings"] if no_numbers else []
+    made.not_compared += [f"{PARTS['main-model']} of {other_modes} recordings: {OTHER_MODES}"] if other_modes else []
     made.not_compared += (
         [f"the enhanced copies of {copies} recordings, but that both engines made one"] if copies else []
     )
+    made.other_machines, made.unknown_machines = other_machines, unknown_machines
     return made
 
 

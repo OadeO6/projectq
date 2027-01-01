@@ -1,7 +1,7 @@
 """Runs the engine package over recordings and keeps what a comparison with engine1-fork needs.
 
     nice -n 10 uv run python -m tests.parity.run_package MODELS RESULTS
-        [--census] [--only NAME]... [--kept REFERENCE [--without-models]] [--sources FOLDER]
+        [--census] [--only NAME]... [--mode gpu] [--kept REFERENCE [--without-models]] [--sources FOLDER]
 
 MODELS is the folder that make_models.py makes. RESULTS gets a folder for each recording:
 
@@ -16,6 +16,8 @@ its `tree/work`. That spares nearly all of the time. `steps` does not count the 
 of the clearer copy: `side_by_side.py` holds these against the reference's. Only what the second model reads for a doubt
 was not kept: it is loaded when a pass asks for that. With --without-models too, such a recording counts as failed.
 
+With --mode gpu the models hear on a GPU, which on_modal.py brings. Nothing of the reference stands in for them then.
+
 With --sources, a folder that make_sources.py makes, `compare` can hold the texts of the captions against the
 reference's too, in Yusuf Ali: that Source must be in it, and no other one is needed.
 
@@ -28,12 +30,10 @@ of uv.lock, every model is the file that models.json names, and no switch from s
 """
 
 import argparse
-import fcntl
 import json
-import os
 import re
+import resource
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -43,11 +43,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 import projectq_engine
-from projectq_contracts.recognition import MadeBy, Recognition
+import torch
+from projectq_contracts.recognition import MadeBy, Mode, Recognition
 from projectq_engine import EngineError, Prepared, Source, Sources, prepare, render
 from projectq_engine.listening.engine import VERSION
 from projectq_engine.listening.listener import Listener
@@ -63,58 +64,44 @@ from tests.parity.kept import Kept
 from tests.parity.names import STEPS, Traced, traced
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import COPY_NUMBERS, KEPT, MAIN_NUMBERS, OWN
+from tests.parity.results import COPY_NUMBERS, ENGINE, KEPT, MAIN_NUMBERS, OWN, ROOT, SOURCE, alone, commit, done
 from tests.parity.run_engine1 import NOT_DONE, check_disk, write
 from tests.parity.switches import start_clean
 
-ROOT = Path(__file__).parents[2]
-SOURCE = "yusuf_ali"
-"""In which the reference's results are written."""
-ENGINE = ("packages/engine/src", "packages/engine/pyproject.toml", "uv.lock")
-"""What a result depends on."""
 
-
-def build(root: Path) -> str:
-    """The commit that last changed the engine, when that is the engine which runs here."""
+def build(root: Path, mode: Mode) -> str:
+    """The commit of the engine, when that is the one which runs here."""
     if not Path(projectq_engine.__file__).resolve().is_relative_to(root.resolve() / ENGINE[0]):
         raise SystemExit(f"the engine that runs is {projectq_engine.__file__}, and not the one of {root}")
-    if wrong := other_libraries(root / "uv.lock"):
+    if wrong := other_libraries(root / "uv.lock", mode):
         raise SystemExit(f"not the libraries of uv.lock (`make .venv` brings them): {', '.join(wrong)}")
-    if changed := _git(root, "status", "--porcelain", "--", *ENGINE):
-        raise SystemExit(f"commit these first, or nobody can say what made the results:\n{changed}")
-    return _git(root, "log", "-1", "--abbrev=7", "--format=%h", "--", *ENGINE)
+    return commit(root)
 
 
-def _git(root: Path, *command: str) -> str:
-    return subprocess.run(["git", "-C", root, *command], check=True, capture_output=True, text=True).stdout.strip()
-
-
-def other_libraries(lock: Path) -> list[str]:
+def other_libraries(lock: Path, mode: Mode) -> list[str]:
     """Those installed in another version than the lockfile names."""
+    build_of_torch = {"cpu": "+cpu", "gpu": "+cu"}[mode]
     locked: dict[str, set[str]] = {}
     for package in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]:
         locked.setdefault(package["name"], set()).add(package.get("version", ""))
     wrong = []
     for installed in metadata.distributions():
         name = re.sub(r"[-_.]+", "-", installed.name).lower()
-        # Of torch there are two: the build for processors only (2.14.1+cpu), and for a Mac the one without a name.
-        allowed = {v for v in locked.get(name, ()) if "+" in v} or locked.get(name)
+        allowed = locked.get(name, set())
+        if name == "torch":  # one for each mode, 2.14.1+cpu and 2.14.1+cu126, and for a Mac one without a name
+            allowed = {v for v in allowed if build_of_torch in v}
         if allowed and installed.version not in allowed:
             wrong.append(f"{name} {installed.version} for {' or '.join(sorted(allowed))}")
     return sorted(wrong)
 
 
-def done(results: Path, made_by: dict[str, str]) -> set[str]:
-    """The names of the recordings that have a result. All in the folder must be of this engine, also those that nobody
-    asks for now."""
-    found = set()
-    for result in results.glob("*/result.json"):
-        document = json.loads(result.read_text(encoding="utf-8"))
-        there = {name: document.get(name) for name in made_by}
-        if there != made_by:
-            raise SystemExit(f"{result} was made by {there}, and this is {made_by}: take another folder")
-        found.add(result.parent.name)
-    return found
+def machine(mode: Mode) -> str:
+    """Its kind of card, if the models hear on one, and its kind of processor: on another kind the second model and, on
+    the CPU, the reading model write other texts (docs/engine.md, "Repeatable")."""
+    lines = (line.partition(":") for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines())
+    about = {name.strip(): value.strip() for name, _, value in lines}
+    processor = " ".join(about.get(name, "?") for name in ("vendor_id", "cpu family", "model"))
+    return f"{torch.cuda.get_device_name()} with {processor}" if mode == "gpu" else processor
 
 
 @dataclass(frozen=True)
@@ -154,10 +141,10 @@ class Engine:
     are given."""
 
     def __init__(self, models: Path, made_by: MadeBy, kept: Path | None = None, without_models: bool = False) -> None:
-        """kept: the reference's results, for what the models said."""
+        """made_by: with the mode in which the models hear. kept: the reference's results, for what the models said."""
         self._kept, self._without_models = kept, without_models
         self._listener = Listener(models, made_by)
-        self.models = Loaded(models, self._listener.writing.symbols)
+        self.models = Loaded(models, self._listener.writing.symbols, made_by.mode)
 
     def listen(self, name: str, sound: Samples) -> Listened:
         """Raises when any part fails, also where the package itself would go on without it."""
@@ -233,14 +220,16 @@ def run(
     without_models: bool = False,
     source: Source | None = None,
 ) -> list[str]:
-    """The names of those that failed. kept, without_models: see Engine. source: for the texts of the captions."""
-    engine_is = MadeBy(engine=VERSION, mode="cpu", **made_by)
+    """The names of those that failed. made_by: the engine's build, models and mode. kept, without_models: see Engine.
+    source: for the texts of the captions."""
+    engine_is = MadeBy.model_validate({"engine": VERSION} | made_by)
     made_by = made_by | {"numbers": KEPT if kept else OWN, "source": SOURCE if source else "none"}
     under_way = results / "under-way"
     shutil.rmtree(under_way, ignore_errors=True)  # of a run that was ended
     there = done(results, made_by)
     left = [r for r in recordings if r.name not in there]
-    print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
+    where = machine(engine_is.mode)
+    print(f"{len(recordings)} recordings, {len(left)} to run, on {where}", flush=True)
     if not left:
         return []
     engine, failed = Engine(models, engine_is, kept, without_models), []
@@ -255,10 +244,11 @@ def run(
             failed.append(recording.name)
             print(f"{number}/{len(left)} {recording.name}: FAILED\n{traceback.format_exc()}", flush=True)
             continue
-        write(under_way / "result.json", made_by | result)
+        write(under_way / "result.json", made_by | {"machine": where} | result)
         under_way.rename(results / recording.name)
         said = result["error"] or f"{time.monotonic() - began:.0f} s"
         print(f"{number}/{len(left)} {recording.name}: {said}", flush=True)
+    print(f"{resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB of memory at the most", flush=True)
     return failed
 
 
@@ -271,21 +261,17 @@ def main() -> int:
     args.add_argument("--kept", type=Path, metavar="REFERENCE")
     args.add_argument("--without-models", action="store_true")
     args.add_argument("--sources", type=Path, metavar="FOLDER")
+    args.add_argument("--mode", choices=get_args(Mode), default="cpu")
     a = args.parse_args()
     if a.without_models and not a.kept:
         args.error("--without-models needs --kept: somebody must have heard the recordings")
+    if a.mode == "gpu" and a.kept:
+        args.error("--mode gpu hears with our own models: --kept is for the CPU")
     recordings = [r for r in (census() if a.census else fast_set()) if not a.only or r.name in a.only]
     if unknown := set(a.only) - {r.name for r in recordings}:
         args.error(f"not in the list: {', '.join(sorted(unknown))}")
-    made_by = {"build": build(ROOT), "models": checked(a.models)}
-    a.results.mkdir(parents=True, exist_ok=True)
-    with (a.results / "lock").open("w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise SystemExit(f"another run is at work in {a.results}") from None
-        lock.write(str(os.getpid()))
-        lock.flush()
+    made_by = {"build": build(ROOT, a.mode), "models": checked(a.models), "mode": a.mode}
+    with alone(a.results):
         source = Sources(a.sources)[SOURCE] if a.sources else None
         failed = run(recordings, a.models, a.results, made_by, a.kept, a.without_models, source)
     print(f"FAILED: {' '.join(failed)}" if failed else "ALL DONE", flush=True)

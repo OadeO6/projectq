@@ -22,6 +22,9 @@ SYMBOLS = {"<pad>": 0, "|": 1, "ب": 2, "ي": 3, "ئ": 4, "ز": 5, "آ": 6, "\u0
 class Model:
     """In each row a ب is as likely as the sound there is loud, and all else is not."""
 
+    def to(self, device: torch.device) -> "Model":
+        return self
+
     def __call__(self, input_features: torch.Tensor, attention_mask: torch.Tensor) -> Any:
         assert attention_mask.shape == input_features.shape[:2] and input_features.shape[2] == 160
         loud = input_features[:, ::2].mean(2)  # the model gives one row for two of its features
@@ -35,7 +38,7 @@ class Model:
 def model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ThirdModel:
     monkeypatch.setattr("transformers.Wav2Vec2BertForCTC.from_pretrained", lambda *_, **__: Model())
     (tmp_path / "vocab.json").write_text(json.dumps({"phonemes": OWN}), encoding="utf-8")
-    return ThirdModel(tmp_path, SYMBOLS)
+    return ThirdModel(tmp_path, SYMBOLS, torch.device("cpu"))
 
 
 def click(seconds: float, at: float) -> Samples:
