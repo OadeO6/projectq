@@ -211,6 +211,16 @@ def test_the_second_model_may_hear_the_beginning(tables: Tables) -> None:
     assert opened(dull, dull.said[2:], second=clear)[0] == "112:1:1-4 112:2:1-2"
 
 
+@pytest.mark.parametrize(("clear", "noted"), [(0.95, 0), (0.002, 4)])
+def test_a_surah_that_is_begun_twice_and_once_badly_heard_gets_a_note_for_both(
+    tables: Tables, clear: float, noted: int
+) -> None:
+    voice = Voice(tables).verse(1, 7).verse(112, 1, 1, 2, clear=clear).verse(112, 1, 3).verse(112, 2)
+    voice.verse(1, 7).verse(112, 1).verse(112, 2)
+    known = without(voice, 9, 10, 24, 25)
+    assert opened(voice, known) == (places(voice, voice.said), noted)
+
+
 def test_a_short_first_verse_may_be_missing_as_a_whole(tables: Tables) -> None:
     voice = Voice(tables).verse(103, 1).hold(0.4).pause(0.6).verse(103, 2).verse(103, 3)
     assert opened(voice, voice.said[1:])[0].startswith("103:1:1-1 103:2:1-")

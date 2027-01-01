@@ -52,6 +52,7 @@ def with_surahs_from_the_first_word(words: list[Word], recording: Recording) -> 
     shown = in_time(outside_pauses(words, recording.flow, recording.quran))
     recited = recording.recited(shown)
     found = list(words)
+    unsure: set[int] = set()
     for n, word in enumerate(recited):
         opening = _before(word, recited[n - 1] if n else None, recited, shown, recording)
         if opening is None:
@@ -61,8 +62,13 @@ def with_surahs_from_the_first_word(words: list[Word], recording: Recording) -> 
         new = [w for w in new if not any(w.number == o.number and abs(w.start - o.start) < 0.01 for o in words)]
         found += new
         if round(stands_out, 1) < _UNSURE:
-            recording.inferred += [(word.number, word.start, word.end) for word in new]
-    return in_time(found)
+            unsure |= {number for number, _, _ in timed}
+    found = in_time(found)
+    # As in engine1-fork: the same words of a surah that is begun a second time are told too, however well they stand
+    # out there.
+    opening_words = (word for word in found if word.by == OPENING and word.number in unsure)
+    recording.inferred += [(word.number, word.start, word.end) for word in opening_words]
+    return found
 
 
 def _before(
