@@ -20,9 +20,9 @@
 
 **Why the third edition:** our former copy follows it nearly everywhere. The first printings, 1934 to 1937, have "Oh" for "O", "Place" for "Station" (17:79) and the like. Some verses of our copy are from later printings or from somebody else (13:11, 78:33, 2:260), and its 2:282 says all of 2:283 as well. The book numbers the verses otherwise than we do in parts of surah 5 and from 26:49 on in surah 26; here they stand by our numbers.
 
-**How it was made:** as Pickthall, from ten machine-read scans, of which three to seven have each part: three of the third edition, and seven of earlier and later printings. The book is set in short lines that each begin with a capital, with the commentary in long lines below; so `--lines` leaves out every paragraph in long lines. The first letter of a section is drawn large, and no machine reads it: there, and on the ornamented page of surah 1, our former copy stands (`as_our_copy` in the .toml). An independent review then read 563 verses against the scans, and listed each word, bracket, sign and capital in which the scans of the third edition agree on something else than the text had. These words and signs were looked up in the pictures of the pages, and what is printed there was taken; the .toml has them under "Read on the pages themselves". A second review laid all words of the text along the scans of the third edition once more, and a last one each "!", "?", ":" and ";" that none of them shows was looked up too. Of the 2,171 capitals about 900 were looked up, among them all in letters whose large and small forms look alike and that only one photograph shows. The others are as the scans agree; where they do not agree, or only one can be read, the capital is our former copy's.
+**How it was made:** as Pickthall, from ten machine-read scans, of which three to seven have each part: three of the third edition, and seven of earlier and later printings. The book is set in short lines that each begin with a capital, with the commentary in long lines below; so `--lines` leaves out every paragraph in long lines. The first letter of a section is drawn large, and no machine reads it: there, and on the ornamented page of surah 1, our former copy stands (`as_our_copy` in the .toml). An independent review then read 563 verses against the scans, and listed each word, bracket, sign and capital in which the scans of the third edition agree on something else than the text had. These words and signs were looked up in the pictures of the pages, and what is printed there was taken; the .toml has them under "Read on the pages themselves". A second review laid all words of the text along the scans of the third edition once more, and a last one each "!", "?", ":" and ";" that none of them shows was looked up too. Of the 2,170 capitals about 900 were looked up, among them all in letters whose large and small forms look alike and that only one photograph shows. The others are as the scans agree; where they do not agree, or only one can be read, the capital is our former copy's.
 
-It has other words than our former copy in 362 verses, "God" and "Apostle" not counted, other signs in 489 more, and only other capitals in 1,210 more.
+It has other words than our former copy in 361 verses, "God" and "Apostle" not counted, other signs in 500 more, and only other capitals in 1,209 more.
 
 **What is not as in the book:**
 - **Capitals at the beginning of a line.** There every word has one in print, so nobody can say which it would have inside a line: those of our former copy stand, but after a full stop. Inside a line they are the book's (`other_capitals` in the .toml).
@@ -47,29 +47,39 @@ Suspected, by us and by the review, from the sense and from the other printings.
 | 2:124 | aslo | also |
 | 2:140 | Says: | Say: |
 | 2:146 | as they know. Their own sons | as they know their own sons |
+| 2:173 | Oft-forgiving Most | Oft-forgiving, Most |
 | 2:195 | (your destruction | (your) destruction |
+| 2:203 | on him. If his aim | on him, if his aim |
 | 2:221 | to mankind: celebrate His praise | to mankind: that they may celebrate His praise |
 | 2:225 | Oft-forgiving Most | Oft-forgiving, Most |
 | 2:227 | all things: | all things. |
 | 2:229 | (from you wives) | (from your wives) |
+| 2:240 | themselves. Provided | themselves, provided |
 | 2:245 | loan to God and beautiful loan | loan to God a beautiful loan |
 | 3:180 | a twisted colour | a twisted collar |
+| 3:180 | His Grace. Think | His Grace, think |
+| 4:24 | not lust. Seeing | not lust, seeing |
+| 4:143 | another. Whom | another, whom |
 | 5:14 | they forget | they forgot |
+| 5:47 | hath revealed. They are | hath revealed, they are |
 | 6:30 | If you couldst | If thou couldst |
 | 6:145 | other that God's | other than God's |
 | 6:157 | require | requite |
 | 7:129 | thou comest | thou camest |
 | 7:144 | (God said: O Moses! | (God) said: "O Moses! |
+| 9:7 | a league. Before God | a league, before God |
 | 9:112 | prostrate themselves. In prayer | prostrate themselves in prayer |
 | 9:118 | speciousness | spaciousness |
 | 10:56 | Is it He Who giveth life | It is He Who giveth life |
+| 12:80 | (yielding). They held | (yielding), they held |
 | 13:17 | form that (ore) | from that (ore) |
 | 18:55 | praying forgiveness | praying for forgiveness |
 | 18:63 | happend | happened |
 | 19:49 | Whom he had turned away | When he had turned away |
 | 20:33 | the praise | Thy praise |
 | 21:1 | makind | mankind |
-| 29:5 | the Term (appointed). by God | the Term (appointed) by God |
+| 21:48 | Aaron. The Criterion | Aaron the Criterion |
+| 29:5 | the Term (appointed). By God | the Term (appointed) by God |
 | 29:43 | We set for mankind | We set forth for mankind |
 | 34:23 | thier | their |
 | 38:22 | unjustice | injustice |
@@ -80,14 +90,14 @@ Suspected, by us and by the review, from the sense and from the other printings.
 | 49:13 | despise (each other) | despise each other) |
 | 49:14 | (only, say, | (only) say, |
 | 59:21 | thou would have seen | thou wouldst have seen |
-| 64:9 | He will admit. them | He will admit them |
+| 64:9 | He will admit. Them | He will admit them |
 | 65:4 | (it is the same: | (it is the same): |
 | 65:6 | (in 'iddat, | (in 'iddat) |
 | 65:11 | rivers flow, dwell therein | rivers flow, to dwell therein |
 | 76:2 | (the gifts). Of Hearing | (the gifts), of Hearing |
-| 80:37 | indifferent. to the others | indifferent to the others |
+| 80:37 | indifferent. To the others | indifferent to the others |
 | 95:7 | contradict them, | contradict thee, |
 
-Where the print differs from our former copy and makes sense by itself ("heavens" for "heaven", 2:33), it is not listed: that may well be what he wrote.
+Where the print differs from our former copy and makes sense by itself ("heavens" for "heaven", 2:33), it is not listed: that may well be what he wrote. Nor are the places where a sign is missing at the end of a line ("Differed / For", 2:213).
 
 **The scans,** from archive.org, read on 2026-12-31 and 2027-01-01: `TheHolyQuranAbdullahYusufAli1938` and `in.ernet.dli.2015.135657` (third edition, probably the same photographs), `in.ernet.dli.2015.504946` (surahs 1 to 9: "Three-Volume Edition" on its title page, with the words of the third), `dli.ministry.14235`, `dli.ministry.14237`, `in.ernet.dli.2015.217735`, `in.ernet.dli.2015.217736`, `in.ernet.dli.2015.216160` and `in.ernet.dli.2015.216161` (1934 to 1937), `the-holy-quran-translation-and-commentary` (a later one). In `/home/ubuntu/projectq-licence-data/printed/yusuf-ali`, with `copy.json`, our former copy with "God" and "Apostle" put back.

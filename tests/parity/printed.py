@@ -164,8 +164,8 @@ def _signs(behind: str) -> str:
 
 _SET_APART = set("!?;:'\"")
 """In a book of short lines these stand a little away from the word, and so does a stop behind a quotation mark. There a
-machine often sees none. Of 219 such ones that no scan of Yusuf Ali's third edition shows, 204 are in print (seen on the
-pages), and of 16 plain commas and full stops none."""
+machine often sees none. Of 219 such ones that no scan of Yusuf Ali's third edition shows, 201 are in print as we
+have them (seen on the pages), and of 16 plain commas and full stops none."""
 _LEAST = 3
 
 
