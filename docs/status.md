@@ -10,7 +10,6 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
-- **The main listening model's terms** (found 2026-12-30): its author forbade commercial use on 2026-12-10. Our copy is from before, under Apache 2.0. Whether to write to the author is not decided: **nothing is sent until the owner says so** (2027-01-01). We build on with our copy meanwhile. Recommended: ask in writing, and train one of our own before launch if the answer is no (`licences.md`, "The main listening model").
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
