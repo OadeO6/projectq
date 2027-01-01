@@ -25,6 +25,7 @@ from tests.parity.names import traced
 from tests.parity.quran import word_at
 from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, ROOT, read
+from tests.parity.run_engine1 import machine
 
 MADE_BY = {"build": "0123456", "models": "ab" * 6, "mode": "cpu"}
 OURS = MadeBy.model_validate({"engine": "0"} | MADE_BY)
@@ -92,7 +93,7 @@ def test_what_is_kept_of_each_recording(recordings: list[Recording], results: Pa
     assert run_package.run(recordings, results, results, MADE_BY) == []
     result = json.loads((results / "2s/result.json").read_text())
     assert result | MADE_BY == result and len(result["sound"]) == 64 and result["error"] is None
-    assert result["machine"] == run_package.machine("cpu")
+    assert result["machine"] == machine("cpu")
     assert np.load(results / "2s/logprobs-main.npy").shape == (2, 3)
     assert (
         result["copy"] is True
@@ -321,13 +322,6 @@ def test_they_are_looked_at_before_a_build_is_named(
     monkeypatch.setattr(run_package, "other_libraries", lambda lock, mode: ["numpy 1 for 2"])
     with pytest.raises(SystemExit, match="not the libraries of uv.lock .*: numpy 1 for 2"):
         run_package.build(tmp_path, "cpu")
-
-
-def test_a_machine_is_named_by_its_card_and_its_processor(monkeypatch: pytest.MonkeyPatch) -> None:
-    processor = run_package.machine("cpu")
-    assert len(processor.split()) == 3 and "?" not in processor
-    monkeypatch.setattr("torch.cuda.get_device_name", lambda: "NVIDIA A10")
-    assert run_package.machine("gpu") == f"NVIDIA A10 with {processor}"
 
 
 def test_here_the_libraries_are_those_of_the_lockfile() -> None:

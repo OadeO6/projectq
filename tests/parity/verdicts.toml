@@ -1,6 +1,7 @@
 # What was decided about each structural difference (docs/engine.md, "How the two are compared"). report.py reads it.
 #
 # 2027-01-01: our engine on a GPU (build 253c09a, the base run) against engine1-fork on the CPU, 54 recordings.
+# engine1-fork itself on a GPU has the same 306 differences: they are the GPU's, and none is of our code.
 # Nobody with ears has listened: an agent did, by these means, and no place had all of them.
 # - The letters that the main model writes, with their times. Both engines start from them, so they say more about when
 #   than about what.

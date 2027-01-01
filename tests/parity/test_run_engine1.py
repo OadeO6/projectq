@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from tests.parity.run_engine1 import HEAD, NOT_DONE, check_disk
+from tests.parity.run_engine1 import HEAD, NOT_DONE, check_disk, machine
 
 HANGS = 600
 """Seconds after which a program of these tests counts as hung. Some start six others in a row, each a second on a quiet
@@ -40,9 +40,11 @@ def _enhance_fill(what):
     if what == "enhancement fails": raise ValueError("no spectrum")
 """,
     "quran_timeline": """
+import os
 import numpy as np
 LAST_EXTRACT, _CTC, _EAGER = [{"method": "legacy"}], [None], [None]
-def get_ctc_model(): _EAGER[0] = "plain"; _CTC[0] = "compiled"
+def get_ctc_model():
+    _EAGER[0] = "plain"; _CTC[0] = "compiled" if os.environ["QURAN_CTC_ACCEL"] == "compile" else "plain"
 def ctc_logprobs(wav, compiled_fails=False):
     if compiled_fails and _CTC[0] == "compiled": _CTC[0] = _EAGER[0]  # and it never goes back, as in engine1-fork
     return np.full((3, 2), 2.0 if wav == "enhanced copy" else 1.0)
@@ -61,8 +63,13 @@ def reader_view(what):
         try: reader(what)
         except Exception: pass
 """,
+    "torch": """
+from types import SimpleNamespace
+cuda = SimpleNamespace(get_device_name=lambda: "NVIDIA A10")
+""",
     "pipeline2": """
 import os, analysis2, audio_extract, ear2, repair, quran_timeline as QT
+if os.path.exists(f"{os.path.dirname(__file__)}/no-card"): os.environ["QURAN_DEVICE"] = "cpu"  # as device.py does
 def run(src, out_json, preview, stages, verbose):
     what = open(src).read()
     if what == "refused": raise audio_extract.AudioInputError("not_audio")
@@ -82,7 +89,7 @@ def run_wav(wav, what, lp=None):
     if what == "a pass fails": diag = [{"p": "skip-error", "error": "KeyError: 3"}]
     if what == "no third model": skipped = True
     seen = sorted(k for k in os.environ if k.startswith("QURAN_"))
-    result = {"segments": [], "heard": float(lp[0, 0]), "switches": seen}
+    result = {"segments": [], "heard": float(lp[0, 0]), "switches": seen, "main": QT._CTC[0]}
     return result, {"diag": diag, "trace": [], "ear3_skipped": skipped}
 """,
 }
@@ -128,6 +135,7 @@ def test_what_is_kept(reference: Path) -> None:
     ]
     assert np.load(results / "enhanced/logprobs-main.npy")[0, 0] == 1.0
     assert json.loads((results / "refused/result.json").read_text())["json"]["error"] == {"code": "not_audio"}
+    assert (plain["mode"], plain["machine"], plain["json"]["main"]) == ("cpu", machine("cpu"), "compiled")
 
     before = (results / "plain/result.json").stat().st_mtime_ns
     assert "3 recordings, 0 to run" in run(reference, "plain", "enhanced", "refused").stdout
@@ -229,6 +237,34 @@ def test_what_does_not_count(reference: Path, what: str, why: str) -> None:
     assert ended.stdout.count(f"RuntimeError: {why}") == 3
     # The others are not touched by it: a failure of the compiled model stays in engine1-fork for good.
     assert {f.parent.name for f in (reference / "results").glob("*/result.json")} == {"plain", "enhanced"}
+
+
+def test_on_a_gpu_the_main_model_is_not_compiled_and_that_counts(reference: Path) -> None:
+    ended = run(reference, "plain", options=("--mode", "gpu", "--results", str(reference / "gpu")))
+    assert ended.returncode == 0, ended.stdout + ended.stderr
+    plain = json.loads((reference / "gpu/plain/result.json").read_text())
+    assert (plain["mode"], plain["machine"]) == ("gpu", f"NVIDIA A10 with {machine('cpu')}")
+    assert plain["json"]["main"] == "plain"
+
+
+@pytest.mark.parametrize("more", ["", "--results gpu --logprobs saved", "--results {}/tree/../results"])
+def test_what_a_processor_heard_does_not_go_for_a_gpus(reference: Path, more: str) -> None:
+    ended = run(reference, "plain", options=("--mode", "gpu", *more.format(reference).split()))
+    assert ended.returncode not in (0, NOT_DONE) and "hears everything itself" in ended.stderr
+
+
+def test_without_a_gpu_engine1_would_take_the_processor_and_that_is_refused(reference: Path) -> None:
+    (reference / "tree/tools/no-card").touch()
+    ended = run(reference, "plain", options=("--mode", "gpu", "--results", str(reference / "gpu")))
+    assert ended.returncode not in (0, NOT_DONE) and "found no GPU" in ended.stderr
+    assert not (reference / "gpu").exists()
+
+
+def test_a_machine_is_named_by_its_card_and_its_processor(monkeypatch: pytest.MonkeyPatch) -> None:
+    processor = machine("cpu")
+    assert len(processor.split()) == 3 and "?" not in processor
+    monkeypatch.setattr("torch.cuda.get_device_name", lambda: "NVIDIA A10")
+    assert machine("gpu") == f"NVIDIA A10 with {processor}"
 
 
 @pytest.mark.parametrize(("file", "text"), [("tree/data/table.json", "{1}"), ("commit.txt", "another")])

@@ -12,7 +12,7 @@ Then the two runs should be of one mode: what a GPU and a processor give is neve
 
 All take `--census` in front, for the recordings of a checkpoint, and `--only NAME` for some of them. `fast_set.toml`
 says which recordings and why, `make_files.py` makes the small files among them, `run_engine1.py` the reference, and
-`queue.sh` runs it over all of them. `run_package.py` makes the new results, `on_modal.py` runs it on GPUs, and
-`side_by_side.py` compares single parts on made-up input. `verdicts.toml` will hold what was decided about each
+`queue.sh` runs it over all of them. `run_package.py` makes the new results, `on_modal.py` runs either engine on GPUs,
+and `side_by_side.py` compares single parts on made-up input. `verdicts.toml` holds what was decided about each
 structural difference after reading and listening.
 """

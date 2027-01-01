@@ -1,6 +1,6 @@
-"""Runs run_package.py on GPUs of Modal and brings here what it writes (docs/engine.md, "On a GPU").
+"""Runs our engine, or engine1-fork, on GPUs of Modal and brings here what it gives (docs/engine.md, "On a GPU").
 
-    uv run python -m tests.parity.on_modal MODELS RESULTS [--census] [--only NAME]... [--machines N] [--go]
+    uv run python -m tests.parity.on_modal MODELS RESULTS [--census] [--only NAME]... [--machines N] [--engine1] [--go]
 
 MODELS and RESULTS are folders here, as for run_package.py. It says what the run will cost, and begins only with --go;
 at its end it says what it did cost. What is in RESULTS already is not run again. What runs is the last commit of this
@@ -8,6 +8,10 @@ folder. RESULTS/logs has what each machine said.
 
 The code and the small files of MODELS go along with each run, so a new table needs no upload. What is large lies in the
 volume: see VOLUME. Nothing is deployed, and every machine is gone when its part is done (R27).
+
+What runs is run_package.py, or with --engine1 the frozen engine1-fork in its own GPU mode (run_engine1.py). That one
+gets the libraries of our engine and the weights of MODELS, which are the same files as its own. So two such runs differ
+in the code alone, when Modal gave them the same kind of processor: `compare` says so.
 """
 
 import argparse
@@ -15,6 +19,7 @@ import io
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -26,9 +31,10 @@ from typing import Any
 
 from projectq_engine.runtime.models import LIST, named
 
+from tests.parity.make_models import TOKENS
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import OWN, ROOT, SOURCE, alone, commit, done
-from tests.parity.run_engine1 import NOT_DONE, check_disk
+from tests.parity.results import MADE_BY, OWN, ROOT, SOURCE, alone, commit, done
+from tests.parity.run_engine1 import NOT_DONE, check_disk, data
 
 ACCOUNT = Path("/home/ubuntu/quran_exp/engine1-fork/modal_settings.json")
 """Names the one profile of Modal that we may use."""
@@ -67,11 +73,12 @@ STARTING, LONGEST, SENDING = 600, 3600, 300
 """Seconds: what a machine may take until it is there, what it may take then, and how long before that it ends its
 engines, so that what they have done is not lost."""
 
-STORE, CODE, MODELS, WORK = "/store", "/code", "/models", "/tmp"
-"""On a machine: the volume, the clone of this folder, the folder of models, and where the engines write."""
+STORE, CODE, MODELS, WORK, ENGINE1 = "/store", "/code", "/models", "/tmp", "/engine1"
+"""On a machine: the volume, the clone of this folder, the folder of models, where the engines write, and the frozen
+engine1-fork without its weights."""
 
 
-def on_a_machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
+def on_a_machine(parts: list[list[str]], census: bool, engine1: bool) -> dict[str, Any]:
     """Runs there. One engine for each part, which is a list of recordings. An engine that is not done in time is ended,
     and what it has done until then counts."""
     began = time.monotonic()
@@ -90,14 +97,23 @@ def on_a_machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
         # The clone is of another user than the one here.
         **{"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": CODE},
     }
-    run = ["python", "-B", "-u", "-m", "tests.parity.run_package", MODELS]
-    how = ["--mode", "gpu", "--sources", f"{STORE}/sources-two", *(["--census"] if census else [])]
     engines = []
     for number, names in enumerate(parts):
         out = Path(WORK, f"engine-{number}")
         out.parent.mkdir(exist_ok=True)
+        chosen = [*(["--census"] if census else []), *(f"--only={name}" for name in names)]
+        if engine1:
+            run = [
+                "-P",
+                "tests/parity/run_engine1.py",
+                *copy_of_engine1(number, chosen, environment),
+                "--results",
+                str(out),
+            ]
+        else:
+            run = ["-m", "tests.parity.run_package", MODELS, str(out), "--sources", f"{STORE}/sources-two", *chosen]
+        command = ["python", "-B", "-u", *run, "--mode", "gpu"]
         with out.with_suffix(".log").open("w") as log:
-            command = [*run, str(out), *how, *(f"--only={name}" for name in names)]
             engines.append(
                 (out, subprocess.Popen(command, cwd=CODE, env=environment, stdout=log, stderr=subprocess.STDOUT))
             )
@@ -122,6 +138,24 @@ def on_a_machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
         "results": results.getvalue(),
         "seconds": time.monotonic() - began,
     }
+
+
+def copy_of_engine1(number: int, chosen: list[str], environment: dict[str, str]) -> list[str]:
+    """On a machine: the folder of engine1-fork for one engine, and its list. Each engine has a copy, because it writes
+    beside its code. Its weights are those of our models, by their checksums."""
+    copy = Path(WORK, f"engine1-{number}")
+    shutil.copytree(ENGINE1, copy)
+    of_models = {checksum: name for name, checksum in json.loads(Path(MODELS, LIST).read_text()).items()}
+    # As `data` reads it, which cannot be imported here: this function is sent, and not its module.
+    for line in (copy / "data.sha256").read_text().splitlines():
+        checksum, name = line.split(maxsplit=1)
+        if not (file := copy / "tree/data" / name).exists():
+            file.symlink_to(Path(MODELS, of_models[checksum]))
+    # Here its library finds this one in the cache of the server: make_models.py.
+    (copy / "tree/data/models/fw-base-quran/tokenizer.json").symlink_to(Path(MODELS, TOKENS))
+    command = ["python", "-B", "-m", "tests.parity", *chosen, "list"]
+    (copy / "list.tsv").write_bytes(subprocess.check_output(command, cwd=CODE, env=environment))
+    return [str(copy), str(copy / "list.tsv")]
 
 
 def length(recording: Recording) -> float:
@@ -151,9 +185,9 @@ def cost(seconds: float, machines: int) -> float:
     return (seconds + machines * UNSEEN) * PRICE
 
 
-def image(modal: Any, code: Path, models: Path) -> Any:
+def image(modal: Any, code: Path, models: Path, engine1: Path | None) -> Any:
     """Of a machine: the system of this server, whose ffmpeg gives the reference's samples, and the lockfile's libraries
-    for a GPU."""
+    for a GPU. engine1: the folder of the frozen engine1-fork, if that is to run."""
     system = "python3.12 python3-pip ffmpeg git ca-certificates curl libsndfile1"
     made = modal.Image.from_registry(
         "ubuntu:24.04",
@@ -168,10 +202,29 @@ def image(modal: Any, code: Path, models: Path) -> Any:
     made = made.run_commands(
         "cd /libraries && UV_PROJECT_ENVIRONMENT=/venv uv sync --all-packages --extra listen-gpu --no-dev --frozen"
         " --no-install-workspace --python /usr/bin/python3.12"
-    ).add_local_dir(code, CODE)
+    )
+    if engine1:
+        made = with_engine1(made, engine1)
+    made = made.add_local_dir(code, CODE)
     for name in (LIST, *json.loads((models / LIST).read_text(encoding="utf-8"))):
         if (models / name).stat().st_size < LARGE:
             made = made.add_local_file((models / name).resolve(), f"{MODELS}/{name}")
+    return made
+
+
+def with_engine1(made: Any, folder: Path) -> Any:
+    """What the frozen engine1-fork needs beside our engine's libraries and weights."""
+    [cuts_with] = [line for line in (folder / "libraries.txt").read_text().splitlines() if "scikit-learn" in line]
+    made = made.run_commands(f"uv pip install --python /venv/bin/python {cuts_with}")
+    made = made.add_local_dir(folder / "tree/tools", f"{ENGINE1}/tree/tools", ignore=["**/__pycache__"])
+    for file in (
+        "commit.txt",
+        "data.sha256",
+        "tree/quran_timeline.py",
+        *(f"tree/data/{name}" for name in data(folder)),
+    ):
+        if (folder / file).stat().st_size < LARGE:
+            made = made.add_local_file((folder / file).resolve(), f"{ENGINE1}/{file}")
     return made
 
 
@@ -184,7 +237,7 @@ def clone(root: Path, code: Path) -> Path:
     return code
 
 
-def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Path) -> float:
+def run(calls: Sequence[tuple[list[list[str]], bool, bool]], models: Path, results: Path) -> float:
     """Hands each machine its part, and keeps what comes back. The seconds that all of them took: for one that failed,
     all that it may take."""
     for name in ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"):  # another account's would go before the profile
@@ -198,7 +251,7 @@ def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Pa
         code = clone(ROOT, Path(folder) / "code")
         app = modal.App(VOLUME)
         there = app.function(
-            image=image(modal, code, models),
+            image=image(modal, code, models, Path(FOLDERS["reference"]) if any(call[2] for call in calls) else None),
             volumes={STORE: modal.Volume.from_name(VOLUME).read_only()},
             gpu=GPU,
             cpu=(CORES, CORES),
@@ -240,13 +293,18 @@ def main() -> int:
     args.add_argument("--census", action="store_true")
     args.add_argument("--only", action="append", default=[], metavar="NAME")
     args.add_argument("--machines", type=int, default=4)
+    args.add_argument("--engine1", action="store_true", help="run the frozen engine1-fork, and not our engine")
     args.add_argument("--go", action="store_true", help="begin, and not only say what it will cost")
     a = args.parse_args()
     listed = [r for r in (census() if a.census else fast_set()) if not a.only or r.name in a.only]
     if unknown := set(a.only) - {r.name for r in listed}:
         args.error(f"not in the list: {', '.join(sorted(unknown))}")
     build = commit(ROOT, and_=("packages", "workers", "tests", "pyproject.toml"))
-    made_by = {"build": build, "models": named(a.models), "mode": "gpu", "numbers": OWN, "source": SOURCE}
+    what = f"build {build}"
+    made_by: dict[str, str | None] = {"mode": "gpu", "build": build, "models": named(a.models)}
+    made_by |= {"numbers": OWN, "source": SOURCE}
+    if a.engine1:
+        what, made_by = f"engine1-fork {MADE_BY['build']}", {"mode": "gpu", "build": None}
     with alone(a.results):
         check_disk(a.results)
         there = done(a.results, made_by)
@@ -256,12 +314,12 @@ def main() -> int:
             return 0
         machines = min(a.machines, math.ceil(len(lengths) / ENGINES))
         parts = shared(lengths, machines * ENGINES)
-        calls = [(parts[n::machines], a.census) for n in range(machines)]
+        calls = [(parts[n::machines], a.census, a.engine1) for n in range(machines)]
         seconds = needed(max(sum(lengths[name] for name in part) for part in parts))
         worst = len(calls) * (STARTING + LONGEST) * PRICE
         dollars = cost(len(calls) * seconds, len(calls))
         print(
-            f"build {build}: {len(lengths)} recordings, {sum(lengths.values()) / 60:.0f} minutes of sound, on"
+            f"{what}: {len(lengths)} recordings, {sum(lengths.values()) / 60:.0f} minutes of sound, on"
             f" {len(calls)} machines: about ${dollars:.2f}, and ${worst:.2f} if each of them takes all of the time that"
             " it may",
             flush=True,

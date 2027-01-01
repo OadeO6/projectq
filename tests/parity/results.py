@@ -79,7 +79,8 @@ def check_apart(reference: Path, new: Path) -> None:
 
 
 def read(path: Path) -> Result:
-    """`result.json` of a recording, as run_engine1.py writes it (`json`, `about`) or as a run of the package does:
+    """`result.json` of a recording, as run_engine1.py writes it (`json`, `about`, and since 2027-01-01 `mode` and
+    `machine`) or as a run of the package does:
 
     {"build": the engine's commit, "recognition": a Recognition | null, "error": a code | null, "sound": sha256 | null,
      "warnings": [codes], "texts": {source: [[arabic, translation], ...]}}
@@ -90,7 +91,9 @@ def read(path: Path) -> Result:
     files = {"main": path.with_name(MAIN_NUMBERS), "enhanced": path.with_name(COPY_NUMBERS)}
     logprobs = {which: file for which, file in files.items() if file.exists()}
     if "json" in document:
-        return from_engine1(document["json"], document["about"].get("sound"), logprobs)
+        # The results of 2026-12-27 say neither: there was no other mode.
+        mode, machine = document.get("mode", MADE_BY["mode"]), document.get("machine", "")
+        return from_engine1(document["json"], document["about"].get("sound"), logprobs, mode, machine)
     heard = document["recognition"]
     return Result(
         None if heard is None else Recognition.model_validate_json(json.dumps(heard)),
@@ -105,13 +108,20 @@ def read(path: Path) -> Result:
     )
 
 
-def from_engine1(result: dict[str, Any], sound: str | None, logprobs: Mapping[str, Path] | None = None) -> Result:
+def from_engine1(
+    result: dict[str, Any],
+    sound: str | None,
+    logprobs: Mapping[str, Path] | None = None,
+    mode: str = MADE_BY["mode"],
+    machine: str = "",
+) -> Result:
     if "error" in result:
         return Result(None, result["error"]["code"], sound, frozenset())
     codes = {w["code"] for w in result["summary"]["warnings"]}
     texts = {result["translation"]["id"]: tuple((s["ar"], s["en"]) for s in result["segments"])}
-    heard = recognition(result, MADE_BY)
-    return Result(heard, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs or {})
+    heard = recognition(result, MADE_BY | {"mode": mode})
+    warnings = frozenset(codes & ABOUT_THE_FILE)
+    return Result(heard, None, sound, warnings, texts, logprobs or {}, machine=machine)
 
 
 def commit(root: Path, and_: Sequence[str] = ()) -> str:
@@ -125,7 +135,7 @@ def _git(root: Path, *command: str) -> str:
     return subprocess.run(["git", "-C", root, *command], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
-def done(results: Path, made_by: dict[str, str]) -> set[str]:
+def done(results: Path, made_by: Mapping[str, str | None]) -> set[str]:
     """The names of the recordings that have a result. All in the folder must be of this engine, also those that nobody
     asks for now."""
     found = set()
