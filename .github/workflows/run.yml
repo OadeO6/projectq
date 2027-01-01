@@ -1,0 +1,86 @@
+# Runs any command on a machine of GitHub's, when somebody asks for it: dev/on-github.sh does, and waits for the answer
+# (docs/code-structure.md, "Running on GitHub"). It is not a check: no push and no pull request starts it, and no merge
+# waits for it. Everything here is public: the command, what it prints and what it keeps. It is given no secret.
+name: run
+run-name: ${{ inputs.command }}
+on:
+  workflow_dispatch:
+    inputs:
+      command: { description: "Any shell command, run at the top of the repository", type: string, required: true }
+      ref: { description: "The branch, tag or whole commit id to run it on", type: string, default: main }
+      services: { description: "Run `make up` first", type: boolean, default: false }
+      minutes: { description: "How long it may take, 340 at most: GitHub ends everything after 360", type: string, default: "60" }
+      keep: { description: "Files and folders to bring back, separated by spaces; wildcards work", type: string }
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04 # as our server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false # the command gets no token
+
+      # Docker is there, and a Go, which fetches the one that backend/go.mod names, or a newer one where a module needs it.
+      # uv: the same version as in tests/parity/on_modal.py.
+      - name: Install the tools of our server
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          pipx install uv==0.13.6
+          echo "GOTOOLCHAIN=go$(sed -n 's/^go //p' backend/go.mod)+auto" >> "$GITHUB_ENV"
+
+      # `make up` is ready only when storage answers, and R2's keys never come here. versitygw stands in for R2: with
+      # signed addresses it does all that `TestR2` asks of R2 (tried 2027-01-01); it has no lifecycle rules. It is here and
+      # not in dev/, because the commit to run on may be older than this file.
+      - name: Start the services
+        if: inputs.services
+        timeout-minutes: 20
+        run: |
+          mkdir -p "$RUNNER_TEMP/storage/files/projectq-dev" && cd "$RUNNER_TEMP/storage"
+          curl -fsSL -o versitygw.tar.gz https://github.com/versity/versitygw/releases/download/v1.12.0/versitygw_v1.12.0_Linux_x86_64.tar.gz
+          echo "15b44981a0e50e3c96eaa44c416b396a12122fe3f625e71f2db1c26cf36d508e  versitygw.tar.gz" | sha256sum --check --quiet
+          tar -xzf versitygw.tar.gz --strip-components=1
+          ROOT_ACCESS_KEY=runner ROOT_SECRET_KEY=$(openssl rand -hex 20)
+          export ROOT_ACCESS_KEY ROOT_SECRET_KEY
+          printf 'R2_ENDPOINT=http://127.0.0.1:18199\nR2_ACCESS_KEY_ID=%s\nR2_SECRET_ACCESS_KEY=%s\n' "$ROOT_ACCESS_KEY" "$ROOT_SECRET_KEY" > ~/.env.r2
+          setsid nohup ./versitygw --port 127.0.0.1:18199 --region auto posix files > log 2>&1 < /dev/null &
+          cd "$GITHUB_WORKSPACE" && make up
+
+      # The command's output goes to a file, and `tail` shows it meanwhile: with a pipe, something that the command leaves
+      # running would hold this step open.
+      - name: Run the command
+        env:
+          COMMAND: ${{ inputs.command }}
+          MINUTES: ${{ inputs.minutes }}
+          KEEP: ${{ inputs.keep }}
+        run: |
+          result=$RUNNER_TEMP/result
+          mkdir "$result" && touch "$result/output.txt"
+          timeout --kill-after=30 "${MINUTES}m" bash -c "$COMMAND" >> "$result/output.txt" 2>&1 < /dev/null &
+          tail -n +1 -f --pid=$! "$result/output.txt"
+          code=0; wait $! || code=$?
+          say() { echo "$*" | tee -a "$result/output.txt"; }
+          if [[ $code = 124 || $code = 137 ]] && ((SECONDS >= MINUTES * 60)); then say "stopped: it took longer than $MINUTES minutes"; fi
+          kept=()
+          for wanted in $KEEP; do
+            if [ -e "$wanted" ]; then kept+=("$wanted"); else say "not kept, because it is not there: $wanted"; fi
+          done
+          # A tar, because GitHub's own zip forgets what is a program. What the command gave counts also when this fails.
+          [ ${#kept[@]} = 0 ] || tar -czf "$result/kept.tar.gz" -- "${kept[@]}" || say "not everything was kept as it is"
+          echo $code > "$result/exit-code"
+          exit $code
+
+      - name: Hand over the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+          if-no-files-found: ignore # it never came to the command
+          retention-days: 7

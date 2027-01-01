@@ -161,6 +161,7 @@ def image(modal: Any, code: Path, models: Path) -> Any:
             f"RUN apt-get update && apt-get install -y --no-install-recommends {system}",
             "RUN ln -s /usr/bin/python3.12 /usr/local/bin/python && rm /usr/lib/python3.12/EXTERNALLY-MANAGED",
         ],
+        # uv: the same version as in .github/workflows/run.yml
     ).run_commands("curl -LsSf https://astral.sh/uv/0.13.6/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh")
     for file in ("uv.lock", *(str(f.relative_to(code)) for f in sorted(code.glob("**/pyproject.toml")))):
         made = made.add_local_file(code / file, f"/libraries/{file}", copy=True)
