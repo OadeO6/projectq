@@ -14,7 +14,7 @@ from tests.parity.compare import Difference, compare
 from tests.parity.quran import arabic, same_writing, word_at
 from tests.parity.recordings import Recording, census, fast_set
 from tests.parity.report import read_verdicts, report
-from tests.parity.results import Result, read
+from tests.parity.results import KEPT, Result, read
 
 EXAMPLES = Path(__file__).parents[2] / "packages/contracts/examples/recognition/good"
 SOUND = "5e" * 32
@@ -504,27 +504,28 @@ def test_the_translation_of_each_caption_is_compared() -> None:
     assert (found.reference, found.new) == ("basmala:1-4: In the name of Allah", "basmala:1-4: In the name of God")
 
 
+PILING = "The mutual rivalry for piling"
+GARDEN = "So the (garden) became, by the morning, like a dark and desolate spot, (whose fruit had…)"
+
+
 @pytest.mark.parametrize(
-    ("surah", "theirs", "ours", "same"),
+    ("verse", "theirs", "ours", "same"),
     [
-        (
-            102,
-            "The mutual rivalry for piling",
-            "The mutual rivalry for piling up (the good things of this world)",
-            True,
-        ),
-        (102, "The mutual rivalry for piling", "The mutual rivalry (for the good things)", False),
-        (103, "By (the Token of)", "By (the Token of) Time", False),
+        ("102:1", PILING, f"{PILING} up (the good things of this world)", True),
+        ("102:1", PILING, "The mutual rivalry (for the good things)", False),
+        ("103:1", "By (the Token of)", "By (the Token of) Time", False),
+        ("68:20", GARDEN, GARDEN.replace("…)", " been gathered)."), True),
+        ("68:20", GARDEN.replace("dark", "deep"), GARDEN.replace("…)", " been gathered)."), False),
+        ("68:20", f"{GARDEN} and more", GARDEN.replace("…)", " been gathered)."), False),
     ],
-    ids=["the lost end", "something else", "another verse"],
+    ids=["the lost end", "something else", "another verse", "inside a bracket", "a word before it", "words after it"],
 )
-def test_the_end_of_a_verse_that_engine1_loses_is_no_difference(surah: int, theirs: str, ours: str, same: bool) -> None:
-    def of_first_verse(r: Document) -> None:
-        r["words"] = [word | {"ref": f"{surah}:1:1"} for word in r["words"][:1]]
+def test_the_end_of_a_verse_that_engine1_loses_is_no_difference(verse: str, theirs: str, ours: str, same: bool) -> None:
+    def of_this_verse(r: Document) -> None:
+        r["words"] = [word | {"ref": f"{verse}:1"} for word in r["words"][:1]]
         r["captions"] = [r["captions"][0] | {"first": 0, "last": 0}]
 
-    r = recognition("opening-formula", of_first_verse)
-    word = word_at(f"{surah}:1:1")
+    r, word = recognition("opening-formula", of_this_verse), word_at(f"{verse}:1")
     assert (compare(rendered(r, (word, theirs)), rendered(r, (word, ours))) == []) is same
 
 
@@ -592,6 +593,21 @@ def test_what_the_main_model_gave_is_compared(tmp_path: Path) -> None:
         [found] = compare(one, two)
         assert (found.kind, found.what) == ("structural", "an enhanced copy was heard")
         assert getattr(found, side) == "none"
+
+
+def test_an_enhanced_copy_whose_numbers_are_the_references_own_is_only_known_to_be_made(tmp_path: Path) -> None:
+    """A run with the answers that the reference kept."""
+    a, b, none = tmp_path / "a", tmp_path / "b", tmp_path / "none"
+    write(a, "one")
+    write(b, "one", ran=False, numbers=KEPT, copy=True)
+    there_only = report(recordings("one"), a, b, none, without=["main-model"]).compared
+    [[found]] = there_only.values()
+    assert (found.what, found.reference) == ("an enhanced copy was heard", "none")
+    np.save(a / "one/logprobs-enhanced.npy", np.zeros((2, 2)))
+    made = report(recordings("one"), a, b, none, without=["main-model"])
+    assert made.passes and "the enhanced copies of 1 recordings, but that both engines made one" in made.answer
+    write(b, "one", ran=False, numbers=KEPT, copy=False)
+    assert not report(recordings("one"), a, b, none, without=["main-model"]).passes
 
 
 @pytest.mark.parametrize(

@@ -27,6 +27,8 @@ class Result:
     """By Source, for each caption: its Arabic and its translation."""
     logprobs: Mapping[str, Path] = field(default_factory=dict)
     """What the main model gave for the `main` sound, when it ran, and for the `enhanced` copy, when one was made."""
+    copy_not_kept: bool = False
+    """An enhanced copy was made, and what the main model gives for it was taken from the reference."""
     build: str = MADE_BY["build"]
     """The commit of the engine that made it."""
 
@@ -75,6 +77,7 @@ def read(path: Path) -> Result:
         frozenset(document["warnings"]),
         {source: tuple((ar, text) for ar, text in texts) for source, texts in document["texts"].items()},
         logprobs,
+        document.get("numbers") == KEPT and document["copy"],
         document["build"],
     )
 

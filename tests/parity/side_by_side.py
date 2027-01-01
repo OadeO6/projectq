@@ -48,6 +48,7 @@ import soundfile
 from projectq_engine import prepare
 from projectq_engine.listening.captions.between import MEASURES
 from projectq_engine.listening.captions.captioned import captioned
+from projectq_engine.listening.captions.phrasing import Phrasing
 from projectq_engine.listening.decoding.again import Understood, added
 from projectq_engine.listening.decoding.compared import Comparison
 from projectq_engine.listening.decoding.first import FirstWords
@@ -148,21 +149,9 @@ class Beside:
         return Tables(self.quran, self.writing, self.read_as)
 
     @cached_property
-    def facts(self) -> dict[str, Callable[[int], Any]]:
-        """What `Phrasing` knows of the words. The verbs with their subjects are engine1-fork's own, as it reads them
-        from its table."""
-        known = json.loads((self._models / "words.json").read_text(encoding="utf-8"))
-        bound, quran = self.frozen.morph.tight_pairs(), self.quran
-
-        def digit(number: int, of_verse: Callable[[str], str]) -> str:
-            surah, ayah, word = quran.places[number]
-            return "0" if quran.is_formula(number) else of_verse(f"{surah}:{ayah}")[word - 1 : word]
-
-        return {
-            "punctuation": lambda number: int(digit(number, lambda verse: known[verse][0])),
-            "has_english": lambda number: digit(number, lambda verse: known[verse][1]) == "0",
-            "is_bound": lambda number: digit(number, bound.__getitem__) == "B",
-        }
+    def phrasing(self) -> Phrasing:
+        """From our own files. engine1-fork takes the same from a translation and a table of grammar."""
+        return Phrasing(self.quran, *(self._models / name for name in ("words.json", "bound.json", "cuts.npz")))
 
     @cached_property
     def read_as(self) -> list[str]:
@@ -492,7 +481,8 @@ def _captions(b: Beside, first: Round, passages: list[list[Timed]], recording: P
         measured = np.nan_to_num(measures)
         return chances[: len(measures)]
 
-    phrasing: Any = SimpleNamespace(trees=SimpleNamespace(likely=likely), **b.facts)
+    facts = {name: getattr(b.phrasing, name) for name in ("punctuation", "is_bound", "has_english")}
+    phrasing: Any = SimpleNamespace(trees=SimpleNamespace(likely=likely), **facts)
     ours = captioned([Passage(_words(passage)) for passage in passages], recording, phrasing, Failures())
     if len(theirs.measures):
         differ: list[Any] = [measured.shape]

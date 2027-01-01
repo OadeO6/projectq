@@ -125,7 +125,8 @@ class Listened:
     of_copy: Numbers | None
     """The same for the clearer copy, if one was made."""
     trace: list[tuple[str, list[Traced]]]
-    """The words after each step, as the reference keeps them."""
+    """The words after each step, as the reference keeps them: those of the last round."""
+    rounds: int
 
 
 class Watched:
@@ -162,9 +163,12 @@ class Engine:
         """Raises when any part fails, also where the package itself would go on without it."""
         asked = Watched(self.kept(self._kept, name, sound) if self._kept else self.models.on(sound))
         trace: list[tuple[str, list[Traced]]] = []
+        rounds = 0
 
         def watch(step: str, words: Sequence[Word]) -> None:
+            nonlocal rounds
             if step == FIRST_WORDS:
+                rounds += 1
                 trace.clear()  # of a first round nothing is kept, as in the reference
             trace.append((STEPS[step], traced(words)))
 
@@ -172,7 +176,7 @@ class Engine:
         if any(note.code == "correction_failed" for note in recognition.notes):
             raise RuntimeError("a part failed, and the package would go on without it: the log says which")
         main, *copy = asked.heard
-        return Listened(recognition, main, copy[0] if copy else None, trace)
+        return Listened(recognition, main, copy[0] if copy else None, trace, rounds)
 
     def kept(self, results: Path, name: str, sound: Samples) -> Kept:
         return Kept(results, name, sound, None if self._without_models else self._read_by_second)
@@ -216,6 +220,7 @@ def one(
         "warnings": made.warnings,
         "texts": texts,
         "copy": listened.of_copy is not None,
+        "rounds": listened.rounds,
     }
 
 

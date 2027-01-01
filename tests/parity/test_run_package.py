@@ -59,7 +59,7 @@ class Engine:
         words = [Word(100 - n, n, n + 0.123456, by="basmala" if n else GAPS) for n in range(seconds)]
         of_copy = np.full((seconds, 3), 0.25, np.float32) if seconds == 2 else None
         numbers = np.full((seconds, 3), 0.5, np.float32)
-        return run_package.Listened(recited(self._made_by, seconds), numbers, of_copy, [("B", traced(words))])
+        return run_package.Listened(recited(self._made_by, seconds), numbers, of_copy, [("B", traced(words))], 1)
 
 
 @pytest.fixture(autouse=True)
@@ -92,7 +92,11 @@ def test_what_is_kept_of_each_recording(recordings: list[Recording], results: Pa
     result = json.loads((results / "2s/result.json").read_text())
     assert result | MADE_BY == result and len(result["sound"]) == 64 and result["error"] is None
     assert np.load(results / "2s/logprobs-main.npy").shape == (2, 3)
-    assert result["copy"] is True and (np.load(results / "2s/logprobs-enhanced.npy") == 0.25).all()
+    assert (
+        result["copy"] is True
+        and result["rounds"] == 1
+        and (np.load(results / "2s/logprobs-enhanced.npy") == 0.25).all()
+    )
     assert json.loads((results / "3s/result.json").read_text())["copy"] is False
     assert not (results / "3s/logprobs-enhanced.npy").exists()
     words = [[99, 1, 1.123456, "basmala"], [100, 0, 0.123456, "B"]]  # the reference rounds to two places
@@ -206,7 +210,7 @@ def listening(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_models_are_asked_about_the_recording(listening: None, tmp_path: Path) -> None:
     heard = run_package.Engine(tmp_path, OURS).listen("a", np.ones(16000, np.float32))
     assert heard.of_copy is not None
-    assert (heard.numbers == 1).all() and (heard.of_copy == 2).all()
+    assert (heard.numbers == 1).all() and (heard.of_copy == 2).all() and heard.rounds == 2
     assert heard.trace == [
         ("decode", [(50, 0, 1, "q")]),
         ("E", [(1, 1, 2, "W"), (10, 3, 4, "U"), (50, 0, 1, "q")]),

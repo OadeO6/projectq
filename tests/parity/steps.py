@@ -5,9 +5,8 @@ recording, or by one of the 45 steps after them, each of which changes the words
 through them in the order in which they work, and names the first that differs. Whatever comes after it only follows
 from it.
 
-An engine that is not finished gives no Recognition yet, and is followed as far as it goes. That is no pass: whatever
-was not compared, for this or another reason, is named in the answer. Something that the new engine must have made and
-that is not there is a difference.
+Something that the new engine must have made and that is not there is a difference, the last steps too. Whatever was not
+compared is named in the answer, and that is no pass.
 """
 
 import json
@@ -20,6 +19,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
+from projectq_workers.engine1.recognition import ABOUT_THE_FILE
 
 from tests.parity.compare import clock
 from tests.parity.names import Traced, apart
@@ -27,10 +27,10 @@ from tests.parity.recordings import Recording
 from tests.parity.results import COPY_NUMBERS, KEPT, MADE_BY, MAIN_NUMBERS, check_apart
 from tests.parity.run_engine1 import why_not
 
-PREPARE, MAIN, COPY = "prepare", "main model", "clearer copy"
-"""The steps before the words: what `prepare` made, and the main model's numbers for it and for the clearer copy of a
-recording that was hard to hear."""
-BEFORE_WORDS = {PREPARE, MAIN, COPY}
+PREPARE, MAIN, COPY, ROUNDS = "prepare", "main model", "clearer copy", "rounds"
+"""The steps before the words: what `prepare` made and told of the file, the main model's numbers for it and for the
+clearer copy of a recording that was hard to hear, and how often the recording was searched for words."""
+BEFORE_WORDS = {PREPARE, MAIN, COPY, ROUNDS}
 
 
 @dataclass(frozen=True)
@@ -120,8 +120,6 @@ class Way:
     """What an engine made of a recording: a value for each step, in their order."""
 
     steps: dict[str, Any]
-    finished: bool
-    """There is a Recognition. Otherwise the engine goes only as far as this, or the file was refused."""
     made_by: str
     numbers_kept: bool = False
     """The new engine did not run the main model, but took the numbers that the reference kept."""
@@ -141,14 +139,16 @@ def together(reference: Way, new: Way) -> Together:
         elif MAIN not in one:
             not_compared.append("the main model's numbers, which the reference did not keep")
             other.pop(MAIN, None)
+        if ROUNDS not in one:
+            not_compared.append(
+                "whether the reference searched once or twice: it read a text for that, and does not say"
+            )
+            other.pop(ROUNDS, None)
         if reference.steps.keys() <= BEFORE_WORDS:
             not_compared.append("the words after each step, which the reference did not keep")
             other = {step: made for step, made in other.items() if step in one or step == COPY}
     until = ""
     for done, (step, theirs) in enumerate(zip_longest(one, other)):
-        if theirs is None and not new.finished and step not in (MAIN, COPY):
-            rest = f"{len(one) - done} of {len(one)} steps, from {step} on, which the new engine does not have yet"
-            return Together(done, until, not_compared=(rest, *not_compared))
         if theirs != step:
             differs = f"{step or 'the end'}, where the new engine has {theirs or 'kept nothing'}"
             return Together(done, until, differs, tuple(not_compared))
@@ -167,27 +167,38 @@ def _way(folder: Path) -> Way:
     document = json.loads((folder / "result.json").read_text(encoding="utf-8"))
     if "json" in document:
         said, sound = document["json"], document["about"].get("sound")
-        error, finished = said["error"]["code"] if "error" in said else None, True
+        error, rounds = said["error"]["code"] if "error" in said else None, _rounds(folder, document["about"])
+        told = ABOUT_THE_FILE & {warning["code"] for warning in said.get("summary", {}).get("warnings", [])}
         made_by = f"{MADE_BY['models']} {MADE_BY['build']}"
     else:
-        sound, error = document["sound"], document["error"]
-        finished = bool(document["recognition"])
+        sound, error, told, rounds = (document.get(name) for name in ("sound", "error", "warnings", "rounds"))
+        if not error and not document["recognition"]:
+            raise ValueError(f"{folder} has no Recognition: run it again with the finished engine, into another folder")
         made_by = f"build {document['build']} with models {document['models']}"
         if "copy" not in document:
             raise ValueError(
                 f"{folder} does not say whether a clearer copy was made: run it again, into another folder"
             )
-    steps: dict[str, Any] = {PREPARE: f"refused as {error}" if error else sound}
+    steps: dict[str, Any] = {PREPARE: f"refused as {error}" if error else " ".join([str(sound), *sorted(told or [])])}
     passes = folder / "passes.json"
     for step, numbers in ((MAIN, folder / MAIN_NUMBERS), (COPY, folder / COPY_NUMBERS)):
         if numbers.exists():
             steps[step] = np.load(numbers, mmap_mode="r")
     if document.get("copy") and COPY not in steps:
         steps[COPY] = "made, and its numbers not kept"
+    if rounds and not error:
+        steps[ROUNDS] = rounds
     trace = json.loads(passes.read_text(encoding="utf-8")).get("trace") if passes.exists() else None
     for step, words in trace or []:
         steps[_once(step, steps)] = [tuple(w) for w in words]
-    return Way(steps, finished, made_by, document.get("numbers") == KEPT)
+    return Way(steps, made_by, document.get("numbers") == KEPT)
+
+
+def _rounds(folder: Path, about: dict[str, Any]) -> int | None:
+    """Of the reference: 1 when it never read the sound that its words left over. Else it may have searched again or
+    not, which it did not keep."""
+    read = folder.parents[1] / "tree/work/whisper_verses" / f"{about.get('key')}.json"
+    return None if read.exists() and json.loads(read.read_text(encoding="utf-8")) else 1
 
 
 def _is_of_the_package(folder: Path) -> bool:

@@ -77,7 +77,7 @@ Runs are chosen, not repeated (R41), and both sides come from this server (R32).
 
 `prepare` can be compared alone, because it needs no model: `python -m tests.parity prepare REFERENCE` runs it over the files now, 7 minutes at low priority beside the census, and holds the sound, the warnings and the error codes against the reference's.
 
-While `listen` is being moved, `python -m tests.parity steps REFERENCE NEW` follows both engines on each recording, step by step: what `prepare` made, the main model's numbers for it and for the clearer copy, and the words after each of the 45 steps after them. It names the first step that differs, and how; whatever comes after it only follows from it. An engine that is not finished is followed as far as it goes, and that is no pass: the last line says what was not compared, with the exit code 3. Something that the new engine must have made and that is not there is a difference (1). Only when every step of every recording was compared and is the same it ends with 0.
+`python -m tests.parity steps REFERENCE NEW` follows both engines on each recording, step by step: what `prepare` made and told of the file, the main model's numbers for it and for the clearer copy, whether it was searched a second time, and the words after each of the 45 steps after them. It names the first step that differs, and how; whatever comes after it only follows from it. A step that the new engine did not keep is a difference (1), also the last one. What the reference cannot say is named in the answer, with the exit code 3: the numbers that it did not keep, and for the recordings where it read the sound that its words left over, whether it then searched again. Only when every step of every recording was compared and is the same it ends with 0. What comes after the last step (the passages, cuts, times, doubts and notes) is for `compare`.
 
 ### `prepare`, as it is now [tested 2026-12-27]
 
@@ -199,7 +199,7 @@ Seen, and kept as it is: a caption that shows the end of one verse and the begin
 |---|---|---|
 | `words` | the rules for times and places, the passages and the likely surah, on made-up words, half of them from verses that sound alike | no difference in 5,000 cases, each of the six rules with 306 to 3,931 of them to change (12-28) |
 | `readings` | one reading of two, whole verses, and the words of a clearer copy, on real readings with words lost and exchanged at random | no difference in 1,427 to 1,440 cases for each of the four, 226 to 1,186 of them changed (12-28) |
-| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. All forty-two and the passages: none in 40 (seed 61, 12-30), where FR changed 14, F2 1, Qv 2, J 1, Y 1, L 22, alike 3, Z0 3, P 1, RA 1, foreign 4, SW 12, Ls 2, skip 2, readers 3, QW 1 and the passages 2, and GB, Z, FV, inside-word and surah-open had nothing to change. The 48 measures between two words, the captions and the notes: the same in 38 of these 40. In the other two the comparison had handed the two engines different passages; that is mended, and is to be run again |
+| `passes` | each pass, on such readings and made-up answers of the models that write words | the first ten: no difference in 500 cases (seeds 21 and 22, 12-29), of which D changed 32, B 386, W 262, U 239, S 27, O 40, R 96, G 85, LF 2 and E 207. The first twenty-one: none in 100 (seed 41, 12-30), where C changed 12, K 3, H 16, X 1, Q 12, V 0, F 47, M 35, T 20, N 19 and NP 2. All forty-two and the passages: none in 40 (seed 61, 12-30), where FR changed 14, F2 1, Qv 2, J 1, Y 1, L 22, alike 3, Z0 3, P 1, RA 1, foreign 4, SW 12, Ls 2, skip 2, readers 3, QW 1 and the passages 2, and GB, Z, FV, inside-word and surah-open had nothing to change. The 48 measures between two words, the captions and the notes: the same in 38 of these 40. In the other two the comparison had handed the two engines different passages; that is mended, and 30 more (seeds 71 to 73, 12-31) showed no difference in any of 47 kinds |
 | `rounds` | whole recordings from what the reference kept, up to the first words and through each pass: for the 21 recordings with a second round and all with a clearer copy. Also the samples of the copy, and all that is measured of the sound | not run yet in this form. Its forerunner was ended in the eleventh of 23 recordings, because the server was short of memory: in the ten before it the first words and the measures of the sound were the same, and the copy in two of four (below) |
 
 **Four differences that all these runs had missed** were found by a review that read both engines side by side and ran them on cases made for one line each (12-30). All four are mended, each with its case as a test: K at exactly 0.12 s for a word (942 of 3,988 cases near that limit differed, now none), S and GB where a word gets time back, and F where two words begin in one pause (32 of 59, now none). Since then `passes` also compares what a word carries for later passes: the time that it gave and took, and a breath inside it.
@@ -277,20 +277,13 @@ What they share is written once: `recording.py` (what is known of the recording 
 
 **How they are compared.** `steps` follows each of them in `passes.json`. Where there was a second round, both engines keep the steps of that one only. A time of the reference may be ours rounded up or down: numpy rounds 217.295 up, and Python rounds it down. `run_package --kept REFERENCE` puts what the models said for the reference in the place of the models, so it needs none of them but in one case: what the second model reads for a doubt (LF, and E from three missing words on) was never kept. With `--without-models` such a recording counts as failed, and does not ask. `side_by_side.py passes` and `rounds` give each pass of both engines the words that engine1-fork's pass before it left.
 
-**The first twenty-one, over the fast set** (2026-12-30, build dceee32, which had no second round yet; engine1-fork's numbers and texts in the place of the models):
-
-| Of the 174 recordings | |
-|---|---|
-| 147 | the same words, with the same times and found by the same pass, after each of the twenty-one. They are 147 of the 149 without a second round. In one of them, `dev__montage_dev_01__hard_combo`, a time was rounded otherwise (above) |
-| 2 | need a reading that was not kept, and wait for a run with the models: `v3_letters_1`, `ho2__muqattaat2_01`. They are the two that LF changes, so `without_lone_fatiha` has not been compared where it does something |
-| 4 | refused, with the same codes |
-| 21 | with a second round: of 19 the sound and the clearer copy are the same, and the words are not compared yet; `fatir-b4` waits for the second model, and `luhaidan-fatir` has not been run |
+**All forty-two, over all 688 recordings** (2026-12-31, build a93954b, and again 4b61631): the same words, with the same times and found by the same pass, after every step, in the 684 that can be heard. The other 4 are refused, with the same codes. engine1-fork's numbers and texts stood in the place of the models. With `temperature=0` (408fdbf) it is the same but for `prayer-baqarah-yasin`, which cannot be compared on the processors that it ran on (above, "Repeatable"). From the files with only our own models, nothing from the reference: `video-bfa92a09` and `section_1`, the same after every step, with the same numbers of the main model.
 
 And with the models themselves, asked again about the very parts that the passes ask about (`heard_again`): the second model and the reading model wrote and judged the same for `video-c9fa606b`, `video-5000a54a`, `video-newr4f5d`, `ho2__s_ghamadi_062__mp3_24k` and `t__x_diban-sad_0`, 92 answers of all kinds, none of them different.
 
 **What is left at last** is made into passages (`recited.py`, `passages_of`). A single word that is too short goes. A basmala is the first verse of the first surah where that goes on, and the end of 27:30 after its other words. And a passage that the search missed is put in if the letters that the main model wrote show it, one after the other (`rescued.py`). That is for somebody who holds every word for seconds.
 
-**The twenty-one after the second round** are being compared in the 74 recordings of the fast set where a step after NP changes something. The first 53 that came to an end are the same after every step (12-30, build 02428bb). `without_look_alikes` changes nothing in the fast set; for it there are only made-up words.
+`without_look_alikes` changes nothing in the fast set; for it there are only made-up words.
 
 **Less to go by** [from the reference, 688 recordings]. Four passes changed one recording each:
 
@@ -307,7 +300,14 @@ Each gets made-up words that give it more to do, as the others. And three functi
 - `held_ends` runs only when a pass of `complete.py` has refused the copies of a verse that is said many times. It moves with a test on made-up words.
 - `rescue_keeps` runs only when the search has found next to nothing and a whole verse is laid over the sound. The same.
 
-### The captions, as they are now [compared on made-up readings 2026-12-30]
+### Whole results, as they are now [compared 2027-01-01]
+
+All that `listen` says of a recording, and the texts that `render` makes of it in Yusuf Ali, are engine1-fork's on 687 of the 688 recordings of the fast set and the census: words, cuts, the times of captions and words, doubts, quotations, notes, figures, Arabic and English (`run_package --kept --sources`, then `compare`; build ca699e1). Nothing differs but one text on purpose, that of 68:20 in `t__x_badri-juz-tabarak_0`, whose end engine1-fork loses ("`render`, as it is now"). It was held together a second time, by a script that shares nothing with `tests/parity`: the same in 683 recordings with 14,166 captions, 62,874 words, 369 doubts and 100 quotations, but for that text.
+
+- **Where:** on Modal, on AMD processors and a few of Intel, and two recordings on this server. The 688th, `prayer-baqarah-yasin`, needs on AMD a text that the reference never read ("Repeatable", above), and is run on this server.
+- **What it does not cover:** the models, whose answers were the reference's ("How they are compared", above, says what is known of them); recordings longer than 18 minutes; and other Sources than Yusuf Ali on our own Recognitions (`render` was compared in all 13 on those of the reference).
+
+### The captions, as they are now [compared 2027-01-01]
 
 `listening/captions`, from the passages to all that `listen` says of a recording (`captioned.py`), still with the engine's own numbers of the words. `listening/recognised.py` makes a Recognition of it: names for the numbers, and whole milliseconds, in steps of 10 as engine1-fork writes them. `duration` is that of the main model's rows of 20 ms, as there. `listening/listener.py` is the way from the sound and the models' answers to there, and `listening/engine.py` puts the real models and a file in front of it.
 
