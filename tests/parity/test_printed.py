@@ -14,6 +14,7 @@ from projectq_engine.quran import Quran
 from tests.parity.printed import (
     _added,
     _joined,
+    _of_word,
     chosen,
     is_decorated,
     is_verse,
@@ -37,6 +38,7 @@ def test_words_are_put_together_as_they_were() -> None:
     assert words("the pairs, . 9") == ["the", "pairs,"]  # the point after the number of a verse
     assert words("(in worship) . And") == ["(in", "worship).", "And"]
     assert words("and ( say ) :") == ["and", "(say):"]
+    assert words("( It is : ) freeing") == ["(It", "is:)", "freeing"]
     assert words("sight is confounded 8 . And the moon") == ["sight", "is", "confounded", "And", "the", "moon"]
     assert words("transgression*—and if") == ["transgression*-\u2060", "and", "if"]
     assert words("“Thou ’tis”") == ['"Thou', "'tis\""]
@@ -96,6 +98,7 @@ def test_what_no_scan_reaches_is_not_known() -> None:
         (["resting-\u2060"] * 3 + ["resting"] * 2, "resting-\u2060", "resting-\u2060"),
         (["Allah-", "Allah -", "Allah-", "Allah-", "Allah"], "Allah", "Allah -"),
         (["transgression*-\u2060"] * 5, "transgression? -", "transgression -"),
+        (["(It", "(It", "'(It", "(It", "(It"], '"(It', '"(It'),
         (["'Thou", "'Thou", "'Thou", "'Thou", "Thou"], '"Thou', '"Thou'),
     ],
 )
@@ -119,6 +122,36 @@ def test_in_a_book_of_short_lines_a_paragraph_in_long_ones_is_a_footnote() -> No
         *("Yea!", "but", "to", "satisfy"),
         *("My", "own", "understanding."),
     ]
+
+
+def test_the_heading_of_a_section_is_left_out() -> None:
+    assert without_notes("Is Exalted, Wise.\n\nSection 36.\n\n261. The parable").split() == [
+        *("Is", "Exalted,", "Wise."),
+        *("261.", "The", "parable"),
+    ]
+
+
+def test_a_new_word_has_our_quotation_marks_and_a_capital_where_ours_begins() -> None:
+    small = {"we", "what", "adoration", "prostration", "to"}
+    assert _of_word(["We", "We", "We**"], '"What', False, small) == '"We'
+    assert _of_word(["Adoration,8647", "Adoration,", "Adoration,"], "prostration,", False, small) == "adoration,"
+    assert _of_word(["dreams! -", "dreams!-", "dreams I -"], "dream! -", False, small) == "dreams! -"
+    assert _of_word(["God", "God", "God"], "Good", False, small) == "God"
+    assert _of_word(["believe", "believe", "believe"], "believed.", False, small) == "believe."
+
+
+def test_in_a_book_of_short_lines_no_sign_and_no_first_word_prove_nothing() -> None:
+    assert chosen(["reward"] * 4, "reward!", lines=True) == "reward!"
+    assert chosen(["reward;"] * 4, "reward!", lines=True) == "reward;"
+    assert _of_word(["", "", "Section", ""], "To", True, set()) is None
+    assert _of_word(["In", "fn", "In", "In"], "(In", True, set()) == "(In"
+    assert _of_word(["", "", "", ""], "Lord.", False, set()) == ""
+
+
+def test_only_scans_that_reach_a_place_say_what_our_copy_lacks_there() -> None:
+    assert _added([None, None, None, None, "To", "To", "to", ""], {"to"}) == "to"
+    assert _added([None, None, None, None, "To"]) == ""
+    assert _added(["j^ i", "", "So t", ""]) == "" and _added(["to", "to", "", ""]) is None
 
 
 def test_a_first_letter_that_is_drawn_is_ours() -> None:

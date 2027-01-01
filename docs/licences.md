@@ -67,7 +67,7 @@ None of these but the last is shown to a user. The others sit inside the engine 
 Rights belong to each translator or publisher, wherever the copy came from. The engine keeps a status for each (R15).
 
 - **Pickthall (1930)** is the safest: the translator died in 1936, and the United States term of 95 years for a 1930 book ended with 2025. That holds for the book of 1930; our copy is a later wording (above).
-- **Yusuf Ali (1934)**, the default: he died in 1953, so it is free where protection lasts 70 years after death or less. In the United States it may be protected for 95 years after it first came out; sources disagree. It came out in parts, from 1934 to the end of 1937 or a little later: that would be until the end of 2029 for the first parts and of 2032 or 2033 for the last. When each part first came out is not known to us. The first volume says "All Rights, including Rights of Translation and Reproduction, Reserved", the others "Copyright reserved by A. Yusuf Ali". For the lawyer, before launch: it is our default, and stays it (the owner, 2026-12-31).
+- **Yusuf Ali (1934)**, the default: he died in 1953, so it is free where protection lasts 70 years after death or less. In the United States it may be protected for 95 years after it first came out; sources disagree. It came out in parts, from 1934 to the end of 1937 or a little later: that would be until the end of 2029 for the first parts and of 2032 or 2033 for the last. What is new in the third edition of 1938, whose text we take, would be until the end of 2033. When each part first came out is not known to us. The first volume says "All Rights, including Rights of Translation and Reproduction, Reserved", the others "Copyright reserved by A. Yusuf Ali". For the lawyer, before launch: it is our default, and stays it (the owner, 2026-12-31).
 - **Others** come mostly through QuranEnc, which allows republishing under conditions and does not mention commercial use, or have living rights holders. Ask in writing before a language is switched on for the public.
 
 **The folder of Sources that `render` reads** (`engine.md`, "`render`, as it is now"; not in git) holds the texts of these 13, as engine1-fork has them. Before a Source is enabled in the backend's `sources.json`, what its row says is settled:
@@ -85,7 +85,7 @@ Its tables come from these texts and from:
 | the two rows of "To replace before launch" that name them: word by word meanings, Saheeh International | see there |
 | what a parser says of each sentence (Stanza, Apache 2.0, with models learned from treebanks: EWT, AnCora, GSD, Sequoia, CSUI, BOUN, PerDT) | the treebanks are CC BY or CC BY-SA, the French one LGPL-LR; none forbids commercial use. They are to be named where the product shows its credits. Whether "share alike" reaches the labels that such a model gives our text is a question for the lawyer. For Hindi, Urdu and Bengali: grammar lists of our own instead |
 | how near the words of both texts are to a language model (XLM-RoBERTa base), for seven Sources without word by word meanings | MIT |
-| the names of the surahs in Latin letters (`surahs.json`) | from Quran.com; facts, to be taken from Tanzil's list with the other replacements |
+| the names of the surahs in Latin letters (`surahs.json`) | from Quran.com; facts. **To be replaced** by the names in [Tanzil's metadata](https://tanzil.net/docs/quran_metadata) (`quran-data.xml`, marked `license="cc-by"`), which write 69 of the 114 otherwise: "Al-Faatiha" for "Al-Fatihah". A viewer sees them, so the owner hears of it before |
 
 ## Models
 

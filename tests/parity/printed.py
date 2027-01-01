@@ -51,6 +51,7 @@ def letters(word: str) -> str:
 _GLUED = "\u2060"
 """After a dash between two words, which parts them here and not in print."""
 _ENDS = set("?!;:,.)")
+_QUOTES = set("'\"")
 _MARKS = set("'\"*^")
 """What a machine makes of the small number of a footnote."""
 _NUMBER = re.compile(r"(?<!\S)\d+ ?\.")
@@ -69,6 +70,8 @@ def words(text: str) -> list[str]:
             opens = ""
         elif part == "(":
             opens = part
+        elif found and part == ")" and found[-1][-1] in ":!?.,;":  # "(It is : )"
+            found[-1] += part
         elif found and set(part) <= _ENDS | _MARKS and found[-1][-1] not in (_ENDS - {")"}) | {"-"}:
             found[-1] += _signs(part)  # behind another sign it is the point after the number of a verse
         elif found and set(part) == {"-"}:
@@ -176,7 +179,7 @@ def chosen(readings: Sequence[str | None], ours: str, lines: bool = False) -> st
         return None
     alike = [reading for reading, letters_ in zip(known, plain, strict=True) if letters_ == same]
     if same != _plain(ours):
-        return None if _plain(ours) in plain and ours else Counter(alike).most_common(1)[0][0]
+        return None if _plain(ours) in plain and ours else _other(alike, ours, lines)
     return _signed(alike, ours, max(_LEAST, len(known) - 1), lines) if ours else ""
 
 
@@ -209,7 +212,7 @@ def _signed(alike: Sequence[str], ours: str, least: int, lines: bool) -> str:
         printed = word
     opens = agreed(["(" * one.count("(") for one in befores], "(" * before.count("("))
     signs = agreed([_signs(one) for one in behinds], _signs(behind))
-    if signs != _signs(behind):
+    if signs != _signs(behind) and (signs or not lines):  # there a "!" is often read as 1: no sign proves nothing
         behind = signs + "".join(c for c in behind if c not in _ENDS)
     glued = sum(_HYPHEN in one for one in behinds)
     dashes = sum("-" in one for one in behinds) - glued
@@ -217,7 +220,29 @@ def _signed(alike: Sequence[str], ours: str, least: int, lines: bool) -> str:
         behind = behind.replace(_HYPHEN, "")  # "no one"
     elif "-" not in behind:
         behind += _HYPHEN if glued >= least else " -" if dashes >= least else ""
-    return opens + before.replace("(", "") + printed + behind
+    if opens != "(" * before.count("("):
+        before = opens + before.replace("(", "")
+    return before + printed + behind
+
+
+def _other(alike: Sequence[str], ours: str, lines: bool) -> str:
+    """A word of the scans that our copy has not. The quotation marks are ours: in a scan they may be a footnote."""
+    if not ours or " " in alike[0] or not letters(alike[0]):
+        return Counter(alike).most_common(1)[0][0]
+    befores, theirs, behinds = zip(*(_parts(reading) for reading in alike), strict=True)
+    before, _, behind = _parts(ours)
+    quotes = ["".join(c for c in signs if c in _QUOTES) for signs in (before, behind)]
+    opens, word, ends = (
+        Counter(one).most_common(1)[0][0]
+        for one in (["(" * b.count("(") for b in befores], theirs, [_signs(b) + _dash(b) for b in behinds])
+    )
+    if lines and not ends:
+        ends = _signs(behind) + _dash(behind)
+    return quotes[0] + opens + word + (ends[:-2] + quotes[1] + " -" if ends.endswith(" -") else ends + quotes[1])
+
+
+def _dash(behind: str) -> str:
+    return _HYPHEN if _HYPHEN in behind else " -" if "-" in behind else ""
 
 
 def _parts(word: str) -> tuple[str, str, str]:
@@ -246,22 +271,33 @@ def _usually_small(copy: Iterable[str]) -> set[str]:
 def _of_word(readings: Sequence[str | None], ours: str, is_first: bool, small: set[str] | None) -> str | None:
     """small: words without a capital, in a book of short lines."""
     taken = chosen(readings, ours, small is not None)
-    if (
-        is_first
-        and small is not None
-        and (taken is None or _plain(taken) != _plain(ours))
-        and is_decorated(readings, ours)
-    ):
+    if small is None:
+        return taken
+    if taken is not None and _plain(taken) == _plain(ours):
+        return ours if is_first else taken  # no sign can be read before a letter that is drawn
+    if is_first and is_decorated(readings, ours):
         return ours
-    if taken and small is not None and _plain(taken) != _plain(ours):
-        return " ".join(word.lower() if letters(word) in small else word for word in taken.split())
-    return taken
-
-
-def _added(readings: Sequence[str]) -> str | None:
-    if sum(map(may_be_verse, readings)) > 1:
+    if is_first and not taken:  # a verse does not begin without its first word
         return None
-    return chosen([one if is_verse(one) else "" for one in readings], "")
+    return taken and _in_a_sentence(taken, small, letters(ours) in small and _parts(ours)[1][:1].isupper())
+
+
+def _in_a_sentence(taken: str, small: set[str], begins: bool) -> str:
+    """With the capitals of a book that is not in short lines. begins: our copy's word stands at a beginning."""
+    said = " ".join(word.lower() if letters(word) in small else word for word in taken.split())
+    return re.sub("[A-Za-z]", lambda first: first[0].upper(), said, count=1) if begins else said
+
+
+def _added(readings: Sequence[str | None], small: set[str] | None = None) -> str | None:
+    """What stands before a word and not in our copy. Nothing where too few scans reach: there the word is open."""
+    known = [reading for reading in readings if reading is not None]
+    if sum(map(may_be_verse, known)) > 1:
+        return None
+    pieces = [one if is_verse(one) else "" for one in known]
+    if len(known) < _LEAST or max(Counter(filter(None, map(_plain, pieces))).values(), default=0) < 2:  # noise
+        return ""
+    taken = chosen(pieces, "")
+    return taken if small is None or not taken else _in_a_sentence(taken, small, begins=False)
 
 
 def verses_of(copy: Path) -> dict[str, str]:
@@ -303,7 +339,7 @@ def main() -> int:
     decided = tomllib.loads(asked.readings.read_text(encoding="utf-8"))
     as_ours = frozenset(decided.pop(_AS_OURS, ()))
     row = [word for said in copy.values() for word in said]
-    small = _usually_small(row) if asked.lines else set()
+    small = _usually_small(row) if asked.lines else None
     texts = [scan.read_text(encoding="utf-8", errors="replace") for scan in asked.scans]
     scans = [words(_joined(without_notes(text) if asked.lines else text)) for text in texts]
     laid = [lay(row, scan) for scan in scans]
@@ -311,13 +347,13 @@ def main() -> int:
     for verse, said in copy.items():
         printed: list[str] = []
         for n, word in enumerate(said, 1):
-            added = [scan.before.get(at, "") for scan in laid]
+            added = [scan.before.get(at, None if scan.at[at] is None else "") for scan in laid]
             for place, readings, taken in (
-                (f"{verse}:{n}<", added, _added(added)),
+                (f"{verse}:{n}<", added, _added(added, small)),
                 (
                     f"{verse}:{n}",
                     at_word := [scan.at[at] for scan in laid],
-                    _of_word(at_word, word, n == 1, small if asked.lines else None),
+                    _of_word(at_word, word, n == 1, small),
                 ),
             ):
                 ours = "" if place.endswith("<") else word
@@ -344,14 +380,18 @@ _LONG_LINE = 60
 """Of Yusuf Ali's ten scans: a line of a verse has fewer letters, a line of a footnote 70 to 110."""
 
 
+_SECTION = re.compile(r"\W*section\W*\w{0,3}\W*", re.IGNORECASE)
+
+
 def without_notes(text: str) -> str:
-    """Of a book whose verses are in short lines: without its footnotes, each to the end of its paragraph."""
+    """Of a book whose verses are in short lines: without the headings "Section 36." and without its footnotes, each to
+    the end of its paragraph."""
     kept: list[str] = []
     in_note = False
     for line in text.split("\n"):
         said = " ".join(line.split())
         in_note = bool(said) and (in_note or len(said) >= _LONG_LINE)
-        kept.append("" if in_note else line)
+        kept.append("" if in_note or _SECTION.fullmatch(said) else line)
     return "\n".join(kept)
 
 
