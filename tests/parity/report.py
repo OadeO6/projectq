@@ -233,13 +233,17 @@ def _without_main(result: Result) -> Result:
 
 def _check_heard(recording: Recording, made: Report, length: int) -> None:
     """Whoever gave a verdict has listened to all of the place, and to nothing that is not there."""
+    verdicts = made.verdicts.get(recording.name, {})
+    listened_to = {d.id for d in made.compared[recording] if d.id in verdicts and verdicts[d.id].heard}
     for d in made.compared[recording]:
-        given = made.verdicts.get(recording.name, {}).get(d.id)
+        given = verdicts.get(d.id)
         if not given or not length:  # two refusals: there is nothing to listen to
             continue
         if given.heard is None:
             if d.what != UNEXPLAINED:
                 raise ValueError(f"{recording.name}.{d.id} has a place of its own: that is what has to be `heard`")
+            if given.follows not in listened_to:
+                raise ValueError(f"{recording.name}.{d.id} follows from {given.follows}, which nobody listened to")
             continue
         start, end = (round(1000 * t) for t in given.heard)
         if not (start <= d.start and min(d.end, length) <= end <= length):
@@ -267,9 +271,6 @@ def read_verdicts(path: Path) -> dict[str, dict[str, Verdict]]:
                 found.setdefault(recording, {})[id_] = Verdict(**v)
             except (TypeError, ValueError) as e:
                 raise ValueError(f"{recording}.{id_}: {e}") from e
-        for id_, judged in found.get(recording, {}).items():
-            if judged.follows and not ((from_ := found[recording].get(judged.follows)) and from_.heard):
-                raise ValueError(f"{recording}.{id_} follows from {judged.follows}, which nobody listened to")
     return found
 
 

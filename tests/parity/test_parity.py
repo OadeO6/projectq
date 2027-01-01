@@ -894,6 +894,12 @@ def test_only_a_figure_may_follow_from_what_was_listened_to(tmp_path: Path) -> N
         with pytest.raises(ValueError, match=why):
             judged(of_figure, of_word)
 
+    # The word is as it was again, and its verdict was left behind: nobody has judged why the figure changed.
+    judged(follows.format(word.id), heard_)
+    write(tmp_path / "b", "word", unexplained(900))
+    with pytest.raises(ValueError, match=f"follows from {word.id}, which nobody listened to"):
+        report(recordings("word"), *where)
+
 
 def test_the_last_word_may_end_after_the_recording(tmp_path: Path) -> None:
     write(tmp_path / "a", "word")
