@@ -217,7 +217,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
    - What the reviews found, each now with a test: the mend made a caption poorer when a recitation stops before the last word of such a verse; parts of how the tables are read could be broken without a quick test noticing; the comparison left out the text of the captions it should have looked at most; the Quran's text was read by two programs. And two conditions that had been taken out as idle decide something where the tables end before the translation does.
 6. **The checkpoint:** the census passes, and the package takes the place of the stand-in behind the CPU node.
 7. **The clean-up,** step by step (`docs/engine.md`, "What changes, and in which order"), each checked with the fast set.
-8. **The replacements** of data with unclear terms (`docs/licences.md`, "To replace before launch"), one at a time, each compared as the page says.
+8. **The replacements** of data with unclear terms (`docs/licences.md`, "To replace before launch"), one at a time, each compared as the page says, on this server and never on Modal (R42).
    **Under way.** Prepared on 2027-01-01, after six rounds of review, and not in use: both spellings from Tanzil, the grammar marks from MASAQ (`tests/parity/free_tables.py`), and Pickthall as first printed (`data/translations/`, `tests/parity/printed.py`). `listen` is equal to engine1-fork since 2027-01-01, so they go in now, the everyday spelling first: it changes no word. To do: the inner English reference, the model of cuts, the word by word meanings, the text of Yusuf Ali, the names of the surahs, and the main listening model, whose author took back the free licence (`plans/later.md`).
 
 ## M4: ready to go live

@@ -40,6 +40,7 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 
 - **R27 [owner 12-21]** No container is kept running on Modal, or started before there is a job: "we are just starting out and not much traffic yet so I don't want unnecessary credit to waste".
 - **R30 [owner 12-22]** Before production, our own limit on GPU spending is **$10 a day**. Modal's monthly limit is the owner's to set on their account.
+- **R42 [owner, passed on by the design session 2027-01-01]** The whole test corpus is never run on Modal: comparisons of the engine run on this server. Work on a GPU waits for the owner's word.
 - **R28 [owner 12-21]** The texts we build on must be usable without a licence problem: "getting something we can use without issue shouldn't be difficult".
 
 ## The present phase [owner 12-23]
