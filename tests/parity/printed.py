@@ -238,6 +238,8 @@ def _other(alike: Sequence[str], ours: str, lines: bool) -> str:
     )
     if lines and not ends:
         ends = _signs(behind) + _dash(behind)
+    if "'" in word:  # "cattle's" for "cattle'"
+        quotes[1] = quotes[1].replace("'", "")
     return quotes[0] + opens + word + (ends[:-2] + quotes[1] + " -" if ends.endswith(" -") else ends + quotes[1])
 
 

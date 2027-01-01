@@ -97,6 +97,7 @@ def test_what_no_scan_reaches_is_not_known() -> None:
         (["All-\u2060", "All-", "All-", "All-", "All-\u2060"], "All-\u2060", "All-\u2060"),  # a line ends there
         (["All-"] * 4 + ["All-\u2060"], "All-\u2060", "All-\u2060"),
         (["No"] * 3 + ["No-\u2060"] * 2, "No-\u2060", "No-\u2060"),  # the scans do not agree
+        (["cattle's"] * 5, "cattle'", "cattle's"),
         (["ill-\u2060"] * 5, "ill", "ill-\u2060"),
         (["resting-\u2060"] * 3 + ["resting"] * 2, "resting-\u2060", "resting-\u2060"),
         (["Allah-", "Allah -", "Allah-", "Allah-", "Allah"], "Allah", "Allah -"),
