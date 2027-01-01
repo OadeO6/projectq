@@ -32,4 +32,4 @@ The caption file is written down twice, in `schemas/captions` for the renderer a
 
 `recognition/good` and `captions/good` are real engine results, made by `spikes/recognition-format/examples.py`; those named `made-up-*` are not, because no real result has the case yet. `made_by` is invented everywhere: the saved results do not record it. All other examples are written by hand.
 
-The Arabic is the Tanzil Project's Uthmani text (CC BY 3.0, [tanzil.net](https://tanzil.net)), the translation Pickthall's of 1930. The translation is the freest we have; our copy of it came through Quran.com and is to be replaced by one from a public-domain library before launch (`docs/licences.md`), these examples with it.
+The Arabic is the Tanzil Project's Uthmani text (CC BY 3.0, [tanzil.net](https://tanzil.net)), the translation Pickthall's. His book of 1930 is the freest we have; our copy came through Quran.com and is a later wording, to be replaced by the printed one before the first real user (`docs/licences.md`), these examples with it.
