@@ -16,7 +16,7 @@
 # end: it could not be started, or GitHub gave no result. The other side is .github/workflows/run.yml.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}" >&2; exit 125; }
+usage() { sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' dev/on-github.sh >&2; exit 125; }
 fail() { echo "$*" >&2; exit 125; }
 
 services=false ref='' keep='' minutes=60 run=''
@@ -37,7 +37,7 @@ repo='repos/{owner}/{repo}' # gh fills it in, from this folder's remote
 if [ -n "$run" ]; then
   if ! [[ $run =~ ^[0-9]+$ ]] || ! gh api "$repo/actions/runs/$run" --silent; then fail "there is no run $run"; fi
 else
-  if [ -z "$ref" ]; then
+  if [ -z "$ref" ] || [ "$ref" = HEAD ]; then # GitHub's HEAD is main
     ref=$(git rev-parse HEAD)
     [ -z "$(git status --porcelain)" ] || echo "what is not committed is not in it" >&2
   fi
@@ -59,7 +59,7 @@ done
 to=dev/run/github/$run
 rm -rf "$to.new"
 mkdir -p "$to.new"
-gh run download "$run" --name result --dir "$to.new" || true
+gh run download "$run" --name result --dir "$to.new" || rm -f "$to.new/exit-code" # half a result is none
 [ ! -e "$to.new/output.txt" ] || cat "$to.new/output.txt"
 if [ ! -s "$to.new/exit-code" ]; then
   rm -rf "$to.new"
@@ -71,7 +71,7 @@ rm -rf "$to"
 mv "$to.new" "$to"
 if [ -e "$to/kept.tar.gz" ]; then
   mkdir "$to/kept"
-  tar -xzf "$to/kept.tar.gz" -C "$to/kept"
+  tar -xzf "$to/kept.tar.gz" -C "$to/kept" || fail "the command ended with $(cat "$to/exit-code"), but what was kept cannot be unpacked: $to/kept.tar.gz"
   rm "$to/kept.tar.gz"
 fi
 code=$(cat "$to/exit-code")

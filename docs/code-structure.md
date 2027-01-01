@@ -36,14 +36,16 @@ This server is small and shared; GitHub's machines are free for a public reposit
 
 ```
 dev/on-github.sh 'cd backend && go test ./internal/health'
-dev/on-github.sh --services 'make check'
-dev/on-github.sh --keep server 'cd backend && go build -o ../server ./cmd/server'
+dev/on-github.sh 'make .venv && uv run pytest tests/parity/test_on_modal.py'
+dev/on-github.sh --services 'make go'
 ```
+
+`dev/on-github.sh` alone prints the rest. The machine is always new: Python needs `make .venv` first, and tests that use Postgres or Hatchet need `--services` and the Makefile's targets, which say where these are.
 
 - **It is a runner, not a check.** No push or pull request starts it, and no merge waits for it.
 - **The machine** has Ubuntu 24.04, 4 processors and 16 GB like our server, with the same ffmpeg and uv, Docker, and the Go that `backend/go.mod` names. It is new for every run and thrown away after it.
 - **It runs a commit that is on GitHub**: the one your folder is at, or `--ref main`. What is not pushed cannot run there, and what may be pushed is the owner's to say (`AGENTS.md`).
-- **Everything about a run is public**: the command, its output, the files kept (for 7 days). So no key goes there, and no model, recording, reference result or table of translations.
+- **Everything about a run is public**: the command, its output (for 90 days; `gh run delete ID` ends that sooner), the files kept (for 7). So no key goes there, and no model, recording, reference result or table of translations.
 - **Therefore `make check` there is not the whole one.** Left out are the tests that need the translations' tables or the models, among them the one of a recording's whole way through the parts (`tests/test_path.py`). A change that these could touch is also checked on this server. In place of R2 stands a small S3 server with nothing in it.
 - **When your session ends before the run does,** nothing is lost for 7 days: `gh run list --workflow run.yml` shows its number, and `dev/on-github.sh --run ID` waits for it again.
 - **Changing it:** the workflow is always taken from `main`, whatever commit it runs on. Actions of others are named by commit, never by version, and the job may only read.
