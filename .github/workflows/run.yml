@@ -25,13 +25,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false # the command gets no token
 
-      # Go and Docker are there. Go fetches the version that each go.mod names by itself, as on our server.
-      - name: Install ffmpeg and uv
+      # Docker is there, and a Go, which fetches the one that backend/go.mod names, or a newer one where a module needs it.
+      # uv: the same version as in tests/parity/on_modal.py.
+      - name: Install the tools of our server
         timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ffmpeg
           pipx install uv==0.13.6
+          echo "GOTOOLCHAIN=go$(sed -n 's/^go //p' backend/go.mod)+auto" >> "$GITHUB_ENV"
 
       # `make up` is ready only when storage answers, and R2's keys never come here. versitygw stands in for R2: with
       # signed addresses it does all that `TestR2` asks of R2 (tried 2027-01-01); it has no lifecycle rules. It is here and
@@ -64,12 +66,13 @@ jobs:
           tail -n +1 -f --pid=$! "$result/output.txt"
           code=0; wait $! || code=$?
           say() { echo "$*" | tee -a "$result/output.txt"; }
-          [ $code != 124 ] || say "stopped: it took longer than $MINUTES minutes"
+          if [[ $code = 124 || $code = 137 ]] && ((SECONDS >= MINUTES * 60)); then say "stopped: it took longer than $MINUTES minutes"; fi
           kept=()
           for wanted in $KEEP; do
             if [ -e "$wanted" ]; then kept+=("$wanted"); else say "not kept, because it is not there: $wanted"; fi
           done
-          [ ${#kept[@]} = 0 ] || tar -czf "$result/kept.tar.gz" -- "${kept[@]}" # a tar: GitHub's own zip loses what is a program
+          # A tar, because GitHub's own zip forgets what is a program. What the command gave counts also when this fails.
+          [ ${#kept[@]} = 0 ] || tar -czf "$result/kept.tar.gz" -- "${kept[@]}" || say "not everything was kept as it is"
           echo $code > "$result/exit-code"
           exit $code
 

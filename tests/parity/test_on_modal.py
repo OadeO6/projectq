@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import tomllib
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from pathlib import Path
@@ -18,7 +19,7 @@ import pytest
 from projectq_engine.runtime.models import named
 
 from tests.parity import on_modal
-from tests.parity.recordings import Recording, census, fast_set
+from tests.parity.recordings import FAST_SET, Recording
 from tests.parity.results import OWN, SOURCE, alone
 
 LENGTHS = {"one": 600.0, "two": 30.0, "three": 20.0, "refused": 0.0}
@@ -33,7 +34,9 @@ def test_the_parts_take_about_as_long_and_hold_each_recording_once() -> None:
 
 def test_every_recording_has_a_place_on_a_machine() -> None:
     there = tuple(f"{folder}/" for folder in on_modal.FOLDERS.values())
-    assert [r.name for r in (*fast_set(), *census()) if not str(r.file).startswith(there)] == []
+    # Their folders and not the files, which are on our server only.
+    folders = tomllib.loads(FAST_SET.read_text(encoding="utf-8"))["folders"]
+    assert [name for name, folder in folders.items() if not f"{folder}/".startswith(there)] == []
 
 
 Call = Callable[..., tuple[int, str]]
