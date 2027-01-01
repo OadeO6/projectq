@@ -9,7 +9,7 @@ SOURCES=${ENGINE_SOURCES:-$HOME/projectq-engine-sources}
 if [ -e "$SOURCES/sources.json" ]; then ln -sfn "$SOURCES" "$RUN/sources"
 else echo "no translations in $SOURCES: the tests with real ones are left out (set ENGINE_SOURCES)" >&2; fi
 # What `listen` hears with: 3.8 GB, and not in git either (tests/parity/make_models.py).
-MODELS=${ENGINE_MODELS:-$HOME/projectq-engine-models-3}
+MODELS=${ENGINE_MODELS:-$HOME/projectq-engine-models-4}
 if [ -e "$MODELS/models.json" ]; then ln -sfn "$MODELS" "$RUN/models"
 else echo "no models in $MODELS: the test with real ones is left out (set ENGINE_MODELS)" >&2; fi
 
