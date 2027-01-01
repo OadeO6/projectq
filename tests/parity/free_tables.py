@@ -6,8 +6,8 @@ MASAQ: the file MASAQ.csv, version 5. TABLES then holds, each with an entry for 
 
     spelling.json  the everyday spelling that the main model writes: Tanzil's text "Simple Plain"
     read_as.json   the one the reading model was trained to write: Tanzil's text "Simple", with the signs of a pause
-    bound.json     1 for a verb that no caption should part from the next word, its subject or its object, and 0 for
-                   every other word: from MASAQ's grammar
+    bound.json     1 for a verb that no caption should part from the next word, its subject, its object or what is
+                   said, and 0 for every other word: from MASAQ's grammar
     tanzil.txt     the notice that Tanzil wants beside whatever holds much of its text: the first two do
 
 MODELS: a folder with such tables from elsewhere. Every word that is other there is then shown.
@@ -42,8 +42,9 @@ VERBS = {"PV", "IV", "CV", "PV_PASS", "IV_PASS"}
 SUBJECTS = {"AGNT", "PASS_SUBJ", "SUBJ_COP_V"}
 """Of a verb, of one in the passive, and of `kana` and its like."""
 SAYING = {"قال", "قول", "قل", "قيل"}
-"""Its forms, without what is joined before and behind. Of what is said, only a noun stays with it: "say" / "relief"
-(2:58). "O Moses" and a whole sentence may begin a caption, and so may what follows "what they say" (5:73)."""
+"""Its forms, without what is joined before and behind. Of what is said, a noun in the nominative stays with it, also
+when it begins a sentence: "say" / "relief" (2:58), "so they said" / "shall mortals guide us" (64:6). "O Moses" and a
+sentence that begins with another word may begin a caption, and so may what follows "what they say" (5:73)."""
 NO_NOUNS = ("PRON", "REL_PRON", "DEM_PRON", "INTERROG", "PREP", "OTHER", "CONDITION_PART", "NEG_PART", "IV", "CV")
 """A caption may begin with "those who", "this" or "how many", and with a clause that is a subject: a noun binds.
 "Whoever" and "what" it often takes for "from" (PREP, 3:83) or for a particle ("than we have strength to bear",
@@ -56,18 +57,19 @@ def _places(text: str) -> set[tuple[Verse, int]]:
 
 
 _MISSED = _places(
-    "2:118:9 5:11:9 11:107:4 2:83:19 2:91:23 4:13:8 5:87:16 7:197:6 12:23:18 18:31:15 27:45:8 33:39:2 34:45:10"
+    "2:118:9 5:11:9 11:107:4 2:83:19 2:91:23 4:13:8 5:87:16 7:197:6 12:23:18 18:31:15 27:45:8 33:39:2 34:45:10 26:19:1"
 )
 """Verbs in which MASAQ is wrong or silent. Before their subject: "or a sign come to us", "when a people thought", "as
-long as the heavens last". Before their object: "and establish / prayer", "has made good / my dwelling" and the like.
-Two reviews read all marks of the table before this one that are missing here: no other belongs to its next word."""
+long as the heavens last". Before their object: "and establish / prayer", "has made good / my dwelling", "and thou
+didst / thy deed" and the like. Found by reading the marks of the table before this one that are missing here."""
 _OF_ANOTHER = _places(
     "2:59:3 2:59:12 3:151:5 3:186:14 5:85:4 8:12:15 9:40:35 9:98:6 9:99:10 16:85:4 16:86:4 16:96:10 18:49:22 18:56:17"
     " 19:76:4 22:72:10 24:57:4 30:29:4 41:27:3 42:49:10 42:49:14 42:50:7 45:10:8 57:27:16 73:17:4 74:31:20 76:12:3"
-    " 4:81:12 58:3:8 58:8:33"
+    " 2:229:14 2:283:16 7:137:5 13:22:10 16:56:4 16:81:5 25:49:7 43:16:4"
+    " 4:81:12 12:66:23 28:28:14 58:3:8 58:8:33"
 )
 """Verbs before the object of an earlier one: "We shall cast into the hearts of those who disbelieve / terror" (3:151).
-MASAQ does not say whose object a word is. The last three are verbs of saying at the end of "what they say"."""
+MASAQ does not say whose object a word is. The last five are verbs of saying at the end of "what they say"."""
 
 _APART = {((20, 94), 2): 3, ((38, 26), 1): 2, ((72, 16), 1): 2}
 """Words that they write as so many, with other letters than the text: "O son of my mother", "O David", "and if"."""
