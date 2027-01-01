@@ -17,9 +17,10 @@ from typing import Any
 import pytest
 from projectq_engine.runtime.models import named
 
+from tests.local import git
 from tests.parity import on_modal
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import OWN, SOURCE, alone
+from tests.parity.results import OWN, SOURCE, alone, commit
 
 LENGTHS = {"one": 600.0, "two": 30.0, "three": 20.0, "refused": 0.0}
 MADE_BY = {"build": "1234567", "mode": "gpu", "numbers": OWN, "source": SOURCE}
@@ -181,24 +182,22 @@ def models(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("tip", [True, False], ids=["the last of a branch", "of none"])
 def test_git_knows_the_commit_on_a_machine_where_empty_folders_are_missing(tmp_path: Path, tip: bool) -> None:
-    def git(folder: Path, *command: str) -> str:
-        who = ["-c", "user.name=a", "-c", "user.email=a@example.invalid"]
-        ran = subprocess.run(["git", "-C", str(folder), *who, *command], check=True, capture_output=True, text=True)
-        return ran.stdout.strip()
-
     root = tmp_path / "root"
     root.mkdir()
     git(root, "init")
     for number in "12":
-        (root / "file").write_text(number)
-        git(root, "add", "file")
+        (root / "uv.lock").write_text(number)
+        git(root, "add", "uv.lock")
         git(root, "commit", "-m", number)
     git(root, "checkout", "--detach", "HEAD" if tip else "HEAD~1")
     code = on_modal.clone(root, tmp_path / "code")
     for folder, _, _ in os.walk(code, topdown=False):
         if not os.listdir(folder):
             os.rmdir(folder)
-    assert git(code, "log", "-1", "--format=%s") == ("2" if tip else "1") and not git(code, "status", "--porcelain")
+    assert commit(code) == commit(root)
+    (code / "uv.lock").write_text("3")
+    with pytest.raises(SystemExit, match="commit these first"):
+        commit(code)
 
 
 def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(

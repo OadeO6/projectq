@@ -179,7 +179,7 @@ def clone(root: Path, code: Path) -> Path:
     subprocess.run(["git", "clone", "--quiet", "--single-branch", f"file://{root}", str(code)], check=True)
     # Modal leaves empty folders out. When the commit is the last one of no branch, the clone has no file in .git/refs,
     # and without that folder git takes it for no repository.
-    subprocess.run(["git", "-C", str(code), "update-ref", "refs/heads/sent", "HEAD"], check=True)
+    subprocess.run(["git", "-C", str(code), "update-ref", "refs/sent", "HEAD"], check=True)
     return code
 
 
