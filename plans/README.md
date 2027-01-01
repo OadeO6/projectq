@@ -219,6 +219,7 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
 7. **The clean-up,** step by step (`docs/engine.md`, "What changes, and in which order"), each checked with the fast set.
 8. **The replacements** of data with unclear terms (`docs/licences.md`, "To replace before launch"), one at a time, each compared as the page says, on Modal (R42; `docs/engine.md`, "Where the tests run").
    **Under way.** Prepared on 2027-01-01, after six rounds of review, and not in use: both spellings from Tanzil, the grammar marks from MASAQ (`tests/parity/free_tables.py`), and Pickthall as first printed (`data/translations/`, `tests/parity/printed.py`). `listen` is equal to engine1-fork since 2027-01-01, so they go in now, the everyday spelling first: it changes no word. To do: the inner English reference, the model of cuts, the word by word meanings, the text of Yusuf Ali, the names of the surahs, and the main listening model, whose author took back the free licence (`plans/later.md`).
+   - `make check` (2027-01-01, load 80 to 150): all parts passed but one test of the path, in which a node had not taken up its work within 40 s; its log shows that it did 12 s later. Run again, that one passed and `test_from_a_recording_to_its_captions` failed, which had passed before; its message was not kept, so the cause is not known. The third time all five passed together. Nothing of this part touches that code.
 
 ### Our engine on a GPU, and its tests on Modal [handover of 2027-01-01]
 
