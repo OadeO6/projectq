@@ -11,7 +11,7 @@ from string import ascii_letters
 import pytest
 from projectq_engine.quran import Quran
 
-from tests.parity.printed import chosen, is_verse, lay, main, not_found, words, written
+from tests.parity.printed import chosen, is_decorated, is_verse, lay, main, not_found, without_notes, words, written
 from tests.parity.quran import TEXT
 
 TRANSLATIONS = Path(__file__).parents[2] / "data/translations"
@@ -60,7 +60,7 @@ def test_what_no_scan_reaches_is_not_known() -> None:
     ("readings", "ours", "taken"),
     [
         (["God", "God", "God", "Gad", "Cod"], "Allah", "God"),
-        (["", "", "", "no", "no"], "no", None),  # a page that lost a word outvotes none that has it
+        (["", "", "", "no", "no"], "no", "no"),  # 2:193: a page that lost a word outvotes none that has it
         (["he", "he", "he", "be", "be"], "be", None),
         (["God", "God", "Allah", "Allah", "Cod"], "Allah", None),  # not more than half
         (["God", "God", None, None, None], "God", None),
@@ -84,6 +84,39 @@ def test_what_no_scan_reaches_is_not_known() -> None:
 )
 def test_most_scans_decide(readings: list[str | None], ours: str, taken: str | None) -> None:
     assert chosen(readings, ours) == taken
+
+
+def test_scans_of_other_parts_do_not_count() -> None:
+    assert chosen([None, None, None, "God", "God", "God"], "Allah") == "God"
+    assert chosen([None, None, None, None, "God", "God"], "Allah") is None
+
+
+def test_in_a_book_of_short_lines_the_capitals_are_ours() -> None:
+    assert chosen(["Tame"] * 4, "tame") == "Tame"
+    assert chosen(["Tame"] * 4, "tame", lines=True) == "tame"
+
+
+def test_in_a_book_of_short_lines_a_paragraph_in_long_ones_is_a_footnote() -> None:
+    note = "305. A man is in despair when he sees the destruction of a whole people.\nBut God can."
+    assert without_notes(f"Yea! but to satisfy\n\n{note}\n\nMy  own\nunderstanding.").split() == [
+        *("Yea!", "but", "to", "satisfy"),
+        *("My", "own", "understanding."),
+    ]
+
+
+def test_a_first_letter_that_is_drawn_is_ours() -> None:
+    assert is_decorated(["^nd", "J£nd", "And"], "And") and is_decorated(["hen", "Hhen", "ghen"], "Then")
+    assert is_decorated(["SECTION J^hose", "jp^lhose", "Section IfVlhose"], "Those") and is_decorated(
+        ["", "Q", ""], "O"
+    )
+    assert not is_decorated(["Behold!", "Behold!", "ehold!"], "When")
+    assert not is_decorated(["^he", "jpihe", "The"], "He")
+
+
+def test_our_word_stands_where_two_scans_have_it_and_fewer_have_any_other() -> None:
+    assert chosen(["Are", "Ate", "Are", "", "", "", "Att"], "are") == "are"
+    assert chosen(["O", "Oh", "O", "Oh"], "O") is None  # the editions differ
+    assert chosen(["disputes", "disputed", "disputed", "disputed", "disputes"], "disputes") is None
 
 
 def test_headings_and_footnotes_are_no_verse() -> None:
