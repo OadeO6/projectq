@@ -13,7 +13,7 @@ from tests.parity.__main__ import main
 from tests.parity.names import traced
 from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, OWN
-from tests.parity.steps import Followed, Together, follow
+from tests.parity.steps import OTHER_MODES, Followed, Together, follow
 
 WORDS = [[10, 0.5, 1.0, "q"], [11, 1.0, 1.5, "q"]]
 TRACE = [["decode", WORDS], ["D", WORDS], ["clamp", WORDS], ["J", WORDS[:1]], ["clamp", WORDS[:1]]]
@@ -288,13 +288,38 @@ def test_recordings_that_one_side_does_not_have(tmp_path: Path) -> None:
     assert followed(tmp_path, "only-here").answer.startswith("NOT ALL COMPARED. 0 recordings are the same")
 
 
-@pytest.mark.parametrize("other", [{"build": "7654321"}, {"models": "cd" * 6}])
+@pytest.mark.parametrize("other", [{"build": "7654321"}, {"models": "cd" * 6}, {"mode": "gpu"}])
 def test_results_of_several_engines_are_no_answer(tmp_path: Path, other: dict[str, str]) -> None:
     for name, made_by in ((NAME, {}), ("b", other)):
         reference(tmp_path, name=name)
         package(tmp_path, name=name, **made_by)
-    with pytest.raises(ValueError, match="of several engines"):
+    with pytest.raises(ValueError, match="the new results are of several engines"):
         followed(tmp_path, NAME, "b")
+    recordings = [Recording(name, tmp_path, "made") for name in (NAME, "b")]
+    package(tmp_path / "later", name=NAME)
+    with pytest.raises(ValueError, match="the reference's results are of several engines"):
+        follow(recordings, tmp_path / "new", package(tmp_path / "later", name="b"))
+
+
+def test_an_earlier_run_of_the_package_can_be_the_reference(tmp_path: Path) -> None:
+    recordings = [Recording(NAME, tmp_path, "made")]
+    before = package(tmp_path, TRACE, of_copy=NUMBERS)
+    after = package(tmp_path / "later", TRACE, of_copy=NUMBERS, build="7654321")
+    assert follow(recordings, before, after).answer.startswith("THE SAME IN EVERY STEP")
+    other = package(tmp_path / "other", changed(1, WORDS[:1]), of_copy=NUMBERS, rounds=2)
+    assert follow(recordings, before, other).found[NAME].parts_at == "rounds: 1, now 2"
+    assert follow(recordings, before, tmp_path / "nothing").absent.keys() == {NAME}
+
+
+def test_the_main_models_numbers_are_compared_within_one_mode_only(tmp_path: Path) -> None:
+    recordings = [Recording(NAME, tmp_path, "made")]
+    there = reference(tmp_path, of_copy=NUMBERS)
+    here = package(tmp_path, TRACE, NUMBERS + 1, of_copy=NUMBERS + 1, mode="gpu")
+    copies = "the samples of the clearer copy and the main model's numbers for it"
+    found = follow(recordings, there, here).found[NAME]
+    assert found == Together(8, "clamp again", "", (OTHER_MODES, copies))
+    again = package(tmp_path / "again", TRACE, of_copy=NUMBERS + 1, mode="gpu")
+    assert follow(recordings, here, again).found[NAME].parts_at.startswith("main model: 4 of 4 rows differ")
 
 
 def test_a_folder_is_not_compared_with_itself_nor_the_wrong_way_round(tmp_path: Path) -> None:

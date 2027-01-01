@@ -7,6 +7,8 @@ from it.
 
 Something that the new engine must have made and that is not there is a difference, the last steps too. Whatever was not
 compared is named in the answer, and that is no pass.
+
+The reference is engine1-fork, or an earlier run of the package.
 """
 
 import json
@@ -31,6 +33,8 @@ PREPARE, MAIN, COPY, ROUNDS = "prepare", "main model", "clearer copy", "rounds"
 """The steps before the words: what `prepare` made and told of the file, the main model's numbers for it and for the
 clearer copy of a recording that was hard to hear, and how often the recording was searched for words."""
 BEFORE_WORDS = {PREPARE, MAIN, COPY, ROUNDS}
+TAKEN = "what the models said, which was taken from the reference"
+OTHER_MODES = "the main model's numbers, of a GPU on one side and of a processor on the other"
 
 
 @dataclass(frozen=True)
@@ -98,20 +102,23 @@ class Followed:
 
 def follow(recordings: Iterable[Recording], reference: Path, new: Path, left_out: int = 0) -> Followed:
     check_apart(reference, new)
-    made, engines = Followed(left_out=left_out), Counter[str]()
+    made, engines = Followed(left_out=left_out), (Counter[str](), Counter[str]())
     for name in (r.name for r in recordings):
-        if _is_of_the_package(reference / name):
-            raise ValueError(f"{reference / name} is not of the reference. Are the folders swapped?")
-        if why := why_not(reference / name):
+        ours = _is_of_the_package(reference / name)
+        if ours and (new / name / "result.json").exists() and not _is_of_the_package(new / name):
+            raise ValueError(f"{new / name} is of engine1-fork, and its reference is not. Are the folders swapped?")
+        if not ours and (why := why_not(reference / name)):
             made.no_reference[name] = why
         elif not (new / name / "result.json").exists():
             made.absent[name] = f"{new / name / 'result.json'} is not there"
         else:
-            other = _way(new / name)
-            engines[other.made_by] += 1
-            made.found[name] = together(_way(reference / name), other)
-    if len(engines) > 1:
-        raise ValueError(f"the new results are of several engines, and no answer about any: {dict(engines)}")
+            one, other = _way(reference / name), _way(new / name)
+            for side, way in zip(engines, (one, other), strict=True):
+                side[way.made_by] += 1
+            made.found[name] = together(one, other)
+    for which, side in zip(("reference's", "new"), engines, strict=True):
+        if len(side) > 1:
+            raise ValueError(f"the {which} results are of several engines, and no answer about any: {dict(side)}")
     return made
 
 
@@ -121,16 +128,17 @@ class Way:
 
     steps: dict[str, Any]
     made_by: str
+    mode: str
     numbers_kept: bool = False
-    """The new engine did not run the main model, but took the numbers that the reference kept."""
+    """The engine did not run the main model, but took the numbers that engine1-fork's results have."""
 
 
 def together(reference: Way, new: Way) -> Together:
     one, other = dict(reference.steps), dict(new.steps)
     not_compared = []
     if _was_heard(reference):
-        if new.numbers_kept:
-            not_compared.append("what the models said, which was taken from the reference")
+        if new.numbers_kept or reference.mode != new.mode:
+            not_compared.append(TAKEN if new.numbers_kept else OTHER_MODES)
             one.pop(MAIN, None)
             other.pop(MAIN, None)
             if COPY in one and COPY in other:  # that both made one is compared
@@ -169,12 +177,13 @@ def _way(folder: Path) -> Way:
         said, sound = document["json"], document["about"].get("sound")
         error, rounds = said["error"]["code"] if "error" in said else None, _rounds(folder, document["about"])
         told = ABOUT_THE_FILE & {warning["code"] for warning in said.get("summary", {}).get("warnings", [])}
-        made_by = f"{MADE_BY['models']} {MADE_BY['build']}"
+        made_by, mode = f"{MADE_BY['models']} {MADE_BY['build']}", MADE_BY["mode"]
     else:
         sound, error, told, rounds = (document.get(name) for name in ("sound", "error", "warnings", "rounds"))
         if not error and not document["recognition"]:
             raise ValueError(f"{folder} has no Recognition: run it again with the finished engine, into another folder")
-        made_by = f"build {document['build']} with models {document['models']}"
+        mode = document.get("mode", "cpu")  # until 2027-01-01 there was no other, and nothing said so
+        made_by = f"build {document['build']} with models {document['models']} on {mode}"
         if "copy" not in document:
             raise ValueError(
                 f"{folder} does not say whether a clearer copy was made: run it again, into another folder"
@@ -191,7 +200,7 @@ def _way(folder: Path) -> Way:
     trace = json.loads(passes.read_text(encoding="utf-8")).get("trace") if passes.exists() else None
     for step, words in trace or []:
         steps[_once(step, steps)] = [tuple(w) for w in words]
-    return Way(steps, made_by, document.get("numbers") == KEPT)
+    return Way(steps, made_by, mode, document.get("numbers") == KEPT)
 
 
 def _rounds(folder: Path, about: dict[str, Any]) -> int | None:

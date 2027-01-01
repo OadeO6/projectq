@@ -1,7 +1,8 @@
 """What an engine gave for a recording, in the one form both are compared in: engine1-fork's through the conversion."""
 
 import json
-from collections.abc import Mapping
+import subprocess
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,7 @@ class Result:
     logprobs: Mapping[str, Path] = field(default_factory=dict)
     """What the main model gave for the `main` sound, when it ran, and for the `enhanced` copy, when one was made."""
     copy_not_kept: bool = False
-    """An enhanced copy was made, and what the main model gives for it was taken from the reference."""
+    """An enhanced copy was made, and what the main model gives for it was taken from engine1-fork's results."""
     build: str = MADE_BY["build"]
     """The commit of the engine that made it."""
 
@@ -43,11 +44,23 @@ class Result:
         if wrong := [source for source, texts in self.texts.items() if len(texts) != captions]:
             raise ValueError(f"{wrong}: not one text for each of the {captions} captions")
 
+    @property
+    def of_engine1(self) -> bool:
+        """Of the frozen engine1-fork, and not of the package."""
+        return self.build == MADE_BY["build"]
+
 
 MAIN_NUMBERS, COPY_NUMBERS = "logprobs-main.npy", "logprobs-enhanced.npy"
 """What the main model gave for a recording, and for its clearer copy, beside a result of either engine."""
 OWN, KEPT = "its own", "of the reference"
 """Whose numbers of the main model a result of the package was made from."""
+
+
+ROOT = Path(__file__).parents[2]
+ENGINE = ("packages/engine/src", "packages/engine/pyproject.toml", "uv.lock")
+"""What a result of the package depends on."""
+SOURCE = "yusuf_ali"
+"""In which the reference's results are written."""
 
 
 def check_apart(reference: Path, new: Path) -> None:
@@ -89,3 +102,27 @@ def from_engine1(result: dict[str, Any], sound: str | None, logprobs: Mapping[st
     texts = {result["translation"]["id"]: tuple((s["ar"], s["en"]) for s in result["segments"])}
     heard = recognition(result, MADE_BY)
     return Result(heard, None, sound, frozenset(codes & ABOUT_THE_FILE), texts, logprobs or {})
+
+
+def commit(root: Path, and_: Sequence[str] = ()) -> str:
+    """The one that last changed the engine in this folder. and_: what else must be committed."""
+    if changed := _git(root, "status", "--porcelain", "--", *ENGINE, *and_):
+        raise SystemExit(f"commit these first, or nobody can say what made the results:\n{changed}")
+    return _git(root, "log", "-1", "--abbrev=7", "--format=%h", "--", *ENGINE)
+
+
+def _git(root: Path, *command: str) -> str:
+    return subprocess.run(["git", "-C", root, *command], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def done(results: Path, made_by: dict[str, str]) -> set[str]:
+    """The names of the recordings that have a result. All in the folder must be of this engine, also those that nobody
+    asks for now."""
+    found = set()
+    for result in results.glob("*/result.json"):
+        document = json.loads(result.read_text(encoding="utf-8"))
+        there = {name: document.get(name) for name in made_by}
+        if there != made_by:
+            raise SystemExit(f"{result} was made by {there}, and this is {made_by}: take another folder")
+        found.add(result.parent.name)
+    return found

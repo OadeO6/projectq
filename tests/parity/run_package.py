@@ -35,7 +35,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -65,15 +64,9 @@ from tests.parity.kept import Kept
 from tests.parity.names import STEPS, Traced, traced
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import COPY_NUMBERS, KEPT, MAIN_NUMBERS, OWN
+from tests.parity.results import COPY_NUMBERS, ENGINE, KEPT, MAIN_NUMBERS, OWN, ROOT, SOURCE, commit, done
 from tests.parity.run_engine1 import NOT_DONE, check_disk, write
 from tests.parity.switches import start_clean
-
-ROOT = Path(__file__).parents[2]
-SOURCE = "yusuf_ali"
-"""In which the reference's results are written."""
-ENGINE = ("packages/engine/src", "packages/engine/pyproject.toml", "uv.lock")
-"""What a result depends on."""
 
 
 def build(root: Path, mode: Mode) -> str:
@@ -83,17 +76,6 @@ def build(root: Path, mode: Mode) -> str:
     if wrong := other_libraries(root / "uv.lock", mode):
         raise SystemExit(f"not the libraries of uv.lock (`make .venv` brings them): {', '.join(wrong)}")
     return commit(root)
-
-
-def commit(root: Path, and_: Sequence[str] = ()) -> str:
-    """The one that last changed the engine in this folder. and_: what else must be committed."""
-    if changed := _git(root, "status", "--porcelain", "--", *ENGINE, *and_):
-        raise SystemExit(f"commit these first, or nobody can say what made the results:\n{changed}")
-    return _git(root, "log", "-1", "--abbrev=7", "--format=%h", "--", *ENGINE)
-
-
-def _git(root: Path, *command: str) -> str:
-    return subprocess.run(["git", "-C", root, *command], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def other_libraries(lock: Path, mode: Mode) -> list[str]:
@@ -106,26 +88,11 @@ def other_libraries(lock: Path, mode: Mode) -> list[str]:
     for installed in metadata.distributions():
         name = re.sub(r"[-_.]+", "-", installed.name).lower()
         allowed = locked.get(name, set())
-        if (
-            name == "torch"
-        ):  # there is one for each mode (2.14.1+cpu and 2.14.1+cu126), and one without a name for a Mac
+        if name == "torch":  # one for each mode, 2.14.1+cpu and 2.14.1+cu126, and for a Mac one without a name
             allowed = {v for v in allowed if build_of_torch in v}
         if allowed and installed.version not in allowed:
             wrong.append(f"{name} {installed.version} for {' or '.join(sorted(allowed))}")
     return sorted(wrong)
-
-
-def done(results: Path, made_by: dict[str, str]) -> set[str]:
-    """The names of the recordings that have a result. All in the folder must be of this engine, also those that nobody
-    asks for now."""
-    found = set()
-    for result in results.glob("*/result.json"):
-        document = json.loads(result.read_text(encoding="utf-8"))
-        there = {name: document.get(name) for name in made_by}
-        if there != made_by:
-            raise SystemExit(f"{result} was made by {there}, and this is {made_by}: take another folder")
-        found.add(result.parent.name)
-    return found
 
 
 @dataclass(frozen=True)

@@ -23,7 +23,7 @@ from tests.parity.kept import Kept, NotKept
 from tests.parity.names import traced
 from tests.parity.quran import word_at
 from tests.parity.recordings import Recording
-from tests.parity.results import KEPT, read
+from tests.parity.results import KEPT, ROOT, read
 
 MADE_BY = {"build": "0123456", "models": "ab" * 6, "mode": "cpu"}
 OURS = MadeBy.model_validate({"engine": "0"} | MADE_BY)
@@ -322,7 +322,7 @@ def test_they_are_looked_at_before_a_build_is_named(
 
 
 def test_here_the_libraries_are_those_of_the_lockfile() -> None:
-    assert OTHER_LIBRARIES(run_package.ROOT / "uv.lock", "cpu") == []
+    assert OTHER_LIBRARIES(ROOT / "uv.lock", "cpu") == []
 
 
 def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
@@ -331,7 +331,7 @@ def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
     switches |= {"NUMBA_DISABLE_JIT": "1", "NPY_DISABLE_CPU_FEATURES": "AVX512F", "ORT_LOGGING_LEVEL": "0"}
     harmless = {"NUMBA_CACHE_DIR": str(tmp_path)}
     said = subprocess.run(
-        ask, env=os.environ | switches | harmless, cwd=run_package.ROOT, capture_output=True, text=True, timeout=1200
+        ask, env=os.environ | switches | harmless, cwd=ROOT, capture_output=True, text=True, timeout=1200
     )
     first, second = said.stdout.splitlines()[:2]
     assert first.startswith("started again without ") and all(switch in first for switch in switches)

@@ -27,9 +27,8 @@ from typing import Any
 from projectq_engine.runtime.models import LIST, named
 
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import OWN
+from tests.parity.results import OWN, ROOT, SOURCE, commit, done
 from tests.parity.run_engine1 import NOT_DONE
-from tests.parity.run_package import ROOT, SOURCE, commit, done
 
 ACCOUNT = Path("/home/ubuntu/quran_exp/engine1-fork/modal_settings.json")
 """Names the one profile of Modal that we may use."""
