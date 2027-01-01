@@ -293,10 +293,10 @@ def main() -> None:
     args.add_argument("--logprobs", type=Path)
     args.add_argument("--mode", choices=("cpu", "gpu"), default="cpu")
     a = args.parse_args()
-    if a.mode == "gpu" and (a.logprobs or not a.results):
-        args.error("--mode gpu hears everything itself, and not into the reference: give --results, and no --logprobs")
     reference: Path = a.reference.resolve()
-    results: Path = a.results or reference / "results"
+    results: Path = (a.results or reference / "results").resolve()
+    if a.mode == "gpu" and (a.logprobs or results == reference / "results"):
+        args.error("--mode gpu hears everything itself, and not into the reference: give --results, and no --logprobs")
     if (reference / "commit.txt").read_text().strip() != HEAD:
         raise SystemExit("the frozen copy is not the commit this script is for")
     under_way, given_up = UnderWay(reference), []

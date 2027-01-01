@@ -35,7 +35,7 @@ clearer copy of a recording that was hard to hear, and how often the recording w
 BEFORE_WORDS = {PREPARE, MAIN, COPY, ROUNDS}
 TAKEN = "what the models said, which was taken from engine1-fork's results"
 OF_COPY = "the samples of the clearer copy and the main model's numbers for it"
-UNKNOWN_ROUNDS = "whether engine1-fork searched once or twice, which it does not say"
+UNKNOWN_ROUNDS = "whether both searched equally often, once or twice, which one side does not say"
 OTHER_MODES = "the main model's numbers, of a GPU on one side and of a processor on the other"
 
 
@@ -134,7 +134,8 @@ class Way:
     numbers_kept: bool = False
     """The engine did not run the main model, but took the numbers that engine1-fork's results have."""
     rounds_known: bool = True
-    """engine1-fork does not always say whether it searched once or twice."""
+    """False for a result of engine1-fork that does not say whether it searched once or twice. Ours says it, but for the
+    earliest."""
 
 
 def together(reference: Way, new: Way) -> Together:
@@ -153,7 +154,7 @@ def together(reference: Way, new: Way) -> Together:
         if COPY in one and COPY in other and (other_numbers or neither_kept):
             not_compared.append(OF_COPY)  # but that both made one is
             one[COPY] = other[COPY]
-        if not (reference.rounds_known and new.rounds_known):
+        if ROUNDS not in one or not new.rounds_known:
             not_compared.append(UNKNOWN_ROUNDS)
             one.pop(ROUNDS, None)
             other.pop(ROUNDS, None)

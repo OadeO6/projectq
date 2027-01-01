@@ -345,6 +345,14 @@ def test_engine1_fork_on_a_gpu_is_compared_with_ours_on_one_and_with_itself(tmp_
     assert on_one(tmp_path).parts_at.startswith("main model: 4 of 4 rows differ")
 
 
+@pytest.mark.parametrize("rounds", [1, None])
+def test_an_early_run_of_ours_does_not_say_the_rounds(tmp_path: Path, rounds: int | None) -> None:
+    before = package(tmp_path / "before", TRACE, rounds=None)
+    after = package(tmp_path / "after", TRACE, rounds=rounds)
+    found = follow([Recording(NAME, tmp_path, "made")], before, after).found[NAME]
+    assert found == Together(7, "clamp again", "", (UNKNOWN_ROUNDS,))
+
+
 def test_the_main_models_numbers_are_compared_within_one_mode_only(tmp_path: Path) -> None:
     recordings = [Recording(NAME, tmp_path, "made")]
     there = reference(tmp_path, of_copy=NUMBERS)

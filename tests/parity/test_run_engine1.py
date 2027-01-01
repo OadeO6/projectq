@@ -247,9 +247,9 @@ def test_on_a_gpu_the_main_model_is_not_compiled_and_that_counts(reference: Path
     assert plain["json"]["main"] == "plain"
 
 
-@pytest.mark.parametrize("more", [(), ("--results", "gpu", "--logprobs", "saved")])
-def test_what_a_processor_heard_does_not_go_for_a_gpus(reference: Path, more: tuple[str, ...]) -> None:
-    ended = run(reference, "plain", options=("--mode", "gpu", *more))
+@pytest.mark.parametrize("more", ["", "--results gpu --logprobs saved", "--results {}/tree/../results"])
+def test_what_a_processor_heard_does_not_go_for_a_gpus(reference: Path, more: str) -> None:
+    ended = run(reference, "plain", options=("--mode", "gpu", *more.format(reference).split()))
     assert ended.returncode not in (0, NOT_DONE) and "hears everything itself" in ended.stderr
 
 
