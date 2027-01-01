@@ -66,7 +66,14 @@ The answer is PASSES only when nothing is missing, every recording of the refere
 
 A structural difference needs a verdict in `verdicts.toml`: who gave it and when, which seconds were listened to (all of the place), and why. It is given to that one difference, as the report shows it: when anything about it changes, it is judged anew, and the report shows what is new. Captions with other words or another cut are judged together, with all a viewer would see of them.
 
-Runs are chosen, not repeated (R41), and both sides come from this server (R32). Heavy ones go at low priority, preferably overnight; nobody takes timings meanwhile.
+Runs are chosen, not repeated (R41).
+
+**Where the tests run [the owner's instruction, 2027-01-01, R42]: on Modal, on a GPU.** That holds for the comparison after each licence replacement and for the fast set with our own models. It takes the place of "never run whole-corpus sets on Modal" (rule 15 of engine1-fork's working agreements) for these tests.
+- **On this server only what needs the CPU itself:** how a CPU node behaves, or whether int8 on the CPU gives the same. Such a run goes alone and in the background; nobody takes timings meanwhile.
+- **Only the Modal profile in `engine1-fork/modal_settings.json`** (`second`).
+- **At most $10 a day, all runs together** (R30). Say before each run what it will cost, and after it what it did. A full run of about 700 recordings on a GPU was about $1.60 to $2.
+- **No container stays up between runs** (R27). Deploying what the tests need is covered by the instruction; anything else on Modal is asked first.
+- **A GPU may answer a little differently than a CPU.** Such differences are judged by the classes above (R41), like all others. The reference was made on the CPU, and `compare` says PASSES only for results from the CPU: not yet adapted to this.
 
 | Recordings | When | From |
 |---|---|---|
