@@ -237,13 +237,15 @@ def _check_heard(recording: Recording, made: Report, length: int) -> None:
     listened_to = {d.id for d in made.compared[recording] if d.id in verdicts and verdicts[d.id].heard}
     for d in made.compared[recording]:
         given = verdicts.get(d.id)
-        if not given or not length:  # two refusals: there is nothing to listen to
+        if not given:
             continue
         if given.heard is None:
             if d.what != UNEXPLAINED:
                 raise ValueError(f"{recording.name}.{d.id} has a place of its own: that is what has to be `heard`")
             if given.follows not in listened_to:
                 raise ValueError(f"{recording.name}.{d.id} follows from {given.follows}, which nobody listened to")
+            continue
+        if not length:  # two refusals: there is nothing to listen to
             continue
         start, end = (round(1000 * t) for t in given.heard)
         if not (start <= d.start and min(d.end, length) <= end <= length):

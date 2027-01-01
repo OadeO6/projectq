@@ -901,6 +901,20 @@ def test_only_a_figure_may_follow_from_what_was_listened_to(tmp_path: Path) -> N
         report(recordings("word"), *where)
 
 
+def test_why_a_file_was_refused_follows_from_nothing(tmp_path: Path) -> None:
+    for folder, code in (("a", "not_audio"), ("b", "empty_file")):
+        refused: Document = {"recognition": None, "error": code, "sound": None, "texts": {}}
+        write(tmp_path / folder, "word", ran=False, **refused)
+    where = tmp_path / "a", tmp_path / "b", tmp_path / "verdicts.toml"
+    [difference] = report(recordings("word"), *where).compared[recordings("word")[0]]
+    verdict = f"[word.{difference.id}]\n" + HEARD.format("as good")
+    where[2].write_text(verdict)
+    assert report(recordings("word"), *where).passes
+    where[2].write_text(verdict.replace("heard = [2.0, 9.5]", 'follows = "0000beef"'))
+    with pytest.raises(ValueError, match="has a place of its own"):
+        report(recordings("word"), *where)
+
+
 def test_the_last_word_may_end_after_the_recording(tmp_path: Path) -> None:
     write(tmp_path / "a", "word")
     write(tmp_path / "b", "word", later("words", 22, "end", 500))  # to 30.56

@@ -10,8 +10,8 @@
 #   around both times, by a small program apart from both engines. "Is heard at" is the first or last letter of a word
 #   in the version that fits better, "is laid at" the same where the fit is weak. Most of these reasons, about 180, were
 #   written by that program from its numbers, and the verdict by the rule below.
-# - The level of the sound, every 0.1 s, and in six places earshot, which tells voice, pauses, held notes and hisses
-#   apart, and no words.
+# - The level of the sound, every 0.1 s, and in five places earshot, where its name stands. It tells voice, pauses,
+#   held notes and hisses apart, and no words.
 # `heard` is the place of the difference, and what was looked at is that or more.
 # A word that stands inside a caption counts as worse only when its time is 0.3 s further from where it is heard: no
 # viewer sees it. A caption that appears more than 0.06 s further from its first letter does.
@@ -56,7 +56,7 @@ verdict = "as good"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [6.44, 8.0]
-why = "The last letter of 10:5:7 is laid at 7.76 s and the next word at 8.56: the new end is 0.00 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself. The fit is weak: the main model hardly writes this word, so the place is a guess."
+why = "The last letter of 10:5:7 is laid at 7.76 s and the next word at 8.56: the new end is 0.00 s outside of that, the reference's 0.00. Its caption ends as before, or within 0.1 s of that. The fit is weak: the main model hardly writes this word, so the place is a guess."
 
 ["video-256a3b95"."9d4d5087"]
 verdict = "as good"
@@ -322,7 +322,7 @@ verdict = "as good"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [969.42, 970.02]
-why = "Where fi begins cannot be told closely: the main model writes something like it from 969.66 to 969.94 s, between the two times. The word stands inside a caption."
+why = "Where fi begins cannot be told closely: the main model writes something like it from 969.66 to 969.94 s. The reference has it 0.24 s before that, the new result 0.20 s after its beginning. The word stands inside a caption."
 
 ["luhaidan-fatir"."0eb2dce8"]
 verdict = "worse"
@@ -581,7 +581,7 @@ verdict = "better"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [216.1, 217.52]
-why = "The last letter of 35:19:4 is heard at 217.60 s and the next word at 217.86: the new end is 0.08 s outside of that, the reference's 0.70. Whether its caption goes too early is judged by itself."
+why = "The last letter of 35:19:4 is heard at 217.60 s and the next word at 217.86: the new end is 0.08 s outside of that, the reference's 0.70. Its caption ends as before, or within 0.1 s of that."
 
 ["fatir-b4"."608af3e5"]
 verdict = "worse"
@@ -1267,7 +1267,7 @@ verdict = "better"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [54.16, 55.66]
-why = "The last letter of 41:31:16 is heard at 55.66 s and the next word at 58.34: the new end is 0.00 s outside of that, the reference's 0.96. Whether its caption goes too early is judged by itself."
+why = "The last letter of 41:31:16 is heard at 55.66 s and the next word at 58.34: the new end is 0.00 s outside of that, the reference's 0.96. Its caption ends as before, or within 0.1 s of that."
 
 ["dev__own_a624ffec__pa_mosque"."ecc20e91"]
 verdict = "as good"
@@ -1736,7 +1736,7 @@ verdict = "as good"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [35.98, 37.07]
-why = "The last letter of 9:40:36 is heard at 36.76 s and the next word at 37.46: the new end is 0.00 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+why = "The last letter of 9:40:36 is heard at 36.76 s and the next word at 37.46: the new end is 0.00 s outside of that, the reference's 0.00. Its caption ends as before, or within 0.1 s of that."
 
 ["ho2__longverse2_03"."92ed12ec"]
 verdict = "as good"
@@ -1792,7 +1792,7 @@ verdict = "better"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [32.0, 32.24]
-why = "The first letter of 38:10:6 is laid at 32.14 s: the new time is 0.03 s from it, the reference's 0.14. The caption begins with it. The fit is weak: the main model hardly writes this word, so the place is a guess."
+why = "The main model writes wa- and two of the letters after it from 32.14 s. The caption begins with the word: 0.03 s before that now, and with the reference 0.14 s."
 
 ["t__q03min_diban-sad.mp3"."791a052f"]
 verdict = "better"
@@ -1834,7 +1834,7 @@ verdict = "as good"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [56.94, 57.36]
-why = "The last letter of 38:19:5 is heard at 57.26 s and the next word at 57.36: the new end is 0.00 s outside of that, the reference's 0.02. Whether its caption goes too early is judged by itself."
+why = "The last letter of 38:19:5 is heard at 57.26 s and the next word at 57.36: the new end is 0.00 s outside of that, the reference's 0.02. Its caption ends as before, or within 0.1 s of that."
 
 ["t__q03min_diban-sad.mp3"."6fdb5cd9"]
 verdict = "as good"
@@ -1869,7 +1869,7 @@ verdict = "as good"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [59.18, 59.76]
-why = "The last letter of 38:20:6 is heard at 59.64 s and the next word at 59.76: the new end is 0.00 s outside of that, the reference's 0.00. Whether its caption goes too early is judged by itself."
+why = "The last letter of 38:20:6 is heard at 59.64 s and the next word at 59.76: the new end is 0.00 s outside of that, the reference's 0.00. Its caption ends as before, or within 0.1 s of that."
 
 ["t__q03min_diban-sad.mp3"."f8a501ec"]
 verdict = "better"
@@ -1988,7 +1988,7 @@ verdict = "better"
 by = "Claude (the engine-gpu session)"
 on = 2027-01-01
 heard = [70.7, 71.22]
-why = "The first letter of 38:23:6 is laid at 70.70 s: the new time is 0.00 s from it, the reference's 0.46. The caption begins with it. The fit is weak: the main model hardly writes this word, so the place is a guess."
+why = "The main model writes tus'u wa-tus'u from 70.40 to 71.04 s in one go, and the second of them begins about the middle, at 70.70 s. The new caption begins there, the reference's 0.46 s later, when both are over."
 
 ["t__q03min_diban-sad.mp3"."644fa081"]
 verdict = "as good"
