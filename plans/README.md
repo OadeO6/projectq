@@ -218,6 +218,37 @@ The GPU adapter, calling the Modal app engine1-fork already has deployed (no new
 6. **The checkpoint:** the census passes, and the package takes the place of the stand-in behind the CPU node.
 7. **The clean-up,** step by step (`docs/engine.md`, "What changes, and in which order"), each checked with the fast set.
 
+### Our engine on a GPU, and its tests on Modal [handover of 2027-01-01]
+
+It comes before the licence replacements are compared, and before step 6. The engine on `main` hears on the CPU only: `Engine` refuses any other device.
+
+**Begun, on branch `engine-gpu`** (worktree `/home/ubuntu/projectq-engine`, local only, not reviewed, never run on a GPU):
+- `Engine(models, mode, build)` with `cpu` or `gpu`, and `listening/models/device.py`. As in engine1-fork's GPU mode (`tools/device.py` there), the main and the third model run in 32 bits with torch's TF32 off, the main one not compiled, and the reading model as `float32`; the second model stays on the CPU as `int8`. Without a GPU the engine does not start.
+- `tests/parity/run_package.py --mode gpu`, without a test of its own yet. State: commit e538305, whose message says which tests had passed.
+
+**Missing, in this order:**
+1. **The runner for Modal, in the repository** (`tests/parity/on_modal.py`). The one used so far is a script outside git, for processors only. Its image takes the libraries of `uv.lock`, where torch is the build for processors: a GPU needs the same version from PyPI, and CTranslate2 needs `nvidia-cublas-cu12` and `nvidia-cudnn-cu12==9.*` with `LD_LIBRARY_PATH`, as in engine1-fork's `tools/modal_engine.py`.
+2. **`compare` for two runs of our own engine.** Today it takes only engine1-fork's results as the reference and counts a result from a GPU as missing (`tests/parity/report.py`). Needed: a base run of ours in the reference's place, the same mode on both sides; and against engine1-fork's CPU results, the main model's numbers named as not compared instead of different in every recording. `steps` refuses a folder of ours as the reference too.
+3. **The base run:** the fast set on a GPU, with the tables as they are. Some of it twice, to see whether a GPU repeats itself. Then held against engine1-fork's CPU results and judged by R41's classes.
+4. **Each licence replacement against that base,** one at a time; `spelling.json` first.
+5. A review by a fresh subagent, `make check`, the merge.
+
+**What it costs** (Modal's prices on 2027-01-01): an A10 $0.000275 a second, with 4 cores and 12 GB about $1.27 an hour. My guess for the fast set (4.8 hours of sound) is $0.50 to $1. At most $10 a day, all runs together; the price is said before and after each run; nothing stays up.
+
+**In Modal's storage** (profile `second`, private volume `projectq-parity`): `/models-3` is our complete set (3.8 GB, uploaded 2027-01-01, the sizes of the two large files checked, the checksums not yet: `run_package` checks them). `/models` and `/models-reading` are older and incomplete: not to be used. `/samples`, `/qab`, `/generated` and `/census` are the recordings, `/reference` holds engine1-fork's results and kept answers, `/sources-two` the tables of Yusuf Ali and Pickthall. The recordings are other people's: they stay private. The volume `quran-engine-models` and the apps `quran-engine-*`, `qreel-*` and `quranp-*` belong to others.
+
+**Running at the handover (2027-01-01, 09:30 UTC), and nothing else:** those tests, one file after the other (`/home/ubuntu/projectq-engine-new/runs/gpu-branch-tests.sh`, pid 2408126, log `gpu-branch-tests.log` beside it). It ends by itself, perhaps with the old session: then start it again. No run on Modal, no container up, no subagent at work. `own-models.sh` in the same folder, the fast set on this server's CPU, was never started and is not wanted any more.
+
+**Outside git, on this server:** the Modal scripts of December in `/home/ubuntu/projectq-engine-new/modal-scripts/` (`parity_whole.py` runs whole captions, `own_look.py` compares them without `tests/parity`), with the running notes of this work, `STATE-until-2027-01-01.md`. All results in `/home/ubuntu/projectq-engine-new/`, the models in `/home/ubuntu/projectq-engine-models-3`. The main model is never fetched anew (`docs/licences.md`).
+
+**Agreed with the licence session** (Herdr agent `licences`, branch `licences`):
+- Its text on where the tests run is the only one; it is the only writer of `docs/licences.md`.
+- This pane owns the runs. Each replacement is a commit of its own, comes with the list of recordings it can touch, and is merged only after its comparison. For `spelling.json` the list is empty: the letters are the same in all 77,429 words. Look at that once before believing it.
+- GPU is compared with GPU, against the base run.
+- `tests/parity/compare.py`, `report.py`, `run_package.py` and `listening/models` are ours until the GPU work is in `main`.
+- Its `make check` and its merge wait for nobody here.
+
+
 ## M4: ready to go live
 
 The setup per machine with HTTPS (`docs/deployment.md`), backups with one restore rehearsed, the checks and alerts and the drills of `docs/operations.md`. And the container for `prepare` (rule 2 of `docs/security.md`): before that, no stranger may send us a file. And `/readyz` of the light worker says whether it can prepare: today an image without ffmpeg, prlimit or numpy would take uploads and fail each.
