@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 .import_linter_cache/
 
 # dev/: generated secrets and settings, the backend's binary and log

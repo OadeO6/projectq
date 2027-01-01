@@ -1,4 +1,4 @@
-"""Makes the folder of models that the engine package reads, from the frozen engine1-fork.
+"""Makes the folder of models that the engine package reads, from the frozen engine1-fork and projectq's own texts.
 
     export PYTHONPATH=packages/engine/src:packages/contracts/src
     /usr/bin/python3 -B -m tests.parity.make_models REFERENCE MODELS
@@ -19,7 +19,8 @@ MODELS then holds, by the names the package gives them:
     bound.json     for each verse a string with 1 for a verb whose subject is the next word, and 0 for every other word
     models.json    the sha256 of each file. Its own sha256 names the set: `made_by.models` in a Recognition
 
-It runs with the server's own Python, where engine1-fork's libraries are, and can be run again at any time.
+It runs with the server's own Python, where engine1-fork's libraries are. In a folder that it has made before, all but
+the models themselves is made anew: nobody may be reading it then.
 
 The facts of words.json are about an English text laid along the Arabic word by word: Saheeh International, which
 engine1-fork cuts captions by, whatever translation it shows. For each verse there are two strings, a digit a word:
@@ -37,8 +38,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from projectq_engine.runtime.models import LIST
+
 from tests.parity.cut_model import write
-from tests.parity.free_tables import everyday_spelling, notice, spelling_of_reading, write_table
+from tests.parity.free_tables import write_spellings, write_table
+from tests.parity.quran import TEXT
 from tests.parity.run_engine1 import load, look_in
 from tests.parity.sums import write_sums
 
@@ -61,7 +65,6 @@ TOKENS = "reading/tokenizer.json"
 TOKENS_KEPT = Path.home() / ".cache/huggingface/hub/models--openai--whisper-tiny/snapshots"
 """engine1-fork has no such file beside this model. Its library then takes the one of openai/whisper-tiny, from the
 network the first time, and from here since. All many-language Whispers have the same tokens."""
-QURAN = Path(__file__).parents[2] / "data/quran/tanzil-uthmani-1.1.txt"
 
 
 def word_facts(tree: Path) -> dict[str, list[str]]:
@@ -88,17 +91,10 @@ def bound(pairs: dict[str, str]) -> dict[str, str]:
     return {verse: "".join(str(int(kind == "B")) for kind in kinds) + "0" for verse, kinds in pairs.items()}
 
 
-def write_texts(models: Path) -> None:
-    """What comes from projectq's own copies of Tanzil's text, and nothing of engine1-fork."""
-    write_table(models, "spelling.json", everyday_spelling())
-    write_table(models, "read_as.json", spelling_of_reading())
-    (models / "tanzil.txt").write_text(notice(), encoding="utf-8")
-    shutil.copyfile(QURAN, models / "quran.txt")
-
-
 def remove_old(models: Path) -> None:
-    """All but the models themselves. In an older folder one is a link, and who writes to a link writes to
-    engine1-fork's own file."""
+    """All but the models themselves, and only of a folder that is one of models."""
+    if any(models.iterdir()) and not (models / LIST).exists():
+        raise SystemExit(f"{models} holds something, and no {LIST}: not touched. Empty it if it was half made")
     for file in models.iterdir():
         if not file.is_dir():
             file.unlink()
@@ -106,20 +102,23 @@ def remove_old(models: Path) -> None:
 
 def main() -> None:
     reference, models = (Path(a).resolve() for a in sys.argv[1:])
+    models.mkdir(exist_ok=True)
+    remove_old(models)
     for name, source in LINKED.items():
         link = models / name
         link.parent.mkdir(parents=True, exist_ok=True)
         link.unlink(missing_ok=True)
         link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
-    remove_old(models)
     (tokens,) = TOKENS_KEPT.glob("*/tokenizer.json")
+    (models / TOKENS).unlink(missing_ok=True)
     shutil.copyfile(tokens, models / TOKENS)
     write(reference, models)
-    (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
-    write_texts(models)
+    write_table(models, "words.json", word_facts(reference / "tree"))
+    write_spellings(models)
+    shutil.copyfile(TEXT, models / "quran.txt")
     pairs = json.loads((reference / "tree/data/morph/tight.json").read_text(encoding="utf-8"))
-    (models / "bound.json").write_text(json.dumps(bound(pairs), indent=0) + "\n")
-    write_sums(models, "models.json")
+    write_table(models, "bound.json", bound(pairs))
+    write_sums(models, LIST)
 
 
 if __name__ == "__main__":

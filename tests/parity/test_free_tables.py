@@ -16,6 +16,7 @@ from tests.parity.free_tables import (
     laid,
     notice,
     spelling_of_reading,
+    write_table,
 )
 from tests.parity.quran import TEXT, same_writing
 
@@ -183,3 +184,12 @@ def test_tables_of_another_text_are_not_compared() -> None:
 def test_the_notice_is_tanzils() -> None:
     assert "(Simple Plain, Version 1.1)" in notice() and "(Simple, Version 1.1)" in notice()
     assert notice().count("CHANGING IT IS NOT ALLOWED") == 2
+
+
+def test_a_table_takes_the_place_of_a_link_and_not_of_the_file_behind_it(tmp_path: Path) -> None:
+    theirs = tmp_path / "theirs"
+    theirs.write_text("theirs")
+    (tmp_path / "bound.json").symlink_to(theirs)
+    write_table(tmp_path, "bound.json", {"1:1": "0"})
+    assert theirs.read_text() == "theirs"
+    assert json.loads((tmp_path / "bound.json").read_text()) == {"1:1": "0"}

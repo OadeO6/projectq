@@ -165,16 +165,22 @@ def spelling_of_reading() -> dict[str, list[str]]:
 
 
 def write_table(folder: Path, name: str, table: dict[str, Any]) -> None:
-    (folder / name).write_text(json.dumps(table, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    _write(folder / name, json.dumps(table, ensure_ascii=False, indent=0) + "\n")
 
 
-def tables(masaq: Path) -> dict[str, Any]:
-    spelling = everyday_spelling()
-    return {
-        "spelling.json": spelling,
-        "read_as.json": spelling_of_reading(),
-        "bound.json": bound(spelling, grammar(masaq)),
-    }
+def _write(file: Path, text: str) -> None:
+    """In older folders of models one is a link, and who writes to a link writes to engine1-fork's own file."""
+    file.unlink(missing_ok=True)
+    file.write_text(text, encoding="utf-8")
+
+
+def write_spellings(folder: Path) -> dict[str, dict[str, list[str]]]:
+    """Both, with the notice that Tanzil wants beside them."""
+    made = {"spelling.json": everyday_spelling(), "read_as.json": spelling_of_reading()}
+    for name, table in made.items():
+        write_table(folder, name, table)
+    _write(folder / "tanzil.txt", notice())
+    return made
 
 
 def differ(made: dict[str, Any], there: dict[str, Any]) -> list[str]:
@@ -196,9 +202,10 @@ def main() -> None:
     parser.add_argument("--beside", type=Path)
     asked = parser.parse_args()
     asked.tables.mkdir(exist_ok=True)
-    (asked.tables / "tanzil.txt").write_text(notice(), encoding="utf-8")
-    for name, table in tables(asked.masaq).items():
-        write_table(asked.tables, name, table)
+    made: dict[str, dict[str, Any]] = {**write_spellings(asked.tables)}
+    made["bound.json"] = bound(made["spelling.json"], grammar(asked.masaq))
+    write_table(asked.tables, "bound.json", made["bound.json"])
+    for name, table in made.items():
         print(f"{name}: {len(table)} verses, {sum(map(len, table.values()))} words")
         if asked.beside:
             others = differ(table, json.loads((asked.beside / name).read_text(encoding="utf-8")))
