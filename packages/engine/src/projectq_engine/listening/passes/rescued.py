@@ -12,12 +12,13 @@ from dataclasses import dataclass
 from projectq_engine.listening.decoding.plausible import too_long
 from projectq_engine.listening.likelihood.aligned import laid
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, SURE, Evidence
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.retrieved import AROUND, may_be_laid, retrieved
 from projectq_engine.listening.passes.runs import FASTEST
 from projectq_engine.listening.sound.flow import left_over, seconds_of
 from projectq_engine.listening.words import Passage, Word
-from projectq_engine.listening.writing import ROW, Written, read
+from projectq_engine.listening.writing import Written, read
 
 _FEWEST, _ALIKE, _LIKELY = 3, 0.8, -0.3
 _APART = 4.0

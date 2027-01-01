@@ -10,12 +10,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from projectq_engine.listening.likelihood.spots import FEWER, Spot
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import Recording, first_after, last_before
 from projectq_engine.listening.passes.runs import FASTEST, SLOWEST, Bar, Match, by_letters, inside_or_a_letter
 from projectq_engine.listening.sound.flow import Interval, seconds_of
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import LAST_LETTER, READ, Timed, Word, in_time, times
-from projectq_engine.listening.writing import ROW, Symbols, rows
+from projectq_engine.listening.writing import Symbols, rows
 
 _BEFORE, _HELD = 0.15, 0.5
 """Seconds before and after a word that are its own."""

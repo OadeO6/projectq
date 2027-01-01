@@ -7,7 +7,7 @@ import pytest
 from projectq_engine.failure import trouble as no_model
 from projectq_engine.listening.decoding.heard import Tables
 from projectq_engine.listening.failures import Failures
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.passes.alone import with_joined_words_split, with_words_alone
 from projectq_engine.listening.passes.edges import with_edges_complete
 from projectq_engine.listening.passes.gaps import with_words_in_gaps
@@ -36,7 +36,6 @@ from projectq_engine.listening.words import (
     Given,
     Word,
 )
-from projectq_engine.listening.writing import ROW
 from voices import Answers, Voice, after, at_the_times_of, new, places, without
 
 from tests.parity.quran import letters

@@ -6,6 +6,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 from projectq_engine.listening.decoding.heard import Heard, Tables
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.repeats import with_repeats
 from projectq_engine.listening.sound import RATE, Samples
@@ -14,7 +15,6 @@ from projectq_engine.listening.sound.held import HeldSound
 from projectq_engine.listening.sound.likeness import Likeness
 from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import FORMULAS, REPEATED, Word, times_held
-from projectq_engine.listening.writing import ROW
 from voices import Answers, Voice, at_the_times_of, new, places
 
 

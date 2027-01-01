@@ -14,12 +14,13 @@ import numpy as np
 from projectq_engine.listening.likelihood.fit import gained
 from projectq_engine.listening.likelihood.leaping import NO_LEAP, held
 from projectq_engine.listening.likelihood.spots import spotted
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes import judged
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import UNIT_PAUSE, Interval, seconds_of
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import LAST_LETTER, LOST, Timed, Word, in_time, runs_of, times
-from projectq_engine.listening.writing import ROW, rows
+from projectq_engine.listening.writing import rows
 
 _CHAIN = 1.5
 """Seconds between two words of a chain, at most."""

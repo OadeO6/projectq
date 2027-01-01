@@ -1,6 +1,7 @@
 """How the reading model is asked, with one in its place that writes what it is told to. What the real one writes is for
 tests/parity/heard_again.py."""
 
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -138,6 +139,14 @@ def test_a_sound_is_encoded_once_as_long_as_it_is_asked_about(reader: tuple[Read
     for seconds in (3, 3, 4, 3):
         model.likely(sound(seconds), ["50"])
     assert len(whisper.encoded) == 3
+
+
+def test_a_recording_is_not_kept_for_the_part_of_it_that_was_asked_about(reader: tuple[ReadingModel, Whisper]) -> None:
+    recording = sound(60)
+    gone = weakref.ref(recording)
+    reader[0].likely(recording[RATE : 3 * RATE], ["50"])
+    del recording
+    assert gone() is None
 
 
 # Where a sound is cut

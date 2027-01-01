@@ -7,10 +7,10 @@ import numpy as np
 
 from projectq_engine.listening.decoding.search import Stretch
 from projectq_engine.listening.likelihood.aligned import aligned
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.sound.flow import BREATH, Flow
 from projectq_engine.listening.words import CONTINUES, Passage, Word
-from projectq_engine.listening.writing import ROW, Writing
+from projectq_engine.listening.writing import Writing
 from projectq_engine.quran import Quran
 
 _ENOUGH = 4

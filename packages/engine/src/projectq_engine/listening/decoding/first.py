@@ -14,13 +14,12 @@ from projectq_engine.listening.decoding.times import not_held_too_long, outside_
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import Evidence
 from projectq_engine.listening.likelihood.fit import Fit
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.sound.enhanced import enhanced
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import measured
 from projectq_engine.listening.words import Passage, Word, in_time
-from projectq_engine.listening.writing import ROW
 from projectq_engine.quran import Verse
 
 Second = Callable[[], Numbers]

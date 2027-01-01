@@ -5,11 +5,10 @@ from dataclasses import replace
 
 from projectq_engine.listening.decoding.heard import PAUSE
 from projectq_engine.listening.sound.flow import Flow
-from projectq_engine.listening.words import Word, in_time
+from projectq_engine.listening.words import LAST_LETTER, Word, in_time
 from projectq_engine.listening.writing import Writing
 from projectq_engine.quran import Quran
 
-_SHORTEST = 0.06
 _TOUCHES = 0.4
 """Seconds. The first word of a verse that begins so soon after the last one, without a pause, and ends so soon after
 its own beginning at a pause, was found in the held end of the verse before. (So it was in all such cases among 551
@@ -44,9 +43,9 @@ def outside_pauses(words: Sequence[Word], flow: Flow, quran: Quran) -> list[Word
                         break
         for pause in pauses:
             if word.start < pause.start - 0.05 and word.end > pause.start + 0.05:
-                word.end = max(word.start + _SHORTEST, pause.start)
+                word.end = max(word.start + LAST_LETTER, pause.start)
             elif pause.start - 0.05 <= word.start < pause.end and word.end > pause.end:
-                word.start = min(word.end - _SHORTEST, pause.end)
+                word.start = min(word.end - LAST_LETTER, pause.end)
         found.append(word)
     return found
 

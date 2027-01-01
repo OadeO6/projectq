@@ -9,13 +9,13 @@ from projectq_engine.listening.decoding.retrieval import Formula, Retrieval, con
 from projectq_engine.listening.decoding.search import network, search
 from projectq_engine.listening.decoding.stretches import passages, with_edges
 from projectq_engine.listening.likelihood.aligned import laid
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.texts import Texts
 from projectq_engine.listening.whole_verses import WholeVerses
 from projectq_engine.listening.words import Passage, Word
-from projectq_engine.listening.writing import ROW, Writing, read, silence
+from projectq_engine.listening.writing import Writing, read, silence
 from projectq_engine.quran import Quran, Verse
 
 PAUSE = 0.45

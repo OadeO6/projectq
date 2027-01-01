@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 from projectq_engine.listening.captions.between import MEASURES
 from projectq_engine.listening.decoding.heard import Heard, Tables
-from projectq_engine.listening.models import Numbers, OnPart
+from projectq_engine.listening.models import ROW, Numbers, OnPart
 from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.order import Pass
 from projectq_engine.listening.passes.recording import Recording
@@ -19,7 +19,7 @@ from projectq_engine.listening.sound import Samples
 from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured
 from projectq_engine.listening.words import Word
-from projectq_engine.listening.writing import ROW, Writing, spelled
+from projectq_engine.listening.writing import Writing, spelled
 from projectq_engine.quran import Quran
 
 from tests.parity.quran import TEXT, letters

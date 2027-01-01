@@ -62,7 +62,7 @@ from projectq_engine.listening.decoding.times import not_held_too_long, outside_
 from projectq_engine.listening.failures import Failures
 from projectq_engine.listening.likelihood.evidence import Evidence
 from projectq_engine.listening.likelihood.fit import Fit
-from projectq_engine.listening.models import Numbers, OnPart
+from projectq_engine.listening.models import ROW, Numbers, OnPart
 from projectq_engine.listening.models.together import heard_by_third
 from projectq_engine.listening.passes.order import END, FIRST, LAST
 from projectq_engine.listening.passes.recording import Recording as PassesRecording
@@ -72,7 +72,7 @@ from projectq_engine.listening.sound.flow import Flow
 from projectq_engine.listening.sound.measured import Measured, measured
 from projectq_engine.listening.spelling import everyday
 from projectq_engine.listening.words import Given, Passage, Word, as_passages, in_time
-from projectq_engine.listening.writing import ROW, Writing, spelled
+from projectq_engine.listening.writing import Writing, spelled
 from projectq_engine.quran import Quran, Verse
 
 from tests.parity.frozen import PASSES as THEIR_PASSES

@@ -9,11 +9,12 @@ from collections.abc import Sequence
 import numpy as np
 
 from projectq_engine.listening.decoding.retrieval import consonants_of
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.readings import QUICKLY
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import Passage
-from projectq_engine.listening.writing import NOTHING, ROW
+from projectq_engine.listening.writing import NOTHING
 from projectq_engine.quran import Verse
 
 _ITS_OWN = 0.3

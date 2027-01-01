@@ -6,7 +6,8 @@ from collections.abc import Collection, Iterable, Sequence
 import numpy as np
 
 from projectq_engine.listening.decoding.retrieval import Consonants, Formula, Retrieval, Window
-from projectq_engine.listening.writing import ROW, Writing, Written
+from projectq_engine.listening.models import ROW
+from projectq_engine.listening.writing import Writing, Written
 from projectq_engine.quran import Quran, Verse
 
 _MOST = 40

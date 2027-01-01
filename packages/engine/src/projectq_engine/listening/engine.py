@@ -34,7 +34,8 @@ class Engine:
     @trouble_if_it_fails("listening")
     def listen(self, sound: Path, on_progress: OnProgress) -> Recognition:
         """What was recited, and when. sound: the file that `prepare` wrote. on_progress: is told the stage, and how
-        much of it is done, from 0 to 1 or None (`Listener.listen`).
+        much of it is done, from 0 to 1 or None (`Listener.listen`). It must not raise: that would be taken for a
+        failure of the engine. Whoever wants it to stop kills its process.
 
         Raises EngineError, always worth another try: `prepare` has said already whether the file is a recording. The
         same sound gives the same Recognition, on the same kind of processor (docs/engine.md)."""

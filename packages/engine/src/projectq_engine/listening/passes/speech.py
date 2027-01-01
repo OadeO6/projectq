@@ -12,11 +12,12 @@ import numpy as np
 
 from projectq_engine.listening.decoding.times import outside_pauses
 from projectq_engine.listening.likelihood.fit import likelihoods
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import SPEECH, Recording
 from projectq_engine.listening.sound.flow import UNIT_PAUSE, Interval
 from projectq_engine.listening.texts import alike
 from projectq_engine.listening.words import Word, in_time, runs_of
-from projectq_engine.listening.writing import ROW, Symbols, read, rows
+from projectq_engine.listening.writing import Symbols, read, rows
 
 _TOGETHER = 0.8
 """Seconds between two words of a group, at most."""

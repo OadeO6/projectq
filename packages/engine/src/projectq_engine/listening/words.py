@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
-from projectq_engine.listening.writing import ROW
+from projectq_engine.listening.models import ROW
 from projectq_engine.quran import Quran
 
 CONTINUES = 6.0

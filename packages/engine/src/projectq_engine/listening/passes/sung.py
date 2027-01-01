@@ -11,12 +11,12 @@ from typing import Literal
 
 from projectq_engine.listening.decoding.plausible import too_fast
 from projectq_engine.listening.likelihood.evidence import LESS_SURE
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.passes.recording import Recording, first_after, last_before
 from projectq_engine.listening.passes.runs import FASTEST, SLOWEST, Bar, inside_or_a_letter, most_letters
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import SUNG, Word
-from projectq_engine.listening.writing import ROW, rows
+from projectq_engine.listening.writing import rows
 
 Kind = Literal["goes on", "leads", "repeats"]
 _ENOUGH: dict[Kind, float] = {"goes on": 5.0, "leads": 5.0, "repeats": 6.5}

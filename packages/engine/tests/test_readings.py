@@ -66,7 +66,7 @@ def test_a_model_that_fails_ends_the_attempt() -> None:
     def fails(*_: Any) -> Any:
         raise RuntimeError("DefaultCPUAllocator: not enough memory")
 
-    broken: Any = SimpleNamespace(hear=fails, read=fails)
+    broken: Any = SimpleNamespace(hear=fails, read=fails, read_whole=fails, likely=fails)
     models = Models(np.zeros(RATE, np.float32), broken, broken, broken, broken)
     copy = np.zeros(9, np.float32)
     for ask in (
@@ -75,7 +75,9 @@ def test_a_model_that_fails_ends_the_attempt() -> None:
         models.second,
         lambda: models.third(0, 1),
         lambda: models.read(0, 1, 5),
+        lambda: models.read_whole(0, 1, 5),
         lambda: models.read_by_second(0, 1),
+        lambda: models.likely(0, 1, ["a"]),
     ):
         with pytest.raises(EngineError, match="model failed: RuntimeError: DefaultCPUAllocator") as failed:
             ask()

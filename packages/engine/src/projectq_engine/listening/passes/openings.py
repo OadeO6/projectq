@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from projectq_engine.listening.likelihood.spots import FEWER, Spot
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import WRITTEN, Recording
 from projectq_engine.listening.passes.runs import by_letters
 from projectq_engine.listening.sound.flow import Interval
@@ -23,7 +24,7 @@ from projectq_engine.listening.words import (
     in_time,
     times,
 )
-from projectq_engine.listening.writing import ROW, Symbols
+from projectq_engine.listening.writing import Symbols
 from projectq_engine.quran import NO_BASMALA, Quran, without_marks
 
 # The first word of the first surah, alone

@@ -12,13 +12,13 @@ from dataclasses import dataclass
 from projectq_engine.listening.decoding.retrieval import consonants_of
 from projectq_engine.listening.likelihood.fit import gained
 from projectq_engine.listening.likelihood.spots import FEWER
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.retrieved import retrieved
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.whole_verses import ALIKE, consonants_in, part_alike
 from projectq_engine.listening.words import QUOTED, Timed, Word, in_time
-from projectq_engine.listening.writing import ROW, read
+from projectq_engine.listening.writing import read
 from projectq_engine.quran import Quran, Verse
 
 _UNITS, _APART = 3, 1.2

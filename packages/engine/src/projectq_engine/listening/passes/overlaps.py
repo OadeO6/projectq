@@ -8,9 +8,9 @@ said, and only their times are wrong.
 from collections.abc import Sequence
 from itertools import pairwise
 
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import LAST_LETTER, Word, in_time
-from projectq_engine.listening.writing import ROW
 
 SHORTEST = 0.2
 """Seconds. A single word that is shorter is an artefact: of 28 in 101 videos the two wrong ones had 0.12 and 0.14 s,

@@ -32,9 +32,9 @@ class Listener:
     def listen(
         self, sound: Samples, asked: Asked, on_progress: OnProgress, watch: Watch = lambda step, words: None
     ) -> Recognition:
-        """asked: the models, or whoever answers for them. on_progress: is told the stages `acoustic`, `decode`,
-        `passes` and `captions`, in this order. After the passes it may begin with `decode` again, for verses that only
-        they have found."""
+        """asked: the models, or whoever answers for them. on_progress: is told the stages `acoustic`,
+        `decode_repair` and `captions`, in this order. `decode_repair` may begin again, once, for verses that only the
+        passes have found."""
         on_progress("acoustic", 0.0)
         numbers = asked.main(partial(on_progress, "acoustic"))
         failures = Failures()

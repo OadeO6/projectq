@@ -17,11 +17,13 @@ if TYPE_CHECKING:
 __all__ = ["Engine", "EngineError", "Prepared", "Source", "Sources", "prepare", "render"]
 
 
-def __getattr__(name: str) -> Any:
-    """Engine is imported when somebody asks for it: it needs the package's extra `listen`, 1.4 GB of libraries, which a
-    worker that only prepares and renders does not have."""
-    if name == "Engine":
-        from projectq_engine.listening.engine import Engine
+if not TYPE_CHECKING:  # else the type check takes any misspelled name for one that is here
 
-        return Engine
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    def __getattr__(name: str) -> Any:
+        """Engine is imported when somebody asks for it: it needs the package's extra `listen`, 1.4 GB of libraries,
+        which a worker that only prepares and renders does not have."""
+        if name == "Engine":
+            from projectq_engine.listening.engine import Engine
+
+            return Engine
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

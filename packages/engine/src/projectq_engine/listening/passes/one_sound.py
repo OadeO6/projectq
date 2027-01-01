@@ -3,10 +3,11 @@
 from collections.abc import Sequence
 from dataclasses import replace
 
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.foreign import PROVEN
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import GAPS, IN_FORMULA, LEAPS, LETTERS, OPENING, SEARCH, Passage, Word, in_time
-from projectq_engine.listening.writing import ROW, read
+from projectq_engine.listening.writing import read
 from projectq_engine.quran import NO_BASMALA, Verse, without_marks
 
 _IN_27 = (27, 30)

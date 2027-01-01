@@ -2,12 +2,13 @@
 
 import pytest
 from projectq_engine.listening.decoding.heard import Tables
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes import retrieved as module
 from projectq_engine.listening.passes.quoted import with_quoted_verses
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.passes.retrieved import retrieved
 from projectq_engine.listening.words import QUOTED, Word
-from projectq_engine.listening.writing import ROW, read
+from projectq_engine.listening.writing import read
 from voices import Answers, Voice, after, at_the_times_of, new, places, without
 
 TALK = "شكرا جزيلا لكم جميعا"

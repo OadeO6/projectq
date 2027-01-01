@@ -5,9 +5,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.words import Timed
-from projectq_engine.listening.writing import NOTHING, ROW, Writing
+from projectq_engine.listening.writing import NOTHING, Writing
 
 SURE = -1.9
 """The logarithm of 0.15. A row in which a symbol is less likely than that does not decide where it begins or ends."""

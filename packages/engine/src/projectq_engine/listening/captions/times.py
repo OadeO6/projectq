@@ -11,12 +11,12 @@ from itertools import pairwise
 
 import numpy as np
 
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.flow import Flow, Pause
 from projectq_engine.listening.sound.held import QUIETER
 from projectq_engine.listening.sound.measured import STEP, in_a_row
 from projectq_engine.listening.words import Word
-from projectq_engine.listening.writing import ROW
 
 _PAUSE = 0.12
 """Seconds of a dip that is the end of a sound."""

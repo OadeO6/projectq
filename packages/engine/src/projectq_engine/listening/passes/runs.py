@@ -7,10 +7,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from projectq_engine.listening.likelihood.spots import FEWER, Spots, above_chance, spotted
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import LAST_LETTER, Timed, times
-from projectq_engine.listening.writing import ROW, Writing, rows
+from projectq_engine.listening.writing import Writing, rows
 from projectq_engine.quran import Quran
 
 _LONGEST_RUN = 8

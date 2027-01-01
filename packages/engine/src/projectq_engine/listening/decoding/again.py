@@ -5,10 +5,11 @@ from itertools import pairwise
 
 from projectq_engine.listening.decoding.plausible import FASTEST, too_long
 from projectq_engine.listening.likelihood.evidence import ENOUGH_LETTERS, ENOUGH_WORDS, SURE, Evidence
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.sound.flow import UNIT_PAUSE, Flow
 from projectq_engine.listening.sound.measured import STEP
 from projectq_engine.listening.words import Passage, Word, in_time, one_after_the_other
-from projectq_engine.listening.writing import ROW, Writing, Written, rows
+from projectq_engine.listening.writing import Writing, Written, rows
 from projectq_engine.quran import Quran, Verse
 
 _MUCH, _HALF = 12.0, 0.5

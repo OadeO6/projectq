@@ -17,7 +17,7 @@ from projectq_engine.listening.likelihood.aligned import laid
 from projectq_engine.listening.likelihood.evidence import LESS_SURE
 from projectq_engine.listening.likelihood.fit import Fit
 from projectq_engine.listening.likelihood.spots import Spots
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.models.together import Asked
 from projectq_engine.listening.passes.hearing import Hearing, ThirdHearing
 from projectq_engine.listening.passes.readings import Readings
@@ -26,7 +26,7 @@ from projectq_engine.listening.sound.flow import BREATH, Interval, left_over
 from projectq_engine.listening.sound.held import HeldSound
 from projectq_engine.listening.sound.likeness import Likeness
 from projectq_engine.listening.words import GAPS, READ, SEARCH, UNITS, Timed, Word, in_time
-from projectq_engine.listening.writing import NOTHING, ROW, Symbols
+from projectq_engine.listening.writing import NOTHING, Symbols
 from projectq_engine.quran import Verse, skeleton
 
 _AROUND = 0.12

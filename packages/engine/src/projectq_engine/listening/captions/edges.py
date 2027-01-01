@@ -7,10 +7,11 @@ from itertools import pairwise
 
 import numpy as np
 
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.sound.measured import in_a_row
 from projectq_engine.listening.words import LAST_LETTER, Word
-from projectq_engine.listening.writing import ROW, read
+from projectq_engine.listening.writing import read
 
 _ROOM, _BESIDE = 0.2, 0.02
 """Seconds to the next word in which more letters may be, and that stay free beside it."""

@@ -9,11 +9,11 @@ import numpy as np
 
 from projectq_engine.listening.decoding.again import FOLLOWED
 from projectq_engine.listening.likelihood.spots import NOWHERE, Spots, spotted
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.models.together import BESIDE, Asked
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.words import Timed, times_held
-from projectq_engine.listening.writing import ROW, Writing, read, rows, silence
+from projectq_engine.listening.writing import Writing, read, rows, silence
 
 _SHORTEST = 0.05
 _AROUND = 0.04

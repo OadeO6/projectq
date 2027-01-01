@@ -11,9 +11,10 @@ from collections.abc import Sequence
 import numpy as np
 
 from projectq_engine.listening.likelihood.fit import likelihoods
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.recording import Recording
 from projectq_engine.listening.words import LAST_LETTER, Word, in_time
-from projectq_engine.listening.writing import ROW, rows
+from projectq_engine.listening.writing import rows
 
 _AROUND = 0.1
 _APART = 8.0

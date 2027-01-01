@@ -8,10 +8,9 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from projectq_engine.listening.models import Numbers
+from projectq_engine.listening.models import ROW, Numbers
 from projectq_engine.listening.sound.flow import Flow, Interval
 from projectq_engine.listening.sound.measured import STEP
-from projectq_engine.listening.writing import ROW
 
 _STEADY = 0.8
 """How steady a held sound is at least. No reason is known for the numbers in this file, unless one is given."""

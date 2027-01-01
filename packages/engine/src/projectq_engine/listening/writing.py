@@ -10,11 +10,9 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from projectq_engine.listening.models import ALMOST_NEVER, Numbers
+from projectq_engine.listening.models import ALMOST_NEVER, ROW, Numbers
 from projectq_engine.quran import FORMULAS, Quran
 
-ROW = 0.02
-"""Seconds of sound that a row of the numbers stands for."""
 NOTHING = 0
 """The symbol for "no letter here"."""
 

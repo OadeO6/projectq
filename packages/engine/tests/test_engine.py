@@ -8,12 +8,13 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, get_args
 
 import projectq_engine
 import pytest
 import soundfile
 from made_source import make
+from projectq_contracts.node import Stage
 from projectq_contracts.recognition import MadeBy, Recognition
 from projectq_engine import Engine, EngineError, Sources, prepare, render
 from projectq_engine.listening.captions.captioned import Caption, Captioned
@@ -53,7 +54,7 @@ def test_a_recitation_becomes_a_recognition(tables: Tables, folder: Path) -> Non
     likely = [word.break_ for word in heard.words]
     assert likely[3] == likely[10] == 1 and likely[-1] is None and all(one and one < 1 for one in likely[4:10])
     stages = list(dict.fromkeys(stage for stage, _ in told))
-    assert stages == ["acoustic", "decode", "passes", "captions"]
+    assert stages == ["acoustic", "decode_repair", "captions"] and set(stages) <= {*get_args(Stage)}
 
 
 def test_a_sound_without_a_recitation_has_a_recognition_too(
@@ -190,10 +191,13 @@ def test_whatever_fails_is_no_verdict_on_the_recording(
     engine = Engine(models, "cpu", "b")
     with pytest.raises(EngineError, match="internal: listening failed: ") as gone:
         engine.listen(tmp_path / "nothing.flac", lambda stage, part: None)
-    monkeypatch.setattr("projectq_engine.listening.listener.captioned", lambda *_: 1 / 0)
-    with pytest.raises(EngineError, match="internal: listening failed: ZeroDivisionError") as ours:
-        engine.listen(tmp_path / "sound.flac", lambda stage, part: None)
+    with monkeypatch.context() as broken:
+        broken.setattr("projectq_engine.listening.listener.captioned", lambda *_: 1 / 0)
+        with pytest.raises(EngineError, match="internal: listening failed: ZeroDivisionError") as ours:
+            engine.listen(tmp_path / "sound.flac", lambda stage, part: None)
     assert gone.value.retryable and ours.value.retryable
+    heard = engine.listen(tmp_path / "sound.flac", lambda stage, part: None)
+    assert len(heard.words) == 14 and not heard.notes, "and the next one is heard as if nothing had been"
 
 
 def test_a_correction_that_failed_asks_for_a_review_in_the_caption_file(
@@ -214,6 +218,7 @@ def test_a_correction_that_failed_asks_for_a_review_in_the_caption_file(
 
 
 @pytest.mark.skipif("MODELS" not in os.environ, reason="needs the engine's models: dev/up.sh says where")
+@pytest.mark.filterwarnings("default")  # torch warns while it compiles the main model, and nothing is wrong
 def test_the_real_models_hear_a_real_recording(tmp_path: Path) -> None:
     """11 s of 18:1, from the file to the captions. It takes minutes where the main model was never compiled."""
     free = re.search(r"MemAvailable: +(\d+)", Path("/proc/meminfo").read_text())
@@ -243,4 +248,4 @@ print(sorted(large & {name.partition(".")[0] for name in sys.modules}))
     ran = subprocess.run([sys.executable, "-c", looks], capture_output=True, text=True, check=True)
     assert ran.stdout.strip() == "[]"
     with pytest.raises(AttributeError, match="no attribute 'Listener'"):
-        _ = projectq_engine.Listener
+        _ = projectq_engine.Listener  # type: ignore[attr-defined]

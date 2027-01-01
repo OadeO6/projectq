@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 
 from projectq_engine.listening.likelihood.leaping import NO_LEAP, held
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.foreign import PROVEN
 from projectq_engine.listening.passes.recording import WRITTEN, Recording
 from projectq_engine.listening.words import (
@@ -20,7 +21,6 @@ from projectq_engine.listening.words import (
     Word,
     in_time,
 )
-from projectq_engine.listening.writing import ROW
 
 _LEAP, _BETTER = 5.0, 15.0
 """What it costs to leave out words, as in the search; one that the sound does not hold costs 25 to 45. And by how much

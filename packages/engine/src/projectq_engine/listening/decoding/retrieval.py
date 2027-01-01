@@ -13,7 +13,8 @@ from itertools import pairwise
 import numpy as np
 from numpy.typing import NDArray
 
-from projectq_engine.listening.writing import ROW, Written
+from projectq_engine.listening.models import ROW
+from projectq_engine.listening.writing import Written
 from projectq_engine.quran import FORMULAS, Quran, skeleton, skeleton_at
 
 _SEED = 6

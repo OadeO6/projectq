@@ -49,17 +49,17 @@ def recited(
     watch: Watch = lambda step, words: None,
 ) -> tuple[list[Passage], Recording]:
     """The passages, and what was learned of the recording, for the captions (`captions/captioned.py`). numbers: what
-    the main model hears in the sound. on_progress: `decode` begins, and `passes` is so far. Of a second round both are
-    told anew."""
+    the main model hears in the sound. on_progress: `decode_repair` begins, without a part while the first words are
+    looked for, and is so far with each pass. Of a second round both are told anew."""
     done = 0
 
     def after(step: str, words: Sequence[Word]) -> None:
         nonlocal done
         done = 0 if step == FIRST_WORDS else done + 1
-        on_progress("passes", done / _STEPS)
+        on_progress("decode_repair", done / _STEPS)
         watch(step, words)
 
-    on_progress("decode", None)
+    on_progress("decode_repair", None)
     heard = Heard(tables, sound, numbers, Flow(measured(sound)))
     first_words = FirstWords(heard, asked, tables, failures)
 
@@ -68,7 +68,7 @@ def recited(
     words, passages = _round(first, recording, failures, after)
     more = named(passages, recording)
     if not more <= first.verses:
-        on_progress("decode", None)
+        on_progress("decode_repair", None)
         first = first_words.found(more)
         recording = recording.after(first)
         words, _ = _round(first, recording, failures, after)

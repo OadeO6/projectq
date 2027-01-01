@@ -100,7 +100,8 @@ class ReadingModel:
             model = self._model
             features = model.feature_extractor(sound)
             frames = min(features.shape[-1], model.feature_extractor.nb_max_frames) // model.input_stride
-            self._last = sound, (model.encode(pad_or_trim(features)), frames)
+            # A copy: the part of a long recording would hold all of it, 691 MB for three hours, beside the next one.
+            self._last = sound.copy(), (model.encode(pad_or_trim(features)), frames)
         return self._last[1]
 
 

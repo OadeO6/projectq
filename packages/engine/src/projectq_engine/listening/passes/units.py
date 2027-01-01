@@ -13,13 +13,13 @@ from enum import Enum, auto
 import numpy as np
 
 from projectq_engine.listening.decoding.heard import PAUSE
+from projectq_engine.listening.models import ROW
 from projectq_engine.listening.passes.alone import NEXT_TO, may_be_words_alone
 from projectq_engine.listening.passes.recording import HEARD_BY_MAIN, Recording
 from projectq_engine.listening.passes.runs import LEAST_TIME, too_many_letters
 from projectq_engine.listening.sound.flow import Interval
 from projectq_engine.listening.texts import InText
 from projectq_engine.listening.words import READ, UNITS, Given, Word, in_time, times_held
-from projectq_engine.listening.writing import ROW
 
 _SHORTEST = 1.0
 _FEWEST_LETTERS = 8
