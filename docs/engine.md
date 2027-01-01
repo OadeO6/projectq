@@ -75,7 +75,7 @@ Runs are chosen, not repeated (R41).
 - **Only the Modal profile in `engine1-fork/modal_settings.json`** (`second`).
 - **At most $10 a day, all runs together** (R30). Say before each run what it will cost, and after it what it did. A full run of about 700 recordings on a GPU was about $1.60 to $2.
 - **No container stays up between runs** (R27). Deploying what the tests need is covered by the instruction; anything else on Modal is asked first.
-- **A GPU may answer a little differently than a CPU.** Such differences are judged by the classes above (R41), like all others. The reference was made on the CPU, and `compare` says PASSES only for results from the CPU: not yet adapted to this.
+- **A GPU may answer a little differently than a CPU.** Such differences are judged by the classes above (R41), like all others. The program for it, and what it costs: "On a GPU", below.
 
 | Recordings | When | From |
 |---|---|---|
