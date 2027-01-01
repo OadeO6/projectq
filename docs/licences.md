@@ -13,15 +13,17 @@ The aim (R28): nothing in the product that we could be asked to take out.
 
 Every caption file carries the credits for its Arabic and its translation, so that a caller has them at hand.
 
-## The main listening model: waits for the owner
+## The main listening model: we keep it [decided by the owner, 2027-01-01]
+
+**The decision:** we go on using revision `b03a268`, under the Apache 2.0 licence that it carried when we took it, on 2026-11-14. The owner's reasons: they read that licence before building on it; the version we use was authorised by it; and that is a justifiable reason to keep it. No message goes to the author. If anything more is done about it, it is for the future (`plans/later.md`). The facts it rests on:
 
 The model that hears nearly everything is `rabah2026/wav2vec2-large-xlsr-53-arabic-quran-v_final`, from Hugging Face. **Its author changed its terms on 2026-12-10 from Apache 2.0 to CC BY-NC 4.0, which forbids commercial use** (found 2026-12-30).
 
 - **Our copy is from before.** It was fetched on 2026-11-14, when the page said Apache 2.0: our README is the one of revision `b03a268`, to the letter. The model itself has not changed since: the same sha256 (`bf65674a26eb4ef7`) before and after. Apache 2.0 calls its permission perpetual and irrevocable (its section 2), so by its words we may go on using that revision.
 - **What speaks against relying on it.** The recordings it learned from, `rabah2026/Quran-Ayah-Corpus`, say Apache 2.0 in the header of their page and CC BY-NC-SA 4.0 in its text, and come from EveryAyah and Al-Quran.cloud, with no word on the reciters' permission. On 2026-12-04 the maker of another paid app asked the author on the model's page whether it may be used so. There was no answer by 2026-12-30, but the terms changed six days after the question.
 - **It cannot simply be exchanged.** engine1-fork tried others in its place (its `docs/MODEL_SWAP.md`): the second model found 6,354 words instead of 7,239, and 126 wrong ones instead of 13.
-- **Nothing is sent to the author until the owner says so** (2027-01-01).
-- **Recommended:** ask the author in writing for permission to use revision `b03a268` in a paid product, and go on building with it meanwhile. If the answer is no, or none comes, train one of our own before launch, with the same letters, from the same beginning (`jonatasgrosman/wav2vec2-large-xlsr-53-arabic`, Apache 2.0) on recordings with clear terms. What that costs and how good it gets is not known.
+- **If it is taken up again:** ask the author in writing for permission to use revision `b03a268` in a paid product, or train one of our own, with the same letters, from the same beginning (`jonatasgrosman/wav2vec2-large-xlsr-53-arabic`, Apache 2.0) on recordings with clear terms. What that costs and how good it gets is not known.
+- **Never fetch it anew:** what the page gives today stands under the new terms. Our copy and the kept pages (below, "Models") are the evidence.
 
 ## To replace before launch
 

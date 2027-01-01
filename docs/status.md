@@ -10,7 +10,6 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 ## Waits for the owner
 
-- **The main listening model's terms** (found 2026-12-30): its author forbade commercial use on 2026-12-10. Our copy is from before, under Apache 2.0. Whether to write to the author is not decided: **nothing is sent until the owner says so** (2027-01-01). We build on with our copy meanwhile. Recommended: ask in writing, and train one of our own before launch if the answer is no (`licences.md`, "The main listening model").
 - Modal's own monthly spending limit, on the owner's Modal billing page, whenever convenient (`security.md`). Our daily one is decided: $10 before production (R30).
 
 ## Next
@@ -40,7 +39,7 @@ Hatchet's Python SDK is at 2.1.2, which has the tracing fix (why not newer: `res
 - How it behaves with a node on a real remote server: network delay, clocks that disagree, TLS. Everything ran on one machine.
 - engine1-fork reads a disguised playlist upload (`security.md`). It matters only where strangers can send it files: today nobody can.
 - engine1-fork still shows the three misspelled words of record 0012: its text also drives recognition there, so it changes only after a full check. Our own `render`, which writes what a viewer sees, shows the right ones.
-- What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch. **Under way since 2026-12-30** (`plans/README.md`, M3, step 8): both spellings come from Tanzil now, and no caption changed by it (2027-01-01). The marks of which verbs belong with the next word come from MASAQ's grammar: 21 verses of the test recordings are cut elsewhere, most of them better; in four the English is divided worse in part, and **two long captions wait for somebody to listen:** 2:49 in `t__x_afasy-baqarah_0`, from 162 s, and 35:39 in `luhaidan-fatir`, from 861 s (`licences.md`, "What the marks of `bound.json` change"). The rest is to do: the inner English reference, the model of cuts, the word by word meanings, and the text of Yusuf Ali. Pickthall as first printed is there (`data/translations/`), and needs tables of its own.
+- What replacing the data inside the engine that has unclear terms does to its results (`licences.md`). Must be done before launch. **Under way since 2026-12-30** (`plans/README.md`, M3, step 8): both spellings come from Tanzil now, and no caption changed by it (2027-01-01). The marks of which verbs belong with the next word come from MASAQ's grammar: 21 verses of the test recordings are cut elsewhere, most of them better; in four the English is divided worse in part, and **two long captions wait for somebody to listen:** 2:49 in `t__x_afasy-baqarah_0`, from 162 s, and 35:39 in `luhaidan-fatir`, from 858 s (`licences.md`, "What the marks of `bound.json` change"). The rest is to do: the inner English reference, the model of cuts, the word by word meanings, and the text of Yusuf Ali. Pickthall as first printed is there (`data/translations/`), and needs tables of its own.
 - Whether audio re-encoded on a phone changes words. Until measured, clients send the original audio track.
 - How outside callers of the processing API, if any, are told apart, and what each may do. The product modules inside the backend need no key (decision 0015).
 
