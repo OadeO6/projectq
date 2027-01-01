@@ -12,7 +12,8 @@ MODELS then holds, by the names the package gives them:
     quran.txt      the text of the Quran, a copy of projectq's
     spelling.json  each word of it in the everyday spelling that the main model writes, from Tanzil (free_tables.py)
     tanzil.txt     the notice that Tanzil wants beside its text
-    read_as.json   each word as the reading model was trained to write it, with the marks of the vowels
+    read_as.json   each word as the reading model was trained to write it, with the marks of the vowels, from
+                   Tanzil too
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
     cuts.npz       the model of where people cut captions (cut_model.py)
     bound.json     for each verse a string with 1 for a verb whose subject is the next word, and 0 for every other word
@@ -37,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.parity.cut_model import write
-from tests.parity.free_tables import everyday_spelling, notice, write_table
+from tests.parity.free_tables import everyday_spelling, notice, spelling_of_reading, write_table
 from tests.parity.run_engine1 import load, look_in
 from tests.parity.sums import write_sums
 
@@ -87,16 +88,6 @@ def bound(pairs: dict[str, str]) -> dict[str, str]:
     return {verse: "".join(str(int(kind == "B")) for kind in kinds) + "0" for verse, kinds in pairs.items()}
 
 
-def spelling_of_reading(tree: Path) -> dict[str, list[str]]:
-    """Quran.com's imlaei text, which engine1-fork has beside each word."""
-    text: dict[str, Any] = json.loads((tree / "data/quran.json").read_text(encoding="utf-8"))
-    return {
-        f"{surah}:{verse['ayah']}": [word["im"] for word in verse["words"]]
-        for surah, of_surah in text.items()
-        for verse in of_surah["verses"]
-    }
-
-
 def main() -> None:
     reference, models = (Path(a).resolve() for a in sys.argv[1:])
     for name, source in LINKED.items():
@@ -112,8 +103,7 @@ def main() -> None:
     (models / "tanzil.txt").write_text(notice(), encoding="utf-8")
     pairs = json.loads((reference / "tree/data/morph/tight.json").read_text(encoding="utf-8"))
     (models / "bound.json").write_text(json.dumps(bound(pairs), indent=0) + "\n")
-    read_as = json.dumps(spelling_of_reading(reference / "tree"), ensure_ascii=False, indent=0)
-    (models / "read_as.json").write_text(read_as + "\n", encoding="utf-8")
+    write_table(models, "read_as.json", spelling_of_reading())
     shutil.copyfile(QURAN, models / "quran.txt")
     write_sums(models, "models.json")
 

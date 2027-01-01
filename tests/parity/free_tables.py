@@ -11,8 +11,7 @@ MASAQ: the file MASAQ.csv, version 5. TABLES then holds, each with an entry for 
 
 MODELS: a folder with such tables from elsewhere. Every word that is other there is then shown.
 
-spelling.json is in use: make_models.py takes it from here. The other two it still makes from engine1-fork's data; they
-go in one at a time.
+The first two are in use: make_models.py takes them from here. bound.json it still makes from engine1-fork's data.
 """
 
 import argparse
@@ -161,6 +160,10 @@ def everyday_spelling() -> dict[str, list[str]]:
     return laid(Quran(TEXT), Quran(PLAIN))
 
 
+def spelling_of_reading() -> dict[str, list[str]]:
+    return laid(Quran(TEXT), Quran(SIMPLE))
+
+
 def write_table(folder: Path, name: str, table: dict[str, Any]) -> None:
     (folder / name).unlink(missing_ok=True)  # in an older folder of models it is a link to engine1-fork's own file
     (folder / name).write_text(json.dumps(table, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
@@ -170,7 +173,7 @@ def tables(masaq: Path) -> dict[str, Any]:
     spelling = everyday_spelling()
     return {
         "spelling.json": spelling,
-        "read_as.json": laid(Quran(TEXT), Quran(SIMPLE)),
+        "read_as.json": spelling_of_reading(),
         "bound.json": bound(spelling, grammar(masaq)),
     }
 
