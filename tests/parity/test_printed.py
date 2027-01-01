@@ -4,7 +4,9 @@ import json
 import re
 import sys
 from contextlib import redirect_stdout
+from difflib import SequenceMatcher
 from io import StringIO
+from itertools import pairwise
 from pathlib import Path
 from string import ascii_letters
 
@@ -19,6 +21,7 @@ from tests.parity.printed import (
     is_decorated,
     is_verse,
     lay,
+    letters,
     main,
     not_found,
     without_notes,
@@ -148,6 +151,9 @@ def test_a_new_word_has_our_quotation_marks_and_a_capital_where_ours_begins() ->
 def test_in_a_book_of_short_lines_no_sign_and_no_first_word_prove_nothing() -> None:
     assert chosen(["reward"] * 4, "reward!", lines=True) == "reward!"
     assert chosen(["reward;"] * 4, "reward!", lines=True) == "reward;"
+    assert chosen(["reward"] * 4, "reward:", lines=True) == "reward:"
+    assert chosen(["reward"] * 4, 'reward".', lines=True) == 'reward".'
+    assert chosen(["reward"] * 4, "reward,", lines=True) == "reward"  # these a machine does see
     assert _of_word(["", "", "Section", ""], "To", True, set()) is None
     assert _of_word(["In", "fn", "In", "In"], "(In", True, set()) == "(In"
     assert _of_word(["", "", "", ""], "Lord.", False, set()) == ""
@@ -237,6 +243,45 @@ def test_nothing_is_written_before_all_is_decided(tmp_path: Path, monkeypatch: p
     assert (tmp_path / "text").read_text() == "1|1|There is no God save Him the Lord\n1|2|of all the worlds and more\n"
 
 
+NOTE = "305. A man is in despair when he sees the destruction of a whole people before his eyes"
+LINES = ["Tell of the Garden", "And the Rivers that", "flow beneath, for ever", "and ever more."]
+
+
+def of_lines(folder: Path, monkeypatch: pytest.MonkeyPatch, readings: str, scans: list[str]) -> tuple[str, str]:
+    """What `--lines` writes, and what it shows."""
+    copy = {"1:1": "Tell of the garden,", "1:2": "and the rivers that flow beneath, for ever and ever more."}
+    (folder / "copy.json").write_text(json.dumps({"verses": copy}))
+    (folder / "readings.toml").write_text(readings)
+    for n, scan in enumerate(scans):
+        (folder / f"scan{n}").write_text(scan)
+    files = ["copy.json", "readings.toml", "text", *(f"scan{n}" for n in range(len(scans)))]
+    monkeypatch.setattr(sys, "argv", ["printed", "--lines", *(str(folder / name) for name in files)])
+    (folder / "text").unlink(missing_ok=True)
+    shown = StringIO()
+    with redirect_stdout(shown):
+        main()
+    return (folder / "text").read_text() if (folder / "text").exists() else "", shown.getvalue()
+
+
+def test_a_book_of_short_lines_is_read_as_such(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The footnote goes, the signs are the book's, and the capitals are our copy's but for those that a person read."""
+    page = "\n".join([*LINES[:2], "", NOTE, "", *LINES[2:]])
+    text, _ = of_lines(tmp_path, monkeypatch, 'other_capitals = ["1:1:4", "1:2:3"]\n', [page] * 3)
+    assert text == "1|1|Tell of the Garden\n1|2|and the Rivers that flow beneath, for ever and ever more.\n"
+
+
+def test_what_a_person_read_stands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scans = ["\n".join(LINES).replace("Rivers", other) for other in ("Kivers", "Bivers", "Eivers")]
+    text, shown = of_lines(tmp_path, monkeypatch, "", scans)
+    assert not text and re.findall(r'^"([^"]*)" =', shown, re.MULTILINE) == ["1:2:3"]
+    text, _ = of_lines(tmp_path, monkeypatch, 'as_our_copy = ["1:2:3"]\n', scans)
+    assert "1|2|and the rivers that flow" in text
+    text, _ = of_lines(tmp_path, monkeypatch, '"1:2:3" = "springs"\n', scans)
+    assert "1|2|and the springs that flow" in text
+    text, _ = of_lines(tmp_path, monkeypatch, '"1:2" = "And all of it."\n', scans)
+    assert text.endswith("1|2|And all of it.\n")
+
+
 def kept(name: str) -> dict[str, str]:
     lines = [line.split("|") for line in (TRANSLATIONS / name).read_text(encoding="utf-8").splitlines()]
     return {f"{surah}:{ayah}": said for surah, ayah, said in lines}
@@ -252,6 +297,10 @@ def yusuf_ali() -> dict[str, str]:
     return kept("yusuf-ali-1938.txt")
 
 
+NOT_CLOSED = {"yusuf-ali-1938.txt": ["2:195", "47:1", "49:13", "49:14", "65:4", "65:6"]}
+"""Where the printer forgot a bracket, or has one too many."""
+
+
 @pytest.mark.parametrize("name", ["pickthall-1930.txt", "yusuf-ali-1938.txt"])
 def test_the_kept_text_has_every_verse_and_no_noise(name: str) -> None:
     text = kept(name)
@@ -260,7 +309,7 @@ def test_the_kept_text_has_every_verse_and_no_noise(name: str) -> None:
     assert all(said and all(c in signs or c in ascii_letters for c in said) for said in text.values())
     assert [verse for verse, said in text.items() if "no Allah" in said or "other Allah" in said] == []
     assert [verse for verse, said in text.items() if "Section" in said] == []
-    assert [verse for verse, said in text.items() if not closed(said)] == []
+    assert [verse for verse, said in text.items() if not closed(said)] == NOT_CLOSED.get(name, [])
 
 
 def test_a_verse_ends_without_a_stop_where_the_book_runs_on(pickthall: dict[str, str]) -> None:
@@ -274,7 +323,16 @@ def test_no_word_stands_twice(pickthall: dict[str, str], yusuf_ali: dict[str, st
 
     # "came in in unbelief", "erreth erreth only against it", "give her her reward", "if they had had patience"
     assert twice(pickthall) == ["5:61", "10:108", "33:31", "49:5"]
-    assert twice(yusuf_ali) == ["2:144", "2:246", "3:154", "10:81", "13:19", "37:168"]  # "that that", "had had"
+    assert twice(yusuf_ali) == ["2:144", "3:154", "10:81", "13:19", "37:168"]  # "that that", "had had"
+
+
+@pytest.mark.parametrize("name", ["pickthall-1930.txt", "yusuf-ali-1938.txt"])
+def test_no_verse_holds_its_neighbour(name: str) -> None:
+    """Our former copy said all of 2:283 at the end of 2:282 too."""
+    plain = [" ".join(map(letters, words(said))) for said in kept(name).values()]
+    for one, after in pairwise(plain):
+        shared = SequenceMatcher(None, one.split(), after.split(), autojunk=False).find_longest_match()
+        assert shared.size < 30, one
 
 
 def closed(said: str) -> bool:
@@ -343,18 +401,26 @@ def test_it_says_what_is_printed(pickthall: dict[str, str], verse: str, part: st
 @pytest.mark.parametrize(
     ("verse", "part"),
     [  # where our former copy is wrong, or the tool once was
+        ("2:4", "the assurance of the Hereinafter."),
+        ("2:282", "And God is well acquainted with all things."),
+        ("5:17", "and all - every one that is on the earth"),
+        ("9:5", "wherever ye find them, and seize them"),
+        ("15:61", "the adherents of Lut,"),
+        ("36:13", "the (story of the) Companions of the City"),
+        ("38:22", "treat us not with unjustice, but"),
+        ("61:6", "Glad Tidings of an Apostle"),
         ("2:31", "He taught Adam the nature of all things"),
         ("2:233", "shall give suck to their offspring"),
         ("2:249", "When Talut set forth"),
         ("2:260", "Take four birds; tame them to turn to thee; put a portion of them on every hill"),
         ("2:283", "If ye are on a journey, and cannot find a scribe"),
         ("4:65", "But no, by thy Lord, they can"),
-        ("4:137", "will not forgive them nor guide them on the way."),
-        ("7:83", "she was of those who lagged behind."),
+        ("4:137", "will not forgive them nor guide them on the Way."),
+        ("7:83", "she was of those who lagged behind"),
         ("7:124", "on opposite sides"),
         ("8:65", "O Apostle! rouse the Believers"),
         ("9:43", "grant them exemption until"),
-        ("9:118", "for all its spaciousness"),
+        ("9:118", "for all its speciousness"),
         ("13:11", "Verily never will God change the condition of a people until they change it themselves"),
         ("13:17", "like froth cast out"),
         ("14:24", "and its branches (reach) to the heavens,-"),
@@ -368,3 +434,14 @@ def test_it_says_what_is_printed(pickthall: dict[str, str], verse: str, part: st
 )
 def test_yusuf_ali_says_what_is_printed(yusuf_ali: dict[str, str], verse: str, part: str) -> None:
     assert part in yusuf_ali[verse]
+
+
+def test_the_listed_slips_of_the_printer_stand_in_the_text(yusuf_ali: dict[str, str]) -> None:
+    listed = re.findall(r"^\| (\d+:\d+) \| (.+?) \| (.+?) \|$", (TRANSLATIONS / "README.md").read_text(), re.MULTILINE)
+    assert len(listed) > 30
+    wrong = [
+        (verse, slip)
+        for verse, slip, meant in listed
+        if slip.lower() not in (said := yusuf_ali[verse].lower()) or re.search(rf"\b{re.escape(meant.lower())}", said)
+    ]
+    assert wrong == []

@@ -6,8 +6,9 @@ COPY: the translation as engine1-fork has it. It says which verse is where. Each
 the letters that most scans have are taken. When these are the letters of COPY, its capitals and its signs stay too,
 unless all scans but one agree on others. READINGS: what a person decided by looking at the page
 (`data/translations/README.md`). A SCAN may be of a part of the book. --lines: the book is set in short lines, and each
-begins with a capital. Then the capitals are those of COPY, and a new word gets one only where most of its kind have it;
-and a paragraph in long lines is a footnote, which is left out.
+begins with a capital. Then the capitals are those of COPY, but for the words that READINGS lists (`other_capitals`),
+and a new word gets one only where most of its kind have it; and a paragraph in long lines is a footnote, which is left
+out.
 
 TEXT gets a line for each verse: 2|255|Allah! There is no God save Him ... There is none before all is decided. Shown is
 what the scans do not settle, with what each has: no reading that most have; most have another than COPY, and one has
@@ -157,6 +158,10 @@ def _signs(behind: str) -> str:
     return "".join(c for c in behind if c in _ENDS)
 
 
+_SET_APART = set("!?;:'\"")
+"""In a book of short lines these stand a little away from the word, and so does a stop behind a quotation mark. There a
+machine often sees none. Of 36 signs that no scan had, 19 of 20 such ones are in print (seen on the pages), and of 16
+plain commas and full stops none."""
 _LEAST = 3
 
 
@@ -212,7 +217,8 @@ def _signed(alike: Sequence[str], ours: str, least: int, lines: bool) -> str:
         printed = word
     opens = agreed(["(" * one.count("(") for one in befores], "(" * before.count("("))
     signs = agreed([_signs(one) for one in behinds], _signs(behind))
-    if signs != _signs(behind) and (signs or not lines):  # there a "!" is often read as 1: no sign proves nothing
+    lost = lines and not signs and bool(_SET_APART & {*behind})
+    if signs != _signs(behind) and not lost:
         behind = signs + "".join(c for c in behind if c not in _ENDS)
     glued = sum(_HYPHEN in one for one in behinds)
     dashes = sum("-" in one for one in behinds) - glued
@@ -339,7 +345,7 @@ def main() -> int:
     asked = parser.parse_args()
     copy = {verse: words(said) for verse, said in verses_of(asked.copy).items()}
     decided = tomllib.loads(asked.readings.read_text(encoding="utf-8"))
-    as_ours = frozenset(decided.pop(_AS_OURS, ()))
+    as_ours, turned = (frozenset(decided.pop(name, ())) for name in (_AS_OURS, _OTHER_CAPITALS))
     row = [word for said in copy.values() for word in said]
     small = _usually_small(row) if asked.lines else None
     texts = [scan.read_text(encoding="utf-8", errors="replace") for scan in asked.scans]
@@ -348,7 +354,8 @@ def main() -> int:
     lines, open_, at = [], [], 0
     for verse, said in copy.items():
         printed: list[str] = []
-        for n, word in enumerate(said, 1):
+        for n, own in enumerate(said, 1):
+            word = _turned(own) if f"{verse}:{n}" in turned else own
             added = [scan.before.get(at, None if scan.at[at] is None else "") for scan in laid]
             for place, readings, taken in (
                 (f"{verse}:{n}<", added, _added(added, small)),
@@ -377,7 +384,12 @@ def main() -> int:
     return 0
 
 
-_AS_OURS = "as_our_copy"
+def _turned(word: str) -> str:
+    """With a capital if it had none, and without if it had one."""
+    return re.sub("[A-Za-z]", lambda first: first[0].swapcase(), word, count=1)
+
+
+_AS_OURS, _OTHER_CAPITALS = "as_our_copy", "other_capitals"
 _LONG_LINE = 60
 """Of Yusuf Ali's ten scans: a line of a verse has fewer letters, a line of a footnote 70 to 110."""
 
