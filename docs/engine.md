@@ -183,6 +183,24 @@ Seen, and kept as it is: a caption that shows the end of one verse and the begin
 - **Tested without its weights,** beside engine1-fork's own code (`ear3`), with a made-up net in both: thirteen made-up sounds of 0.5 to 95 s gave the same measures of the sound and the same numbers, to the bit, and the rows are placed the same.
 - **And with them,** on this server (`heard_again`, 2026-12-30): all 21 stretches about which the reference asked it in five recordings (`luhaidan-haqqah`, `section_1`, `video-newr4f5d`, `r28_held_2__pa_mosque`, `ho2__repabab_dev_01__pa_mosque`) have the same numbers, to the bit. Those runs took up to 3.7 GB.
 
+### On a GPU [tested 2027-01-01, on an A10]
+
+With `mode="gpu"` the models run as in engine1-fork's GPU mode (`listening/models/device.py`, `loaded.py`):
+
+| Model | On a GPU | Why |
+|---|---|---|
+| main, third | there, in 32 bits, not compiled, one window at a time | newer cards reckon with fewer bits by themselves (TF32); with that a noisy recording got another caption (engine1-fork, round 24) |
+| reading | there, as `float32` | with 16 bits it wrote other texts on one kind of card than on another, and lost words (engine1-fork) |
+| second | on the processor, as `int8`, as in the other mode | on a GPU it changed the words of 3 of 729 recordings for the worse (engine1-fork) |
+
+Without a GPU the engine does not start: the processor in its place would give other numbers under the name of the GPU. Otherwise than in engine1-fork, how well letters fit a stretch is still reckoned on the processor, with the same code as in the other mode.
+
+- **It repeats itself to the bit.** The fast set ran twice, on other machines of the same kind (A10, Intel family 6 model 106): all 170 recordings that can be heard had the same numbers of the main model, and the same after every step. So between two runs on a GPU every difference comes from what was changed. On another kind of processor the second model may still write other texts ("Repeatable", above), so each result names its card and its processor, and `compare` tells when they are of two kinds.
+- **The main model is the same as on the CPU, but for the last digits:** in 864,373 rows of 170 recordings none has another letter as the likeliest, and no probability is off by more than 0.005.
+- **The words are nearly the same as engine1-fork's on the CPU.** Of 358 recordings (170 of the fast set and 188 of the census) 343 have the same words in the same order, 33,860 words for 33,868. The captions are the same in 304 of the 362, with the 4 that are refused; in 4 only ends moved a little, and 54 differ in more: mostly another cut, or a word that begins elsewhere. Most of them part where the reading model is asked, which writes other texts in 32 bits than as `int8`. engine1-fork saw the same with that setting, in seven hall recordings by name; all seven are among ours.
+- **Two hall recordings show a verse where it is not recited, which the CPU does not** (read, not yet listened to): `minshawi-luqman-4min`, 105.8 to 111.2 s, 31:5 in the place of the end of 31:6; and `prayer-baqarah-yasin`, four times 29:45:16-17 ("of Allah is the greatest"), probably the "Allahu akbar" of the prayer. Before a GPU works for users, these are to be judged by ear (`plans/later.md`).
+- **How fast, and what it costs:** three engines side by side on one A10 with 8 cores. Four such machines heard the fast set, 4.8 hours, in 1,029 s of their time together, and were billed at $0.54; three heard 7.8 hours of the census in 909 s, for about $0.45. The bill is a third higher than the time in which they work: each is paid for before it begins.
+
 ### The first words, as they are now [tested 2026-12-27]
 
 `listening/decoding`; `first.py` says in which order. What comes out is all that the sound says clearly by itself. The passes that follow complete and correct it.
@@ -335,6 +353,7 @@ The trees are `cuts.npz` in the folder of models: plain arrays, made by `tests/p
 
 ### Before the first comparison
 
+- **The runner on a GPU** [built 2027-01-01], `tests/parity/on_modal.py`: the one below, on rented machines of Modal, with the results brought here. It says the price first and begins only with `--go`; it refuses a run that could cost more than $10 or that its machines could not finish; a machine ends its engines before its own time is up, so that what is done is not lost; nothing stays there afterwards. The code is the last commit, and the small files of the folder of models go along, so that another table needs no upload. What lies in Modal's storage says its docstring.
 - **The runner** [built], `tests/parity/run_package.py`: the package over a list of recordings, one process, resuming like the reference's. It goes through the package's own `listen` (`Listener`). For each recording it keeps what `results.py` reads: the Recognition, and with `--sources` the texts of its captions in Yusuf Ali, as `render` gives them. `compare` lets our text be longer in the verses whose end engine1-fork loses (above, "`render`, as it is now"). The engine's commit is the last one that changed the engine or its libraries; a tree in which they are changed and not committed is refused, and so are a folder with results of another commit or other models, an engine imported from elsewhere, and libraries in other versions than `uv.lock` names. Switches for the libraries in somebody's shell do not reach them, but for the one that says where numba keeps its compiled code. A failure of the engine is no result: the others go on, and it is tried again at the next start.
 - **The first half of `listen`** [built], from the sound to the main model's numbers: above, "The main model, as it is now".
 - **The models are a folder** [built] with names of our own, `models.json` with the checksum of each file, and that file's own checksum as the name of the set (`made_by.models`). The name is given only after every file was read and is the one listed (5 s for the main model): a damaged one is loaded without a word. `tests/parity/make_models.py` makes it from the frozen engine1-fork; here it is `/home/ubuntu/projectq-engine-models-3`, with links to engine1-fork's files: the four models (`main`, `second`, `third`, `reading`), `quran.txt`, `spelling.json`, `read_as.json`, `words.json`, `bound.json` and `cuts.npz`. The reading model needs a list of tokens that engine1-fork does not have beside it: its library takes the one of openai/whisper-tiny, from the network the first time. Here it is a file of the folder, and without it the engine does not start.

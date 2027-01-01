@@ -13,7 +13,7 @@ from tests.parity.__main__ import main
 from tests.parity.names import traced
 from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, OWN
-from tests.parity.steps import OTHER_MODES, Followed, Together, follow
+from tests.parity.steps import OTHER_MODES, TAKEN, Followed, Together, follow
 
 WORDS = [[10, 0.5, 1.0, "q"], [11, 1.0, 1.5, "q"]]
 TRACE = [["decode", WORDS], ["D", WORDS], ["clamp", WORDS], ["J", WORDS[:1]], ["clamp", WORDS[:1]]]
@@ -207,7 +207,7 @@ def test_so_are_the_words_after_each_step(tmp_path: Path, trace: Any) -> None:
 def test_numbers_that_were_taken_from_the_reference_do_not_count_as_compared(tmp_path: Path) -> None:
     reference(tmp_path)
     package(tmp_path, TRACE, numbers=None, numbers_of=KEPT)
-    lacking = ("what the models said, which was taken from the reference",)
+    lacking = (TAKEN,)
     assert on_one(tmp_path) == Together(7, "clamp again", "", lacking)
     assert followed(tmp_path).answer.startswith("NOT ALL COMPARED. 1 recordings (1 up to clamp again)")
 
@@ -309,6 +309,17 @@ def test_an_earlier_run_of_the_package_can_be_the_reference(tmp_path: Path) -> N
     other = package(tmp_path / "other", changed(1, WORDS[:1]), of_copy=NUMBERS, rounds=2)
     assert follow(recordings, before, other).found[NAME].parts_at == "rounds: 1, now 2"
     assert follow(recordings, before, tmp_path / "nothing").absent.keys() == {NAME}
+
+
+@pytest.mark.parametrize("kept_there", [True, False])
+def test_numbers_that_either_side_took_from_engine1_are_not_compared(tmp_path: Path, kept_there: bool) -> None:
+    kept: dict[str, Any] = {"numbers": None, "numbers_of": KEPT, "copy": True}
+    own: dict[str, Any] = {"numbers": NUMBERS, "of_copy": NUMBERS}
+    there, here = (kept, own) if kept_there else (own, kept)
+    before = package(tmp_path, TRACE, **there)
+    after = package(tmp_path / "later", TRACE, **here)
+    found = follow([Recording(NAME, tmp_path, "made")], before, after).found[NAME]
+    assert found.until == "clamp again" and not found.parts_at and found.not_compared[0] == TAKEN
 
 
 def test_the_main_models_numbers_are_compared_within_one_mode_only(tmp_path: Path) -> None:

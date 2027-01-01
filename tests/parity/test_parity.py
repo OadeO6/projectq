@@ -1000,6 +1000,31 @@ def test_an_earlier_run_of_the_package_can_be_the_reference(tmp_path: Path) -> N
     assert not report(recordings("one", "two"), before, after, none).passes  # a reference of two builds is none
 
 
+def test_texts_that_the_reference_does_not_have_are_named(tmp_path: Path) -> None:
+    """Else every translation could change, and the answer would be that everything was compared."""
+    before, after, none = tmp_path / "before", tmp_path / "after", tmp_path / "none"
+    write(before, "one", texts={})
+    write(after, "one")
+    made = report(recordings("one"), before, after, none)
+    assert made.answer == "PASSES. NOT COMPARED: the texts in yusuf_ali of 1 recordings"
+    write(after, "one", texts={})
+    made = report(recordings("one"), before, after, none)
+    assert made.answer == "PASSES. NOT COMPARED: the texts in any Source of 1 recordings"
+    (after / "one/result.json").unlink()
+    assert report(recordings("one"), before, after, none).answer == "DOES NOT PASS."
+
+
+def test_two_kinds_of_machine_are_told(tmp_path: Path) -> None:
+    before, after, none = tmp_path / "before", tmp_path / "after", tmp_path / "none"
+    for name, machine in (("one", "AuthenticAMD 25 1"), ("two", "GenuineIntel 6 106")):
+        write(before, name, machine="GenuineIntel 6 106")
+        write(after, name, machine=machine)
+    made = report(recordings("one", "two"), before, after, none)
+    assert made.passes
+    assert "; heard on AuthenticAMD 25 1 (1) AND GenuineIntel 6 106 (1)\n" in made.text()
+    assert "\n1 recordings were heard on two kinds of machine: the second model may write other" in made.text()
+
+
 def test_an_enhanced_copy_of_which_neither_side_kept_the_numbers(tmp_path: Path) -> None:
     """Two runs of the package, both with the answers that engine1-fork's results have."""
     b, c, none = tmp_path / "b", tmp_path / "c", tmp_path / "none"
@@ -1007,6 +1032,9 @@ def test_an_enhanced_copy_of_which_neither_side_kept_the_numbers(tmp_path: Path)
         write(folder, "one", ran=False, numbers=KEPT, copy=True)
     answer = report(recordings("one"), b, c, none).answer
     assert answer.startswith("PASSES. NOT COMPARED: ") and "the enhanced copies of 1 recordings" in answer
+    write(c, "one")
+    np.save(c / "one/logprobs-enhanced.npy", np.zeros((2, 2)))  # one side has them: they are still not compared
+    assert "the enhanced copies of 1 recordings" in report(recordings("one"), b, c, none).answer
     write(c, "one", ran=False, numbers=KEPT, copy=False)
     [[found]] = report(recordings("one"), b, c, none).compared.values()
     assert (found.what, found.new) == ("an enhanced copy was heard", "none")

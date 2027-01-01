@@ -30,10 +30,9 @@ of uv.lock, every model is the file that models.json names, and no switch from s
 """
 
 import argparse
-import fcntl
 import json
-import os
 import re
+import resource
 import shutil
 import sys
 import tempfile
@@ -48,6 +47,7 @@ from typing import Any, get_args
 
 import numpy as np
 import projectq_engine
+import torch
 from projectq_contracts.recognition import MadeBy, Mode, Recognition
 from projectq_engine import EngineError, Prepared, Source, Sources, prepare, render
 from projectq_engine.listening.engine import VERSION
@@ -64,7 +64,7 @@ from tests.parity.kept import Kept
 from tests.parity.names import STEPS, Traced, traced
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import COPY_NUMBERS, ENGINE, KEPT, MAIN_NUMBERS, OWN, ROOT, SOURCE, commit, done
+from tests.parity.results import COPY_NUMBERS, ENGINE, KEPT, MAIN_NUMBERS, OWN, ROOT, SOURCE, alone, commit, done
 from tests.parity.run_engine1 import NOT_DONE, check_disk, write
 from tests.parity.switches import start_clean
 
@@ -93,6 +93,15 @@ def other_libraries(lock: Path, mode: Mode) -> list[str]:
         if allowed and installed.version not in allowed:
             wrong.append(f"{name} {installed.version} for {' or '.join(sorted(allowed))}")
     return sorted(wrong)
+
+
+def machine(mode: Mode) -> str:
+    """Its kind of card, if the models hear on one, and its kind of processor: on another kind the second model and, on
+    the CPU, the reading model write other texts (docs/engine.md, "Repeatable")."""
+    lines = (line.partition(":") for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines())
+    about = {name.strip(): value.strip() for name, _, value in lines}
+    processor = " ".join(about.get(name, "?") for name in ("vendor_id", "cpu family", "model"))
+    return f"{torch.cuda.get_device_name()} with {processor}" if mode == "gpu" else processor
 
 
 @dataclass(frozen=True)
@@ -219,7 +228,8 @@ def run(
     shutil.rmtree(under_way, ignore_errors=True)  # of a run that was ended
     there = done(results, made_by)
     left = [r for r in recordings if r.name not in there]
-    print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
+    where = machine(engine_is.mode)
+    print(f"{len(recordings)} recordings, {len(left)} to run, on {where}", flush=True)
     if not left:
         return []
     engine, failed = Engine(models, engine_is, kept, without_models), []
@@ -234,10 +244,11 @@ def run(
             failed.append(recording.name)
             print(f"{number}/{len(left)} {recording.name}: FAILED\n{traceback.format_exc()}", flush=True)
             continue
-        write(under_way / "result.json", made_by | result)
+        write(under_way / "result.json", made_by | {"machine": where} | result)
         under_way.rename(results / recording.name)
         said = result["error"] or f"{time.monotonic() - began:.0f} s"
         print(f"{number}/{len(left)} {recording.name}: {said}", flush=True)
+    print(f"{resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB of memory at the most", flush=True)
     return failed
 
 
@@ -260,14 +271,7 @@ def main() -> int:
     if unknown := set(a.only) - {r.name for r in recordings}:
         args.error(f"not in the list: {', '.join(sorted(unknown))}")
     made_by = {"build": build(ROOT, a.mode), "models": checked(a.models), "mode": a.mode}
-    a.results.mkdir(parents=True, exist_ok=True)
-    with (a.results / "lock").open("w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise SystemExit(f"another run is at work in {a.results}") from None
-        lock.write(str(os.getpid()))
-        lock.flush()
+    with alone(a.results):
         source = Sources(a.sources)[SOURCE] if a.sources else None
         failed = run(recordings, a.models, a.results, made_by, a.kept, a.without_models, source)
     print(f"FAILED: {' '.join(failed)}" if failed else "ALL DONE", flush=True)

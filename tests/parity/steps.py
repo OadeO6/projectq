@@ -33,7 +33,7 @@ PREPARE, MAIN, COPY, ROUNDS = "prepare", "main model", "clearer copy", "rounds"
 """The steps before the words: what `prepare` made and told of the file, the main model's numbers for it and for the
 clearer copy of a recording that was hard to hear, and how often the recording was searched for words."""
 BEFORE_WORDS = {PREPARE, MAIN, COPY, ROUNDS}
-TAKEN = "what the models said, which was taken from the reference"
+TAKEN = "what the models said, which was taken from engine1-fork's results"
 OTHER_MODES = "the main model's numbers, of a GPU on one side and of a processor on the other"
 
 
@@ -137,8 +137,9 @@ def together(reference: Way, new: Way) -> Together:
     one, other = dict(reference.steps), dict(new.steps)
     not_compared = []
     if _was_heard(reference):
-        if new.numbers_kept or reference.mode != new.mode:
-            not_compared.append(TAKEN if new.numbers_kept else OTHER_MODES)
+        taken = reference.numbers_kept or new.numbers_kept
+        if taken or reference.mode != new.mode:
+            not_compared.append(TAKEN if taken else OTHER_MODES)
             one.pop(MAIN, None)
             other.pop(MAIN, None)
             if COPY in one and COPY in other:  # that both made one is compared

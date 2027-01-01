@@ -4,8 +4,7 @@
 
 MODELS and RESULTS are folders here, as for run_package.py. It says what the run will cost, and begins only with --go;
 at its end it says what it did cost. What is in RESULTS already is not run again. What runs is the last commit of this
-folder. RESULTS/logs has what each machine said, and on which card and processor: the second model hears on that one,
-and it writes other texts on another kind (docs/engine.md, "Repeatable").
+folder. RESULTS/logs has what each machine said.
 
 The code and the small files of MODELS go along with each run, so a new table needs no upload. What is large lies in the
 volume: see VOLUME. Nothing is deployed, and every machine is gone when its part is done (R27).
@@ -20,15 +19,15 @@ import sys
 import tarfile
 import tempfile
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from projectq_engine.runtime.models import LIST, named
 
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import OWN, ROOT, SOURCE, commit, done
-from tests.parity.run_engine1 import NOT_DONE
+from tests.parity.results import OWN, ROOT, SOURCE, alone, commit, done
+from tests.parity.run_engine1 import NOT_DONE, check_disk
 
 ACCOUNT = Path("/home/ubuntu/quran_exp/engine1-fork/modal_settings.json")
 """Names the one profile of Modal that we may use."""
@@ -48,24 +47,30 @@ a machine of Modal."""
 LARGE = 50_000_000
 """Bytes. A file of MODELS from this size on is taken from the volume. `run_package` checks it like the others."""
 
-GPU, CORES, MEMORY = "A10", 4.0, 16
-"""Of each machine: the card of the deployed engine, processor cores, and GiB."""
+GPU, CORES, MEMORY = "A10", 8.0, 16
+"""Of each machine: the card of the deployed engine, processor cores, and GiB. It gets no more than these."""
 PRICE = 0.000275 + CORES * 0.0000131 + MEMORY * 0.00000222
 """Dollars for a second of one machine (modal.com/pricing, 2027-01-01)."""
+MOST = 10.0
+"""Dollars that a run may cost at the very worst. It is the limit for a whole day (R30), and other runs are not known
+here: whoever begins one adds them up."""
 ENGINES = 3
-"""On each machine, side by side: most of the time the card waits for the processor."""
-START, PACE = 60, 6.0
-"""Seconds until the engines of a machine have begun and compiled what they compile at first, and how many seconds of
-sound one engine hears in a second: 5 to 15 in the first trial (2027-01-01)."""
-LONGEST = 3600
-"""Seconds after which a machine is ended, whatever it does."""
+"""On each machine, side by side: most of the time the card waits for the processor. They keep 7 to 8 cores busy."""
+UNSEEN, BEGINNING, PACE = 70, 60, 6.0
+"""Seconds that a machine is paid for before it does anything, as Modal's bill has it (30 to 70); seconds until its
+engines have begun and compiled what they compile at first; and how many seconds of sound one engine hears in a second.
+With these the runs of 2027-01-01 come to what they were billed: the fast set $0.54."""
+STARTING, LONGEST, SENDING = 600, 3600, 300
+"""Seconds: what a machine may take until it is there, what it may take then, and how long before that it ends its
+engines, so that what they have done is not lost."""
 
-STORE, CODE, MODELS = "/store", "/code", "/models"
-"""On a machine: the volume, the clone of this folder, and the folder of models."""
+STORE, CODE, MODELS, WORK = "/store", "/code", "/models", "/tmp"
+"""On a machine: the volume, the clone of this folder, the folder of models, and where the engines write."""
 
 
 def machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
-    """Runs there. One engine for each part, which is a list of recordings."""
+    """Runs there. One engine for each part, which is a list of recordings. An engine that is not done in time is ended,
+    and what it has done until then counts."""
     began = time.monotonic()
     for name, there in FOLDERS.items():
         Path(there).parent.mkdir(parents=True, exist_ok=True)
@@ -78,7 +83,7 @@ def machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
         "PATH": "/venv/bin:/usr/bin:/bin",
         "HOME": "/root",
         "PYTHONPATH": "packages/engine/src:packages/contracts/src:workers/src",
-        "NUMBA_CACHE_DIR": "/tmp/numba",
+        "NUMBA_CACHE_DIR": f"{WORK}/numba",
         # The clone is of another user than the one here.
         **{"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "safe.directory", "GIT_CONFIG_VALUE_0": CODE},
     }
@@ -86,26 +91,28 @@ def machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
     how = ["--mode", "gpu", "--sources", f"{STORE}/sources-two", *(["--census"] if census else [])]
     engines = []
     for number, names in enumerate(parts):
-        out = Path(f"/tmp/engine-{number}")
+        out = Path(WORK, f"engine-{number}")
+        out.parent.mkdir(exist_ok=True)
         with out.with_suffix(".log").open("w") as log:
             command = [*run, str(out), *how, *(f"--only={name}" for name in names)]
             engines.append(
                 (out, subprocess.Popen(command, cwd=CODE, env=environment, stdout=log, stderr=subprocess.STDOUT))
             )
-    codes = [engine.wait() for _, engine in engines]
+    for out, engine in engines:
+        try:
+            engine.wait(max(0.0, began + LONGEST - SENDING - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            engine.kill()
+            engine.wait()
+            with out.with_suffix(".log").open("a") as log:
+                log.write("ENDED: it took too long\n")
     results = io.BytesIO()
     with tarfile.open(fileobj=results, mode="w:gz", compresslevel=1) as packed:
         for out, _ in engines:
             for result in out.glob("*/result.json"):
                 if result.parent.name != "under-way":
                     packed.add(result.parent, result.parent.name)
-    ask = ["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"]
-    about = dict(line.split(":", 1) for line in Path("/proc/cpuinfo").read_text().splitlines() if ":" in line)
-    cpu = {name.strip(): value.strip() for name, value in about.items()}
     return {
-        "codes": codes,
-        "card": subprocess.run(ask, capture_output=True, text=True).stdout.strip(),
-        "processor": " ".join(cpu[key] for key in ("vendor_id", "cpu family", "model", "model name")),
         "said": "".join(out.with_suffix(".log").read_text() for out, _ in engines),
         "results": results.getvalue(),
         "seconds": time.monotonic() - began,
@@ -129,9 +136,14 @@ def shared(lengths: dict[str, float], parts: int) -> list[list[str]]:
     return made
 
 
-def cost(longest_part: float, machines: int) -> float:
-    """In dollars, when each machine is there until the longest part is heard. longest_part: in seconds of sound."""
-    return machines * PRICE * (START + longest_part / PACE)
+def needed(longest_part: float) -> float:
+    """Seconds that a machine works. longest_part: in seconds of sound."""
+    return BEGINNING + longest_part / PACE
+
+
+def cost(seconds: float, machines: int) -> float:
+    """In dollars. seconds: what all of them worked."""
+    return (seconds + machines * UNSEEN) * PRICE
 
 
 def image(modal: Any, code: Path, models: Path) -> Any:
@@ -158,11 +170,14 @@ def image(modal: Any, code: Path, models: Path) -> Any:
 
 
 def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Path) -> float:
-    """Hands each machine its part, and keeps what comes back. The seconds that all of them took."""
+    """Hands each machine its part, and keeps what comes back. The seconds that all of them took: for one that failed,
+    all that it may take."""
+    for name in ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"):  # another account's would go before the profile
+        os.environ.pop(name, None)
     os.environ["MODAL_PROFILE"] = json.loads(ACCOUNT.read_text())["profile"]
     import modal  # only now: it reads the profile when it is imported
 
-    (results / "logs").mkdir(parents=True, exist_ok=True)
+    (results / "logs").mkdir(exist_ok=True)
     began, seconds = time.time(), 0.0
     with tempfile.TemporaryDirectory() as folder:
         code = Path(folder) / "code"
@@ -172,27 +187,31 @@ def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Pa
             image=image(modal, code, models),
             volumes={STORE: modal.Volume.from_name(VOLUME).read_only()},
             gpu=GPU,
-            cpu=CORES,
-            memory=MEMORY * 1024,
+            cpu=(CORES, CORES),
+            memory=(MEMORY * 1024, MEMORY * 1024),
+            startup_timeout=STARTING,
             timeout=LONGEST,
             max_containers=len(calls),
             single_use_containers=True,
             serialized=True,
         )(machine)
         with modal.enable_output(), app.run():
-            ended: Iterable[Any] = there.starmap(calls, order_outputs=False, return_exceptions=True)
+            ended = there.starmap(calls, order_outputs=False, return_exceptions=True)
             for number, one in enumerate(ended, 1):
-                if isinstance(one, BaseException):
-                    print(f"{number}/{len(calls)} A MACHINE FAILED: {one!r}", flush=True)
-                    continue
-                seconds += one["seconds"]
-                keep(one, results, f"{int(began)}-{number}")
-                print(f"{number}/{len(calls)} {one['seconds']:.0f} s, {one['card']}, {one['processor']}", flush=True)
+                try:
+                    if isinstance(one, BaseException):
+                        seconds += LONGEST
+                        raise one
+                    seconds += one["seconds"]
+                    keep(one, results, f"{int(began)}-{number}")
+                    print(f"{number}/{len(calls)} {one['seconds']:.0f} s", flush=True)
+                except Exception as failed:  # the other machines are paid for too
+                    print(f"{number}/{len(calls)} A MACHINE FAILED: {failed!r}", flush=True)
     return seconds
 
 
 def keep(ended: dict[str, Any], results: Path, name: str) -> None:
-    (results / "logs" / f"{name}.log").write_text(f"{ended['card']}\n{ended['processor']}\n{ended['said']}")
+    (results / "logs" / f"{name}.log").write_text(ended["said"])
     with tarfile.open(fileobj=io.BytesIO(ended["results"])) as packed:
         packed.extractall(results, filter="data")
 
@@ -211,24 +230,33 @@ def main() -> int:
         args.error(f"not in the list: {', '.join(sorted(unknown))}")
     build = commit(ROOT, and_=("packages", "workers", "tests", "pyproject.toml"))
     made_by = {"build": build, "models": named(a.models), "mode": "gpu", "numbers": OWN, "source": SOURCE}
-    there = done(a.results, made_by)
-    lengths = {r.name: length(r) for r in listed if r.name not in there}
-    if not lengths:
-        print("ALL DONE")
-        return 0
-    parts = shared(lengths, a.machines * ENGINES)
-    calls = [(parts[n :: a.machines], a.census) for n in range(min(a.machines, len(parts)))]
-    dollars = cost(max(sum(lengths[name] for name in part) for part in parts), len(calls))
-    print(
-        f"build {build}: {len(lengths)} recordings, {sum(lengths.values()) / 60:.0f} minutes of sound, on {len(calls)}"
-        f" machines: about ${dollars:.2f}, and ${len(calls) * LONGEST * PRICE:.2f} at the very most",
-        flush=True,
-    )
-    if not a.go:
-        return 0
-    seconds = run(calls, a.models, a.results)
-    print(f"{seconds:.0f} seconds of machines: about ${seconds * PRICE:.2f}, without their start", flush=True)
-    failed = lengths.keys() - done(a.results, made_by)
+    with alone(a.results):
+        check_disk(a.results)
+        there = done(a.results, made_by)
+        lengths = {r.name: length(r) for r in listed if r.name not in there}
+        if not lengths:
+            print("ALL DONE")
+            return 0
+        parts = shared(lengths, a.machines * ENGINES)
+        calls = [(parts[n :: a.machines], a.census) for n in range(min(a.machines, len(parts)))]
+        seconds = needed(max(sum(lengths[name] for name in part) for part in parts))
+        worst = len(calls) * (STARTING + LONGEST) * PRICE
+        dollars = cost(len(calls) * seconds, len(calls))
+        print(
+            f"build {build}: {len(lengths)} recordings, {sum(lengths.values()) / 60:.0f} minutes of sound, on"
+            f" {len(calls)} machines: about ${dollars:.2f}, and ${worst:.2f} if each of them takes all of the time that"
+            " it may",
+            flush=True,
+        )
+        if seconds > (LONGEST - SENDING) / 2:  # hard recordings take several times what their length suggests
+            raise SystemExit(f"each machine would need {seconds:.0f} s of its {LONGEST}: take more of them")
+        if worst > MOST:
+            raise SystemExit(f"that could be more than ${MOST:.0f}: take fewer machines")
+        if not a.go:
+            return 0
+        took = run(calls, a.models, a.results)
+        print(f"{took:.0f} seconds of machines: about ${cost(took, len(calls)):.2f}", flush=True)
+        failed = lengths.keys() - done(a.results, made_by)
     print(f"FAILED: {' '.join(sorted(failed))}" if failed else "ALL DONE", flush=True)
     return NOT_DONE if failed else 0
 

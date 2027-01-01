@@ -90,9 +90,8 @@ def compare(reference: Result, new: Result) -> list[Difference]:
         # Who made it is not compared, here and below, nor `break`: engine1-fork does not write it. See `breaks`.
         compared = {"made_by", "text", "words", "captions", "notes", "duration", "sound", "unexplained"}
         found += _other_fields("the result", a, b, compared, 0, length)
-    copies = _copy(reference), _copy(new)
-    if (copies[0] == "none") != (copies[1] == "none"):  # made only when much of the sound was not understood
-        found.append(Difference("structural", COPY_HEARD, 0, length, *copies))
+    if reference.made_copy != new.made_copy:  # it is made only when much of the sound was not understood
+        found.append(Difference("structural", COPY_HEARD, 0, length, _copy(reference), _copy(new)))
     if not in_other_modes(reference, new):
         for which in reference.logprobs.keys() & new.logprobs.keys():
             found += _main_model(which, reference.logprobs[which], new.logprobs[which], length)

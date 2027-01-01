@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -100,6 +101,23 @@ def test_the_compiled_model_hears_every_window_with_two_threads(model: MainModel
     model.hear(noise(100), parts.append)
     assert parts == pytest.approx([1 / 3, 2 / 3, 1]), "and tells how far it is"
     assert compiled.threads == [2, 2, 2]
+
+
+def test_on_a_gpu_it_is_not_compiled_and_hears_there(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`meta` stands for a GPU: it computes nothing, but it keeps account of where things are."""
+    monkeypatch.setattr(torch, "compile", lambda *_, **__: pytest.fail("compiled"))
+    gpu = torch.device("meta")
+    model = MainModel(folder, gpu)
+    asked = []
+
+    def hear(sound: torch.Tensor) -> Any:
+        asked.append(sound.device)
+        return SimpleNamespace(logits=torch.zeros(1, 99, 32))
+
+    assert {weights.device for weights in model._model.parameters()} == {gpu}  # type: ignore[attr-defined]
+    model._model = hear
+    model.hear(noise(2))
+    assert asked == [gpu]
 
 
 def test_it_does_not_go_on_with_a_model_that_is_not_compiled(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -21,7 +21,7 @@ class Whisper:
     """Writes in each window of 30 s how many seconds it hears, or what `texts` has for so many seconds."""
 
     def __init__(self, folder: str, **options: Any) -> None:
-        assert (options["device"], options["compute_type"]) in (("cpu", "int8"), ("cuda", "float32"))
+        self.reckons = options["device"], options["compute_type"]
         self.asked: list[int] = []
         self.encoded: list[int] = []
         self.texts: dict[int, list[tuple[int, str, int]]] = {}
@@ -78,7 +78,10 @@ def reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ReadingMode
     )
     monkeypatch.setattr("projectq_engine.listening.models.reading.Tokenizer", Tokens)
     (tmp_path / "tokenizer.json").write_text("{}")
-    return ReadingModel(tmp_path, torch.device("cpu")), made[0]
+    read = ReadingModel(tmp_path, torch.device("cpu"))
+    ReadingModel(tmp_path, torch.device("cuda"))
+    assert [whisper.reckons for whisper in made] == [("cpu", "int8"), ("cuda", "float32")]
+    return read, made[0]
 
 
 def sound(seconds: float, *quiet: float) -> Samples:

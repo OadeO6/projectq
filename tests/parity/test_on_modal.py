@@ -3,16 +3,23 @@ that may cost, and what it does not begin. `machine` itself is tried by running 
 
 import io
 import json
+import os
+import subprocess
+import sys
 import tarfile
+import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from projectq_engine.runtime.models import named
 
 from tests.parity import on_modal
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import OWN, SOURCE
+from tests.parity.results import OWN, SOURCE, alone
 
 LENGTHS = {"one": 600.0, "two": 30.0, "three": 20.0, "refused": 0.0}
 MADE_BY = {"build": "1234567", "mode": "gpu", "numbers": OWN, "source": SOURCE}
@@ -65,24 +72,46 @@ def call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
 
 def result(folder: Path, name: str, **other: str) -> None:
     (folder / name).mkdir(parents=True)
-    models = on_modal.named(folder.parent / "models")
+    models = named(folder.parent / "models")
     (folder / name / "result.json").write_text(json.dumps(MADE_BY | {"models": models} | other))
 
 
 def test_it_says_the_price_and_begins_only_when_it_is_told_to(call: Call, begun: Begun) -> None:
     code, said = call("--machines", "1")
     assert code == 0 and not begun
-    dollars = on_modal.PRICE * (on_modal.START + 600 / on_modal.PACE)
+    # An A10, 8 cores and 16 GiB: $0.99, $0.38 and $0.13 an hour. It is paid for 70 s before it does anything, takes
+    # 60 s to begin, and hears 600 s of sound at 6 a second.
     assert said == (
-        f"build 1234567: 4 recordings, 11 minutes of sound, on 1 machines: about ${dollars:.2f}, "
-        f"and ${on_modal.PRICE * on_modal.LONGEST:.2f} at the very most\n"
+        "build 1234567: 4 recordings, 11 minutes of sound, on 1 machines: about $0.10, "
+        "and $1.74 if each of them takes all of the time that it may\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("length", "machines", "why"),
+    [(10_000, 1, "each machine would need 1727 s of its 3600: take more"), (600, 6, "more than \\$10: take fewer")],
+)
+def test_a_run_that_takes_too_long_or_may_cost_too_much_is_refused(
+    call: Call, begun: Begun, monkeypatch: pytest.MonkeyPatch, length: int, machines: int, why: str
+) -> None:
+    many = [Recording(str(n), Path(str(n)), "made") for n in range(3 * machines)]
+    monkeypatch.setattr(on_modal, "fast_set", lambda: many)
+    monkeypatch.setattr(on_modal, "length", lambda recording: length)
+    with pytest.raises(SystemExit, match=why):
+        call("--machines", str(machines), "--go")
+    assert not begun
+
+
+def test_a_folder_that_another_run_writes_to_is_left_alone(call: Call, begun: Begun, tmp_path: Path) -> None:
+    with alone(tmp_path / "results"), pytest.raises(SystemExit, match="another run is at work"):
+        call("--go")
+    assert not begun
 
 
 def test_what_is_there_already_is_not_run_again_and_what_failed_is_named(call: Call, begun: Begun) -> None:
     code, said = call("--machines", "2", "--go")
     assert begun == [[([["one"], ["three"]], False), ([["two"], ["refused"]], False)]]
-    assert code == 3 and said.endswith(f"about ${100 * on_modal.PRICE:.2f}, without their start\nFAILED: three\n")
+    assert code == 3 and said.endswith("100 seconds of machines: about $0.10\nFAILED: three\n")
     code, said = call("--machines", "2", "--go")
     assert begun[1:] == [[([["three"]], False)]]
     assert call("--only", "one", "--go") == (0, "ALL DONE\n") and len(begun) == 2
@@ -95,14 +124,122 @@ def test_results_of_two_engines_do_not_go_into_one_folder(call: Call, begun: Beg
     assert not begun
 
 
-def test_what_a_machine_sent_is_kept_with_what_it_said(tmp_path: Path) -> None:
-    packed = io.BytesIO()
-    with tarfile.open(fileobj=packed, mode="w:gz") as tar:
-        entry = tarfile.TarInfo("one/result.json")
+def packed(name: str) -> bytes:
+    written = io.BytesIO()
+    with tarfile.open(fileobj=written, mode="w:gz") as tar:
+        entry = tarfile.TarInfo(name)
         entry.size = 2
         tar.addfile(entry, io.BytesIO(b"{}"))
-    (tmp_path / "logs").mkdir()
-    sent = {"card": "NVIDIA A10", "processor": "an AMD", "said": "1/1 one: 3 s\n", "results": packed.getvalue()}
-    on_modal.keep(sent, tmp_path, "7-1")
-    assert (tmp_path / "one/result.json").read_text() == "{}"
-    assert (tmp_path / "logs/7-1.log").read_text() == "NVIDIA A10\nan AMD\n1/1 one: 3 s\n"
+    return written.getvalue()
+
+
+class Modal:
+    """What `run` uses of the library. Its machines answer what they are given."""
+
+    def __init__(self, answers: list[Any]) -> None:
+        self.answers, self.asked, self.copied, self.ran = answers, {}, [], []  # type: ignore[var-annotated]
+        self.Image = self
+        self.Volume = SimpleNamespace(from_name=lambda name: SimpleNamespace(read_only=lambda: f"{name}, read only"))
+
+    def App(self, name: str) -> Any:
+        def function(**asked: Any) -> Callable[[Any], Any]:
+            self.asked = asked
+            return lambda machine: SimpleNamespace(starmap=self.starmap)
+
+        return SimpleNamespace(function=function, run=nullcontext)
+
+    enable_output = staticmethod(nullcontext)
+
+    def starmap(self, calls: Any, order_outputs: bool, return_exceptions: bool) -> list[Any]:
+        assert return_exceptions, "else the first that fails ends the others"
+        return self.answers
+
+    def from_registry(self, name: str, setup_dockerfile_commands: list[str]) -> Any:
+        return self
+
+    def run_commands(self, *commands: str) -> Any:
+        self.ran += commands
+        return self
+
+    def add_local_file(self, here: Any, there: str, copy: bool = False) -> Any:
+        self.copied.append(there)
+        return self
+
+    add_local_dir = add_local_file
+
+
+@pytest.fixture
+def models(tmp_path: Path) -> Path:
+    (tmp_path / "models/main").mkdir(parents=True)
+    (tmp_path / "models/models.json").write_text(json.dumps({"words.json": "", "main/large": ""}))
+    (tmp_path / "models/words.json").write_text("[]")
+    with (tmp_path / "models/main/large").open("w") as large:
+        large.truncate(on_modal.LARGE)
+    return tmp_path / "models"
+
+
+def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
+    tmp_path: Path, models: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good: dict[str, Any] = {"seconds": 50.0, "said": "1/1 one: 3 s\n", "results": packed("one/result.json")}
+    modal = Modal([TimeoutError("ended"), good | {"results": b"broken"}, good])
+    monkeypatch.setitem(sys.modules, "modal", modal)
+    monkeypatch.setenv("MODAL_PROFILE", "another")
+    monkeypatch.setenv("MODAL_TOKEN_ID", "of another account")
+    monkeypatch.setattr(on_modal, "ACCOUNT", tmp_path / "account.json")
+    (tmp_path / "account.json").write_text('{"profile": "ours"}')
+    cloned: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", lambda command, check: cloned.append(command))
+    (tmp_path / "results").mkdir()
+
+    took = on_modal.run([([["one"]], False)] * 3, models, tmp_path / "results")
+
+    assert took == on_modal.LONGEST + 50 + 50, "one that failed may have taken all of its time"
+    assert (tmp_path / "results/one/result.json").read_text() == "{}", "the last, though both before it failed"
+    [log] = [log for log in (tmp_path / "results/logs").iterdir() if log.name.endswith("-3.log")]
+    assert log.read_text() == "1/1 one: 3 s\n"
+    said = capsys.readouterr().out.splitlines()
+    assert ["FAILED" in line for line in said] == [True, True, False]
+    assert os.environ["MODAL_PROFILE"] == "ours" and "MODAL_TOKEN_ID" not in os.environ
+    asked = modal.asked
+    assert asked["cpu"] == (8.0, 8.0) and asked["memory"] == (16384, 16384), "no more than is paid for"
+    assert (asked["timeout"], asked["startup_timeout"], asked["max_containers"]) == (3600, 600, 3)
+    assert asked["single_use_containers"] and asked["gpu"] == "A10"
+    assert asked["volumes"] == {"/store": "projectq-parity, read only"}
+    assert "/models/words.json" in modal.copied and "/models/main/large" not in modal.copied
+    assert any("--extra listen-gpu" in command and "--frozen" in command for command in modal.ran)
+    assert cloned[0][:2] == ["git", "clone"]
+
+
+def test_a_machine_ends_its_engines_in_time_and_sends_what_is_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine here is a program that writes one result, begins another and hangs."""
+    started: list[tuple[list[str], dict[str, str]]] = []
+    popen = subprocess.Popen
+
+    def engine(command: list[str], env: dict[str, str], stdout: Any, **_: Any) -> Any:
+        started.append((command, env))
+        out = command[command.index(str(tmp_path / "models")) + 1]
+        script = 'mkdir -p "$0/one" "$0/under-way"; echo {} | tee "$0/one/result.json" "$0/under-way/result.json"'
+        return popen(["sh", "-c", f"{script}; exec sleep 60", out], stdout=stdout)
+
+    monkeypatch.setattr(subprocess, "Popen", engine)
+    for name in ("STORE", "MODELS"):
+        monkeypatch.setattr(on_modal, name, str(tmp_path / name.lower()))
+    monkeypatch.setattr(on_modal, "WORK", str(tmp_path / "work"))
+    monkeypatch.setattr(on_modal, "FOLDERS", {"samples": str(tmp_path / "there/samples")})
+    monkeypatch.setattr(on_modal, "LONGEST", on_modal.SENDING + 3)
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models/models.json").write_text('{"main/large": ""}')
+    began = time.monotonic()
+    sent = on_modal.machine([["one", "two"]], True)
+    assert time.monotonic() - began < 50
+    with tarfile.open(fileobj=io.BytesIO(sent["results"])) as tar:
+        assert sorted(tar.getnames()) == ["one", "one/result.json"]
+    assert sent["said"].endswith("ENDED: it took too long\n")
+    assert (tmp_path / "models/main/large").readlink() == tmp_path / "store/models-3/main/large"
+    assert (tmp_path / "there/samples").readlink() == tmp_path / "store/samples"
+    [(command, _)] = started
+    assert command[command.index("--mode") + 1] == "gpu" and "--census" in command
+    assert command[-2:] == ["--only=one", "--only=two"]

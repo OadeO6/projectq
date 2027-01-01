@@ -10,27 +10,18 @@ dependencies = [
 
 [project.optional-dependencies]
 # What the models need: 1.4 GB that a worker without `listen` does not install. Versions as above, to the digit.
-listen = [
+# One of the last two is installed. They differ in the build of torch: with the one for a GPU come gigabytes of NVIDIA's.
+listen-any = [
     "ctranslate2==4.8.3",
     "faster-whisper==1.2.1",
     "numba==0.68.0",
     "onnxruntime==1.31.0",
     "scipy==1.18.1",
     "soundfile==0.14.0",
-    "torch==2.14.1",
     "transformers==5.20.2",
 ]
-# The same for a GPU: torch in another build, and with it gigabytes of NVIDIA's libraries. One of the two is installed.
-listen-gpu = [
-    "ctranslate2==4.8.3",
-    "faster-whisper==1.2.1",
-    "numba==0.68.0",
-    "onnxruntime==1.31.0",
-    "scipy==1.18.1",
-    "soundfile==0.14.0",
-    "torch==2.14.1",
-    "transformers==5.20.2",
-]
+listen = ["projectq-engine[listen-any]", "torch==2.14.1"]
+listen-gpu = ["projectq-engine[listen-any]", "torch==2.14.1"]
 
 [tool.uv]
 conflicts = [[{ extra = "listen" }, { extra = "listen-gpu" }]]

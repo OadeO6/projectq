@@ -274,7 +274,6 @@ def test_who_only_prepares_and_renders_needs_no_library_of_the_models() -> None:
     """The light worker does not have them (1.4 GB)."""
     looks = """
 import sys
-from collections.abc import Iterator
 import projectq_engine
 from projectq_engine import EngineError, Prepared, Source, Sources, prepare, render
 large = {"torch", "transformers", "onnxruntime", "faster_whisper", "ctranslate2", "numba", "scipy", "soundfile"}

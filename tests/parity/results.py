@@ -1,8 +1,11 @@
 """What an engine gave for a recording, in the one form both are compared in: engine1-fork's through the conversion."""
 
+import fcntl
 import json
+import os
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -32,6 +35,8 @@ class Result:
     """An enhanced copy was made, and what the main model gives for it was taken from engine1-fork's results."""
     build: str = MADE_BY["build"]
     """The commit of the engine that made it."""
+    machine: str = ""
+    """The kinds of its card and processor. Empty: nobody wrote it down."""
 
     def __post_init__(self) -> None:
         if (self.recognition is None) == (self.error is None):
@@ -43,6 +48,10 @@ class Result:
         captions = len(self.recognition.captions) if self.recognition else 0
         if wrong := [source for source, texts in self.texts.items() if len(texts) != captions]:
             raise ValueError(f"{wrong}: not one text for each of the {captions} captions")
+
+    @property
+    def made_copy(self) -> bool:
+        return "enhanced" in self.logprobs or self.copy_not_kept
 
     @property
     def of_engine1(self) -> bool:
@@ -92,6 +101,7 @@ def read(path: Path) -> Result:
         logprobs,
         document.get("numbers") == KEPT and document["copy"],
         document["build"],
+        document.get("machine", ""),
     )
 
 
@@ -126,3 +136,17 @@ def done(results: Path, made_by: dict[str, str]) -> set[str]:
             raise SystemExit(f"{result} was made by {there}, and this is {made_by}: take another folder")
         found.add(result.parent.name)
     return found
+
+
+@contextmanager
+def alone(results: Path) -> Iterator[None]:
+    """One run at a time writes into a folder."""
+    results.mkdir(parents=True, exist_ok=True)
+    with (results / "lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"another run is at work in {results}") from None
+        lock.write(str(os.getpid()))
+        lock.flush()
+        yield

@@ -1418,6 +1418,15 @@ listen = [
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-15-projectq-engine-listen') or (extra == 'extra-15-projectq-engine-listen' and extra == 'extra-15-projectq-engine-listen-gpu')" },
     { name = "transformers" },
 ]
+listen-any = [
+    { name = "ctranslate2" },
+    { name = "faster-whisper" },
+    { name = "numba" },
+    { name = "onnxruntime" },
+    { name = "scipy" },
+    { name = "soundfile" },
+    { name = "transformers" },
+]
 listen-gpu = [
     { name = "ctranslate2" },
     { name = "faster-whisper" },
@@ -1431,26 +1440,21 @@ listen-gpu = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ctranslate2", marker = "extra == 'listen'", specifier = "==4.8.3" },
-    { name = "ctranslate2", marker = "extra == 'listen-gpu'", specifier = "==4.8.3" },
-    { name = "faster-whisper", marker = "extra == 'listen'", specifier = "==1.2.1" },
-    { name = "faster-whisper", marker = "extra == 'listen-gpu'", specifier = "==1.2.1" },
-    { name = "numba", marker = "extra == 'listen'", specifier = "==0.68.0" },
-    { name = "numba", marker = "extra == 'listen-gpu'", specifier = "==0.68.0" },
+    { name = "ctranslate2", marker = "extra == 'listen-any'", specifier = "==4.8.3" },
+    { name = "faster-whisper", marker = "extra == 'listen-any'", specifier = "==1.2.1" },
+    { name = "numba", marker = "extra == 'listen-any'", specifier = "==0.68.0" },
     { name = "numpy", specifier = "==2.5.4" },
-    { name = "onnxruntime", marker = "extra == 'listen'", specifier = "==1.31.0" },
-    { name = "onnxruntime", marker = "extra == 'listen-gpu'", specifier = "==1.31.0" },
+    { name = "onnxruntime", marker = "extra == 'listen-any'", specifier = "==1.31.0" },
     { name = "projectq-contracts", editable = "packages/contracts" },
-    { name = "scipy", marker = "extra == 'listen'", specifier = "==1.18.1" },
-    { name = "scipy", marker = "extra == 'listen-gpu'", specifier = "==1.18.1" },
-    { name = "soundfile", marker = "extra == 'listen'", specifier = "==0.14.0" },
-    { name = "soundfile", marker = "extra == 'listen-gpu'", specifier = "==0.14.0" },
+    { name = "projectq-engine", extras = ["listen-any"], marker = "extra == 'listen'", editable = "packages/engine" },
+    { name = "projectq-engine", extras = ["listen-any"], marker = "extra == 'listen-gpu'", editable = "packages/engine" },
+    { name = "scipy", marker = "extra == 'listen-any'", specifier = "==1.18.1" },
+    { name = "soundfile", marker = "extra == 'listen-any'", specifier = "==0.14.0" },
     { name = "torch", marker = "extra == 'listen'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "projectq-engine", extra = "listen" } },
     { name = "torch", marker = "extra == 'listen-gpu'", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cu126", conflict = { package = "projectq-engine", extra = "listen-gpu" } },
-    { name = "transformers", marker = "extra == 'listen'", specifier = "==5.20.2" },
-    { name = "transformers", marker = "extra == 'listen-gpu'", specifier = "==5.20.2" },
+    { name = "transformers", marker = "extra == 'listen-any'", specifier = "==5.20.2" },
 ]
-provides-extras = ["listen", "listen-gpu"]
+provides-extras = ["listen-any", "listen", "listen-gpu"]
 
 [[package]]
 name = "projectq-workers"
