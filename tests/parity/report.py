@@ -2,9 +2,10 @@
 
 Each structural difference needs a verdict, given after reading it against the sound and listening: `better`, `as good`
 or `worse`. One that is worse, or not judged yet, or a recording without a result, and the answer is no. So it is when
-the results of a side come from several builds, or the new ones hold no texts, or not what the main model gave, unless a
-run without those was asked for (`without`). Whatever was not compared, for this or any other reason, stands in the
-answer itself, and what was left out because somebody asked for it makes the answer PASSES IN PART.
+the results of a side come from several builds, or the new ones lack texts or numbers of the main model that the
+reference has, unless a run without those was asked for (`without`). Whatever was not compared, for this or any other
+reason, stands in the answer itself, and what was left out because somebody asked for it makes the answer PASSES IN
+PART.
 
 The reference is engine1-fork, or an earlier run of the package: then the question is what a change to it did.
 """
@@ -30,6 +31,7 @@ PARTS = {"texts": "the texts", "main-model": "the main model's numbers"}
 run when they were taken from engine1-fork's results."""
 NEVER = "break, which engine1-fork does not write"
 OTHER_MODES = "one side is of a GPU, and the other of a processor"
+UNKNOWN = "one side does not say on which. If so, the second model may write other texts there."
 TWO_KINDS = "the second model may write other texts there, whatever else was changed (docs/engine.md, `Repeatable`)."
 
 
@@ -87,7 +89,9 @@ class Report:
     breaks: dict[Recording, list[float]] = field(default_factory=dict)
     """Where `break` is another, and by how much: compare.py says why that is no difference to judge."""
     other_machines: int = 0
-    """How many recordings the two sides heard on two kinds of machine, as far as it is known."""
+    """How many recordings the two runs heard on two kinds of machine."""
+    unknown_machines: int = 0
+    """And of how many one of the two does not say on which."""
     left_out: list[str] = field(default_factory=list)
     """Not compared because somebody asked for it."""
     not_compared: list[str] = field(default_factory=list)
@@ -137,6 +141,8 @@ class Report:
             lines += [f"  {r.name}: {len(found)}, such as {_short(found[0])}" for r, found in moved.items() if found]
         if self.other_machines:
             lines += ["", f"{self.other_machines} recordings were heard on two kinds of machine: {TWO_KINDS}"]
+        if self.unknown_machines:
+            lines += ["", f"{self.unknown_machines} recordings may have been heard on two kinds of machine: {UNKNOWN}"]
         if apart := [by for found in self.breaks.values() for by in found]:
             where = f"{len(apart)} words of {len(self.breaks)} recordings, by up to {max(apart):.2g}"
             lines += ["", f"`break` is another for {where}. No caption shows it."]
@@ -166,7 +172,7 @@ def report(
     made = Report(verdicts=read_verdicts(verdicts))
     made.left_out += [PARTS[part] for part in sorted(without)]
     made.left_out += [f"{left_out} other recordings of the list"] if left_out else []
-    no_texts, no_numbers, copies, other_modes, other_machines = Counter[str](), 0, 0, 0, 0
+    no_texts, no_numbers, copies, other_modes, other_machines, unknown_machines = Counter[str](), 0, 0, 0, 0, 0
     for recording in recordings:
         files = [folder / recording.name / "result.json" for folder in (reference, new)]
         if missing := [str(f) for f in files if not f.exists()]:
@@ -191,7 +197,9 @@ def report(
             elif "main-model" not in without and "main" not in one.logprobs:
                 no_numbers += 1
             copies += one.made_copy and other.made_copy and (one.copy_not_kept or other.copy_not_kept)
-            other_machines += bool(one.machine and other.machine and one.machine != other.machine)
+            if not one.of_engine1:
+                unknown_machines += not (one.machine and other.machine)
+                other_machines += bool(one.machine and other.machine) and one.machine != other.machine
         made.reference.add(one)
         made.new.add(other)
         if not one.of_engine1 and (apart := breaks(one, other)):
@@ -205,7 +213,7 @@ def report(
     made.not_compared += (
         [f"the enhanced copies of {copies} recordings, but that both engines made one"] if copies else []
     )
-    made.other_machines = other_machines
+    made.other_machines, made.unknown_machines = other_machines, unknown_machines
     return made
 
 

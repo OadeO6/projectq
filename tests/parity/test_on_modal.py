@@ -1,5 +1,5 @@
 """What the runner for Modal decides here, before and after any machine is there: which recordings go to which, what
-that may cost, and what it does not begin. `machine` itself is tried by running it."""
+that may cost, and what it does not begin. `on_a_machine` is tried with a made-up engine."""
 
 import io
 import json
@@ -79,11 +79,12 @@ def result(folder: Path, name: str, **other: str) -> None:
 def test_it_says_the_price_and_begins_only_when_it_is_told_to(call: Call, begun: Begun) -> None:
     code, said = call("--machines", "1")
     assert code == 0 and not begun
-    # An A10, 8 cores and 16 GiB: $0.99, $0.38 and $0.13 an hour. It is paid for 70 s before it does anything, takes
+    assert "on 2 machines" in call("--machines", "9")[1], "4 recordings are work for no more than that"
+    # An A10, 8 cores and 24 GiB: $0.99, $0.38 and $0.19 an hour. It is paid for 70 s before it does anything, takes
     # 60 s to begin, and hears 600 s of sound at 6 a second.
     assert said == (
         "build 1234567: 4 recordings, 11 minutes of sound, on 1 machines: about $0.10, "
-        "and $1.74 if each of them takes all of the time that it may\n"
+        "and $1.82 if each of them takes all of the time that it may\n"
     )
 
 
@@ -202,7 +203,7 @@ def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
     assert ["FAILED" in line for line in said] == [True, True, False]
     assert os.environ["MODAL_PROFILE"] == "ours" and "MODAL_TOKEN_ID" not in os.environ
     asked = modal.asked
-    assert asked["cpu"] == (8.0, 8.0) and asked["memory"] == (16384, 16384), "no more than is paid for"
+    assert asked["cpu"] == (8.0, 8.0) and asked["memory"] == (24576, 24576), "no more than is paid for"
     assert (asked["timeout"], asked["startup_timeout"], asked["max_containers"]) == (3600, 600, 3)
     assert asked["single_use_containers"] and asked["gpu"] == "A10"
     assert asked["volumes"] == {"/store": "projectq-parity, read only"}
@@ -211,18 +212,28 @@ def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
     assert cloned[0][:2] == ["git", "clone"]
 
 
-def test_a_machine_ends_its_engines_in_time_and_sends_what_is_done(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("then", "says"),
+    [
+        ("exec sleep 60", "ENDED: it took too long\nAN ENGINE ENDED with code -9, and with what it had not done\n"),
+        ("kill -9 $$", "AN ENGINE ENDED with code -9, and with what it had not done\n"),
+        ("exit 3", ""),  # some recordings failed, and it has said so itself
+    ],
+)
+def test_a_machine_ends_its_engines_in_time_sends_what_is_done_and_says_what_became_of_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, then: str, says: str
 ) -> None:
-    """The engine here is a program that writes one result, begins another and hangs."""
+    """The engine here is a program that writes one result, begins another, and then does something else."""
     started: list[tuple[list[str], dict[str, str]]] = []
     popen = subprocess.Popen
 
     def engine(command: list[str], env: dict[str, str], stdout: Any, **_: Any) -> Any:
         started.append((command, env))
         out = command[command.index(str(tmp_path / "models")) + 1]
-        script = 'mkdir -p "$0/one" "$0/under-way"; echo {} | tee "$0/one/result.json" "$0/under-way/result.json"'
-        return popen(["sh", "-c", f"{script}; exec sleep 60", out], stdout=stdout)
+        script = (
+            'mkdir -p "$0/one" "$0/under-way"; echo {} | tee "$0/one/result.json" "$0/under-way/result.json" >/dev/null'
+        )
+        return popen(["sh", "-c", f"{script}; {then}", out], stdout=stdout)
 
     monkeypatch.setattr(subprocess, "Popen", engine)
     for name in ("STORE", "MODELS"):
@@ -233,11 +244,11 @@ def test_a_machine_ends_its_engines_in_time_and_sends_what_is_done(
     (tmp_path / "models").mkdir()
     (tmp_path / "models/models.json").write_text('{"main/large": ""}')
     began = time.monotonic()
-    sent = on_modal.machine([["one", "two"]], True)
+    sent = on_modal.on_a_machine([["one", "two"]], True)
     assert time.monotonic() - began < 50
     with tarfile.open(fileobj=io.BytesIO(sent["results"])) as tar:
         assert sorted(tar.getnames()) == ["one", "one/result.json"]
-    assert sent["said"].endswith("ENDED: it took too long\n")
+    assert sent["said"] == says
     assert (tmp_path / "models/main/large").readlink() == tmp_path / "store/models-3/main/large"
     assert (tmp_path / "there/samples").readlink() == tmp_path / "store/samples"
     [(command, _)] = started

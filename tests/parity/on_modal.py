@@ -1,4 +1,4 @@
-"""Runs run_package.py on GPUs of Modal and brings here what it writes (docs/engine.md, "Where the tests run").
+"""Runs run_package.py on GPUs of Modal and brings here what it writes (docs/engine.md, "On a GPU").
 
     uv run python -m tests.parity.on_modal MODELS RESULTS [--census] [--only NAME]... [--machines N] [--go]
 
@@ -13,6 +13,7 @@ volume: see VOLUME. Nothing is deployed, and every machine is gone when its part
 import argparse
 import io
 import json
+import math
 import os
 import subprocess
 import sys
@@ -47,8 +48,9 @@ a machine of Modal."""
 LARGE = 50_000_000
 """Bytes. A file of MODELS from this size on is taken from the volume. `run_package` checks it like the others."""
 
-GPU, CORES, MEMORY = "A10", 8.0, 16
-"""Of each machine: the card of the deployed engine, processor cores, and GiB. It gets no more than these."""
+GPU, CORES, MEMORY = "A10", 8.0, 24
+"""Of each machine: the card of the deployed engine, processor cores, and GiB. It gets no more than these.
+An engine held up to 8.3 GB (2027-01-01), the pages of the weights that it reads among them."""
 PRICE = 0.000275 + CORES * 0.0000131 + MEMORY * 0.00000222
 """Dollars for a second of one machine (modal.com/pricing, 2027-01-01)."""
 MOST = 10.0
@@ -59,7 +61,7 @@ ENGINES = 3
 UNSEEN, BEGINNING, PACE = 70, 60, 6.0
 """Seconds that a machine is paid for before it does anything, as Modal's bill has it (30 to 70); seconds until its
 engines have begun and compiled what they compile at first; and how many seconds of sound one engine hears in a second.
-With these the runs of 2027-01-01 come to what they were billed: the fast set $0.54."""
+So the fast set is foretold at $0.64. On 2027-01-01 it was billed at $0.54."""
 STARTING, LONGEST, SENDING = 600, 3600, 300
 """Seconds: what a machine may take until it is there, what it may take then, and how long before that it ends its
 engines, so that what they have done is not lost."""
@@ -68,7 +70,7 @@ STORE, CODE, MODELS, WORK = "/store", "/code", "/models", "/tmp"
 """On a machine: the volume, the clone of this folder, the folder of models, and where the engines write."""
 
 
-def machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
+def on_a_machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
     """Runs there. One engine for each part, which is a list of recordings. An engine that is not done in time is ended,
     and what it has done until then counts."""
     began = time.monotonic()
@@ -103,9 +105,11 @@ def machine(parts: list[list[str]], census: bool) -> dict[str, Any]:
             engine.wait(max(0.0, began + LONGEST - SENDING - time.monotonic()))
         except subprocess.TimeoutExpired:
             engine.kill()
-            engine.wait()
             with out.with_suffix(".log").open("a") as log:
                 log.write("ENDED: it took too long\n")
+        if engine.wait() not in (0, NOT_DONE):  # the system ends one without a word when there is no memory
+            with out.with_suffix(".log").open("a") as log:
+                log.write(f"AN ENGINE ENDED with code {engine.returncode}, and with what it had not done\n")
     results = io.BytesIO()
     with tarfile.open(fileobj=results, mode="w:gz", compresslevel=1) as packed:
         for out, _ in engines:
@@ -194,7 +198,7 @@ def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Pa
             max_containers=len(calls),
             single_use_containers=True,
             serialized=True,
-        )(machine)
+        )(on_a_machine)
         with modal.enable_output(), app.run():
             ended = there.starmap(calls, order_outputs=False, return_exceptions=True)
             for number, one in enumerate(ended, 1):
@@ -205,6 +209,9 @@ def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Pa
                     seconds += one["seconds"]
                     keep(one, results, f"{int(began)}-{number}")
                     print(f"{number}/{len(calls)} {one['seconds']:.0f} s", flush=True)
+                    for line in one["said"].splitlines():
+                        if "ENDED" in line:
+                            print(f"  {line}", flush=True)
                 except Exception as failed:  # the other machines are paid for too
                     print(f"{number}/{len(calls)} A MACHINE FAILED: {failed!r}", flush=True)
     return seconds
@@ -237,8 +244,9 @@ def main() -> int:
         if not lengths:
             print("ALL DONE")
             return 0
-        parts = shared(lengths, a.machines * ENGINES)
-        calls = [(parts[n :: a.machines], a.census) for n in range(min(a.machines, len(parts)))]
+        machines = min(a.machines, math.ceil(len(lengths) / ENGINES))
+        parts = shared(lengths, machines * ENGINES)
+        calls = [(parts[n::machines], a.census) for n in range(machines)]
         seconds = needed(max(sum(lengths[name] for name in part) for part in parts))
         worst = len(calls) * (STARTING + LONGEST) * PRICE
         dollars = cost(len(calls) * seconds, len(calls))

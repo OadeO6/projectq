@@ -222,8 +222,10 @@ def _once(step: str, steps: dict[str, Any]) -> str:
 
 def _difference(before: Any, now: Any) -> str:
     """Empty when they are the same."""
-    if isinstance(before, np.ndarray):
-        return _numbers(before, now) if isinstance(now, np.ndarray) else f"numbers, now {now}"
+    if isinstance(before, np.ndarray) and isinstance(now, np.ndarray):
+        return _numbers(before, now)
+    if isinstance(before, np.ndarray) or isinstance(now, np.ndarray):  # the other is a text: they were not kept
+        before, now = ("numbers" if isinstance(one, np.ndarray) else one for one in (before, now))
     if isinstance(before, list):
         return _words(before, now)
     return "" if before == now else f"{before}, now {now}"

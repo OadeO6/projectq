@@ -1023,6 +1023,9 @@ def test_two_kinds_of_machine_are_told(tmp_path: Path) -> None:
     assert made.passes
     assert "; heard on AuthenticAMD 25 1 (1) AND GenuineIntel 6 106 (1)\n" in made.text()
     assert "\n1 recordings were heard on two kinds of machine: the second model may write other" in made.text()
+    write(before, "one")
+    made = report(recordings("one", "two"), before, after, none)
+    assert "\n1 recordings may have been heard on two kinds of machine: one side does not say on which" in made.text()
 
 
 def test_an_enhanced_copy_of_which_neither_side_kept_the_numbers(tmp_path: Path) -> None:

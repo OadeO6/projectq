@@ -235,6 +235,13 @@ def test_a_copy_whose_numbers_the_new_engine_did_not_keep_is_a_difference(tmp_pa
     assert on_one(tmp_path).parts_at == "clearer copy: numbers, now made, and its numbers not kept"
 
 
+def test_a_copy_whose_numbers_are_lost_on_either_side_is_a_difference(tmp_path: Path) -> None:
+    before = package(tmp_path, TRACE, copy=True)
+    after = package(tmp_path / "later", TRACE, of_copy=NUMBERS)
+    found = follow([Recording(NAME, tmp_path, "made")], before, after).found[NAME]
+    assert found.parts_at == "clearer copy: made, and its numbers not kept, now numbers"
+
+
 def test_with_numbers_of_the_reference_only_that_both_made_a_copy_is_compared(tmp_path: Path) -> None:
     for name, theirs, ours in (("both", NUMBERS, True), ("only-there", NUMBERS, False), ("only-here", None, True)):
         reference(tmp_path, of_copy=theirs, name=name)

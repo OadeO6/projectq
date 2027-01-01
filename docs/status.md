@@ -24,7 +24,7 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **Next:** the whole fast set from the files with our own models, and then our engine takes engine1-fork's place behind the CPU node (M3, step 6). The data inside the engine with unclear terms is replaced one table at a time, each checked with all 688 recordings (`licences.md`; branch `licences`). Then the GPU (M2), on the owner's word.
 
-**Handover, 2027-01-01: our engine on a GPU, and its tests on Modal** (pane wR:p17, to a fresh session). The owner's instruction of that day: the engine's comparisons, and the fast set with our own models, run on Modal on a GPU, and not on this server. It comes into the docs with the merge of branch `licences` (`engine.md`, "Where the tests run"; R42). What is done and what is missing, step by step: `plans/README.md`, M3, "Our engine on a GPU".
+**Our engine hears on a GPU too, and its comparisons run there** (2027-01-01; `docs/engine.md`, "On a GPU"; `plans/README.md`, M3, "Our engine on a GPU"). On 358 recordings it has the same words as engine1-fork on the CPU in 343. In three hall recordings it shows another verse than the CPU does: to be judged by ear before a GPU works for users (`plans/later.md`). A comparison of the whole fast set costs about $0.55 and takes ten minutes.
 
 **All servers of one engine role need the same kind of processor:** two of the models write other texts on another kind, and a few recordings then get other words or times (`deployment.md`; the numbers: `engine.md`, "Repeatable").
 
