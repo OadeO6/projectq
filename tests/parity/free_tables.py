@@ -6,12 +6,13 @@ MASAQ: the file MASAQ.csv, version 5. TABLES then holds, each with an entry for 
 
     spelling.json  the everyday spelling that the main model writes: Tanzil's text "Simple Plain"
     read_as.json   the one the reading model was trained to write: Tanzil's text "Simple", with the signs of a pause
-    bound.json     1 for a verb whose subject is the next word, and 0 for every other word: from MASAQ's grammar
+    bound.json     1 for a verb that no caption should part from the next word, its subject or its object, and 0 for
+                   every other word: from MASAQ's grammar
     tanzil.txt     the notice that Tanzil wants beside whatever holds much of its text: the first two do
 
 MODELS: a folder with such tables from elsewhere. Every word that is other there is then shown.
 
-The first two are in use: make_models.py takes them from here. bound.json it still makes from engine1-fork's data.
+All three are in use: make_models.py takes the first two from here, and bound.json from data/grammar, where it is kept.
 """
 
 import argparse
@@ -40,8 +41,11 @@ Part = dict[str, str]
 VERBS = {"PV", "IV", "CV", "PV_PASS", "IV_PASS"}
 SUBJECTS = {"AGNT", "PASS_SUBJ", "SUBJ_COP_V"}
 """Of a verb, of one in the passive, and of `kana` and its like."""
-NO_NOUNS = ("PRON", "REL_PRON", "DEM_PRON", "IV", "CV")
-"""A caption may begin with "those who" or "this", and with a clause that is a subject: what binds is a noun."""
+SAYING = {"قال", "قول", "قل", "قيل"}
+"""Its forms, without what is joined before and behind. Of what is said, only a noun stays with it: "say" / "relief"
+(2:58). "O Moses" and a whole sentence may begin a caption, and so may what follows "what they say" (5:73)."""
+NO_NOUNS = ("PRON", "REL_PRON", "DEM_PRON", "INTERROG", "IV", "CV")
+"""A caption may begin with "those who", "this" or "how many", and with a clause that is a subject: a noun binds."""
 _MISSED = {((2, 118), 9), ((5, 11), 9), ((11, 107), 4)}
 """Verbs before their subject in which MASAQ is wrong: "or a sign come to us", "when a people thought", "as long as the
 heavens last". Of the marks of the table that this one replaces, all others that are missing here were read, and are
@@ -119,8 +123,15 @@ def bound(spelling: dict[str, list[str]], parsed: dict[Verse, list[list[Part]]])
 
 
 def _binds(word: list[Part], after: list[Part]) -> bool:
-    """Is the one a verb, and the next one the noun that is its subject? When the verb has its subject joined to it, the
-    noun is that of an earlier verb: "fair-seeming to those who disbelieve is the life of the world" (2:212)."""
+    """Is the one a verb, and the next one a noun that is its subject, its object or what is said? When the verb has its
+    subject joined to it, a subject is that of an earlier verb: "fair-seeming to those who disbelieve is the life of the
+    world" (2:212)."""
+    stem, next_ = _stem(word), _stem(after)
+    if stem["Morph_Tag"] in VERBS and not next_["Morph_Tag"].startswith(NO_NOUNS):
+        if next_["Syntactic_Role"] == "OBJ" and next_["Case_Mood"] == "ACCUSATIVE" and not _begins_anew(after):
+            return True
+        if stem["Segmented_Word"] in SAYING and next_["Case_Mood"] == "NOMINATIVE":
+            return True
     has_one = any(part["Syntactic_Role"] in SUBJECTS for part in word)
     return not has_one and _is_verb(word) and _is_subject(after)
 
@@ -140,10 +151,15 @@ def _is_subject(word: list[Part]) -> bool:
         return False  # PREP: "whoever", which it takes for "from" (3:83)
     if stem["Morph_Tag"] in VERBS and not nominative:
         return False
-    if any(part["Morph_Type"] == "Prefix" and part["Morph_Tag"] != "DET" for part in word):
-        return False  # "and God", which begins something new
+    if _begins_anew(word):
+        return False
     roles = {part["Syntactic_Role"] for part in word if part is stem or part["Morph_Tag"] == "DET"} - {""}
     return bool(roles & SUBJECTS) or (not roles and nominative)  # of a few nouns it says no role
+
+
+def _begins_anew(word: list[Part]) -> bool:
+    """ "And God": something is joined before it, and not only the article."""
+    return any(part["Morph_Type"] == "Prefix" and part["Morph_Tag"] != "DET" for part in word)
 
 
 def _stem(word: list[Part]) -> Part:
