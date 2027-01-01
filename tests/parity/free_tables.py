@@ -11,7 +11,8 @@ MASAQ: the file MASAQ.csv, version 5. TABLES then holds, each with an entry for 
 
 MODELS: a folder with such tables from elsewhere. Every word that is other there is then shown.
 
-They are not in use yet: make_models.py still makes these files from engine1-fork's data. They go in one at a time.
+spelling.json is in use: make_models.py takes it from here. The other two it still makes from engine1-fork's data; they
+go in one at a time.
 """
 
 import argparse
@@ -156,12 +157,20 @@ def notice() -> str:
     )
 
 
+def everyday_spelling() -> dict[str, list[str]]:
+    return laid(Quran(TEXT), Quran(PLAIN))
+
+
+def write_table(folder: Path, name: str, table: dict[str, Any]) -> None:
+    (folder / name).unlink(missing_ok=True)  # in an older folder of models it is a link to engine1-fork's own file
+    (folder / name).write_text(json.dumps(table, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+
+
 def tables(masaq: Path) -> dict[str, Any]:
-    quran = Quran(TEXT)
-    spelling = laid(quran, Quran(PLAIN))
+    spelling = everyday_spelling()
     return {
         "spelling.json": spelling,
-        "read_as.json": laid(quran, Quran(SIMPLE)),
+        "read_as.json": laid(Quran(TEXT), Quran(SIMPLE)),
         "bound.json": bound(spelling, grammar(masaq)),
     }
 
@@ -187,7 +196,7 @@ def main() -> None:
     asked.tables.mkdir(exist_ok=True)
     (asked.tables / "tanzil.txt").write_text(notice(), encoding="utf-8")
     for name, table in tables(asked.masaq).items():
-        (asked.tables / name).write_text(json.dumps(table, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+        write_table(asked.tables, name, table)
         print(f"{name}: {len(table)} verses, {sum(map(len, table.values()))} words")
         if asked.beside:
             others = differ(table, json.loads((asked.beside / name).read_text(encoding="utf-8")))

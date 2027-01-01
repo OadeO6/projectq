@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 from projectq_engine.quran import Quran
 
-from tests.parity.free_tables import PLAIN, SIMPLE, Part, bound, differ, grammar, laid, notice
+from tests.parity.free_tables import PLAIN, SIMPLE, Part, bound, differ, grammar, laid, notice, write_table
 from tests.parity.quran import TEXT, same_writing
 
 BOUND = Path(__file__).parents[2] / "data/grammar/bound.json"
@@ -174,3 +174,12 @@ def test_tables_of_another_text_are_not_compared() -> None:
 def test_the_notice_is_tanzils() -> None:
     assert "(Simple Plain, Version 1.1)" in notice() and "(Simple, Version 1.1)" in notice()
     assert notice().count("CHANGING IT IS NOT ALLOWED") == 2
+
+
+def test_a_table_takes_the_place_of_a_link_and_not_of_the_file_behind_it(tmp_path: Path) -> None:
+    theirs = tmp_path / "theirs.json"
+    theirs.write_text("theirs")
+    (tmp_path / "spelling.json").symlink_to(theirs)
+    write_table(tmp_path, "spelling.json", {"1:1": ["بسم"]})
+    assert theirs.read_text() == "theirs"
+    assert json.loads((tmp_path / "spelling.json").read_text(encoding="utf-8")) == {"1:1": ["بسم"]}

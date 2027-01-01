@@ -1,5 +1,6 @@
 """Makes the folder of models that the engine package reads, from the frozen engine1-fork.
 
+    export PYTHONPATH=packages/engine/src:packages/contracts/src
     /usr/bin/python3 -B -m tests.parity.make_models REFERENCE MODELS
 
 MODELS then holds, by the names the package gives them:
@@ -9,7 +10,8 @@ MODELS then holds, by the names the package gives them:
     third/         the third one
     reading/       the reading model, and the tokens that it writes in
     quran.txt      the text of the Quran, a copy of projectq's
-    spelling.json  a link too: each word of it in the everyday spelling that the main model writes
+    spelling.json  each word of it in the everyday spelling that the main model writes, from Tanzil (free_tables.py)
+    tanzil.txt     the notice that Tanzil wants beside its text
     read_as.json   each word as the reading model was trained to write it, with the marks of the vowels
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
     cuts.npz       the model of where people cut captions (cut_model.py)
@@ -35,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.parity.cut_model import write
+from tests.parity.free_tables import everyday_spelling, notice, write_table
 from tests.parity.run_engine1 import load, look_in
 from tests.parity.sums import write_sums
 
@@ -52,7 +55,6 @@ LINKED = {
     "reading/model.bin": "models/fw-base-quran/model.bin",
     "reading/vocabulary.json": "models/fw-base-quran/vocabulary.json",
     "reading/preprocessor_config.json": "models/fw-base-quran/preprocessor_config.json",
-    "spelling.json": "ctc_text.json",
 }
 TOKENS = "reading/tokenizer.json"
 TOKENS_KEPT = Path.home() / ".cache/huggingface/hub/models--openai--whisper-tiny/snapshots"
@@ -106,6 +108,8 @@ def main() -> None:
     shutil.copyfile(tokens, models / TOKENS)
     write(reference, models)
     (models / "words.json").write_text(json.dumps(word_facts(reference / "tree"), indent=0) + "\n")
+    write_table(models, "spelling.json", everyday_spelling())
+    (models / "tanzil.txt").write_text(notice(), encoding="utf-8")
     pairs = json.loads((reference / "tree/data/morph/tight.json").read_text(encoding="utf-8"))
     (models / "bound.json").write_text(json.dumps(bound(pairs), indent=0) + "\n")
     read_as = json.dumps(spelling_of_reading(reference / "tree"), ensure_ascii=False, indent=0)
