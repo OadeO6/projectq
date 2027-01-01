@@ -217,9 +217,10 @@ def main() -> None:
     parser.add_argument("tables", type=Path)
     parser.add_argument("--beside", type=Path)
     asked = parser.parse_args()
+    parsed = grammar(asked.masaq)
     asked.tables.mkdir(exist_ok=True)
     made: dict[str, dict[str, Any]] = {**write_spellings(asked.tables)}
-    made["bound.json"] = bound(made["spelling.json"], grammar(asked.masaq))
+    made["bound.json"] = bound(made["spelling.json"], parsed)
     write_table(asked.tables, "bound.json", made["bound.json"])
     for name, table in made.items():
         print(f"{name}: {len(table)} verses, {sum(map(len, table.values()))} words")
