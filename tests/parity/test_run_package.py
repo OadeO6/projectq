@@ -18,6 +18,7 @@ from projectq_engine.failure import trouble
 from projectq_engine.listening.words import GAPS, READ, UNITS, Word
 from projectq_workers.engine1.recognition import TEXT
 
+from tests.local import git
 from tests.parity import run_package
 from tests.parity.kept import Kept, NotKept
 from tests.parity.names import traced
@@ -348,21 +349,17 @@ def test_a_switch_from_a_shell_reaches_no_library(tmp_path: Path) -> None:
 
 
 def test_the_build_is_the_commit_that_last_changed_the_engine(tmp_path: Path, in_place: None) -> None:
-    def git(*command: str) -> None:
-        who = ["-c", "user.name=a", "-c", "user.email=a@example.invalid"]
-        subprocess.run(["git", "-C", str(tmp_path), *who, *command], check=True, capture_output=True)
-
     engine, other = tmp_path / "packages/engine/src/engine.py", tmp_path / "docs.md"
     engine.parent.mkdir(parents=True)
-    git("init")
+    git(tmp_path, "init")
     builds = []
     for number, file in enumerate((engine, other, engine)):
         file.write_text(str(number))
         if file is engine:
             with pytest.raises(SystemExit, match="commit these first"):
                 run_package.build(tmp_path, "cpu")
-        git("add", "-A")
-        git("commit", "-m", "a change")
+        git(tmp_path, "add", "-A")
+        git(tmp_path, "commit", "-m", "a change")
         builds.append(run_package.build(tmp_path, "cpu"))
     assert builds[0] == builds[1] != builds[2] and all(len(b) == 7 for b in builds)
 
