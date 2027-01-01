@@ -53,6 +53,8 @@ _GLUED = "\u2060"
 _ENDS = set("?!;:,.)")
 _MARKS = set("'\"*^")
 """What a machine makes of the small number of a footnote."""
+_NUMBER = re.compile(r"(?<!\S)\d+ ?\.")
+"""Of a verse. Its point would else count as the end of the sentence before it."""
 _PLAIN = str.maketrans({"“": '"', "”": '"', "„": '"', "’": "'", "‘": "'", "`": "'", "—": "-", "–": "-"})
 
 
@@ -60,7 +62,8 @@ def words(text: str) -> list[str]:
     """As they are printed, each with its signs, also with those that stand by themselves behind it."""
     found: list[str] = []
     opens = ""
-    for part in re.sub(r"(?<=\w)-+(?=\w)", rf"\g<0>{_GLUED} ", text.translate(_PLAIN)).split():
+    text = _NUMBER.sub(" ", text.translate(_PLAIN))
+    for part in re.sub(r"(?<=[\w'\"*^])-+(?=\w)", rf"\g<0>{_GLUED} ", text).split():
         if letters(part):
             found.append(opens + part)
             opens = ""
@@ -208,10 +211,12 @@ def _signed(alike: Sequence[str], ours: str, least: int, lines: bool) -> str:
     signs = agreed([_signs(one) for one in behinds], _signs(behind))
     if signs != _signs(behind):
         behind = signs + "".join(c for c in behind if c not in _ENDS)
-    if _HYPHEN in behind and agreed([str("-" in one) for one in behinds], "") == "False":
+    glued = sum(_HYPHEN in one for one in behinds)
+    dashes = sum("-" in one for one in behinds) - glued
+    if _HYPHEN in behind and len(behinds) - glued - dashes >= least:
         behind = behind.replace(_HYPHEN, "")  # "no one"
-    if "-" not in behind and agreed([str(_HYPHEN in one) for one in behinds], "") == "True":
-        behind += _HYPHEN
+    elif "-" not in behind:
+        behind += _HYPHEN if glued >= least else " -" if dashes >= least else ""
     return opens + before.replace("(", "") + printed + behind
 
 
