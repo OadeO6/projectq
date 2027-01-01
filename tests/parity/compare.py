@@ -23,6 +23,7 @@ import numpy as np
 from projectq_contracts.recognition import Cut, Note, Recognition, Word
 from pydantic import BaseModel
 
+from tests.parity.captions import LOSES_THE_END
 from tests.parity.quran import same_writing, word_at
 from tests.parity.results import Result
 
@@ -35,6 +36,8 @@ SAME_WORD = 1000
 """Two words of one name that begin further apart than this, in ms, are not the same word said."""
 NOTE_REACH = 1500
 """A note is placed at an end of a word or a caption, or at this distance from one (engine1-fork qjson2.py)."""
+
+COPY_HEARD = "an enhanced copy was heard"
 
 Kind = Literal["timing", "structural"]
 Pairs = dict[int, int]
@@ -88,7 +91,10 @@ def compare(reference: Result, new: Result) -> list[Difference]:
         compared = {"made_by", "text", "words", "captions", "notes", "duration", "sound", "unexplained"}
         found += _other_fields("the result", a, b, compared, 0, length)
     for which in reference.logprobs.keys() | new.logprobs.keys():
-        found += _main_model(which, reference.logprobs.get(which), new.logprobs.get(which), length)
+        if which != "enhanced" or not new.copy_not_kept:
+            found += _main_model(which, reference.logprobs.get(which), new.logprobs.get(which), length)
+    if new.copy_not_kept and "enhanced" not in reference.logprobs:
+        found.append(Difference("structural", COPY_HEARD, 0, length, "none", "made, and its numbers not kept"))
     return sorted(found, key=lambda d: (d.start, d.end, d.what))
 
 
@@ -257,8 +263,18 @@ def _caption(one: _Shown, other: _Shown) -> Iterator[Difference]:
     yield from _other_fields(words, x, y, {"first", "last", "start", "end"}, *place)
     for source in one.texts.keys() & other.texts.keys():
         p, q = one.texts[source][1], other.texts[source][1]
-        if p != q:
+        if p != q and not _was_cut_off(source, one, p, q):
             yield Difference("structural", f"another text ({source})", *place, f"{words}: {p}", f"{words}: {q}")
+
+
+def _was_cut_off(source: str, caption: _Shown, text: str, new: str) -> bool:
+    """engine1-fork loses the end of some very short verses (docs/engine.md). Where that is inside a bracket, it writes
+    "…" and closes it. Ours must begin with all that stands before that."""
+    short = {f"{surah}:{ayah}:" for surah, ayah in LOSES_THE_END.get(source, ())}
+    kept, _, closing = text.rpartition("…")
+    if not kept or any(character.isalnum() for character in closing):
+        kept = text
+    return new.startswith(kept) and any(word.ref.startswith(verse) for word in caption.words for verse in short)
 
 
 def _moves(a: Recognition, b: Recognition, pairs: Pairs) -> Moves:
@@ -334,7 +350,7 @@ def _main_model(which: str, a: Path | None, b: Path | None, length: int) -> Iter
     changed captions before (engine1-fork docs/ISSUES.md, Round 24)."""
     if a is None or b is None:
         if which == "enhanced":  # it is made only when much of the sound was not understood: one engine found so
-            yield Difference("structural", "an enhanced copy was heard", 0, length, _numbers(a), _numbers(b))
+            yield Difference("structural", COPY_HEARD, 0, length, _numbers(a), _numbers(b))
         return  # a side on which the main model did not run: report.py says so
     x, y = np.load(a), np.load(b)
     if np.array_equal(x, y):

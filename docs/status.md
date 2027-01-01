@@ -1,6 +1,6 @@
 # Status
 
-*2026-12-29. Replace what is no longer true; history is in git and in the decision records.*
+*2027-01-01. Replace what is no longer true; history is in git and in the decision records.*
 
 **Phase:** building. **M1, a recording in and captions out on CPU, is done** (2026-12-29; below). **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone.
 
@@ -20,9 +20,13 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **The order (the owner, 2026-12-29): first our own engine (M3), then the GPU (M2).**
 
-**Under way, with the owner's go of 2026-12-27:** the engine package (S3, M3), branch `engine-package` in `/home/ubuntu/projectq-engine`. The reference is complete over the fast set (174 recordings), and engine1-fork repeats itself exactly; the comparison was reviewed until its "PASSES" could be trusted. The census of 514 more recordings is there too, for the checkpoints (`/home/ubuntu/projectq-engine-reference/README.md`). The first of the three calls, `prepare`, is moved, and the light worker uses it. Of the second, `listen`, the first half is moved: the main model's numbers are the reference's to the bit on 21 recordings. Its second half is under way: the first words are compared (149 of 174 recordings the same, 21 not comparable, 4 refused), and the first ten passes that correct them give engine1-fork's words and times on all 143 recordings of the fast set that can be compared without a model (2026-12-29). Eight recordings still need the second model or more memory, and four the comparison of first rounds.
+**Our own engine makes the whole way now** (M3, steps 1 to 5; merged on 2027-01-01; evidence in `plans/README.md`): `prepare` takes the sound out of a file, `listen` says what is recited in it and when, `render` writes the caption file. On the 688 test recordings its captions are engine1-fork's, in Arabic and in Yusuf Ali, but for one text that engine1-fork cuts off (68:20); 4 of them both engines refuse. The models' answers in that comparison were engine1-fork's own; with our own models two recordings have gone through everything.
 
-**`render` (M3, step 5) is done** (2026-12-30; evidence in `plans/README.md`): our own engine package makes the caption files, and the light worker uses it. They are engine1-fork's in all 13 Sources, 430,027 captions of real and made-up recitations. On purpose one thing is other: 15 very short verses, two of them in Yusuf Ali (68:20 and 102:1), are shown to the end of their translation, which engine1-fork cuts off. The light worker needs a folder of tables for it (`SOURCES`, `deployment.md`); here that is `/home/ubuntu/projectq-engine-sources`, not in git. Whoever writes a helper searches `main` and the branch of `listen` for it first.
+**Next:** the whole fast set from the files with our own models, and then our engine takes engine1-fork's place behind the CPU node (M3, step 6). The data inside the engine with unclear terms is replaced one table at a time, each checked with all 688 recordings (`licences.md`; branch `licences`). Then the GPU (M2), on the owner's word.
+
+**All servers of one engine role need the same kind of processor:** two of the models write other texts on another kind, and a few recordings then get other words or times (`deployment.md`; the numbers: `engine.md`, "Repeatable").
+
+**`render` (M3, step 5) is done** (2026-12-30; evidence in `plans/README.md`): our own engine package makes the caption files, and the light worker uses it. They are engine1-fork's in all 13 Sources, 430,027 captions of real and made-up recitations. On purpose one thing is other: 15 very short verses, two of them in Yusuf Ali (68:20 and 102:1), are shown to the end of their translation, which engine1-fork cuts off. The light worker needs a folder of tables for it (`SOURCES`, `deployment.md`); here that is `/home/ubuntu/projectq-engine-sources`, not in git. Whoever writes a helper searches `main` and the other branches for it first.
 
 **Sound that begins late, or has a gap,** is heard when a player plays it, and the captions fit (R4; 2026-12-29; `engine.md`, "`prepare`, as it is now"). A file whose clock and sound are more than a second apart, or whose clock cannot be read with confidence, is told (`sound_out_of_step`) and its job is marked for review; handling such files waits until they are common (`plans/later.md`).
 

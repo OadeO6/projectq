@@ -1,0 +1,110 @@
+"""The second acoustic model: a FastConformer trained on recitations. It is built differently from the main one, so it
+is hard of hearing in other places. It is asked only where the main model is not sure.
+"""
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import onnxruntime
+import torch
+from numpy.typing import NDArray
+
+from projectq_engine.listening.models import ALMOST_NEVER, THREADS, Numbers
+from projectq_engine.listening.models.windows import in_rows_of_main, joined, windows
+from projectq_engine.listening.sound import RATE, Samples
+from projectq_engine.listening.sound.quiet import quiet_place
+from projectq_engine.listening.spelling import everyday
+
+_LATE = 3
+"""Rows of 20 ms by which the model writes a letter later than the main one (measured on 58 beginnings of words)."""
+_SHORTEST_READ, _READ_AT_ONCE, _CUT_WITHIN = int(0.4 * RATE), 28 * RATE, 4 * RATE
+_SHORTEST_PART = int(0.2 * RATE)
+"""Samples. A longer sound than 28 s is read in parts, each cut at the quietest place of 8 s."""
+
+
+class SecondModel:
+    def __init__(self, folder: Path, symbols: dict[str, int]) -> None:
+        """symbols: those of the main model, each with its number."""
+        options = onnxruntime.SessionOptions()
+        # One thread for a window, and several windows at once: so the numbers do not depend on how many there are.
+        options.intra_op_num_threads = 1
+        options.log_severity_level = 3
+        # Exact whole numbers on processors without VNNI too: the same results on every machine.
+        options.add_session_config_entry("session.x64quantprecision", "1")
+        model = folder / "model.onnx"
+        self._session = onnxruntime.InferenceSession(str(model), options, providers=["CPUExecutionProvider"])
+        bands = np.fromfile(folder / "bands.bin", dtype=np.float32).reshape(80, 257)
+        self._bands = torch.from_numpy(bands)
+        self._own: list[str] = json.loads((folder / "vocab.json").read_text(encoding="utf-8"))
+        self._columns = _columns(symbols, self._own)
+
+    def hear(self, sound: Samples, rows: int) -> Numbers:
+        """As the main model does: the logarithm of how likely each of the main model's symbols is, for each 20 ms.
+        A symbol that this model does not know is never there. rows: how many the main model has."""
+        found = in_rows_of_main(self._windows(sound))
+        found = np.concatenate([found[_LATE:], np.repeat(found[-1:], _LATE, axis=0)])
+        if len(found) < rows:
+            found = np.concatenate([found, np.repeat(found[-1:], rows - len(found), axis=0)])
+        return found[:rows]
+
+    def read(self, sound: Samples) -> str:
+        """The words that it writes by itself, in the everyday spelling. Of any length, but it writes none for less than
+        0.4 s. It can leave out words of a longer sound."""
+        cuts = [0]
+        if len(sound) < _SHORTEST_READ:
+            return ""
+        while len(sound) - cuts[-1] > _READ_AT_ONCE:
+            cuts.append(quiet_place(sound, cuts[-1] + _READ_AT_ONCE - _CUT_WITHIN, _CUT_WITHIN))
+        parts = [sound[first:end] for first, end in zip(cuts, [*cuts[1:], len(sound)], strict=True)]
+        return everyday(" ".join(self._written(part) for part in parts if len(part) >= _SHORTEST_PART))
+
+    def _written(self, sound: Samples) -> str:
+        best = self._hear(sound).argmax(1).tolist()
+        nothing = len(self._own)
+        signs = [self._own[b] for before, b in zip([-1, *best], best, strict=False) if b not in (before, nothing)]
+        return " ".join("".join(signs).split())
+
+    def _windows(self, sound: Samples) -> Numbers:
+        with ThreadPoolExecutor(2 * THREADS) as several:
+            heard = list(several.map(self._hear, [part for _, part in windows(sound)]))
+        nothing = np.full(heard[0].shape[1], ALMOST_NEVER, np.float32)
+        nothing[-1] = 0.0  # its last symbol
+        return _with_columns(joined(sound, heard, nothing), self._columns)
+
+    def _hear(self, sound: Samples) -> Numbers:
+        features = self._features(sound)[None]
+        length = np.array([features.shape[2]], np.int64)
+        numbers: Numbers = self._session.run(None, {"features": features, "lengths": length})[0][0]
+        return numbers
+
+    def _features(self, sound: Samples) -> NDArray[np.float32]:
+        """What the model was trained on (NVIDIA NeMo): the logarithm of the energy in 80 bands, for each 10 ms, each
+        band measured against itself over the window."""
+        samples = torch.from_numpy(np.ascontiguousarray(sound))
+        samples = torch.cat([samples[:1], samples[1:] - 0.97 * samples[:-1]])
+        fade = torch.hann_window(400, periodic=False)
+        spectrum = torch.stft(samples, 512, 160, 400, fade, center=True, pad_mode="constant", return_complex=True)
+        energy = torch.log(self._bands @ spectrum.abs().pow(2) + 2.0**-24)
+        level, spread = energy.mean(1, keepdim=True), energy.std(1, keepdim=True)
+        return np.asarray(((energy - level) / (spread + 1e-5)).numpy(), np.float32)
+
+
+def _columns(symbols: dict[str, int], own: list[str]) -> list[int | None]:
+    """For each symbol of the main model, the number of the same one in this model."""
+    number = {symbol: n for n, symbol in enumerate(own)}
+    same = {"|": " ", "آ": "ا"}  # an alef with madda is an alef here
+    columns: list[int | None] = [None] * len(symbols)
+    for symbol, at in symbols.items():
+        columns[at] = number.get(same.get(symbol, symbol)) if len(symbol) == 1 else None
+    columns[0] = len(own)
+    return columns
+
+
+def _with_columns(numbers: Numbers, columns: list[int | None]) -> Numbers:
+    found = np.full((len(numbers), len(columns)), ALMOST_NEVER, np.float32)
+    for at, column in enumerate(columns):
+        if column is not None:
+            found[:, at] = numbers[:, column]
+    return found
