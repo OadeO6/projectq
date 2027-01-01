@@ -40,7 +40,7 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 
 - **R27 [owner 12-21]** No container is kept running on Modal, or started before there is a job: "we are just starting out and not much traffic yet so I don't want unnecessary credit to waste".
 - **R30 [owner 12-22]** Before production, our own limit on GPU spending is **$10 a day**. Modal's monthly limit is the owner's to set on their account.
-- **R42 [owner, passed on by the design session 2027-01-01]** The engine's tests run on Modal, on a GPU, not on this server, unless a test needs the CPU itself. Within the $10 a day of R30, with what it will cost said before each run and what it did cost after; and no container is kept running between runs (R27). How: `engine.md`, "Where the tests run".
+- **R42 [owner, passed on by the design session 2027-01-01]** The engine's tests run on Modal, on a GPU, not on this server, unless a test needs the CPU itself. Within the $10 a day of R30, with what it will cost said before each run and what it did cost after; and no container is kept running between runs (R27). How: `engine.md`, "Where the tests run". **No large test runs on a CPU, here or on Modal: they are wasteful** [owner, passed on the same day]. The goal is to check that the move of the engine is correct. So that is checked on a GPU, and on a CPU only a few chosen recordings are heard, where the CPU's own behaviour matters.
 - **R28 [owner 12-21]** The texts we build on must be usable without a licence problem: "getting something we can use without issue shouldn't be difficult".
 
 ## The present phase [owner 12-23]

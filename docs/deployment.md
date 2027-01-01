@@ -35,7 +35,7 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
   - **Every light worker gets the same folder,** and a new Source reaches all of them before the backend's `sources.json` enables it. One that is asked for a Source it has not says that this machine is in trouble, and the run is tried again, perhaps by another worker: three times.
   - **Other tables are another renderer:** `RENDERER` in `light.py` goes up with them. Nothing checks that. Two workers with different tables and one version would write different captions under one name; the name of the set stands in each worker's log at its start.
 
-**One kind of processor per engine role.** Two of the engine's listening models, the reading model and the second model, write other texts in places on another kind of processor, and a few recordings then get other words or times (`engine.md`, "Repeatable", has the numbers and the recordings). So every server that runs the engine for one role has the same kind of processor, and a new kind is adopted only after the fast set gives the same results on it (`plans/later.md`).
+**One kind of processor per engine role.** Two of the engine's listening models, the reading model and the second model, write other texts in places on another kind of processor, and a few recordings then get other words or times (`engine.md`, "Repeatable", has the numbers and the recordings). So every server that runs the engine for one role has the same kind of processor, and a new kind is adopted only after a few chosen recordings give the same results on it (the six of `plans/README.md`, M3 step 6; no large runs on a CPU, R42).
 
 ## How parts are shipped
 
@@ -47,7 +47,7 @@ Read this before setting up a server, deploying, or upgrading any part. **[propo
 
 ## A new engine version: the careful one
 
-1. **Test before anything else.** Replay the census, the 101 real videos and the QAB excerpts on our CPU servers against the build in use, and read every changed caption: the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`. A build for a GPU is held against the run before it on Modal (`engine.md`, "Where the tests run"). A build that passes is marked `accepted`.
+1. **Test before anything else.** Hold it against the run before it, on a GPU of Modal (`engine.md`, "Where the tests run"), with the recordings that the change can touch, and read every changed caption: the owner's rules in `engine1-fork/docs/WORKING_AGREEMENTS.md`. On a CPU only the few recordings are heard where the CPU's own behaviour matters, never the whole sets (R42). A build that passes is marked `accepted`.
 2. **Roll out.** One CPU node first: stop it gracefully (it finishes its jobs, tested), start the new build. Then the others. Then Modal, followed by cold starts until its snapshots are made (`system-design.md`).
 3. **Old and new side by side is safe.** Work is not tied to a build: every Recognition records the build that made it, and any `accepted` build's result is reused.
 4. **If it turns out wrong**, mark the build `replaced`: its results stop being reused, and the next request for such a sound gets a new one. Deploy the previous tag. Files already handed out stay as they were.
