@@ -71,7 +71,7 @@ A structural difference needs a verdict in `verdicts.toml`: who gave it and when
 Runs are chosen, not repeated (R41).
 
 **Where the tests run [the owner's instruction, 2027-01-01, R42]: on Modal, on a GPU.** That holds for the comparison after each licence replacement and for the fast set with our own models. It takes the place of "never run whole-corpus sets on Modal" (rule 15 of engine1-fork's working agreements) for these tests.
-- **On this server only what needs the CPU itself:** how a CPU node behaves, or whether int8 on the CPU gives the same. Such a run goes alone and in the background; nobody takes timings meanwhile.
+- **On this server only what needs the CPU itself:** how a CPU node behaves, or whether int8 on the CPU gives the same. That means a few chosen recordings, and never a whole set (R42). Such a run goes alone and in the background; nobody takes timings meanwhile.
 - **Only the Modal profile in `engine1-fork/modal_settings.json`** (`second`).
 - **At most $10 a day, all runs together** (R30). Say before each run what it will cost, and after it what it did. A full run of about 700 recordings on a GPU was about $1.60 to $2.
 - **No container stays up between runs** (R27). Deploying what the tests need is covered by the instruction; anything else on Modal is asked first.
