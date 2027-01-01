@@ -175,6 +175,15 @@ def image(modal: Any, code: Path, models: Path) -> Any:
     return made
 
 
+def clone(root: Path, code: Path) -> Path:
+    """The last commit of `root`, such that git still knows it on a machine."""
+    subprocess.run(["git", "clone", "--quiet", "--single-branch", f"file://{root}", str(code)], check=True)
+    # Modal leaves empty folders out. When the commit is the last one of no branch, the clone has no file in .git/refs,
+    # and without that folder git takes it for no repository.
+    subprocess.run(["git", "-C", str(code), "update-ref", "refs/sent", "HEAD"], check=True)
+    return code
+
+
 def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Path) -> float:
     """Hands each machine its part, and keeps what comes back. The seconds that all of them took: for one that failed,
     all that it may take."""
@@ -186,8 +195,7 @@ def run(calls: Sequence[tuple[list[list[str]], bool]], models: Path, results: Pa
     (results / "logs").mkdir(exist_ok=True)
     began, seconds = time.time(), 0.0
     with tempfile.TemporaryDirectory() as folder:
-        code = Path(folder) / "code"
-        subprocess.run(["git", "clone", "--quiet", "--single-branch", f"file://{ROOT}", str(code)], check=True)
+        code = clone(ROOT, Path(folder) / "code")
         app = modal.App(VOLUME)
         there = app.function(
             image=image(modal, code, models),
