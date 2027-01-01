@@ -96,19 +96,20 @@ def remove_old(models: Path) -> None:
     if any(models.iterdir()) and not (models / LIST).exists():
         raise SystemExit(f"{models} holds something, and no {LIST}: not touched. Empty it if it was half made")
     for file in models.iterdir():
-        if not file.is_dir():
+        if file.is_symlink() or not file.is_dir():
             file.unlink()
 
 
 def main() -> None:
     reference, models = (Path(a).resolve() for a in sys.argv[1:])
+    linked = {name: (reference / "tree/data" / source).resolve(strict=True) for name, source in LINKED.items()}
     models.mkdir(exist_ok=True)
     remove_old(models)
-    for name, source in LINKED.items():
+    for name, file in linked.items():
         link = models / name
         link.parent.mkdir(parents=True, exist_ok=True)
         link.unlink(missing_ok=True)
-        link.symlink_to((reference / "tree/data" / source).resolve(strict=True))
+        link.symlink_to(file)
     (tokens,) = TOKENS_KEPT.glob("*/tokenizer.json")
     (models / TOKENS).unlink(missing_ok=True)
     shutil.copyfile(tokens, models / TOKENS)

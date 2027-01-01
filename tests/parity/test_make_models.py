@@ -45,8 +45,13 @@ def test_an_older_folder_is_made_anew_and_the_files_behind_its_links_stay(
     ours = ["spelling.json", "read_as.json", "tanzil.txt", "quran.txt", "bound.json", "words.json", "cuts.npz"]
     for name in [*ours, TOKENS, "left-over.json"]:
         (models / name).symlink_to(theirs)
+    (models / "main").symlink_to((reference / "tree/data" / LINKED["main/vocab.json"]).parent)
     (models / LIST).write_text("{}")
+    with pytest.raises(FileNotFoundError):
+        make(monkeypatch, reference / "elsewhere", models)
+    assert (models / LIST).exists()  # a wrong REFERENCE costs nothing
     make(monkeypatch, reference, models)
+    assert all((reference / "tree/data" / file).read_text() == "theirs" for file in LINKED.values())
     assert theirs.read_text() == "theirs"
     assert not any((models / name).is_symlink() for name in [*ours, TOKENS])
     assert all((models / name).is_symlink() for name in LINKED)
