@@ -42,6 +42,10 @@ _HEADING = re.compile(
     r"|\bC(\.|,) ?-|\bC[f/]\b|\b[S5]\. ?[IVXLCivxlc]+\b"  # of Yusuf Ali: commentary, footnote, head of a page
 )
 """What stands at the top of a page, before a surah or in a footnote, and in no verse."""
+_SECTION = re.compile(r"\W*section\W*\w{0,3}\W*", re.IGNORECASE)
+_LONG_LINE = 60
+"""Of Yusuf Ali's ten scans: a line of a verse has fewer letters, a line of a footnote 70 to 110."""
+_AS_OURS, _OTHER_CAPITALS = "as_our_copy", "other_capitals"
 
 
 @cache
@@ -160,8 +164,8 @@ def _signs(behind: str) -> str:
 
 _SET_APART = set("!?;:'\"")
 """In a book of short lines these stand a little away from the word, and so does a stop behind a quotation mark. There a
-machine often sees none. Of 36 signs that no scan had, 19 of 20 such ones are in print (seen on the pages), and of 16
-plain commas and full stops none."""
+machine often sees none. Of 219 such ones that no scan of Yusuf Ali's third edition shows, 204 are in print (seen on the
+pages), and of 16 plain commas and full stops none."""
 _LEAST = 3
 
 
@@ -387,14 +391,6 @@ def main() -> int:
 def _turned(word: str) -> str:
     """With a capital if it had none, and without if it had one."""
     return re.sub("[A-Za-z]", lambda first: first[0].swapcase(), word, count=1)
-
-
-_AS_OURS, _OTHER_CAPITALS = "as_our_copy", "other_capitals"
-_LONG_LINE = 60
-"""Of Yusuf Ali's ten scans: a line of a verse has fewer letters, a line of a footnote 70 to 110."""
-
-
-_SECTION = re.compile(r"\W*section\W*\w{0,3}\W*", re.IGNORECASE)
 
 
 def without_notes(text: str) -> str:

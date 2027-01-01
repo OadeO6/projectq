@@ -184,6 +184,8 @@ def test_headings_and_footnotes_are_no_verse() -> None:
     assert is_verse("approacheth death,") and is_verse("of everlasting youth,")
     for other in ("II THE COW", "sOrah", "See V. footnote.", "no.", "he put away his wife by merely saying"):
         assert not is_verse(other)
+    for other in ("C. 48.- He will reward", "Cf. ii. 5", "S. ii. 30"):  # of Yusuf Ali
+        assert not is_verse(other)
 
 
 def test_a_word_broken_at_the_end_of_a_line_is_one() -> None:
@@ -270,6 +272,18 @@ def test_a_book_of_short_lines_is_read_as_such(tmp_path: Path, monkeypatch: pyte
     assert text == "1|1|Tell of the Garden\n1|2|and the Rivers that flow beneath, for ever and ever more.\n"
 
 
+def test_a_footnote_is_known_by_its_lines_of_sixty_letters_and_more() -> None:
+    long = "And the Rivers that flow beneath, for ever and ever more."  # the longest lines of a verse are like this
+    assert without_notes(long) == long and not without_notes(NOTE[:62]).strip()
+
+
+def test_a_new_word_has_a_small_letter_where_most_of_its_kind_have_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = "\n".join(LINES).replace("flow", "Ever\nflow")
+    assert "the rivers that ever flow beneath" in of_lines(tmp_path, monkeypatch, "", [page] * 3)[0]
+
+
 def test_what_a_person_read_stands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     scans = ["\n".join(LINES).replace("Rivers", other) for other in ("Kivers", "Bivers", "Eivers")]
     text, shown = of_lines(tmp_path, monkeypatch, "", scans)
@@ -297,7 +311,7 @@ def yusuf_ali() -> dict[str, str]:
     return kept("yusuf-ali-1938.txt")
 
 
-NOT_CLOSED = {"yusuf-ali-1938.txt": ["2:195", "47:1", "49:13", "49:14", "65:4", "65:6"]}
+NOT_CLOSED = {"yusuf-ali-1938.txt": ["2:195", "7:144", "47:1", "49:13", "49:14", "65:4", "65:6"]}
 """Where the printer forgot a bracket, or has one too many."""
 
 
@@ -333,6 +347,11 @@ def test_no_verse_holds_its_neighbour(name: str) -> None:
     for one, after in pairwise(plain):
         shared = SequenceMatcher(None, one.split(), after.split(), autojunk=False).find_longest_match()
         assert shared.size < 30, one
+
+
+def test_no_capital_stands_inside_a_word(pickthall: dict[str, str], yusuf_ali: dict[str, str]) -> None:
+    """Our former copy had "deptHs" in 21:87."""
+    assert [verse for text in (pickthall, yusuf_ali) for verse in text if re.search("[a-z][A-Z]", text[verse])] == []
 
 
 def closed(said: str) -> bool:

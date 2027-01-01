@@ -20,16 +20,16 @@
 
 **Why the third edition:** our former copy follows it nearly everywhere. The first printings, 1934 to 1937, have "Oh" for "O", "Place" for "Station" (17:79) and the like. Some verses of our copy are from later printings or from somebody else (13:11, 78:33, 2:260), and its 2:282 says all of 2:283 as well. The book numbers the verses otherwise than we do in parts of surah 5 and from 26:49 on in surah 26; here they stand by our numbers.
 
-**How it was made:** as Pickthall, from ten machine-read scans, of which three to seven have each part: three of the third edition, and seven of earlier and later printings. The book is set in short lines that each begin with a capital, with the commentary in long lines below; so `--lines` leaves out every paragraph in long lines. The first letter of a section is drawn large, and no machine reads it: there, and on the ornamented page of surah 1, our former copy stands (`as_our_copy` in the .toml). An independent review then read 563 verses against the scans, and listed each word, bracket, sign and capital in which the scans of the third edition agree on something else than the text had. These words and signs were looked up in the pictures of the pages, all but a few, and what is printed there was taken; the .toml has them under "Read on the pages themselves". Of the 2,060 capitals about 750 were looked up, among them all in letters whose large and small forms look alike and that only one photograph shows (8 of these were misread, and are right now). The others are as the scans agree.
+**How it was made:** as Pickthall, from ten machine-read scans, of which three to seven have each part: three of the third edition, and seven of earlier and later printings. The book is set in short lines that each begin with a capital, with the commentary in long lines below; so `--lines` leaves out every paragraph in long lines. The first letter of a section is drawn large, and no machine reads it: there, and on the ornamented page of surah 1, our former copy stands (`as_our_copy` in the .toml). An independent review then read 563 verses against the scans, and listed each word, bracket, sign and capital in which the scans of the third edition agree on something else than the text had. These words and signs were looked up in the pictures of the pages, and what is printed there was taken; the .toml has them under "Read on the pages themselves". A second review laid all words of the text along the scans of the third edition once more, and a last one each "!", "?", ":" and ";" that none of them shows was looked up too. Of the 2,171 capitals about 900 were looked up, among them all in letters whose large and small forms look alike and that only one photograph shows. The others are as the scans agree; where they do not agree, or only one can be read, the capital is our former copy's.
 
-It has other words than our former copy in 359 verses, "God" and "Apostle" not counted, other signs in 436 more, and only other capitals in 1,199 more.
+It has other words than our former copy in 362 verses, "God" and "Apostle" not counted, other signs in 489 more, and only other capitals in 1,210 more.
 
 **What is not as in the book:**
-- **Capitals at the beginning of a line.** There every word has one in print, so nobody can say which it would have inside a line: those of our former copy stand. Inside a line they are the book's (`other_capitals` in the .toml).
+- **Capitals at the beginning of a line.** There every word has one in print, so nobody can say which it would have inside a line: those of our former copy stand, but after a full stop. Inside a line they are the book's (`other_capitals` in the .toml).
 - **The marks on letters** of Arabic words: the book has "Qur-ān", "Ismā'īl", "Thamūd".
 - **Compounds,** whether in one word, with a hyphen or in two, are as in our former copy but where the .toml says otherwise. Dashes between two words are written as hyphens.
-- **Less certain than the words:** a "!" or "?" that no scan shows is kept from our former copy, because a machine often reads it as something else; and single quotation marks.
-- Two letters that did not take ink are put in, because the gap shows them: "Neare[r]" (9:99) and "Trut[h]!" (77:15).
+- **Less certain than the words:** quotation marks.
+- Two letters and a point that did not take ink are put in, because the gap shows them: "Neare[r]" (9:99), "Trut[h]!" (77:15), "fertile[:]" (2:265).
 
 ### Printer's slips that the text keeps
 
@@ -38,13 +38,18 @@ Suspected, by us and by the review, from the sense and from the other printings.
 | Verse | Printed | Probably meant |
 |---|---|---|
 | 2:4 | Hereinafter. | Hereafter. |
+| 2:10 | (incur). Because | (incur), because |
 | 2:79 | say: This is from God." | say: "This is from God," |
+| 2:79 | hands. And then | hands, and then |
 | 2:100 | It is not (the case) that | Is it not (the case) that |
 | 2:101 | when came to them | when there came to them |
+| 2:101 | their backs. As if | their backs, as if |
 | 2:124 | aslo | also |
 | 2:140 | Says: | Say: |
+| 2:146 | as they know. Their own sons | as they know their own sons |
 | 2:195 | (your destruction | (your) destruction |
 | 2:221 | to mankind: celebrate His praise | to mankind: that they may celebrate His praise |
+| 2:225 | Oft-forgiving Most | Oft-forgiving, Most |
 | 2:227 | all things: | all things. |
 | 2:229 | (from you wives) | (from your wives) |
 | 2:245 | loan to God and beautiful loan | loan to God a beautiful loan |
@@ -54,7 +59,8 @@ Suspected, by us and by the review, from the sense and from the other printings.
 | 6:145 | other that God's | other than God's |
 | 6:157 | require | requite |
 | 7:129 | thou comest | thou camest |
-| 9:43 | God. give thee grace | God give thee grace |
+| 7:144 | (God said: O Moses! | (God) said: "O Moses! |
+| 9:112 | prostrate themselves. In prayer | prostrate themselves in prayer |
 | 9:118 | speciousness | spaciousness |
 | 10:56 | Is it He Who giveth life | It is He Who giveth life |
 | 13:17 | form that (ore) | from that (ore) |
@@ -71,13 +77,16 @@ Suspected, by us and by the review, from the sense and from the other printings.
 | 47:1 | ((from their mark) | (from their mark) |
 | 47:19 | for the fault | for thy fault |
 | 47:22 | ye will do no mischief | ye will do mischief |
+| 49:13 | despise (each other) | despise each other) |
 | 49:14 | (only, say, | (only) say, |
 | 59:21 | thou would have seen | thou wouldst have seen |
 | 64:9 | He will admit. them | He will admit them |
 | 65:4 | (it is the same: | (it is the same): |
 | 65:6 | (in 'iddat, | (in 'iddat) |
 | 65:11 | rivers flow, dwell therein | rivers flow, to dwell therein |
+| 76:2 | (the gifts). Of Hearing | (the gifts), of Hearing |
 | 80:37 | indifferent. to the others | indifferent to the others |
+| 95:7 | contradict them, | contradict thee, |
 
 Where the print differs from our former copy and makes sense by itself ("heavens" for "heaven", 2:33), it is not listed: that may well be what he wrote.
 
