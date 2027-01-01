@@ -89,7 +89,7 @@ def run_wav(wav, what, lp=None):
     if what == "a pass fails": diag = [{"p": "skip-error", "error": "KeyError: 3"}]
     if what == "no third model": skipped = True
     seen = sorted(k for k in os.environ if k.startswith("QURAN_"))
-    result = {"segments": [], "heard": float(lp[0, 0]), "switches": seen}
+    result = {"segments": [], "heard": float(lp[0, 0]), "switches": seen, "main": QT._CTC[0]}
     return result, {"diag": diag, "trace": [], "ear3_skipped": skipped}
 """,
 }
@@ -135,7 +135,7 @@ def test_what_is_kept(reference: Path) -> None:
     ]
     assert np.load(results / "enhanced/logprobs-main.npy")[0, 0] == 1.0
     assert json.loads((results / "refused/result.json").read_text())["json"]["error"] == {"code": "not_audio"}
-    assert (plain["mode"], plain["machine"]) == ("cpu", machine("cpu"))
+    assert (plain["mode"], plain["machine"], plain["json"]["main"]) == ("cpu", machine("cpu"), "compiled")
 
     before = (results / "plain/result.json").stat().st_mtime_ns
     assert "3 recordings, 0 to run" in run(reference, "plain", "enhanced", "refused").stdout
@@ -240,17 +240,24 @@ def test_what_does_not_count(reference: Path, what: str, why: str) -> None:
 
 
 def test_on_a_gpu_the_main_model_is_not_compiled_and_that_counts(reference: Path) -> None:
-    ended = run(reference, "plain", options=("--mode", "gpu"))
+    ended = run(reference, "plain", options=("--mode", "gpu", "--results", str(reference / "gpu")))
     assert ended.returncode == 0, ended.stdout + ended.stderr
-    plain = json.loads((reference / "results/plain/result.json").read_text())
+    plain = json.loads((reference / "gpu/plain/result.json").read_text())
     assert (plain["mode"], plain["machine"]) == ("gpu", f"NVIDIA A10 with {machine('cpu')}")
+    assert plain["json"]["main"] == "plain"
+
+
+@pytest.mark.parametrize("more", [(), ("--results", "gpu", "--logprobs", "saved")])
+def test_what_a_processor_heard_does_not_go_for_a_gpus(reference: Path, more: tuple[str, ...]) -> None:
+    ended = run(reference, "plain", options=("--mode", "gpu", *more))
+    assert ended.returncode not in (0, NOT_DONE) and "hears everything itself" in ended.stderr
 
 
 def test_without_a_gpu_engine1_would_take_the_processor_and_that_is_refused(reference: Path) -> None:
     (reference / "tree/tools/no-card").touch()
-    ended = run(reference, "plain", options=("--mode", "gpu"))
+    ended = run(reference, "plain", options=("--mode", "gpu", "--results", str(reference / "gpu")))
     assert ended.returncode not in (0, NOT_DONE) and "found no GPU" in ended.stderr
-    assert not (reference / "results").exists()
+    assert not (reference / "gpu").exists()
 
 
 def test_a_machine_is_named_by_its_card_and_its_processor(monkeypatch: pytest.MonkeyPatch) -> None:

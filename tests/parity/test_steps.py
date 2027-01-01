@@ -13,7 +13,7 @@ from tests.parity.__main__ import main
 from tests.parity.names import traced
 from tests.parity.recordings import Recording
 from tests.parity.results import KEPT, OWN
-from tests.parity.steps import OF_COPY, OTHER_MODES, TAKEN, Followed, Together, follow
+from tests.parity.steps import OF_COPY, OTHER_MODES, TAKEN, UNKNOWN_ROUNDS, Followed, Together, follow
 
 WORDS = [[10, 0.5, 1.0, "q"], [11, 1.0, 1.5, "q"]]
 TRACE = [["decode", WORDS], ["D", WORDS], ["clamp", WORDS], ["J", WORDS[:1]], ["clamp", WORDS[:1]]]
@@ -126,7 +126,7 @@ def test_a_second_search_is_compared_as_far_as_the_reference_says_it(tmp_path: P
     assert on_one(tmp_path).parts_at == "rounds: 1, now 2"
     (read / "key.json").write_text(json.dumps({"1.00-9.00": "a text"}))
     found = on_one(tmp_path)
-    assert not found.parts_at and "whether the reference searched once or twice" in found.not_compared[0]
+    assert not found.parts_at and found.not_compared == (UNKNOWN_ROUNDS,)
 
 
 @pytest.mark.parametrize(
@@ -332,12 +332,15 @@ def test_numbers_that_either_side_took_from_engine1_are_not_compared(tmp_path: P
     assert found.until == "clamp again" and not found.parts_at and found.not_compared[0] == TAKEN
 
 
-def test_engine1_fork_on_a_gpu_is_compared_with_ours_on_one(tmp_path: Path) -> None:
-    """To the bit, but for the rounds: what its reading model read is in a folder of its own there, and not kept."""
-    reference(tmp_path, mode="gpu")
+def test_engine1_fork_on_a_gpu_is_compared_with_ours_on_one_and_with_itself(tmp_path: Path) -> None:
+    """To the bit, but for the rounds: what its reading model read there is not kept."""
+    on_gpu = reference(tmp_path, mode="gpu")
     package(tmp_path, TRACE, mode="gpu", rounds=2)
-    rounds = "whether the reference searched once or twice: it read a text for that, and does not say"
-    assert on_one(tmp_path) == Together(7, "clamp again", "", (rounds,))
+    assert on_one(tmp_path) == Together(7, "clamp again", "", (UNKNOWN_ROUNDS,))
+    on_cpu = reference(tmp_path / "cpu")
+    for reference_, new in ((on_cpu, on_gpu), (on_gpu, on_cpu)):
+        found = follow([Recording(NAME, tmp_path, "made")], reference_, new).found[NAME]
+        assert found == Together(6, "clamp again", "", (OTHER_MODES, UNKNOWN_ROUNDS))
     np.save(tmp_path / "new" / NAME / "logprobs-main.npy", NUMBERS + 1)
     assert on_one(tmp_path).parts_at.startswith("main model: 4 of 4 rows differ")
 

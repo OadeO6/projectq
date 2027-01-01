@@ -143,6 +143,12 @@ def test_engine1_has_a_folder_of_its_own_too(call: Call, begun: Begun, tmp_path:
     assert not begun
 
 
+def test_engine1_is_what_runs_when_it_is_asked_for(call: Call, begun: Begun) -> None:
+    with pytest.raises(SystemExit, match="take another folder"):  # the machines here answer as our engine
+        call("--engine1", "--only", "one", "--go")
+    assert begun == [[([["one"]], False, True)]]
+
+
 def packed(name: str) -> bytes:
     written = io.BytesIO()
     with tarfile.open(fileobj=written, mode="w:gz") as tar:
@@ -157,6 +163,7 @@ class Modal:
 
     def __init__(self, answers: list[Any]) -> None:
         self.answers, self.asked, self.copied, self.ran = answers, {}, [], []  # type: ignore[var-annotated]
+        self.left_out: list[str] = []
         self.Image = self
         self.Volume = SimpleNamespace(from_name=lambda name: SimpleNamespace(read_only=lambda: f"{name}, read only"))
 
@@ -182,6 +189,7 @@ class Modal:
 
     def add_local_file(self, here: Any, there: str, copy: bool = False, ignore: Sequence[str] = ()) -> Any:
         self.copied.append(there)
+        self.left_out += ignore
         return self
 
     add_local_dir = add_local_file
@@ -269,13 +277,23 @@ def engine1(tmp_path: Path) -> Path:
     return folder
 
 
-def test_engine1_goes_along_without_its_weights(tmp_path: Path, models: Path, engine1: Path) -> None:
+def test_engine1_goes_along_without_its_weights(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, models: Path, engine1: Path
+) -> None:
     modal = Modal([])
-    on_modal.image(modal, tmp_path, models, engine1)
+    monkeypatch.setitem(sys.modules, "modal", modal)
+    monkeypatch.setenv("MODAL_PROFILE", "another")  # so that it is put back afterwards
+    monkeypatch.setattr(on_modal, "ACCOUNT", tmp_path / "account.json")
+    (tmp_path / "account.json").write_text('{"profile": "ours"}')
+    monkeypatch.setattr(subprocess, "run", lambda command, check: None)
+    monkeypatch.setattr(on_modal, "FOLDERS", {"reference": str(engine1)})
+    (tmp_path / "results").mkdir()
+    on_modal.run([([["one"]], False, True)], models, tmp_path / "results")
     small = ["tree/data/models/fw-base-quran/config.json", "tree/data/words"]
     sent = ["commit.txt", "data.sha256", *small, "tree/quran_timeline.py", "tree/tools"]
     assert sorted(there for there in modal.copied if "engine1" in there) == [f"/engine1/{name}" for name in sent]
     assert modal.ran[-1] == "uv pip install --python /venv/bin/python scikit-learn==2"
+    assert modal.left_out == ["**/__pycache__"]
 
 
 @pytest.mark.parametrize(

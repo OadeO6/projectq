@@ -1,4 +1,4 @@
-"""Runs run_package.py on GPUs of Modal and brings here what it writes (docs/engine.md, "On a GPU").
+"""Runs our engine, or engine1-fork, on GPUs of Modal and brings here what it gives (docs/engine.md, "On a GPU").
 
     uv run python -m tests.parity.on_modal MODELS RESULTS [--census] [--only NAME]... [--machines N] [--engine1] [--go]
 
@@ -9,8 +9,9 @@ folder. RESULTS/logs has what each machine said.
 The code and the small files of MODELS go along with each run, so a new table needs no upload. What is large lies in the
 volume: see VOLUME. Nothing is deployed, and every machine is gone when its part is done (R27).
 
-With --engine1 the frozen engine1-fork runs there instead, in its own GPU mode (run_engine1.py). It gets the libraries
-of our engine and the weights of MODELS, which are the same, so that nothing differs but the code.
+What runs is run_package.py, or with --engine1 the frozen engine1-fork in its own GPU mode (run_engine1.py). That one
+gets the libraries of our engine and the weights of MODELS, which are the same files as its own. So two such runs differ
+in the code alone, when Modal gave them the same kind of processor: `compare` says so.
 """
 
 import argparse
@@ -32,8 +33,8 @@ from projectq_engine.runtime.models import LIST, named
 
 from tests.parity.make_models import TOKENS
 from tests.parity.recordings import Recording, census, fast_set
-from tests.parity.results import OWN, ROOT, SOURCE, alone, commit, done
-from tests.parity.run_engine1 import HEAD, NOT_DONE, check_disk
+from tests.parity.results import MADE_BY, OWN, ROOT, SOURCE, alone, commit, done
+from tests.parity.run_engine1 import NOT_DONE, check_disk, data
 
 ACCOUNT = Path("/home/ubuntu/quran_exp/engine1-fork/modal_settings.json")
 """Names the one profile of Modal that we may use."""
@@ -102,7 +103,13 @@ def on_a_machine(parts: list[list[str]], census: bool, engine1: bool) -> dict[st
         out.parent.mkdir(exist_ok=True)
         chosen = [*(["--census"] if census else []), *(f"--only={name}" for name in names)]
         if engine1:
-            run = ["-P", "tests/parity/run_engine1.py", *frozen(number, chosen, environment), "--results", str(out)]
+            run = [
+                "-P",
+                "tests/parity/run_engine1.py",
+                *copy_of_engine1(number, chosen, environment),
+                "--results",
+                str(out),
+            ]
         else:
             run = ["-m", "tests.parity.run_package", MODELS, str(out), "--sources", f"{STORE}/sources-two", *chosen]
         command = ["python", "-B", "-u", *run, "--mode", "gpu"]
@@ -133,12 +140,13 @@ def on_a_machine(parts: list[list[str]], census: bool, engine1: bool) -> dict[st
     }
 
 
-def frozen(number: int, chosen: list[str], environment: dict[str, str]) -> list[str]:
+def copy_of_engine1(number: int, chosen: list[str], environment: dict[str, str]) -> list[str]:
     """On a machine: the folder of engine1-fork for one engine, and its list. Each engine has a copy, because it writes
     beside its code. Its weights are those of our models, by their checksums."""
     copy = Path(WORK, f"engine1-{number}")
     shutil.copytree(ENGINE1, copy)
     of_models = {checksum: name for name, checksum in json.loads(Path(MODELS, LIST).read_text()).items()}
+    # As `data` reads it, which cannot be imported here: this function is sent, and not its module.
     for line in (copy / "data.sha256").read_text().splitlines():
         checksum, name = line.split(maxsplit=1)
         if not (file := copy / "tree/data" / name).exists():
@@ -209,8 +217,12 @@ def with_engine1(made: Any, folder: Path) -> Any:
     [cuts_with] = [line for line in (folder / "libraries.txt").read_text().splitlines() if "scikit-learn" in line]
     made = made.run_commands(f"uv pip install --python /venv/bin/python {cuts_with}")
     made = made.add_local_dir(folder / "tree/tools", f"{ENGINE1}/tree/tools", ignore=["**/__pycache__"])
-    files = [Path("tree/data", line.split(maxsplit=1)[1]) for line in (folder / "data.sha256").read_text().splitlines()]
-    for file in (Path("commit.txt"), Path("data.sha256"), Path("tree/quran_timeline.py"), *files):
+    for file in (
+        "commit.txt",
+        "data.sha256",
+        "tree/quran_timeline.py",
+        *(f"tree/data/{name}" for name in data(folder)),
+    ):
         if (folder / file).stat().st_size < LARGE:
             made = made.add_local_file((folder / file).resolve(), f"{ENGINE1}/{file}")
     return made
@@ -292,7 +304,7 @@ def main() -> int:
     made_by: dict[str, str | None] = {"mode": "gpu", "build": build, "models": named(a.models)}
     made_by |= {"numbers": OWN, "source": SOURCE}
     if a.engine1:
-        what, made_by = f"engine1-fork {HEAD[:7]}", {"mode": "gpu", "build": None}
+        what, made_by = f"engine1-fork {MADE_BY['build']}", {"mode": "gpu", "build": None}
     with alone(a.results):
         check_disk(a.results)
         there = done(a.results, made_by)

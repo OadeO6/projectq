@@ -4,19 +4,20 @@
 
 REFERENCE is the folder whose `tree/` holds the frozen copy (its README says how it was made); results go to
 `results/<name>/` in it. LIST has one recording a line: its name, a tab, its file. The way is the one a caller's file
-takes: the engine's own extraction, its models loaded once in this process, the settings of its CPU worker.
+takes: the engine's own extraction, its models loaded once in this process, and, but for --mode gpu, the settings of its
+CPU worker.
 
 With --logprobs the main model is not run on the recording: its saved output is read from DIR/<file name>.npy, for the
 census. No `logprobs-main.npy` is written then.
 
-With --mode gpu engine1-fork runs in its own GPU mode, on a machine that on_modal.py brings. That tells what a GPU
-changes apart from what our code does.
+With --mode gpu engine1-fork runs in its own GPU mode, on a machine that on_modal.py brings, and with the libraries of
+uv.lock there. That tells what a GPU changes apart from what our code does.
 
 It can be stopped and started at any time: a recording that has a result that counts is not run again, and what a
 stopped one had cached is thrown away. It ends with 0 when all are done, with 3 when some failed three times (the last
 line names them), and with anything else when it could not go on.
 
-It runs with the server's own Python, not with this workspace's: engine1-fork's libraries are installed there
+Here it runs with the server's own Python, not with this workspace's: engine1-fork's libraries are installed there
 (requirements-engine.txt), and `libraries.txt` in REFERENCE says which.
 
 engine1-fork goes on when a model or a pass fails, with a poorer result and a line in its log. Such a result does not
@@ -59,7 +60,8 @@ SETTINGS = {
     "TRANSFORMERS_OFFLINE": "1",
 }
 ON_A_GPU = {"QURAN_DEVICE": "gpu", "QURAN_CTC_ACCEL": "off"}
-"""What is set otherwise there. The rest of its GPU mode engine1-fork sets itself (tools/device.py)."""
+"""What is set otherwise there. The rest of its GPU mode engine1-fork sets itself (tools/device.py). Its deployed app
+has 4 threads; here it has 2, as our engine has."""
 
 
 def load(module: str) -> Any:
@@ -246,10 +248,15 @@ def machine(mode: str) -> str:
     return f"{load('torch').cuda.get_device_name()} with {processor}" if mode == "gpu" else processor
 
 
+def data(reference: Path) -> dict[str, str]:
+    """The sha256 of each file that it reads, by its name in `tree/data`."""
+    lines = (reference / "data.sha256").read_text().splitlines()
+    return {name: checksum for checksum, name in (line.split(maxsplit=1) for line in lines)}
+
+
 def check_data(reference: Path) -> None:
     """The models and tables are not copied but linked. They must still be what the first run read."""
-    for line in (reference / "data.sha256").read_text().splitlines():
-        expected, name = line.split(maxsplit=1)
+    for name, expected in data(reference).items():
         with (reference / "tree/data" / name).open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != expected:
                 raise SystemExit(f"{name} is not the file the reference was made with")
@@ -286,6 +293,8 @@ def main() -> None:
     args.add_argument("--logprobs", type=Path)
     args.add_argument("--mode", choices=("cpu", "gpu"), default="cpu")
     a = args.parse_args()
+    if a.mode == "gpu" and (a.logprobs or not a.results):
+        args.error("--mode gpu hears everything itself, and not into the reference: give --results, and no --logprobs")
     reference: Path = a.reference.resolve()
     results: Path = a.results or reference / "results"
     if (reference / "commit.txt").read_text().strip() != HEAD:
