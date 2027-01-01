@@ -167,6 +167,9 @@
 "5:67:22" = "wilt"
 "7:53:57" = "than"
 "17:33:35" = "be"
+"11:94:16" = "him"
+"20:109:20" = "word"
+"39:22:18" = "his"
 "45:8:7" = "recited"
 "2:129:41<" = ""
 "4:24:8" = "you)"
@@ -215,3 +218,17 @@
 
 # The book begins a verse here, and we do not.
 "106:4:7" = "and"
+
+# A sign that the printer lost or took for another.
+"5:59:2" = "O"
+"5:116:77" = "Hidden."
+"7:138:27" = "said:"
+"10:27:51" = "therein."
+"10:52:10" = "unjustly:"
+"11:49:40" = "(evil)."
+"11:61:18" = "Allah."
+"31:16:38" = "Lo!"
+"37:153:11" = "sons."
+"38:19:9" = "Him."
+"46:24:15" = "said:"
+"54:24:3" = "said:"

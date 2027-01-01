@@ -188,7 +188,7 @@ def _signed(alike: Sequence[str], ours: str, least: int) -> str:
         behind = signs + "".join(c for c in behind if c not in _ENDS)
     glued = sum(_HYPHEN in one for one in behinds)
     dashes = sum("-" in one for one in behinds) - glued
-    if _HYPHEN in behind and len(behinds) - glued - dashes >= least:
+    if _HYPHEN in behind and sum("-" not in one for one in behinds) >= least:
         behind = behind.replace(_HYPHEN, "")  # "no one"
     elif "-" not in behind:
         behind += _HYPHEN if glued >= least else " -" if dashes >= least else ""
