@@ -40,6 +40,7 @@ def test_words_are_put_together_as_they_were() -> None:
     assert words("and ( say ) :") == ["and", "(say):"]
     assert words("( It is : ) freeing") == ["(It", "is:)", "freeing"]
     assert words("sight is confounded 8 . And the moon") == ["sight", "is", "confounded", "And", "the", "moon"]
+    assert words("his bondmen1. And") == ["his", "bondmen1.", "And"]
     assert words("transgression*—and if") == ["transgression*-\u2060", "and", "if"]
     assert words("“Thou ’tis”") == ['"Thou', "'tis\""]
     assert words("a happening ?' Say this city- . And") == ["a", "happening?", "Say", "this", "city-", "And"]
@@ -97,6 +98,7 @@ def test_what_no_scan_reaches_is_not_known() -> None:
         (["ill-\u2060"] * 5, "ill", "ill-\u2060"),
         (["resting-\u2060"] * 3 + ["resting"] * 2, "resting-\u2060", "resting-\u2060"),
         (["Allah-", "Allah -", "Allah-", "Allah-", "Allah"], "Allah", "Allah -"),
+        (["poor-\u2060", "poor-\u2060", "poor-\u2060", "poor-", "poor-"], "poor", "poor"),  # a hyphen, or a dash?
         (["transgression*-\u2060"] * 5, "transgression? -", "transgression -"),
         (["(It", "(It", "'(It", "(It", "(It"], '"(It', '"(It'),
         (["'Thou", "'Thou", "'Thou", "'Thou", "Thou"], '"Thou', '"Thou'),
@@ -288,6 +290,11 @@ def closed(said: str) -> bool:
         ("5:67", "thou wilt not have conveyed"),
         ("7:53", "act otherwise than we used to act?"),
         ("17:33", "he will be helped."),
+        ("6:165", "and lo! He is Forgiving"),
+        ("10:27", "they will abide therein."),
+        ("11:94", "those who believed with him by"),
+        ("20:109", "whose word He accepteth"),
+        ("39:22", "a light from his Lord"),
         ("45:8", "the revelations of Allah recited unto him"),
         ("106:4", "against hunger and hath made them safe"),
         ("17:59", "a clear portent - but they did wrong in respect of her. We send not portents save to warn."),
