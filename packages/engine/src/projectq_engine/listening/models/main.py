@@ -9,11 +9,11 @@ import numpy as np
 import torch
 from transformers import Wav2Vec2ForCTC
 
-from projectq_engine.listening.models import THREADS, Numbers, OnPart, rows_of
+from projectq_engine.listening.models import ROW, THREADS, Numbers, OnPart, rows_of
 from projectq_engine.listening.sound import RATE, Samples
 
-FRAME = 320
-"""Samples that share one row of its numbers: 20 ms."""
+FRAME = round(RATE * ROW)
+"""Samples that share one row of its numbers."""
 
 _WINDOW, _STEP, _EDGE = 40 * RATE, 36 * RATE, 2 * RATE
 """A long sound is heard in windows that share 4 s with the next. Of these, each gives the 2 s that are further from its

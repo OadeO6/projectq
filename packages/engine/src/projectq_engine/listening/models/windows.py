@@ -12,7 +12,7 @@ _WINDOW, _STEP, _EDGE = 30 * RATE, 28 * RATE, 1.0
 model lacks what comes before or after."""
 _LAST_STEP = 4 * RATE
 """A window that would begin in the last 4 s is not needed: another one that ends with the recording takes its place."""
-ROW = 0.04
+_ROW = 0.04
 """Seconds that each row of their numbers stands for. Twice that of the main model."""
 
 
@@ -27,13 +27,13 @@ def windows(sound: Samples) -> list[tuple[int, Samples]]:
 
 
 def joined(sound: Samples, heard: Sequence[Numbers], unheard: Numbers) -> Numbers:
-    """The numbers of the windows of this sound, each where it belongs: a row for each `ROW`. unheard: the numbers of a
+    """The numbers of the windows of this sound, each where it belongs: a row for each `_ROW`. unheard: the numbers of a
     row that no window has."""
-    count = int(np.ceil(len(sound) / RATE / ROW))
+    count = int(np.ceil(len(sound) / RATE / _ROW))
     numbers = np.tile(np.asarray(unheard, np.float32), (count, 1))
-    starts, edge = [start for start, _ in windows(sound)], int(_EDGE / ROW)
+    starts, edge = [start for start, _ in windows(sound)], int(_EDGE / _ROW)
     for n, (start, window) in enumerate(zip(starts, heard, strict=True)):
-        begin = round(start / RATE / ROW)
+        begin = round(start / RATE / _ROW)
         first = 0 if n == 0 else edge
         end = min(len(window) - (0 if n == len(starts) - 1 else edge), count - begin)
         if end > first:
