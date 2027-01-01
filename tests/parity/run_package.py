@@ -16,7 +16,7 @@ its `tree/work`. That spares nearly all of the time. `steps` does not count the 
 of the clearer copy: `side_by_side.py` holds these against the reference's. Only what the second model reads for a doubt
 was not kept: it is loaded when a pass asks for that. With --without-models too, such a recording counts as failed.
 
-With --mode gpu the models hear on a GPU (on_modal.py brings one). Nothing of the reference can stand in for them then.
+With --mode gpu the models hear on a GPU, which on_modal.py brings. Nothing of the reference stands in for them then.
 
 With --sources, a folder that make_sources.py makes, `compare` can hold the texts of the captions against the
 reference's too, in Yusuf Ali: that Source must be in it, and no other one is needed.
@@ -77,12 +77,17 @@ ENGINE = ("packages/engine/src", "packages/engine/pyproject.toml", "uv.lock")
 
 
 def build(root: Path, mode: Mode) -> str:
-    """The commit that last changed the engine, when that is the engine which runs here."""
+    """The commit of the engine, when that is the one which runs here."""
     if not Path(projectq_engine.__file__).resolve().is_relative_to(root.resolve() / ENGINE[0]):
         raise SystemExit(f"the engine that runs is {projectq_engine.__file__}, and not the one of {root}")
     if wrong := other_libraries(root / "uv.lock", mode):
         raise SystemExit(f"not the libraries of uv.lock (`make .venv` brings them): {', '.join(wrong)}")
-    if changed := _git(root, "status", "--porcelain", "--", *ENGINE):
+    return commit(root)
+
+
+def commit(root: Path, and_: Sequence[str] = ()) -> str:
+    """The one that last changed the engine in this folder. and_: what else must be committed."""
+    if changed := _git(root, "status", "--porcelain", "--", *ENGINE, *and_):
         raise SystemExit(f"commit these first, or nobody can say what made the results:\n{changed}")
     return _git(root, "log", "-1", "--abbrev=7", "--format=%h", "--", *ENGINE)
 
@@ -91,21 +96,21 @@ def _git(root: Path, *command: str) -> str:
     return subprocess.run(["git", "-C", root, *command], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def other_libraries(lock: Path, mode: Mode = "cpu") -> list[str]:
-    """Those installed in another version than the lockfile names. For a GPU it names none: there torch is the same
-    version in another build."""
+def other_libraries(lock: Path, mode: Mode) -> list[str]:
+    """Those installed in another version than the lockfile names."""
+    build_of_torch = {"cpu": "+cpu", "gpu": "+cu"}[mode]
     locked: dict[str, set[str]] = {}
     for package in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]:
         locked.setdefault(package["name"], set()).add(package.get("version", ""))
     wrong = []
     for installed in metadata.distributions():
         name = re.sub(r"[-_.]+", "-", installed.name).lower()
-        # Of torch there are two: the build for processors only (2.14.1+cpu), and for a Mac the one without a name.
-        allowed = {v for v in locked.get(name, ()) if "+" in v} or locked.get(name)
-        version = installed.version
-        if mode == "gpu" and name == "torch" and allowed:
-            allowed, version = {v.partition("+")[0] for v in allowed}, version.partition("+")[0]
-        if allowed and version not in allowed:
+        allowed = locked.get(name, set())
+        if (
+            name == "torch"
+        ):  # there is one for each mode (2.14.1+cpu and 2.14.1+cu126), and one without a name for a Mac
+            allowed = {v for v in allowed if build_of_torch in v}
+        if allowed and installed.version not in allowed:
             wrong.append(f"{name} {installed.version} for {' or '.join(sorted(allowed))}")
     return sorted(wrong)
 
@@ -238,11 +243,11 @@ def run(
     kept: Path | None = None,
     without_models: bool = False,
     source: Source | None = None,
-    mode: Mode = "cpu",
 ) -> list[str]:
-    """The names of those that failed. kept, without_models: see Engine. source: for the texts of the captions."""
-    engine_is = MadeBy(engine=VERSION, mode=mode, **made_by)
-    made_by = made_by | {"mode": mode, "numbers": KEPT if kept else OWN, "source": SOURCE if source else "none"}
+    """The names of those that failed. made_by: the engine's build, models and mode. kept, without_models: see Engine.
+    source: for the texts of the captions."""
+    engine_is = MadeBy.model_validate({"engine": VERSION} | made_by)
+    made_by = made_by | {"numbers": KEPT if kept else OWN, "source": SOURCE if source else "none"}
     under_way = results / "under-way"
     shutil.rmtree(under_way, ignore_errors=True)  # of a run that was ended
     there = done(results, made_by)
@@ -287,7 +292,7 @@ def main() -> int:
     recordings = [r for r in (census() if a.census else fast_set()) if not a.only or r.name in a.only]
     if unknown := set(a.only) - {r.name for r in recordings}:
         args.error(f"not in the list: {', '.join(sorted(unknown))}")
-    made_by = {"build": build(ROOT, a.mode), "models": checked(a.models)}
+    made_by = {"build": build(ROOT, a.mode), "models": checked(a.models), "mode": a.mode}
     a.results.mkdir(parents=True, exist_ok=True)
     with (a.results / "lock").open("w") as lock:
         try:
@@ -297,7 +302,7 @@ def main() -> int:
         lock.write(str(os.getpid()))
         lock.flush()
         source = Sources(a.sources)[SOURCE] if a.sources else None
-        failed = run(recordings, a.models, a.results, made_by, a.kept, a.without_models, source, a.mode)
+        failed = run(recordings, a.models, a.results, made_by, a.kept, a.without_models, source)
     print(f"FAILED: {' '.join(failed)}" if failed else "ALL DONE", flush=True)
     return NOT_DONE if failed else 0
 

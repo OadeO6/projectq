@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, get_args
@@ -177,8 +178,21 @@ def test_nor_one_for_a_gpu_where_there_is_none(models: Path) -> None:
         Engine(models, "gpu", "b")
 
 
-def test_on_a_gpu_all_but_the_second_model_hear_there(
-    models: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.fixture
+def newer_card(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A GPU that reckons with fewer than 32 bits by itself."""
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    reckoning: list[Any] = [torch.backends.cudnn, torch.backends.cuda.matmul]
+    before = [part.allow_tf32 for part in reckoning]
+    for part in reckoning:  # not by `monkeypatch`, which cannot put these back
+        part.allow_tf32 = True
+    yield
+    for part, allowed in zip(reckoning, before, strict=True):
+        part.allow_tf32 = allowed
+
+
+def test_on_a_gpu_all_but_the_second_model_hear_there_and_in_32_bits(
+    models: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer_card: None
 ) -> None:
     given: dict[str, list[str]] = {}
     for name in ("main", "second", "third", "reading"):
@@ -190,9 +204,6 @@ def test_on_a_gpu_all_but_the_second_model_hear_there(
             return kind(folder, *rest)
 
         monkeypatch.setattr(module, f"{name.capitalize()}Model", noted)
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(torch.backends.cudnn, "allow_tf32", True)
-    monkeypatch.setattr(torch.backends.cuda.matmul, "allow_tf32", True)
     engine = Engine(models, "gpu", "b")
     assert given == {"main": ["cuda"], "second": [], "third": ["cuda"], "reading": ["cuda"]}
     assert not torch.backends.cudnn.allow_tf32 and not torch.backends.cuda.matmul.allow_tf32
@@ -263,6 +274,7 @@ def test_who_only_prepares_and_renders_needs_no_library_of_the_models() -> None:
     """The light worker does not have them (1.4 GB)."""
     looks = """
 import sys
+from collections.abc import Iterator
 import projectq_engine
 from projectq_engine import EngineError, Prepared, Source, Sources, prepare, render
 large = {"torch", "transformers", "onnxruntime", "faster_whisper", "ctranslate2", "numba", "scipy", "soundfile"}

@@ -20,13 +20,36 @@ listen = [
     "torch==2.14.1",
     "transformers==5.20.2",
 ]
+# The same for a GPU: torch in another build, and with it gigabytes of NVIDIA's libraries. One of the two is installed.
+listen-gpu = [
+    "ctranslate2==4.8.3",
+    "faster-whisper==1.2.1",
+    "numba==0.68.0",
+    "onnxruntime==1.31.0",
+    "scipy==1.18.1",
+    "soundfile==0.14.0",
+    "torch==2.14.1",
+    "transformers==5.20.2",
+]
+
+[tool.uv]
+conflicts = [[{ extra = "listen" }, { extra = "listen-gpu" }]]
 
 [tool.uv.sources]
-torch = { index = "pytorch-cpu" }  # the build for processors only: with the one for GPUs come gigabytes of NVIDIA's
+torch = [
+    { index = "pytorch-cpu", extra = "listen" },
+    { index = "pytorch-cu126", extra = "listen-gpu" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+# For CUDA 12, as ctranslate2 is. The build on PyPI is for CUDA 13, and then two cuDNN for two CUDAs lie in one folder.
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
 [build-system]
