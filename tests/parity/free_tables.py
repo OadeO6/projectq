@@ -44,12 +44,30 @@ SUBJECTS = {"AGNT", "PASS_SUBJ", "SUBJ_COP_V"}
 SAYING = {"قال", "قول", "قل", "قيل"}
 """Its forms, without what is joined before and behind. Of what is said, only a noun stays with it: "say" / "relief"
 (2:58). "O Moses" and a whole sentence may begin a caption, and so may what follows "what they say" (5:73)."""
-NO_NOUNS = ("PRON", "REL_PRON", "DEM_PRON", "INTERROG", "IV", "CV")
-"""A caption may begin with "those who", "this" or "how many", and with a clause that is a subject: a noun binds."""
-_MISSED = {((2, 118), 9), ((5, 11), 9), ((11, 107), 4)}
-"""Verbs before their subject in which MASAQ is wrong: "or a sign come to us", "when a people thought", "as long as the
-heavens last". Of the marks of the table that this one replaces, all others that are missing here were read, and are
-no such pairs."""
+NO_NOUNS = ("PRON", "REL_PRON", "DEM_PRON", "INTERROG", "PREP", "OTHER", "CONDITION_PART", "NEG_PART", "IV", "CV")
+"""A caption may begin with "those who", "this" or "how many", and with a clause that is a subject: a noun binds.
+"Whoever" and "what" it often takes for "from" (PREP, 3:83) or for a particle ("than we have strength to bear",
+2:286)."""
+
+
+def _places(text: str) -> set[tuple[Verse, int]]:
+    """ "2:118:9": the ninth word of 2:118."""
+    return {((surah, ayah), word) for surah, ayah, word in (map(int, place.split(":")) for place in text.split())}
+
+
+_MISSED = _places(
+    "2:118:9 5:11:9 11:107:4 2:83:19 2:91:23 4:13:8 5:87:16 7:197:6 12:23:18 18:31:15 27:45:8 33:39:2 34:45:10"
+)
+"""Verbs in which MASAQ is wrong or silent. Before their subject: "or a sign come to us", "when a people thought", "as
+long as the heavens last". Before their object: "and establish / prayer", "has made good / my dwelling" and the like.
+Two reviews read all marks of the table before this one that are missing here: no other belongs to its next word."""
+_OF_ANOTHER = _places(
+    "2:59:3 2:59:12 3:151:5 3:186:14 5:85:4 8:12:15 9:40:35 9:98:6 9:99:10 16:85:4 16:86:4 16:96:10 18:49:22 18:56:17"
+    " 19:76:4 22:72:10 24:57:4 30:29:4 41:27:3 42:49:10 42:49:14 42:50:7 45:10:8 57:27:16 73:17:4 74:31:20 76:12:3"
+    " 4:81:12 58:3:8 58:8:33"
+)
+"""Verbs before the object of an earlier one: "We shall cast into the hearts of those who disbelieve / terror" (3:151).
+MASAQ does not say whose object a word is. The last three are verbs of saying at the end of "what they say"."""
 
 _APART = {((20, 94), 2): 3, ((38, 26), 1): 2, ((72, 16), 1): 2}
 """Words that they write as so many, with other letters than the text: "O son of my mother", "O David", "and if"."""
@@ -113,8 +131,9 @@ def bound(spelling: dict[str, list[str]], parsed: dict[Verse, list[list[Part]]])
         marks[f"{surah}:{ayah}"] = "".join(
             str(
                 int(
-                    ((surah, ayah), n + 1) in _MISSED
-                    or (n in counterpart and n + 1 in counterpart and _binds(counterpart[n], counterpart[n + 1]))
+                    (place := ((surah, ayah), n + 1)) in _MISSED
+                    or place not in _OF_ANOTHER
+                    and (n in counterpart and n + 1 in counterpart and _binds(counterpart[n], counterpart[n + 1]))
                 )
             )
             for n in range(len(ours))
@@ -147,8 +166,8 @@ def _is_verb(word: list[Part]) -> bool:
 def _is_subject(word: list[Part]) -> bool:
     stem = _stem(word)
     nominative = stem["Case_Mood"] == "NOMINATIVE"
-    if stem["Morph_Tag"].startswith((*NO_NOUNS, "PREP")) or stem["Case_Mood"] == "ACCUSATIVE":
-        return False  # PREP: "whoever", which it takes for "from" (3:83)
+    if stem["Morph_Tag"].startswith(NO_NOUNS) or stem["Case_Mood"] == "ACCUSATIVE":
+        return False
     if stem["Morph_Tag"] in VERBS and not nominative:
         return False
     if _begins_anew(word):

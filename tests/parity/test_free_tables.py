@@ -8,6 +8,8 @@ import pytest
 from projectq_engine.quran import Quran
 
 from tests.parity.free_tables import (
+    NO_NOUNS,
+    SAYING,
     Part,
     bound,
     differ,
@@ -123,6 +125,9 @@ def noun(role: str, case: str = "NOMINATIVE", tag: str = "NOUN_CONCRETE") -> lis
         (VERB, noun("OBJ", "ACCUSATIVE", "REL_PRON"), "0"),
         (VERB, noun("OBJ", "ACCUSATIVE", "INTERROG_PRON"), "0"),  # "see" / "how many"
         (VERB, noun("ADV_TIME", "ACCUSATIVE"), "0"),
+        *((VERB, noun("OBJ", "ACCUSATIVE", tag), "0") for tag in NO_NOUNS),  # "lay not on us" / "what we have no..."
+        *((SAY, noun("SUBJ", tag=tag), "0") for tag in NO_NOUNS),
+        *(([part(1, "CV", text=form)], noun("PRED"), "1") for form in SAYING),
         ([part(1, "GERUND")], noun("OBJ", "ACCUSATIVE"), "0"),
         (SAY, noun("PRED"), "1"),  # "say" / "relief"
         (SAY, [part(2, "INTERROG", kind="Prefix"), *noun("AGNT")], "1"),  # "so they said" / "shall mortals"
@@ -160,6 +165,18 @@ def test_a_verb_that_masaq_writes_with_the_word_before_it_gets_no_mark() -> None
     assert bound({"1:1": ["مَا", "دَامَتِ", "السَّمَاوَاتُ"]}, {(1, 1): theirs}) == {"1:1": "000"}
 
 
+def test_an_object_of_an_earlier_verb_is_taken_out_by_hand() -> None:
+    """ "into the hearts of those who disbelieve" / "terror" """
+    words = [[part(n, "PV", text=chr(0x628 + n))] for n in range(1, 6)] + [
+        [part(6, "NOUN_ABSTRACT", "OBJ", "ACCUSATIVE", text="الرعب")]
+    ]
+    spelling = [word[0]["Word"] for word in words]
+    assert bound({"3:151": spelling, "1:1": spelling}, {(3, 151): words, (1, 1): words}) == {
+        "3:151": "000000",
+        "1:1": "000010",
+    }
+
+
 def test_what_masaq_misses_is_set_by_hand() -> None:
     words = [[part(n, "PREP", "PREP", text=chr(0x628 + n))] for n in range(1, 10)]
     spelling = [word[0]["Word"] for word in words]
@@ -171,12 +188,13 @@ def test_the_kept_marks_fit_the_text(quran: Quran) -> None:
     assert {verse: len(marks) for verse, marks in kept.items()} == {
         f"{surah}:{ayah}": count for (surah, ayah), count in quran.length.items()
     }
-    assert sum(marks.count("1") for marks in kept.values()) == 5199
+    assert sum(marks.count("1") for marks in kept.values()) == 5161
     # Without the mark these two were torn: "let a party stand", "let every soul look" (docs/licences.md).
     assert kept["4:102"][6] == kept["59:18"][5] == "1"
     # And without it these, when only subjects had one: "say relief", "shall mortals", "sends back the others".
     assert kept["2:58"][13] == kept["64:6"][6] == kept["39:42"][15] == "1"
-    assert kept["2:118"][8] == kept["5:11"][8] == kept["11:107"][3] == "1"  # the three set by hand
+    assert kept["2:118"][8] == kept["5:11"][8] == kept["11:107"][3] == "1"  # set by hand, as is the next
+    assert kept["12:23"][17] == "1" and kept["3:151"][4] == kept["2:286"][32] == "0"
     assert kept["2:212"][2] == kept["8:50"][5] == "0"  # "those who disbelieve" / "the angels"
 
 
