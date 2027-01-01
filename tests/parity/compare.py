@@ -38,6 +38,8 @@ NOTE_REACH = 1500
 """A note is placed at an end of a word or a caption, or at this distance from one (engine1-fork qjson2.py)."""
 
 COPY_HEARD = "an enhanced copy was heard"
+UNEXPLAINED = "how much is unexplained"
+"""A figure about the whole recording. It is another one because of something that has a place."""
 
 Kind = Literal["timing", "structural"]
 Pairs = dict[int, int]
@@ -343,7 +345,7 @@ def _figures(a: Recognition, b: Recognition, pairs: Pairs) -> Iterator[Differenc
     for what, x, y, may in (
         ("the length", a.duration, b.duration, 0),
         ("how much sound", a.sound, b.sound, 0),
-        ("how much is unexplained", a.unexplained, b.unexplained, sum(m + FRAME for m in moved if m > 0)),
+        (UNEXPLAINED, a.unexplained, b.unexplained, sum(m + FRAME for m in moved if m > 0)),
     ):
         if x != y:
             kind: Kind = "timing" if abs(x - y) <= may else "structural"
