@@ -81,6 +81,8 @@ def test_what_no_scan_reaches_is_not_known() -> None:
         (["Aaron'!", "Aaron*!", "Aaron^!", "Aaron!", "Aaron"], "Aaron!", "Aaron!"),  # the footnote comes first
         (["No", "No", "No", "No", "No"], "No-\u2060", "No"),  # "No one"
         (["All-\u2060", "All-", "All-", "All-", "All-\u2060"], "All-\u2060", "All-\u2060"),  # a line ends there
+        (["All-"] * 4 + ["All-\u2060"], "All-\u2060", "All-\u2060"),
+        (["No"] * 3 + ["No-\u2060"] * 2, "No-\u2060", "No-\u2060"),  # the scans do not agree
         (["ill-\u2060"] * 5, "ill", "ill-\u2060"),
         (["resting-\u2060"] * 3 + ["resting"] * 2, "resting-\u2060", "resting-\u2060"),
         (["Allah-", "Allah -", "Allah-", "Allah-", "Allah"], "Allah", "Allah -"),
@@ -217,6 +219,20 @@ def closed(said: str) -> bool:
         ("11:94", "those who believed with him by"),
         ("20:109", "whose word He accepteth"),
         ("39:22", "a light from his Lord"),
+        ("5:59", "Say: O People of the Scripture!"),
+        ("5:116", "the Knower of Things Hidden."),
+        ("7:138", "They said: O Moses!"),
+        ("10:52", "dealt unjustly: Taste"),
+        ("11:49", "who ward off (evil)."),
+        ("11:61", "Serve Allah. Ye have"),
+        ("31:16", "Lo! Allah is Subtile, Aware."),
+        ("37:99", "Who will guide me."),
+        ("37:153", "preferred daughters to sons."),
+        ("38:19", "were turning unto Him."),
+        ("39:17", "to My bondmen"),
+        ("46:19", "they will not be wronged."),
+        ("46:24", "they said: Here"),
+        ("54:24", "For they said: Is"),
         ("45:8", "the revelations of Allah recited unto him"),
         ("106:4", "against hunger and hath made them safe"),
         ("17:59", "a clear portent - but they did wrong in respect of her. We send not portents save to warn."),
