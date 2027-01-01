@@ -62,7 +62,6 @@ Everything else may wait for its gate.
 | Uploading from a browser: a CORS rule on the bucket | the first web client | `docs/storage.md` |
 | Preparing a known Audio from another upload of the same sound, when the last one was replaced and cannot be read. Today the job fails | when it is seen to happen: it needs a caller that replaced its own file within the hour | `docs/storage.md`, "Who may do what" |
 | A second copy of the files with another provider | after launch, when there are files worth it | `docs/storage.md`, "Second copy" |
-| Checks on every push to GitHub (CI running `make check`) | after M1, when more than one agent merges into `main` every day | not designed yet |
 | Splitting the events table by month | when it passes a few million rows | `docs/data-model.md`, "Sizes, and what follows" |
 | Hatchet's SDK and server past 2.1.2 / v0.124.6 | at each upgrade, with the spike's tests as the check | `docs/research/orchestrator.md` |
 | A read-only address that lets a caller's own client follow one job | when a product asks for it | `docs/api.md` |

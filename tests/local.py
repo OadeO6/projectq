@@ -1,7 +1,8 @@
-"""The local setup of `make up`, for the tests across parts."""
+"""The local setup of `make up`, for the tests across parts, and what several test files share."""
 
 import json
 import os
+import subprocess
 import sys
 import time
 import uuid
@@ -38,6 +39,12 @@ def log_lines(path: Path) -> list[dict[str, Any]]:
 
 PATIENCE = float(os.environ.get("PATIENCE", "1"))
 """How many times longer than usual to wait. More than 1 on a server that is short of processor time."""
+
+
+def git(folder: Path, *command: str) -> None:
+    """In a repository that a test makes."""
+    who = ["-c", "user.name=a", "-c", "user.email=a@example.invalid"]
+    subprocess.run(["git", "-C", str(folder), *who, *command], check=True, capture_output=True)
 
 
 def eventually(what: str, check: Callable[[], bool], seconds: float = 40) -> None:
