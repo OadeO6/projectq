@@ -41,7 +41,7 @@ def test_every_recording_has_a_place_on_a_machine() -> None:
 
 
 Call = Callable[..., tuple[int, str]]
-Begun = list[Sequence[tuple[list[list[str]], bool]]]
+Begun = list[Sequence[tuple[list[list[str]], bool, bool]]]
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ def call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
 
     def run(calls: Any, models: Path, into: Path) -> float:
         begun.append(calls)
-        for name in {name for parts, _ in calls for part in parts for name in part} - {"three"}:
+        for name in {name for parts, _, _ in calls for part in parts for name in part} - {"three"}:
             result(into, name)
         return 100.0
 
@@ -115,10 +115,10 @@ def test_a_folder_that_another_run_writes_to_is_left_alone(call: Call, begun: Be
 
 def test_what_is_there_already_is_not_run_again_and_what_failed_is_named(call: Call, begun: Begun) -> None:
     code, said = call("--machines", "2", "--go")
-    assert begun == [[([["one"], ["three"]], False), ([["two"], ["refused"]], False)]]
+    assert begun == [[([["one"], ["three"]], False, False), ([["two"], ["refused"]], False, False)]]
     assert code == 3 and said.endswith("100 seconds of machines: about $0.11\nFAILED: three\n")
     code, said = call("--machines", "2", "--go")
-    assert begun[1:] == [[([["three"]], False)]]
+    assert begun[1:] == [[([["three"]], False, False)]]
     assert call("--only", "one", "--go") == (0, "ALL DONE\n") and len(begun) == 2
 
 
@@ -126,6 +126,20 @@ def test_results_of_two_engines_do_not_go_into_one_folder(call: Call, begun: Beg
     result(tmp_path / "results", "one", build="7654321")
     with pytest.raises(SystemExit, match="take another folder"):
         call("--go")
+    assert not begun
+
+
+def test_engine1_has_a_folder_of_its_own_too(call: Call, begun: Begun, tmp_path: Path) -> None:
+    written = {"json": {}, "about": {}, "mode": "gpu", "machine": "A10 with another"}
+    (tmp_path / "results/one").mkdir(parents=True)
+    (tmp_path / "results/one/result.json").write_text(json.dumps(written))
+    code, said = call("--engine1", "--machines", "1")
+    assert code == 0 and said.startswith("engine1-fork 6948987: 3 recordings, 1 minutes of sound")
+    with pytest.raises(SystemExit, match="take another folder"):
+        call()
+    result(tmp_path / "results", "two")
+    with pytest.raises(SystemExit, match="take another folder"):
+        call("--engine1")
     assert not begun
 
 
@@ -166,7 +180,7 @@ class Modal:
         self.ran += commands
         return self
 
-    def add_local_file(self, here: Any, there: str, copy: bool = False) -> Any:
+    def add_local_file(self, here: Any, there: str, copy: bool = False, ignore: Sequence[str] = ()) -> Any:
         self.copied.append(there)
         return self
 
@@ -218,7 +232,7 @@ def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
     monkeypatch.setattr(subprocess, "run", lambda command, check: cloned.append(command))
     (tmp_path / "results").mkdir()
 
-    took = on_modal.run([([["one"]], False)] * 3, models, tmp_path / "results")
+    took = on_modal.run([([["one"]], False, False)] * 3, models, tmp_path / "results")
 
     assert took == on_modal.LONGEST + 50 + 50, "one that failed may have taken all of its time"
     assert (tmp_path / "results/one/result.json").read_text() == "{}", "the last, though both before it failed"
@@ -236,6 +250,32 @@ def test_what_is_asked_of_modal_and_what_becomes_of_the_answers(
     assert "/models/words.json" in modal.copied and "/models/main/large" not in modal.copied
     assert any("--extra listen-gpu" in command and "--frozen" in command for command in modal.ran)
     assert cloned[0][:2] == ["git", "clone"]
+    assert not any("engine1" in there for there in modal.copied)
+
+
+@pytest.fixture
+def engine1(tmp_path: Path) -> Path:
+    """The frozen engine1-fork: one of its files is the large one of the models, under another name."""
+    folder = tmp_path / "engine1-fork"
+    (folder / "tree/tools").mkdir(parents=True)
+    (folder / "tree/quran_timeline.py").touch()
+    for name, size in (("words", 2), ("main/other", on_modal.LARGE), ("models/fw-base-quran/config.json", 2)):
+        (folder / "tree/data" / name).parent.mkdir(parents=True, exist_ok=True)
+        with (folder / "tree/data" / name).open("w") as file:
+            file.truncate(size)
+    (folder / "data.sha256").write_text("aa  words\nbb  main/other\ncc  models/fw-base-quran/config.json\n")
+    (folder / "commit.txt").write_text("6948987")
+    (folder / "libraries.txt").write_text("numpy==1\nscikit-learn==2\n")
+    return folder
+
+
+def test_engine1_goes_along_without_its_weights(tmp_path: Path, models: Path, engine1: Path) -> None:
+    modal = Modal([])
+    on_modal.image(modal, tmp_path, models, engine1)
+    small = ["tree/data/models/fw-base-quran/config.json", "tree/data/words"]
+    sent = ["commit.txt", "data.sha256", *small, "tree/quran_timeline.py", "tree/tools"]
+    assert sorted(there for there in modal.copied if "engine1" in there) == [f"/engine1/{name}" for name in sent]
+    assert modal.ran[-1] == "uv pip install --python /venv/bin/python scikit-learn==2"
 
 
 @pytest.mark.parametrize(
@@ -273,7 +313,7 @@ def test_a_machine_ends_its_engines_in_time_sends_what_is_done_and_says_what_bec
     (tmp_path / "models").mkdir()
     (tmp_path / "models/models.json").write_text('{"main/large": ""}')
     began = time.monotonic()
-    sent = on_modal.on_a_machine([["one", "two"]], True)
+    sent = on_modal.on_a_machine([["one", "two"]], True, False)
     assert time.monotonic() - began < 50
     with tarfile.open(fileobj=io.BytesIO(sent["results"])) as tar:
         assert sorted(tar.getnames()) == ["one", "one/result.json"]
@@ -282,4 +322,42 @@ def test_a_machine_ends_its_engines_in_time_sends_what_is_done_and_says_what_bec
     assert (tmp_path / "there/samples").readlink() == tmp_path / "store/samples"
     [(command, _)] = started
     assert command[command.index("--mode") + 1] == "gpu" and "--census" in command
-    assert command[-2:] == ["--only=one", "--only=two"]
+    assert command[-4:-2] == ["--only=one", "--only=two"]
+
+
+def test_on_a_machine_each_engine1_has_a_copy_with_the_weights_of_our_models(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, engine1: Path
+) -> None:
+    (engine1 / "tree/data/main/other").unlink()  # as on a machine
+    commands: list[list[str]] = []
+
+    def listed(command: list[str], **_: Any) -> bytes:
+        commands.append(command)
+        return command[-2].encode()
+
+    popen = subprocess.Popen
+    monkeypatch.setattr(subprocess, "check_output", listed)
+    monkeypatch.setattr(
+        subprocess,
+        "Popen",
+        lambda command, **_: commands.append(command) or popen(["true"]),  # type: ignore[func-returns-value]
+    )
+    for name in ("STORE", "MODELS", "WORK"):
+        monkeypatch.setattr(on_modal, name, str(tmp_path / name.lower()))
+    monkeypatch.setattr(on_modal, "ENGINE1", str(engine1))
+    monkeypatch.setattr(on_modal, "FOLDERS", {})
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models/models.json").write_text('{"first/large": "bb"}')
+    (tmp_path / "work").mkdir()
+    on_modal.on_a_machine([["one"], ["two"]], True, True)
+    for number, name in enumerate(("one", "two")):
+        copy = tmp_path / f"work/engine1-{number}"
+        assert (copy / "tree/data/main/other").readlink() == tmp_path / "models/first/large"
+        assert (copy / "tree/data/words").stat().st_size == 2
+        tokens = copy / "tree/data/models/fw-base-quran/tokenizer.json"
+        assert tokens.readlink() == tmp_path / "models/reading/tokenizer.json", "else its library asks the network"
+        assert (copy / "list.tsv").read_text() == f"--only={name}"
+        assert commands[2 * number][-3:] == ["--census", f"--only={name}", "list"]
+        run = commands[2 * number + 1]
+        assert run[3:7] == ["-P", "tests/parity/run_engine1.py", str(copy), str(copy / "list.tsv")]
+        assert run[7:] == ["--results", str(tmp_path / f"work/engine-{number}"), "--mode", "gpu"]

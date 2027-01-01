@@ -1,6 +1,6 @@
 """Runs the frozen engine1-fork over a list of recordings and keeps everything a comparison needs.
 
-    python3 run_engine1.py REFERENCE LIST [--results DIR] [--logprobs DIR]
+    python3 run_engine1.py REFERENCE LIST [--results DIR] [--logprobs DIR] [--mode gpu]
 
 REFERENCE is the folder whose `tree/` holds the frozen copy (its README says how it was made); results go to
 `results/<name>/` in it. LIST has one recording a line: its name, a tab, its file. The way is the one a caller's file
@@ -8,6 +8,9 @@ takes: the engine's own extraction, its models loaded once in this process, the 
 
 With --logprobs the main model is not run on the recording: its saved output is read from DIR/<file name>.npy, for the
 census. No `logprobs-main.npy` is written then.
+
+With --mode gpu engine1-fork runs in its own GPU mode, on a machine that on_modal.py brings. That tells what a GPU
+changes apart from what our code does.
 
 It can be stopped and started at any time: a recording that has a result that counts is not run again, and what a
 stopped one had cached is thrown away. It ends with 0 when all are done, with 3 when some failed three times (the last
@@ -55,6 +58,8 @@ SETTINGS = {
     "HF_HUB_OFFLINE": "1",
     "TRANSFORMERS_OFFLINE": "1",
 }
+ON_A_GPU = {"QURAN_DEVICE": "gpu", "QURAN_CTC_ACCEL": "off"}
+"""What is set otherwise there. The rest of its GPU mode engine1-fork sets itself (tools/device.py)."""
 
 
 def load(module: str) -> Any:
@@ -76,13 +81,15 @@ def look_in(tree: Path) -> None:
 class Engine1:
     """The frozen engine, and what it computed for the recording under way besides the result it returns."""
 
-    def __init__(self, tree: Path, logprobs: Path | None) -> None:
+    def __init__(self, tree: Path, logprobs: Path | None, mode: str) -> None:
         look_in(tree)
-        os.environ.update(SETTINGS)
-        self.tree, self.saved = tree, logprobs
+        os.environ.update(SETTINGS | (ON_A_GPU if mode == "gpu" else {}))
+        self.tree, self.saved, self.mode = tree, logprobs, mode
         self.numpy: Any = load("numpy")
         self.soundfile: Any = load("soundfile")
         self.pipeline: Any = load("pipeline2")
+        if os.environ["QURAN_DEVICE"] != mode:
+            raise SystemExit("engine1-fork found no GPU that it can use, and would go on with the processor")
         self.extraction: Any = load("audio_extract")
         self.timeline: Any = load("quran_timeline")
         self.repair: Any = load("repair")
@@ -129,7 +136,7 @@ class Engine1:
             result = self.extraction.error_json(Path(file).name, e.code, e.message)
         self.check_tree()
         self.failed += told_by_the_engine(self.kept.get("diag"), self.kept.get("ear3_skipped"))
-        if self.timeline._CTC[0] is self.timeline._EAGER[0]:
+        if self.mode == "cpu" and self.timeline._CTC[0] is self.timeline._EAGER[0]:
             self.failed.append("the compiled main model failed, and the plain one took its place")
         if self.failed:
             raise RuntimeError("; ".join(dict.fromkeys(self.failed)))
@@ -230,6 +237,15 @@ def available_gb() -> float:
     raise RuntimeError("no MemAvailable in /proc/meminfo")
 
 
+def machine(mode: str) -> str:
+    """Its kind of card, if the models hear on one, and its kind of processor: on another kind the second model and, on
+    the CPU, the reading model write other texts (docs/engine.md, "Repeatable")."""
+    lines = (line.partition(":") for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines())
+    about = {name.strip(): value.strip() for name, _, value in lines}
+    processor = " ".join(about.get(name, "?") for name in ("vendor_id", "cpu family", "model"))
+    return f"{load('torch').cuda.get_device_name()} with {processor}" if mode == "gpu" else processor
+
+
 def check_data(reference: Path) -> None:
     """The models and tables are not copied but linked. They must still be what the first run read."""
     for line in (reference / "data.sha256").read_text().splitlines():
@@ -256,7 +272,8 @@ def one(engine: Engine1, file: str, out: Path) -> str:
         engine.numpy.save(out / f"logprobs-{which}.npy", lp)
     write(out / "passes.json", {k: engine.kept.pop(k, None) for k in ("diag", "trace")})
     about = {"seconds": round(seconds, 1), "load": os.getloadavg()[1], **engine.kept}
-    write(out / "result.json", {"json": result, "about": about})
+    made_by = {"mode": engine.mode, "machine": machine(engine.mode)}
+    write(out / "result.json", made_by | {"json": result, "about": about})
     length = engine.kept.get("samples", 0) / 16000
     return f"{length:.0f} s of sound in {seconds:.0f} s, {len(result.get('segments', []))} captions"
 
@@ -267,6 +284,7 @@ def main() -> None:
     args.add_argument("list", type=Path)
     args.add_argument("--results", type=Path)
     args.add_argument("--logprobs", type=Path)
+    args.add_argument("--mode", choices=("cpu", "gpu"), default="cpu")
     a = args.parse_args()
     reference: Path = a.reference.resolve()
     results: Path = a.results or reference / "results"
@@ -278,7 +296,7 @@ def main() -> None:
     recordings = [line.split("\t")[:2] for line in a.list.read_text().splitlines() if line.strip()]
     left = [(name, file) for name, file in recordings if not is_done(reference, results / name)]
     print(f"{len(recordings)} recordings, {len(left)} to run", flush=True)
-    engine = Engine1(reference / "tree", a.logprobs)
+    engine = Engine1(reference / "tree", a.logprobs, a.mode)
     engine.check_tree()
     while left:
         again = []

@@ -701,9 +701,17 @@ def of_engine1_fork(segments: list[Document], warnings: list[Document]) -> Docum
     return {"segments": segments, "summary": {**figures, "warnings": warnings}, "translation": {"id": "yusuf_ali"}}
 
 
-def converted(folder: Path, result: Document) -> Result:
-    (folder / "result.json").write_text(json.dumps({"json": result, "about": {"sound": "ab" * 32}}))
+def converted(folder: Path, result: Document, **made_by: str) -> Result:
+    (folder / "result.json").write_text(json.dumps({"json": result, "about": {"sound": "ab" * 32}} | made_by))
     return read(folder / "result.json")
+
+
+def test_engine1_fork_may_have_heard_on_a_gpu(tmp_path: Path) -> None:
+    """Its results of 2026-12-27 say nothing of it, and all of them are of a processor."""
+    for made_by, said in (({}, ("cpu", "")), ({"mode": "gpu", "machine": "A10 with one"}, ("gpu", "A10 with one"))):
+        got = converted(tmp_path, of_engine1_fork([], []), **made_by)
+        assert got.recognition and got.of_engine1
+        assert (got.recognition.made_by.mode, got.machine) == said
 
 
 def test_a_result_of_engine1_fork_becomes_a_recognition(tmp_path: Path) -> None:
@@ -1075,6 +1083,9 @@ def test_two_kinds_of_machine_are_told(tmp_path: Path) -> None:
     write(before, "one")
     made = report(recordings("one", "two"), before, after, none)
     assert "\n1 recordings may have been heard on two kinds of machine: one side does not say on which" in made.text()
+    write(before, "one", build="6948987", machine="AuthenticAMD 25 17")  # engine1-fork, where it says it
+    made = report(recordings("one"), before, after, none)
+    assert "\n1 recordings were heard on two kinds of machine: " in made.text()
 
 
 def test_an_enhanced_copy_of_which_neither_side_kept_the_numbers(tmp_path: Path) -> None:

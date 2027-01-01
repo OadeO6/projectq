@@ -30,13 +30,14 @@ def reference(
     name: str = NAME,
     of_copy: Any = None,
     warnings: Sequence[str] = (),
+    **made_by: str,
 ) -> Path:
     folder = root / "reference" / name
     folder.mkdir(parents=True)
     summary = {"summary": {"warnings": [{"code": code} for code in warnings]}}
     said = {"error": {"code": error}} if error else summary
     about = {} if error else {"sound": "ab", "key": "key"}
-    (folder / "result.json").write_text(json.dumps({"json": said, "about": about}))
+    (folder / "result.json").write_text(json.dumps({"json": said, "about": about} | made_by))
     (folder / "passes.json").write_text(json.dumps({"diag": None if error else [], "trace": None if error else trace}))
     if numbers is not None and not error:
         np.save(folder / "logprobs-main.npy", numbers)
@@ -329,6 +330,16 @@ def test_numbers_that_either_side_took_from_engine1_are_not_compared(tmp_path: P
     after = package(tmp_path / "later", TRACE, **here)
     found = follow([Recording(NAME, tmp_path, "made")], before, after).found[NAME]
     assert found.until == "clamp again" and not found.parts_at and found.not_compared[0] == TAKEN
+
+
+def test_engine1_fork_on_a_gpu_is_compared_with_ours_on_one(tmp_path: Path) -> None:
+    """To the bit, but for the rounds: what its reading model read is in a folder of its own there, and not kept."""
+    reference(tmp_path, mode="gpu")
+    package(tmp_path, TRACE, mode="gpu", rounds=2)
+    rounds = "whether the reference searched once or twice: it read a text for that, and does not say"
+    assert on_one(tmp_path) == Together(7, "clamp again", "", (rounds,))
+    np.save(tmp_path / "new" / NAME / "logprobs-main.npy", NUMBERS + 1)
+    assert on_one(tmp_path).parts_at.startswith("main model: 4 of 4 rows differ")
 
 
 def test_the_main_models_numbers_are_compared_within_one_mode_only(tmp_path: Path) -> None:

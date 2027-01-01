@@ -178,9 +178,11 @@ def _way(folder: Path) -> Way:
     document = json.loads((folder / "result.json").read_text(encoding="utf-8"))
     if "json" in document:
         said, sound = document["json"], document["about"].get("sound")
-        error, rounds = said["error"]["code"] if "error" in said else None, _rounds(folder, document["about"])
+        mode = document.get("mode", MADE_BY["mode"])
+        error = said["error"]["code"] if "error" in said else None
+        rounds = _rounds(folder, document["about"]) if mode == MADE_BY["mode"] else None  # its caches stay there
         told = ABOUT_THE_FILE & {warning["code"] for warning in said.get("summary", {}).get("warnings", [])}
-        made_by, mode = f"{MADE_BY['models']} {MADE_BY['build']}", MADE_BY["mode"]
+        made_by = f"{MADE_BY['models']} {MADE_BY['build']} on {mode}"
     else:
         sound, error, told, rounds = (document.get(name) for name in ("sound", "error", "warnings", "rounds"))
         if not error and not document["recognition"]:

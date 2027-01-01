@@ -47,7 +47,6 @@ from typing import Any, get_args
 
 import numpy as np
 import projectq_engine
-import torch
 from projectq_contracts.recognition import MadeBy, Mode, Recognition
 from projectq_engine import EngineError, Prepared, Source, Sources, prepare, render
 from projectq_engine.listening.engine import VERSION
@@ -65,7 +64,7 @@ from tests.parity.names import STEPS, Traced, traced
 from tests.parity.prepared import LONGEST
 from tests.parity.recordings import Recording, census, fast_set
 from tests.parity.results import COPY_NUMBERS, ENGINE, KEPT, MAIN_NUMBERS, OWN, ROOT, SOURCE, alone, commit, done
-from tests.parity.run_engine1 import NOT_DONE, check_disk, write
+from tests.parity.run_engine1 import NOT_DONE, check_disk, machine, write
 from tests.parity.switches import start_clean
 
 
@@ -93,15 +92,6 @@ def other_libraries(lock: Path, mode: Mode) -> list[str]:
         if allowed and installed.version not in allowed:
             wrong.append(f"{name} {installed.version} for {' or '.join(sorted(allowed))}")
     return sorted(wrong)
-
-
-def machine(mode: Mode) -> str:
-    """Its kind of card, if the models hear on one, and its kind of processor: on another kind the second model and, on
-    the CPU, the reading model write other texts (docs/engine.md, "Repeatable")."""
-    lines = (line.partition(":") for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines())
-    about = {name.strip(): value.strip() for name, _, value in lines}
-    processor = " ".join(about.get(name, "?") for name in ("vendor_id", "cpu family", "model"))
-    return f"{torch.cuda.get_device_name()} with {processor}" if mode == "gpu" else processor
 
 
 @dataclass(frozen=True)
