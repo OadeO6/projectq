@@ -14,6 +14,7 @@ from projectq_engine.rendering.sources import Source
 ARABIC_CREDIT = "Quran text: Tanzil Project, tanzil.net"
 """Tanzil asks for it wherever the text is shown (docs/licences.md)."""
 ASK_FOR_REVIEW = {
+    "correction_failed",
     "mostly_unexplained",
     "no_recitation_found",
     "sound_not_captioned",
@@ -44,7 +45,7 @@ def render(recognition: Recognition, source: Source) -> Captions:
 
 def _render(recognition: Recognition, source: Source) -> Captions:
     quran = source.shared.quran
-    if recognition.text.checksum != source.shared.checksum:  # its word numbers are those of another text
+    if recognition.text.checksum != quran.checksum:  # its word numbers are those of another text
         raise refused("render_failed", f"heard with another text: {recognition.text.edition}")
     numbers = [quran.number(word.ref) for word in recognition.words]
     said = [numbers[cut.first : cut.last + 1] for cut in recognition.captions]

@@ -1,4 +1,4 @@
-"""A made-up translation of the whole Quran, as a folder of Sources: for each Arabic word it has one word, its name."""
+"""A made-up translation of the Quran, as a folder of Sources: for each Arabic word it has one word, its name."""
 
 import json
 import shutil
@@ -12,9 +12,9 @@ from tests.parity.quran import TEXT
 from tests.parity.sums import write_sums
 
 
-def make(folder: Path) -> None:
-    quran = Quran(TEXT)
-    shutil.copyfile(TEXT, folder / "quran.txt")
+def make(folder: Path, text: Path = TEXT) -> None:
+    quran = Quran(text)
+    shutil.copyfile(text, folder / "quran.txt")
     (folder / "surahs.json").write_text(json.dumps({str(n): f"Surah {n}" for n in range(1, 115)}))
     ends = np.concatenate([np.arange(1, quran.length[verse] + 1) for verse in quran.verses])
     np.save(folder / "inner.npy", ends)

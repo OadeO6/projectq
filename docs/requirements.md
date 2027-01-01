@@ -25,7 +25,7 @@ Marks: **[owner]** said by the owner. **[derived]** our reading of what the owne
 
 ## Translations
 
-- **R14 [owner 12-19]** One main translation source, plus a list of enabled alternatives. A user can ask for another source than the one first used. Producing every source for every audio is wasteful. **The main one is Yusuf Ali [owner 12-31]:** "letes leave the Yusf ali as the default", said when Pickthall was proposed for the launch because the United States may still protect Yusuf Ali (`licences.md`).
+- **R14 [owner 12-19]** One main translation source, plus a list of enabled alternatives. A user can ask for another source than the one first used. Producing every source for every audio is wasteful. **The main one is Yusuf Ali [owner 12-31]:** "letes leave the Yusf ali as the default", said when Pickthall was proposed for the launch because the United States may still protect Yusuf Ali (`licences.md`). **His text is shown exactly as printed in 1938, with "God" and "Apostle" [owner 2027-01-01]:** its content is not changed.
 - **R15 [owner, engine rules]** Only published, named, standard translations; never generated ones. Licence status per source: `engine1-fork/docs/LICENCES.md`.
 
 ## Input and output

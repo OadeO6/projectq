@@ -36,6 +36,12 @@ def word_at(ref: str) -> str:
         return NO_WORD
 
 
+def letters(word: str) -> str:
+    """A word as the main model would write it if it knew no marks. For made-up recitations."""
+    word = word.replace("ٱ", "ا").replace("ـٰ", "ا")
+    return "".join(c for c in word if unicodedata.category(c) == "Lo" and "ء" <= c <= "ي")
+
+
 def same_writing(a: str, b: str) -> bool:
     """But for a space before a pause sign and the order of invisible marks, in which copies of the text differ."""
     return _plain(a) == _plain(b)

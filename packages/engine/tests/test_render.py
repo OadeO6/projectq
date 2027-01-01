@@ -116,7 +116,7 @@ def test_which_notes_ask_for_a_review(names: Source) -> None:
     """Each of them alone. One that is lost here is a caption that nobody looks at."""
     for code in (
         *("mostly_unexplained", "no_recitation_found", "sound_not_captioned", "third_ear_skipped_low_memory"),
-        *("verse_open_end", "verse_open_start", "words_inferred", "words_missing"),
+        *("verse_open_end", "verse_open_start", "words_inferred", "words_missing", "correction_failed"),
     ):
         asked = render(heard("112:1:1-4").model_copy(update={"notes": [Note(code=code)]}), names).review
         assert (asked.needed, asked.reasons) == (True, [code])

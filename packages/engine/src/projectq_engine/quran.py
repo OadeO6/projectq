@@ -4,12 +4,16 @@ A word is known by its number: its place among all 77,429 words of the Quran, fr
 the two formulas that are said before a recitation and are not part of a surah. The text is Tanzil's (decision 0012).
 """
 
+import hashlib
 import re
 import unicodedata
 from collections import defaultdict
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
+
+EDITION = "tanzil uthmani 1.1"
+"""The text, as a Recognition names it (docs/recognition-format.md)."""
 
 Verse = tuple[int, int]
 """Surah and ayah."""
@@ -38,11 +42,17 @@ SIGNS = set("ۖۗۘۙۚۛۜ۩")
 """Of a pause or a prostration. Tanzil writes them after a space, as if they were words."""
 _COUNT_AS_ONE = {(2, 181): 3, (8, 6): 4, (13, 37): 8, (37, 130): 3}
 """In these verses this word and the next one, which Tanzil writes apart, have one number (decision 0012)."""
+NO_BASMALA = 9
+"""The surah that begins without one."""
+_BEGIN_WITH_LETTERS = {2, 3, 7, *range(10, 16), 19, 20, *range(26, 33), 36, 38, *range(40, 47), 50, 68}
+"""Surahs whose first word is the names of letters. The 42nd has such a word in its second verse too."""
 
 
 class Quran:
     def __init__(self, text: Path) -> None:
         """text: Tanzil's file, Uthmani, with pause marks."""
+        self.checksum = hashlib.sha256(text.read_bytes()).hexdigest()[:12]
+        """Which text it is. The numbers of the words are true of this one."""
         self.words: list[str] = []
         """As they are written, each with the signs that follow it."""
         self.shown: list[str] = []
@@ -117,6 +127,18 @@ class Quran:
             return None
         return range(first, first + count)
 
+    def begins_verse(self, number: int) -> bool:
+        return self.places[number].word == 1
+
+    def ends_verse(self, number: int) -> bool:
+        place = self.places[number]
+        return place.word == self.length[place.verse]
+
+    def is_letters(self, number: int) -> bool:
+        """Is this word the letters that open a surah? They are said by their names."""
+        surah, ayah, word = self.places[number]
+        return word == 1 and ((surah, ayah) == (42, 2) or (ayah == 1 and surah in _BEGIN_WITH_LETTERS))
+
     def same_surah(self, one: int, other: int) -> bool:
         return self.places[one].surah == self.places[other].surah
 
@@ -137,7 +159,7 @@ def _words_of(verse: Verse, text: str) -> tuple[list[str], list[str]]:
             shown.append(before + part)
             before = ""
     for written in (words, shown):
-        if verse[1] == 1 and verse[0] not in (1, 9):
+        if verse[1] == 1 and verse[0] not in (1, NO_BASMALA):
             del written[:4]  # the basmala, which is a verse only of the first surah
         if joined := _COUNT_AS_ONE.get(verse):
             written[joined - 1 : joined + 1] = [" ".join(written[joined - 1 : joined + 1])]
@@ -206,4 +228,9 @@ def firm_letters(word: str) -> str:
 
 
 def _plain_letters(word: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", word) if unicodedata.category(c)[0] == "L")
+    return without_marks(unicodedata.normalize("NFD", word))
+
+
+def without_marks(text: str) -> str:
+    """Only its letters, one after the other."""
+    return "".join(c for c in text if unicodedata.category(c)[0] == "L")

@@ -18,3 +18,9 @@ def read(sound: Path) -> Samples:
     if rate != RATE or samples.ndim != 1:
         raise ValueError(f"{sound} is not a sound that `prepare` made: {rate} samples a second, {samples.shape}")
     return np.asarray(samples, np.float32)
+
+
+def part(sound: Samples, start: float, end: float) -> Samples:
+    """These seconds of it, as far as there are any."""
+    first = int(max(0, start) * RATE)
+    return sound[first : max(first, int(end * RATE))]

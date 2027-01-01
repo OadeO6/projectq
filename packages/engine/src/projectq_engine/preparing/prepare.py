@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from projectq_engine.failure import EngineError, refused, trouble
+from projectq_engine.failure import EngineError, refused, trouble_if_it_fails
 from projectq_engine.preparing import tools
 from projectq_engine.preparing.clock import SLACK, Silence, between, silences
 from projectq_engine.preparing.declared import Declared, look
@@ -50,6 +50,7 @@ class _Heard:
     """Seconds by which a word may be early or late, by the clock of the file."""
 
 
+@trouble_if_it_fails("preparing")
 def prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     """Makes the sound the engine hears of a file that a stranger sent.
 
@@ -59,15 +60,6 @@ def prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
 
     Raises EngineError. The files may have been begun then.
     """
-    try:
-        return _prepare(file, sound, track, longest)
-    except EngineError:
-        raise
-    except Exception as error:  # a full disk, nonsense from a tool, a mistake of ours: none of it is the file's fault
-        raise trouble(f"{type(error).__name__}: {error}") from error
-
-
-def _prepare(file: Path, sound: Path, track: Path, longest: int) -> Prepared:
     if not _read_through(file):
         raise refused("empty_file")
     declared = look(file)
