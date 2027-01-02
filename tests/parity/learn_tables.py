@@ -29,9 +29,19 @@ from tests.parity.results import ROOT
 PRINTED = {"yusuf_ali": "yusuf-ali-1938.txt", "pickthall": "pickthall-1930.txt"}
 TEXTS = ROOT / "data/translations"
 OFFERED = ROOT / "backend/internal/processing/sources.json"
-PARSER = ("'torch'", "'torch==2.15.0'")
-"""The tool takes the newest version, and from 2.16 on that refuses the parser's file. This is the one of 2026-11-28,
-when the sentences of the other translations were parsed."""
+MENDED = {
+    "modal_chunks.py": ("'torch'", "'torch==2.15.0'"),
+    "sahih_split2.py": (
+        "PF=LP.EnglishProfile() if tr.language=='en' else tr.profile",
+        "PF=LP.EnglishPlusProfile.__new__(LP.EnglishPlusProfile) if tr.language=='en' else tr.profile; "
+        "tr.language=='en' and LP.EnglishProfile.__init__(PF)",
+    ),
+}
+"""What is other in the programs of the copy. The parser: the tool takes the newest version of its library, and from
+2.16 on that refuses the parser's file; this is the one of 2026-11-28, when the other translations were parsed. The
+dictionary: since that day it is learned with "enemies" as "enemi" and "God's" as "god'", and looked up with "enemy" and
+"god", so these forms are not found. Now both take the words alike. The former Yusuf Ali, learned hours before that,
+comes out the same to the bit with this; Pickthall's had the fault."""
 NOT_COPIED = {"onnx", "audio", "stage1", "fonts", "work", ".cache", "__pycache__"}
 
 
@@ -69,11 +79,12 @@ def copy_tree(reference: Path, copy: Path) -> None:
     for source in listed["sources"]:
         source["credit"] = offered.get(source["id"], source["credit"])
     registry.write_text(json.dumps(listed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    tool = half / "tree/tools/modal_chunks.py"
-    asks = tool.read_text(encoding="utf-8")
-    if asks.count(PARSER[0]) != 1:
-        raise SystemExit(f"{tool.name} does not ask for {PARSER[0]}")
-    tool.write_text(asks.replace(*PARSER), encoding="utf-8")
+    for name, (theirs, ours) in MENDED.items():
+        tool = half / "tree/tools" / name
+        code = tool.read_text(encoding="utf-8")
+        if code.count(theirs) != 1:
+            raise SystemExit(f"{name} does not have once: {theirs}")
+        tool.write_text(code.replace(theirs, ours), encoding="utf-8")
     commit = (reference / "commit.txt").read_text().strip()
     (half / "commit.txt").write_text(f"{commit} with {', '.join(PRINTED.values())}\n")
     half.rename(copy)

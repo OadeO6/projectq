@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tests.parity import on_modal
-from tests.parity.learn_tables import LARGE, PRINTED, TEXTS, belongs, copy_tree, credits_offered, learn
+from tests.parity.learn_tables import LARGE, MENDED, PRINTED, TEXTS, belongs, copy_tree, credits_offered, learn
 from tests.parity.printed import kept
 
 
@@ -42,7 +42,8 @@ def reference(tmp_path: Path) -> Path:
         file.truncate(LARGE)  # it takes no room on the disk
     (data / "linked.json").symlink_to(data / "chunks/french_hamidullah.json")
     (tree / "tools").mkdir(parents=True)
-    (tree / "tools/modal_chunks.py").write_text("pip_install('stanza==1.15.1','torch')")
+    for name, (theirs, _) in MENDED.items():
+        (tree / "tools" / name).write_text(f"before {theirs} after")
     (tree / "data").symlink_to(data)
     (tmp_path / "reference/commit.txt").write_text("6948987\n")
     return tmp_path / "reference"
@@ -67,7 +68,8 @@ def test_the_copy_has_the_printed_texts_and_nothing_learned_from_the_former_ones
     credit = {source["id"]: source["credit"] for source in listed["sources"]}
     assert credit == credits_offered() | {"french_hamidullah": "former"} and "1938" in credit["yusuf_ali"]
     assert listed["default"] == "yusuf_ali"
-    assert (copy / "tree/tools/modal_chunks.py").read_text() == "pip_install('stanza==1.15.1','torch==2.15.0')"
+    for name, (_, ours) in MENDED.items():
+        assert (copy / "tree/tools" / name).read_text() == f"before {ours} after"
     assert (copy / "commit.txt").read_text() == "6948987 with yusuf-ali-1938.txt, pickthall-1930.txt\n"
 
 
@@ -86,9 +88,9 @@ def test_a_text_with_other_verses_is_refused(reference: Path, tmp_path: Path) ->
     assert not (tmp_path / "copy").exists()
 
 
-def test_a_parser_that_cannot_be_set_to_its_version_is_refused(reference: Path, tmp_path: Path) -> None:
+def test_a_program_that_cannot_be_mended_is_refused(reference: Path, tmp_path: Path) -> None:
     (reference / "tree/tools/modal_chunks.py").write_text("pip_install('stanza')")
-    with pytest.raises(SystemExit, match="does not ask for 'torch'"):
+    with pytest.raises(SystemExit, match="does not have once: 'torch'"):
         copy_tree(reference, tmp_path / "copy")
 
 
