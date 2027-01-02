@@ -39,9 +39,9 @@ MENDED = {
 }
 """What is other in the programs of the copy. The parser: the tool takes the newest version of its library, and from
 2.16 on that refuses the parser's file; this is the one of 2026-11-28, when the other translations were parsed. The
-dictionary: since that day it is learned with "enemies" as "enemi" and "God's" as "god'", and looked up with "enemy" and
-"god", so these forms are not found. Now both take the words alike. The former Yusuf Ali, learned hours before that,
-comes out the same to the bit with this; Pickthall's had the fault."""
+dictionary: since that day it is learned with "enemies" as "enemi" and "Lord's" as "lord'", and looked up with "enemy"
+and "lord", so what was learned from these forms is lost. Now both take the words alike. The former Yusuf Ali, learned
+hours before that, comes out the same to the bit with this; Pickthall's dictionary had the fault."""
 NOT_COPIED = {"onnx", "audio", "stage1", "fonts", "work", ".cache", "__pycache__"}
 
 
@@ -91,8 +91,11 @@ def copy_tree(reference: Path, copy: Path) -> None:
 
 
 def belongs(copy: Path) -> bool:
-    """Is it a copy, and of the texts and credits that are here now? What was learned would not show it."""
-    data = copy / "tree/data"
+    """Is it a copy, of the texts and credits that are here now and with the programs mended? What was learned would not
+    show it."""
+    data, tools = copy / "tree/data", copy / "tree/tools"
+    if not all(ours in (tools / name).read_text(encoding="utf-8") for name, (_, ours) in MENDED.items()):
+        return False
     credit = {s["id"]: s["credit"] for s in _read(data / "translation_sources.json")["sources"]}
     return credits_offered().items() <= credit.items() and all(
         _read(data / f"translations/{name}.json")["verses"] == kept(TEXTS / file) for name, file in PRINTED.items()
@@ -139,7 +142,7 @@ def main() -> None:
     if not asked.copy.exists():
         copy_tree(asked.reference.resolve(), asked.copy.resolve())
     if not belongs(asked.copy):
-        raise SystemExit(f"{asked.copy} has other texts or credits than are here now: make another COPY")
+        raise SystemExit(f"{asked.copy} has other texts, credits or programs than it would get now: make another COPY")
     learn(asked.copy.resolve(), list(PRINTED))
 
 

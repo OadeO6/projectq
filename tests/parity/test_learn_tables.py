@@ -94,13 +94,17 @@ def test_a_program_that_cannot_be_mended_is_refused(reference: Path, tmp_path: P
         copy_tree(reference, tmp_path / "copy")
 
 
-def test_a_copy_of_other_texts_or_credits_is_noticed(reference: Path, tmp_path: Path) -> None:
+def test_a_copy_of_other_texts_credits_or_programs_is_noticed(reference: Path, tmp_path: Path) -> None:
     """And the frozen tree itself, when somebody gives it for the copy."""
     copy = tmp_path / "copy"
     copy_tree(reference, copy)
     assert belongs(copy) and not belongs(reference)
-    for file, one, other in (("translation_sources", "1938", "1934"), ("translations/pickthall", "Owner", "Master")):
-        path = copy / f"tree/data/{file}.json"
+    for file, one, other in (
+        ("data/translation_sources.json", "1938", "1934"),
+        ("data/translations/pickthall.json", "Owner", "Master"),
+        ("tools/sahih_split2.py", *reversed(MENDED["sahih_split2.py"])),
+    ):
+        path = copy / "tree" / file
         right = path.read_text(encoding="utf-8")
         path.write_text(right.replace(one, other, 1), encoding="utf-8")
         assert not belongs(copy), file
