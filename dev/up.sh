@@ -5,7 +5,7 @@
 mkdir -p "$RUN"
 dev/engine1.sh
 # What `render` divides translations by: 50 MB each, and not in git (tests/parity/make_sources.py, docs/licences.md).
-SOURCES=${ENGINE_SOURCES:-$HOME/projectq-engine-sources}
+SOURCES=${ENGINE_SOURCES:-$HOME/projectq-engine-sources-2}
 if [ -e "$SOURCES/sources.json" ]; then ln -sfn "$SOURCES" "$RUN/sources"
 else echo "no translations in $SOURCES: the tests with real ones are left out (set ENGINE_SOURCES)" >&2; fi
 # What `listen` hears with: 3.8 GB, and not in git either (tests/parity/make_models.py).

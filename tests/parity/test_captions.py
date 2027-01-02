@@ -8,11 +8,12 @@ import pytest
 from made_source import make
 from projectq_engine import EngineError, Sources, render
 from projectq_engine.quran import Quran
-from projectq_engine.rendering.sources import Known
+from projectq_engine.rendering.sources import LIST, Known
 
 from tests.parity import captions
 from tests.parity.captions import _every_way, compare_captions, cut_off, differences, made_up, same_as_result, showing
 from tests.parity.quran import TEXT
+from tests.parity.sums import write_sums
 
 
 @pytest.fixture(scope="module")
@@ -20,6 +21,7 @@ def sources(tmp_path_factory: pytest.TempPathFactory) -> Path:
     made = tmp_path_factory.mktemp("sources")
     make(made)
     (made / "made_by.json").write_text('{"reference": "6948987"}')
+    write_sums(made, LIST)
     return made
 
 
