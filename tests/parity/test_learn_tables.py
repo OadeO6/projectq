@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.parity.learn_tables import LARGE, PRINTED, copy_tree, printed
+from tests.parity.learn_tables import LARGE, PRINTED, copy_tree, credits_offered, printed
 
 
 @pytest.fixture
@@ -26,6 +26,8 @@ def reference(tmp_path: Path) -> Path:
     for name in PRINTED:
         held = {"id": name, "insert": ["(", ")"], "basmala": "former", "verses": dict.fromkeys(printed(name), "former")}
         (data / f"translations/{name}.json").write_text(json.dumps(held))
+    sources = [{"id": name, "credit": "former"} for name in [*PRINTED, "french_hamidullah"]]
+    (data / "translation_sources.json").write_text(json.dumps({"default": "yusuf_ali", "sources": sources}))
     (data / "models").mkdir()
     (data / "models/vocab.json").write_text("letters")
     with (data / "models/weights").open("wb") as file:
@@ -53,6 +55,10 @@ def test_the_copy_has_the_printed_texts_and_nothing_learned_from_the_former_ones
     assert (data / "ibm_french_hamidullah.pkl").exists() and [f.name for f in (data / "models").iterdir()] == [
         "vocab.json"
     ]
+    listed = json.loads((data / "translation_sources.json").read_text(encoding="utf-8"))
+    credit = {source["id"]: source["credit"] for source in listed["sources"]}
+    assert credit == credits_offered() | {"french_hamidullah": "former"} and "1938" in credit["yusuf_ali"]
+    assert listed["default"] == "yusuf_ali"
     assert (copy / "tree/tools/modal_chunks.py").read_text() == "pip_install('stanza==1.15.1','torch==2.15.0')"
     assert (copy / "commit.txt").read_text() == "6948987 with yusuf-ali-1938.txt, pickthall-1930.txt\n"
 

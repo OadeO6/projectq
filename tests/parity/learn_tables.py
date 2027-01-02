@@ -23,9 +23,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from tests.parity.on_modal import ACCOUNT, LARGE
+from tests.parity.results import ROOT
 
 PRINTED = {"yusuf_ali": "yusuf-ali-1938.txt", "pickthall": "pickthall-1930.txt"}
-TEXTS = Path(__file__).parents[2] / "data/translations"
+TEXTS = ROOT / "data/translations"
+OFFERED = ROOT / "backend/internal/processing/sources.json"
 PARSER = ("'torch'", "'torch==2.15.0'")
 """The tool takes the newest version, and from 2.16 on that refuses the parser's file. This is the one of 2026-11-28,
 when the sentences of the other translations were parsed."""
@@ -35,6 +37,11 @@ NOT_COPIED = {"onnx", "audio", "stage1", "fonts", "work", ".cache", "__pycache__
 def printed(name: str) -> dict[str, str]:
     lines = (TEXTS / PRINTED[name]).read_text(encoding="utf-8").splitlines()
     return {f"{surah}:{ayah}": said for surah, ayah, said in (line.split("|", 2) for line in lines)}
+
+
+def credits_offered() -> dict[str, str]:
+    """What the backend says of each Source: a caption file says the same."""
+    return {source["id"]: source["credit"] for source in json.loads(OFFERED.read_text(encoding="utf-8"))["sources"]}
 
 
 def left_out(folder: str, names: Sequence[str]) -> set[str]:
@@ -59,6 +66,11 @@ def copy_tree(reference: Path, copy: Path) -> None:
             raise SystemExit(f"{PRINTED[name]} has other verses than {entry.name}")
         held |= {"verses": text, "basmala": text["1:1"], "source": {"name": f"data/translations/{PRINTED[name]}"}}
         entry.write_text(json.dumps(held, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    registry = half / "tree/data/translation_sources.json"
+    listed = json.loads(registry.read_text(encoding="utf-8"))
+    for source in listed["sources"]:
+        source["credit"] = credits_offered().get(source["id"], source["credit"])
+    registry.write_text(json.dumps(listed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tool = half / "tree/tools/modal_chunks.py"
     asks = tool.read_text(encoding="utf-8")
     if asks.count(PARSER[0]) != 1:
