@@ -20,6 +20,7 @@ from tests.parity.printed import (
     chosen,
     is_decorated,
     is_verse,
+    kept,
     lay,
     letters,
     main,
@@ -296,19 +297,14 @@ def test_what_a_person_read_stands(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert text.endswith("1|2|And all of it.\n")
 
 
-def kept(name: str) -> dict[str, str]:
-    lines = [line.split("|") for line in (TRANSLATIONS / name).read_text(encoding="utf-8").splitlines()]
-    return {f"{surah}:{ayah}": said for surah, ayah, said in lines}
-
-
 @pytest.fixture(scope="module")
 def pickthall() -> dict[str, str]:
-    return kept("pickthall-1930.txt")
+    return kept(TRANSLATIONS / "pickthall-1930.txt")
 
 
 @pytest.fixture(scope="module")
 def yusuf_ali() -> dict[str, str]:
-    return kept("yusuf-ali-1938.txt")
+    return kept(TRANSLATIONS / "yusuf-ali-1938.txt")
 
 
 NOT_CLOSED = {"yusuf-ali-1938.txt": ["2:195", "7:144", "47:1", "49:13", "49:14", "65:4", "65:6"]}
@@ -317,7 +313,7 @@ NOT_CLOSED = {"yusuf-ali-1938.txt": ["2:195", "7:144", "47:1", "49:13", "49:14",
 
 @pytest.mark.parametrize("name", ["pickthall-1930.txt", "yusuf-ali-1938.txt"])
 def test_the_kept_text_has_every_verse_and_no_noise(name: str) -> None:
-    text = kept(name)
+    text = kept(TRANSLATIONS / name)
     assert list(text) == [f"{surah}:{ayah}" for surah, ayah in Quran(TEXT).verses]
     signs = set(".,;:?!()'\"- ")
     assert all(said and all(c in signs or c in ascii_letters for c in said) for said in text.values())
@@ -343,7 +339,7 @@ def test_no_word_stands_twice(pickthall: dict[str, str], yusuf_ali: dict[str, st
 @pytest.mark.parametrize("name", ["pickthall-1930.txt", "yusuf-ali-1938.txt"])
 def test_no_verse_holds_its_neighbour(name: str) -> None:
     """Our former copy said all of 2:283 at the end of 2:282 too."""
-    plain = [" ".join(map(letters, words(said))) for said in kept(name).values()]
+    plain = [" ".join(map(letters, words(said))) for said in kept(TRANSLATIONS / name).values()]
     for one, after in pairwise(plain):
         shared = SequenceMatcher(None, one.split(), after.split(), autojunk=False).find_longest_match()
         assert shared.size < 30, one

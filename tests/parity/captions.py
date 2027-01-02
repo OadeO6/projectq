@@ -7,9 +7,10 @@
 
 The real ones are the reference's results, of the fast set or with `--census` of the census. In the Source that these
 were written in, Yusuf Ali, ours are held against the results themselves too: that is what engine1-fork gave in one go,
-without any code of ours in between. The made-up ones take every verse of the Quran once, in captions of all sizes, and
-do what the real ones do seldom or never: go back in the middle of a verse, leave words out, go on into the next verse
-within one caption. Whatever a caption file holds is compared, and nothing may differ.
+without any code of ours in between. Not so when SOURCES were made of another reference, as the printed translations are
+(learn_tables.py). The made-up ones take every verse of the Quran once, in captions of all sizes, and do what the real
+ones do seldom or never: go back in the middle of a verse, leave words out, go on into the next verse within one
+caption. Whatever a caption file holds is compared, and nothing may differ.
 
 engine1-fork loses the end of a few short verses with a long translation, and `render` does not. So `render_engine1`
 gives it that end, and the captions must be the same there too. The last made-up recitations are of these verses only:
@@ -223,6 +224,8 @@ def compare_captions(
     tables = Sources(sources)
     print(f"the tables: {tables.name}, of {len(tables.ids)} Sources")
     of_result = dict(results(reference, recordings))
+    made_of = json.loads((sources / "made_by.json").read_text(encoding="utf-8"))["reference"]
+    same_texts = made_of == (reference / "commit.txt").read_text(encoding="utf-8").strip()
     heard = recognitions(of_result)
     wrong = 0
     for id_ in only or free_to_show(reference / "tree"):
@@ -249,7 +252,7 @@ def compare_captions(
             captions += len(ours["captions"])
             given += len(showing(ours, short))
             found = list(differences(ours, json.loads(file.read_text(encoding="utf-8"))))
-            if name in of_result and of_result[name]["translation"]["id"] == id_:
+            if same_texts and name in of_result and of_result[name]["translation"]["id"] == id_:
                 with_result += 1
                 found += same_as_result(ours, of_result[name], short)
             differ += bool(found)

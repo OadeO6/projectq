@@ -2,7 +2,7 @@
 
 ## Pickthall
 
-`pickthall-1930.txt`: Marmaduke Pickthall, *The Meaning of the Glorious Koran. An Explanatory Translation*, first edition. A line for each verse: surah, ayah, text. The translator died in 1936, and the United States term for a book of 1930 ended with 2025, so it is free (`docs/licences.md`). **Not in use yet:** a new text needs tables of its own (`docs/engine.md`, "`render`, as it is now").
+`pickthall-1930.txt`: Marmaduke Pickthall, *The Meaning of the Glorious Koran. An Explanatory Translation*, first edition. A line for each verse: surah, ayah, text. The translator died in 1936, and the United States term for a book of 1930 ended with 2025, so it is free (`docs/licences.md`). In use since 2027-01-02.
 
 **The book.** Its first edition came out in London in two issues, one with Alfred A. Knopf on the title page and one with George Allen & Unwin, "printed in England for Alfred A. Knopf Limited". Four of our scans are of the second, one of the first; where they can be read they have the same words. **The year 1930 is from the catalogues of the libraries:** the machine-read pages show none. It numbers the verses otherwise than we do in parts of surahs 1, 4, 6, 10, 18, 36, 38 and 106; here they stand by our numbers.
 
@@ -16,7 +16,7 @@
 
 ## Yusuf Ali
 
-`yusuf-ali-1938.txt`: Abdullah Yusuf Ali, *The Holy Qur-an. Text, Translation and Commentary*, third edition, 1938, in the same form. **Not in use yet.** It is the book as printed, with "God" and "Apostle", and with the printer's slips (the owner, 2027-01-01). His rights: `docs/licences.md`, "Translations".
+`yusuf-ali-1938.txt`: Abdullah Yusuf Ali, *The Holy Qur-an. Text, Translation and Commentary*, third edition, 1938, in the same form. In use since 2027-01-02. It is the book as printed, with "God" and "Apostle", and with the printer's slips (the owner, 2027-01-01). His rights: `docs/licences.md`, "Translations".
 
 **Why the third edition:** our former copy follows it nearly everywhere. The first printings, 1934 to 1937, have "Oh" for "O", "Place" for "Station" (17:79) and the like. Some verses of our copy are from later printings or from somebody else (13:11, 78:33, 2:260), and its 2:282 says all of 2:283 as well. The book numbers the verses otherwise than we do in parts of surah 5 and from 26:49 on in surah 26; here they stand by our numbers.
 

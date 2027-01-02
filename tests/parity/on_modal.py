@@ -40,8 +40,8 @@ ACCOUNT = Path("/home/ubuntu/quran_exp/engine1-fork/modal_settings.json")
 """Names the one profile of Modal that we may use."""
 VOLUME = "projectq-parity"
 """Private, because the recordings are other people's. It holds each folder of FOLDERS under the name given there, the
-weights of the models in `models-3` and the tables of Yusuf Ali in `sources-two`. To put something there:
-`modal volume put projectq-parity FILE /samples/FILE`."""
+weights of the models in `models-3` and, in `sources-two`, the tables of Yusuf Ali as engine1-fork has him. To put
+something there: `modal volume put projectq-parity FILE /samples/FILE`."""
 FOLDERS = {
     "reference": "/home/ubuntu/projectq-engine-reference",
     "samples": "/home/ubuntu/samples",
@@ -237,12 +237,17 @@ def clone(root: Path, code: Path) -> Path:
     return code
 
 
-def run(calls: Sequence[tuple[list[list[str]], bool, bool]], models: Path, results: Path) -> float:
-    """Hands each machine its part, and keeps what comes back. The seconds that all of them took: for one that failed,
-    all that it may take."""
+def use_our_account() -> None:
+    """For this process, and for what it starts."""
     for name in ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"):  # another account's would go before the profile
         os.environ.pop(name, None)
     os.environ["MODAL_PROFILE"] = json.loads(ACCOUNT.read_text())["profile"]
+
+
+def run(calls: Sequence[tuple[list[list[str]], bool, bool]], models: Path, results: Path) -> float:
+    """Hands each machine its part, and keeps what comes back. The seconds that all of them took: for one that failed,
+    all that it may take."""
+    use_our_account()
     import modal  # only now: it reads the profile when it is imported
 
     (results / "logs").mkdir(exist_ok=True)

@@ -36,7 +36,7 @@ from projectq_workers.tasks import ONE_RUN, WAITING, task
 
 log = logging.getLogger(__name__)
 
-RENDERER = "1"
+RENDERER = "2"
 """The version of what renders: in each caption file, and in its name (docs/storage.md). It goes up when the same
 Recognition would give another file, be it for a change of the code or of the Sources' tables. 0 was engine1-fork."""
 RENDERING = 600.0

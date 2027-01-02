@@ -8,18 +8,27 @@ import pytest
 from made_source import make
 from projectq_engine import EngineError, Sources, render
 from projectq_engine.quran import Quran
-from projectq_engine.rendering.sources import Known
+from projectq_engine.rendering.sources import LIST, Known
 
 from tests.parity import captions
 from tests.parity.captions import _every_way, compare_captions, cut_off, differences, made_up, same_as_result, showing
 from tests.parity.quran import TEXT
+from tests.parity.sums import write_sums
 
 
 @pytest.fixture(scope="module")
 def sources(tmp_path_factory: pytest.TempPathFactory) -> Path:
     made = tmp_path_factory.mktemp("sources")
     make(made)
+    (made / "made_by.json").write_text('{"reference": "6948987"}')
+    write_sums(made, LIST)
     return made
+
+
+@pytest.fixture
+def reference(tmp_path: Path) -> Path:
+    (tmp_path / "commit.txt").write_text("6948987\n")
+    return tmp_path
 
 
 def test_every_place_that_differs() -> None:
@@ -56,7 +65,7 @@ def test_the_short_verses_are_recited_in_every_way() -> None:
 
 
 def test_a_difference_and_a_missing_file_are_counted(
-    sources: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    sources: Path, reference: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     two = {name: heard for name, heard in made_up().items() if name in ("made-up-154", "made-up-155")}
     monkeypatch.setattr(captions, "made_up", lambda: two)
@@ -68,7 +77,7 @@ def test_a_difference_and_a_missing_file_are_counted(
         (tmp_path / f"names/{name}.json").write_text(json.dumps(body))
 
     def compared(*only: str) -> int:
-        return compare_captions(tmp_path, [], tmp_path, sources, only)
+        return compare_captions(reference, [], tmp_path, sources, only)
 
     assert compared("names") == 0 and "DIFFERENT: 0. MISSING: 0" in capsys.readouterr().out
     assert compared("names", "other") == 1 and "other: MISSING" in capsys.readouterr().out
@@ -90,6 +99,24 @@ def test_a_difference_and_a_missing_file_are_counted(
     assert compared("names") == 2 and "other verses than before: [(102, 1)]" in capsys.readouterr().out
 
 
+def test_the_results_themselves_count_only_for_tables_of_the_same_texts(
+    sources: Path, reference: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The results of the reference are in its own copy of Yusuf Ali, and the tables may be of the printed one."""
+    name, heard = list(made_up().items())[-1]
+    monkeypatch.setattr(captions, "results", lambda *_: [(name, {"translation": {"id": "names"}})])
+    monkeypatch.setattr(captions, "recognitions", lambda _: {name: heard})
+    monkeypatch.setattr(captions, "same_as_result", lambda *_: differences("ours", "theirs"))
+    monkeypatch.setitem(captions.LOSES_THE_END, "names", {(102, 1)})
+    (tmp_path / "names").mkdir()
+    (tmp_path / f"names/{name}.json").write_text(render(heard, Sources(sources)["names"]).to_json())
+    assert compare_captions(reference, [], tmp_path, sources, ["names"]) == 1
+    assert "1 against the result itself too. DIFFERENT: 1" in capsys.readouterr().out
+    (reference / "commit.txt").write_text("6948987 with another text\n")
+    assert compare_captions(reference, [], tmp_path, sources, ["names"]) == 0
+    assert "0 against the result itself too. DIFFERENT: 0" in capsys.readouterr().out
+
+
 def test_the_verses_that_engine1_cuts_off(sources: Path) -> None:
     source = Sources(sources)["names"]
     assert (short := cut_off(source)) == {(102, 1)}
@@ -101,7 +128,7 @@ def test_the_verses_that_engine1_cuts_off(sources: Path) -> None:
 
 
 def test_a_recognition_that_cannot_be_rendered_is_counted(
-    sources: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    sources: Path, reference: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fails(*_: Any) -> None:
         raise EngineError("render_failed", "ValueError: min() of nothing", retryable=False)
@@ -113,7 +140,7 @@ def test_a_recognition_that_cannot_be_rendered_is_counted(
     (tmp_path / "names").mkdir()
     for name in two:
         (tmp_path / f"names/{name}.json").write_text("{}")
-    assert compare_captions(tmp_path, [], tmp_path, sources, ["names"]) == 2
+    assert compare_captions(reference, [], tmp_path, sources, ["names"]) == 2
     assert "min() of nothing" in capsys.readouterr().out
 
 
