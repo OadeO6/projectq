@@ -76,14 +76,18 @@ None of these but the last is shown to a user. The others sit inside the engine 
 
 **They go in, with these trade-offs** [decided by the owner, 2027-01-01]. Some captions get worse by them, and that is accepted: the last two rows of the table, 13:21, 38:27, 48:29, 65:4, 2:49 and 35:39. The reason given with the question: far more gets better than worse, and the old marks have to go before launch anyway. The six verses are to be improved before launch, if a viewer would notice (`plans/later.md`).
 
-**The two printed texts are in** (2027-01-02), each with tables of its own (`tests/parity/learn_tables.py`, then `make_sources.py`; `engine.md`). No recognition changes, only what is read below the Arabic: the wording (`data/translations/README.md` has the numbers) and, here and there, where the English is cut. In 352 recordings with 7,621 captions, rendered with the former copies and with the prints, 163 captions of Yusuf Ali have a word that stood in a neighbour before, in 30 places, and 38 of Pickthall, in 15. All were read, by us only.
+**The two printed texts are in** (2027-01-02), each with tables of its own (`tests/parity/learn_tables.py`, then `make_sources.py`; `engine.md`). No recognition changes, only what is read below the Arabic: the wording (`data/translations/README.md` has the numbers) and, here and there, where the English is cut. 352 recordings with 7,621 captions were rendered with the former copies and with the prints: 155 captions of Yusuf Ali have a word that stood in a neighbour before, in 26 places, and 44 of Pickthall, in 17. We read all of them; nobody else has. Measured is whether the English stands under the Arabic that it translates:
 
-- **Yusuf Ali: better in 17 of the 30:** "Praise be to God," / "Who hath sent to His Servant the Book," (18:1), where the cut stood after "Who hath"; also 12:18, 13:17, 17:32, 17:104, 19:26, 21:11, 26:102, 38:76, 54:34, 58:11, 59:6, 67:9, 68:41, 73:20.
-- **Worse by a word or two in 10, which are seven verses:** 2:155, 39:54, 39:75, 43:85, 43:88, 65:6, and 65:4, where the print has lost a closing bracket, so that "(it is the same:" goes along with the next clause. The last two are in 35 of our recordings, because surah 65 is recited in many of them. The other 3 places are as good.
+| | Better | Worse | As good |
+|---|---|---|---|
+| Yusuf Ali | 10: 12:18, 13:17, 17:32, 18:1, 26:102, 43:85, 43:88, 68:41 (2), 73:20 | 12: 2:155 (3), 4:102, 19:26, 38:76, 39:75, 46:15, 59:6 (2), 65:4 (2) | 4 |
+| Pickthall | 5: 2:48, 16:97, 35:1, 41:33 (2) | 9: 11:64, 13:18, 13:25, 26:118, 35:11, 39:42, 42:9 (2), 48:6 | 3 |
+
+- Most are off by a word or a phrase. **2:155 is wrong, not only off:** under "and loss of goods" stands "or the fruits", in five recordings that stop there.
+- **65:4,** in 23 recordings, because surah 65 is recited in many of them: the print has lost a closing bracket, so "(it is the same:" goes along with the next clause.
 - **Of the four verses above** 13:21, 38:27 and 48:29 are divided as before.
-- **Pickthall:** better in 4 of the 15 (20:131, 35:11, 41:33), worse in 6 (2:48, 13:25, 35:1, 42:9, 48:6), as good in 5.
 
-The parser gave the same for every word of the 8,039 verses whose text is the same in both, so what differs comes from the texts. The tables are still learned through Saheeh International and Quran.com's meanings (the rows above), and are made again when those go.
+**What differs comes from the texts,** not from making the tables anew. The parser gave the same for every word of the 8,039 verses whose text is the same in both. The dictionary did not at first: engine1-fork's program had a fault since 2026-11-28, mended in our copy (`MENDED` in `learn_tables.py`). With the mend the former text of Yusuf Ali gives his former dictionary again, entry by entry. Pickthall's former one had the fault. The tables are still learned through Saheeh International and Quran.com's meanings (the rows above), and are made again when those go.
 
 **MASAQ's terms are not simple either.** Version 5 (2024-11-11) is published under CC BY 4.0; version 6, a month later, with the same files, under CC BY-NC 3.0; the article that describes it says CC BY 3.0. A Creative Commons licence cannot be taken back from who has it, so we use version 5 and name it. The case for it is Mendeley's own page of version 5, with its terms and the sha256 of its files. But Mendeley's site did not let our program fetch the file, so ours is from a copy on GitHub (`umarcodes/masaq-quran-morphology-csv`), whose README gives the terms of version 6, non-commercial. It has the sha256 of version 5. For the lawyer, or a line to the authors. Of its columns we use the grammar only: its English meanings are Quran.com's in 98 of 100 words.
 
