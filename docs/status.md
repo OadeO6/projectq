@@ -1,6 +1,6 @@
 # Status
 
-*2027-01-01. Replace what is no longer true; history is in git and in the decision records.*
+*2027-01-02. Replace what is no longer true; history is in git and in the decision records.*
 
 **Phase:** building. **M1, a recording in and captions out on CPU, is done** (2026-12-29; below). **M0, the foundation, is done and merged into `main`** (2026-12-24; `plans/README.md` has the evidence): the backend starts, answers `/healthz` and `/readyz` and stops cleanly; the contracts between all parts exist with examples; `make up` and `make check` work from a fresh clone.
 
@@ -24,9 +24,9 @@ The design is complete enough to build on: the orchestrator is chosen and tested
 
 **The order (the owner, 2026-12-29): first our own engine (M3), then the GPU (M2).**
 
-**Our own engine makes the whole way now** (M3, steps 1 to 5; merged on 2027-01-01; evidence in `plans/README.md`): `prepare` takes the sound out of a file, `listen` says what is recited in it and when, `render` writes the caption file. On the 688 test recordings its captions were engine1-fork's, before the marks of the verbs were exchanged (below), in Arabic and in Yusuf Ali, but for one text that engine1-fork cuts off (68:20); 4 of them both engines refuse. The models' answers in that comparison were engine1-fork's own; with our own models two recordings have gone through everything.
+**Our own engine makes the whole way now** (M3, steps 1 to 5; merged on 2027-01-01; evidence in `plans/README.md`): `prepare` takes the sound out of a file, `listen` says what is recited in it and when, `render` writes the caption file. On the 688 test recordings its captions were engine1-fork's, before the marks of the verbs were exchanged (below), in Arabic and in Yusuf Ali, but for one text that engine1-fork cuts off (68:20); 4 of them both engines refuse. The models' answers in that comparison were engine1-fork's own; with our own models: the next paragraph.
 
-**The move to our own engine is shown to be correct** (2027-01-02; `plans/README.md`, M3, step 6): on a GPU it gives what engine1-fork gives on a GPU, in all 58 recordings that differ from the CPU's results; on the CPU six recordings chosen for what only a CPU does are the same in every step. In nine of 362 recordings a viewer sees something worse on a GPU than on the CPU. That is the GPU's doing and not our code's, and something is done about it before a GPU works for users (`plans/later.md`).
+**The move to our own engine is shown to be correct** (2027-01-02; `plans/README.md`, M3, step 6): on a GPU it gives what engine1-fork gives on a GPU, in all 58 recordings that differ from the CPU's results; on the CPU six recordings chosen for what only a CPU does are the same after every step. It was shown with engine1-fork's own tables (the set `projectq-engine-models-3`), and for recordings of up to 18 minutes. In nine of 362 recordings a viewer sees something worse on a GPU than on the CPU. That is the GPU's doing and not our code's, and something is done about it before a GPU works for users (`plans/later.md`).
 
 **Next:** our engine takes engine1-fork's place behind the CPU node (what is to be there before: `plans/README.md`, M3, step 6). The data inside the engine with unclear terms is replaced one table at a time, each checked on Modal with the recordings it can touch (`licences.md`; `engine.md`, "Where the tests run"). Then the GPU (M2), on the owner's word.
 
