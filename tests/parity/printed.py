@@ -317,6 +317,12 @@ def verses_of(copy: Path) -> dict[str, str]:
     return {verse: said if isinstance(said, str) else said["text"] for verse, said in held.items()}
 
 
+def kept(text: Path) -> dict[str, str]:
+    """What TEXT holds: for "2:255" its words."""
+    lines = (line.split("|") for line in text.read_text(encoding="utf-8").splitlines())
+    return {f"{surah}:{ayah}": said for surah, ayah, said in lines}
+
+
 def not_found(said: Sequence[str], scans: Sequence[set[tuple[str, ...]]]) -> list[str]:
     """Each three words of a verse in a row that fewer than two scans have, whatever this program made of them."""
     return [

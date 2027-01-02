@@ -1,11 +1,19 @@
 """The copy of engine1-fork in which the tables of the printed texts are learned. The learning itself is its own."""
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from tests.parity.learn_tables import LARGE, PRINTED, copy_tree, credits_offered, printed
+from tests.parity import on_modal
+from tests.parity.learn_tables import LARGE, PRINTED, TEXTS, belongs, copy_tree, credits_offered, learn
+from tests.parity.printed import kept
+
+
+def printed(name: str) -> dict[str, str]:
+    return kept(TEXTS / PRINTED[name])
 
 
 @pytest.fixture
@@ -76,3 +84,57 @@ def test_a_text_with_other_verses_is_refused(reference: Path, tmp_path: Path) ->
     with pytest.raises(SystemExit, match="other verses"):
         copy_tree(reference, tmp_path / "copy")
     assert not (tmp_path / "copy").exists()
+
+
+def test_a_parser_that_cannot_be_set_to_its_version_is_refused(reference: Path, tmp_path: Path) -> None:
+    (reference / "tree/tools/modal_chunks.py").write_text("pip_install('stanza')")
+    with pytest.raises(SystemExit, match="does not ask for 'torch'"):
+        copy_tree(reference, tmp_path / "copy")
+
+
+def test_a_copy_of_other_texts_or_credits_is_noticed(reference: Path, tmp_path: Path) -> None:
+    """And the frozen tree itself, when somebody gives it for the copy."""
+    copy = tmp_path / "copy"
+    copy_tree(reference, copy)
+    assert belongs(copy) and not belongs(reference)
+    for file, one, other in (("translation_sources", "1938", "1934"), ("translations/pickthall", "Owner", "Master")):
+        path = copy / f"tree/data/{file}.json"
+        right = path.read_text(encoding="utf-8")
+        path.write_text(right.replace(one, other, 1), encoding="utf-8")
+        assert not belongs(copy), file
+        path.write_text(right, encoding="utf-8")
+
+
+def test_only_what_is_missing_or_half_written_is_learned(
+    reference: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "account.json").write_text('{"profile": "ours"}')
+    monkeypatch.setattr(on_modal, "ACCOUNT", tmp_path / "account.json")
+    monkeypatch.setenv("MODAL_TOKEN_ID", "of another account")
+    monkeypatch.setenv("MODAL_PROFILE", "another")
+    copy, ran = tmp_path / "copy", list[str]()
+    copy_tree(reference, copy)
+    tree = copy / "tree"
+
+    def program(command: list[str], cwd: Path, check: bool) -> None:
+        """Writes what the real one does."""
+        assert cwd == tree and check
+        ran.append(" ".join(command[command.index("-B") + 1 :] if "-B" in command else command))
+        name = command[-1]
+        made = {"modal": f"work/chunks_out/{name}.json", "build": f"data/stamps/{name}.json"}
+        made["chunks"] = f"data/chunks/{name}.json"
+        step = "modal" if command[0] == "modal" else Path(command[2]).stem.partition("_")[0]
+        if step == "modal":
+            assert os.environ["MODAL_PROFILE"] == "ours" and "MODAL_TOKEN_ID" not in os.environ
+        if step in made:
+            (tree / made[step]).parent.mkdir(parents=True, exist_ok=True)
+            (tree / made[step]).write_text("{}")
+
+    monkeypatch.setattr(subprocess, "run", program)
+    learn(copy, ["one", "two"])
+    steps = ["tools/build_translation.py {}", "modal run tools/modal_chunks.py --ids {}", "tools/chunks.py convert {}"]
+    assert ran == [step.format(name) for step in steps for name in ("one", "two")] + ["tools/check_data.py one two"]
+    ran.clear()
+    (tree / "work/chunks_out/two.json").write_text('{"parses": [')
+    learn(copy, ["one", "two"])
+    assert ran == [steps[1].format("two"), "tools/check_data.py one two"]

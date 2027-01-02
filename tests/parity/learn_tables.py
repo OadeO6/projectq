@@ -15,14 +15,15 @@ is made.
 
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
-from tests.parity.on_modal import ACCOUNT, LARGE
+from tests.parity.on_modal import LARGE, use_our_account
+from tests.parity.printed import kept
 from tests.parity.results import ROOT
 
 PRINTED = {"yusuf_ali": "yusuf-ali-1938.txt", "pickthall": "pickthall-1930.txt"}
@@ -34,14 +35,9 @@ when the sentences of the other translations were parsed."""
 NOT_COPIED = {"onnx", "audio", "stage1", "fonts", "work", ".cache", "__pycache__"}
 
 
-def printed(name: str) -> dict[str, str]:
-    lines = (TEXTS / PRINTED[name]).read_text(encoding="utf-8").splitlines()
-    return {f"{surah}:{ayah}": said for surah, ayah, said in (line.split("|", 2) for line in lines)}
-
-
 def credits_offered() -> dict[str, str]:
     """What the backend says of each Source: a caption file says the same."""
-    return {source["id"]: source["credit"] for source in json.loads(OFFERED.read_text(encoding="utf-8"))["sources"]}
+    return {source["id"]: source["credit"] for source in _read(OFFERED)["sources"]}
 
 
 def left_out(folder: str, names: Sequence[str]) -> set[str]:
@@ -60,16 +56,18 @@ def copy_tree(reference: Path, copy: Path) -> None:
             if file.parent.name != "translations":
                 file.unlink()
         entry = half / f"tree/data/translations/{name}.json"
-        held = json.loads(entry.read_text(encoding="utf-8"))
-        text = printed(name)
+        held = _read(entry)
+        text = kept(TEXTS / PRINTED[name])
         if held["verses"].keys() != text.keys():
             raise SystemExit(f"{PRINTED[name]} has other verses than {entry.name}")
-        held |= {"verses": text, "basmala": text["1:1"], "source": {"name": f"data/translations/{PRINTED[name]}"}}
+        source = f"data/translations/{PRINTED[name]}"
+        held |= {"verses": text, "basmala": text["1:1"], "edition": source, "source": {"name": source}}
         entry.write_text(json.dumps(held, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     registry = half / "tree/data/translation_sources.json"
-    listed = json.loads(registry.read_text(encoding="utf-8"))
+    listed = _read(registry)
+    offered = credits_offered()
     for source in listed["sources"]:
-        source["credit"] = credits_offered().get(source["id"], source["credit"])
+        source["credit"] = offered.get(source["id"], source["credit"])
     registry.write_text(json.dumps(listed, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tool = half / "tree/tools/modal_chunks.py"
     asks = tool.read_text(encoding="utf-8")
@@ -81,6 +79,28 @@ def copy_tree(reference: Path, copy: Path) -> None:
     half.rename(copy)
 
 
+def belongs(copy: Path) -> bool:
+    """Is it a copy, and of the texts and credits that are here now? What was learned would not show it."""
+    data = copy / "tree/data"
+    credit = {s["id"]: s["credit"] for s in _read(data / "translation_sources.json")["sources"]}
+    return credits_offered().items() <= credit.items() and all(
+        _read(data / f"translations/{name}.json")["verses"] == kept(TEXTS / file) for name, file in PRINTED.items()
+    )
+
+
+def _read(file: Path) -> Any:
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def _whole(file: Path) -> bool:
+    """engine1-fork's programs write in place: one that was stopped leaves half a file."""
+    try:
+        _read(file)
+    except (FileNotFoundError, ValueError):
+        return False
+    return True
+
+
 def learn(copy: Path, names: Sequence[str]) -> None:
     tree = copy / "tree"
 
@@ -88,13 +108,13 @@ def learn(copy: Path, names: Sequence[str]) -> None:
         subprocess.run([sys.executable, "-B", f"tools/{name}.py", *given], cwd=tree, check=True)
 
     def missing(what: str) -> list[str]:
-        return [name for name in names if not (tree / what.format(name)).exists()]
+        return [name for name in names if not _whole(tree / what.format(name))]
 
     for name in missing("data/stamps/{}.json"):
         tool("build_translation", name)
-    account = os.environ | {"MODAL_PROFILE": json.loads(ACCOUNT.read_text())["profile"]}
+    use_our_account()
     for name in missing("work/chunks_out/{}.json"):  # one by one: both would fetch the parser into the same place
-        subprocess.run(["modal", "run", "tools/modal_chunks.py", "--ids", name], cwd=tree, env=account, check=True)
+        subprocess.run(["modal", "run", "tools/modal_chunks.py", "--ids", name], cwd=tree, check=True)
     for name in missing("data/chunks/{}.json"):
         tool("chunks", "convert", name)
     tool("check_data", *names)
@@ -107,6 +127,8 @@ def main() -> None:
     asked = parser.parse_args()
     if not asked.copy.exists():
         copy_tree(asked.reference.resolve(), asked.copy.resolve())
+    if not belongs(asked.copy):
+        raise SystemExit(f"{asked.copy} has other texts or credits than are here now: make another COPY")
     learn(asked.copy.resolve(), list(PRINTED))
 
 

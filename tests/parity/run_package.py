@@ -18,8 +18,9 @@ was not kept: it is loaded when a pass asks for that. With --without-models too,
 
 With --mode gpu the models hear on a GPU, which on_modal.py brings. Nothing of the reference stands in for them then.
 
-With --sources, a folder that make_sources.py makes, `compare` can hold the texts of the captions against the
-reference's too, in Yusuf Ali: that Source must be in it, and no other one is needed.
+With --sources, a folder that make_sources.py makes of the same reference, `compare` can hold the texts of the captions
+against the reference's too, in Yusuf Ali: that Source must be in it, and no other one is needed. Here it is
+/home/ubuntu/projectq-engine-sources; the printed texts that are in use are in another folder, and have other words.
 
 It can be stopped and started at any time: what is done is not done again. All results in a folder are of one commit of
 the engine and one set of models; after a change to either, take another folder. A recording on which the engine fails
