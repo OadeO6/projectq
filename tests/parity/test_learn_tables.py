@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from tests.parity import on_modal
-from tests.parity.learn_tables import LARGE, MENDED, PRINTED, TEXTS, belongs, copy_tree, credits_offered, learn
+from tests.parity.learn_tables import MENDED, PRINTED, TEXTS, belongs, copy_tree, credits_offered, learn
+from tests.parity.on_modal import LARGE
 from tests.parity.printed import kept
 
 
@@ -38,8 +39,8 @@ def reference(tmp_path: Path) -> Path:
     (data / "translation_sources.json").write_text(json.dumps({"default": "yusuf_ali", "sources": sources}))
     (data / "models").mkdir()
     (data / "models/vocab.json").write_text("letters")
-    with (data / "models/weights").open("wb") as file:
-        file.truncate(LARGE)  # it takes no room on the disk
+    with (data / "models/weights").open("wb") as weights:
+        weights.truncate(LARGE)  # it takes no room on the disk
     (data / "linked.json").symlink_to(data / "chunks/french_hamidullah.json")
     (tree / "tools").mkdir(parents=True)
     for name, (theirs, _) in MENDED.items():
