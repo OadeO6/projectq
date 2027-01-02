@@ -12,7 +12,7 @@ from projectq_engine.quran import Quran
 class Phrasing:
     def __init__(self, quran: Quran, words: Path, bound: Path, trees: Path) -> None:
         """words: for each verse two strings with a digit for each word: `punctuation`, and 1 for one without English.
-        bound: one such string, with 1 for a verb whose subject is the next word."""
+        bound: one such string, with 1 for a verb that belongs with the next word."""
         facts: dict[str, list[str]] = json.loads(words.read_text(encoding="utf-8"))
         pairs: dict[str, str] = json.loads(bound.read_text(encoding="utf-8"))
         first, second = ({verse: digits[n] for verse, digits in facts.items()} for n in (0, 1))
@@ -33,5 +33,5 @@ class Phrasing:
         return number >= len(self._without_english) or not self._without_english[number]
 
     def is_bound(self, number: int) -> bool:
-        """Is it a verb, and the next word its subject?"""
+        """Is it a verb, and the next word its subject, its object or what is said?"""
         return number < len(self._bound) and self._bound[number]

@@ -16,7 +16,9 @@ MODELS then holds, by the names the package gives them:
                    Tanzil too
     words.json     two facts about each word of the Quran, which `listen` once took from a translation
     cuts.npz       the model of where people cut captions (cut_model.py)
-    bound.json     for each verse a string with 1 for a verb whose subject is the next word, and 0 for every other word
+    bound.json     for each verse a string with 1 for a verb that no caption should part from the next word, and 0 for
+                   every other word: a copy of projectq's
+    grammar.md     whose grammar that is, and under which licence: data/grammar/README.md
     models.json    the sha256 of each file. Its own sha256 names the set: `made_by.models` in a Recognition
 
 It runs with the server's own Python, where engine1-fork's libraries are. In a folder that it has made before, all but
@@ -29,10 +31,9 @@ engine1-fork cuts captions by, whatever translation it shows. For each verse the
     1 when the word has no English of its own, because that of a neighbour says both
 
 That text is in copyright, and nobody has given permission (docs/licences.md). So the file is not in git, and is made
-anew when the text is replaced. The same holds for bound.json, which comes from a table of Arabic grammar.
+anew when the text is replaced.
 """
 
-import json
 import shutil
 import sys
 from pathlib import Path
@@ -46,6 +47,7 @@ from tests.parity.quran import TEXT
 from tests.parity.run_engine1 import load, look_in
 from tests.parity.sums import write_sums
 
+GRAMMAR = {"bound.json": "bound.json", "grammar.md": "README.md"}
 LINKED = {
     "main/config.json": "models/w2v-quran-large/config.json",
     "main/model.safetensors": "models/w2v-quran-large/model.safetensors",
@@ -85,12 +87,6 @@ def word_facts(tree: Path) -> dict[str, list[str]]:
     return facts
 
 
-def bound(pairs: dict[str, str]) -> dict[str, str]:
-    """pairs: engine1-fork's `morph/tight.json`, for each verse a letter for each word but the last one: what binds it
-    to the next. The engine asks for one kind only, B."""
-    return {verse: "".join(str(int(kind == "B")) for kind in kinds) + "0" for verse, kinds in pairs.items()}
-
-
 def remove_old(models: Path) -> None:
     """All but the models themselves, and only of a folder that is one of models."""
     if any(models.iterdir()) and not (models / LIST).exists():
@@ -117,8 +113,8 @@ def main() -> None:
     write_table(models, "words.json", word_facts(reference / "tree"))
     write_spellings(models)
     shutil.copyfile(TEXT, models / "quran.txt")
-    pairs = json.loads((reference / "tree/data/morph/tight.json").read_text(encoding="utf-8"))
-    write_table(models, "bound.json", bound(pairs))
+    for name, source in GRAMMAR.items():
+        shutil.copyfile(TEXT.parents[1] / "grammar" / source, models / name)
     write_sums(models, LIST)
 
 

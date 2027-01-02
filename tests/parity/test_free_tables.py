@@ -81,13 +81,19 @@ def test_a_text_that_does_not_fit_is_refused() -> None:
 
 def part(word: int, tag: str, role: str = "", case: str = "INVARIABLE", kind: str = "Stem", text: str = "") -> Part:
     return {
-        **{"Sura_No": "1", "Verse_No": "1", "Word_No": str(word), "Word": text},
+        **{"Sura_No": "1", "Verse_No": "1", "Word_No": str(word), "Word": text, "Segmented_Word": text},
         **{"Morph_Tag": tag, "Morph_Type": kind, "Syntactic_Role": role, "Case_Mood": case},
     }
 
 
 VERB = [part(1, "PV")]
+SAY = [part(1, "CV", text="قول"), part(1, "SUBJ_PRON", "AGNT", kind="Suffix")]
 ARTICLE = part(2, "DET", kind="Prefix")
+BEGINS = (
+    *("PRON", "REL_PRON", "DEM_PRON_MS", "INTERROG_PRON", "INTERROG"),
+    *("PREP", "OTHER", "CONDITION_PART", "NEG_PART", "IV", "CV"),
+)
+"""What may begin a caption, written out: taken from the code, a case would go with the line that it tests."""
 SUBJECT = [ARTICLE, part(2, "NOUN_PROP", "AGNT", "NOMINATIVE")]
 
 
@@ -116,7 +122,19 @@ def noun(role: str, case: str = "NOMINATIVE", tag: str = "NOUN_CONCRETE") -> lis
         (VERB, noun(""), "1"),  # nothing is said of it
         (VERB, noun("", ""), "0"),  # nothing at all
         ([*VERB, part(1, "SUBJ_PRON", "AGNT", kind="Suffix")], SUBJECT, "0"),  # "they disbelieved": it has its subject
-        (VERB, noun("OBJ", "ACCUSATIVE"), "0"),
+        (VERB, noun("OBJ", "ACCUSATIVE"), "1"),  # "sends back" / "the others"
+        ([*VERB, part(1, "SUBJ_PRON", "AGNT", kind="Suffix")], noun("OBJ", "ACCUSATIVE"), "1"),
+        (VERB, [part(2, "CONJ", kind="Prefix"), *noun("OBJ", "ACCUSATIVE")], "0"),
+        (VERB, noun("ADV_TIME", "ACCUSATIVE"), "0"),
+        *((VERB, noun("OBJ", "ACCUSATIVE", tag), "0") for tag in BEGINS),  # "see" / "how many"
+        *((SAY, noun("SUBJ", tag=tag), "0") for tag in BEGINS),
+        *(([part(1, "CV", text=form)], noun("PRED"), "1") for form in ("قال", "قول", "قل", "قيل")),
+        ([part(1, "GERUND")], noun("OBJ", "ACCUSATIVE"), "0"),
+        (SAY, noun("PRED"), "1"),  # "say" / "relief"
+        (SAY, [part(2, "INTERROG", kind="Prefix"), *noun("AGNT")], "1"),  # "so they said" / "shall mortals"
+        (SAY, noun("VOC", "ACCUSATIVE"), "0"),  # "said" / "my Lord"
+        (SAY, [part(2, "VOC_PART", "VOC_PART")], "0"),
+        ([part(1, "GERUND", text="قول")], noun("PRED"), "0"),  # "a word"
         (VERB, noun("AGNT", "ACCUSATIVE"), "0"),  # that is no subject, whatever is said
         (VERB, noun("SUBJ"), "0"),  # "he said: peace": something new begins
         (VERB, [part(2, "CONJ", kind="Prefix"), *SUBJECT], "0"),  # "and God"
@@ -126,7 +144,7 @@ def noun(role: str, case: str = "NOMINATIVE", tag: str = "NOUN_CONCRETE") -> lis
         (VERB, noun("AGNT", tag="IV"), "0"),
     ],
 )
-def test_only_a_verb_before_its_subject_is_marked(first: list[Part], second: list[Part], mark: str) -> None:
+def test_only_a_verb_before_what_belongs_to_it_is_marked(first: list[Part], second: list[Part], mark: str) -> None:
     assert bound({"1:1": ["a", "b"]}, {(1, 1): [first, second]}) == {"1:1": f"{mark}0"}
 
 
@@ -147,6 +165,18 @@ def test_a_verb_that_masaq_writes_with_the_word_before_it_gets_no_mark() -> None
     assert bound({"1:1": ["مَا", "دَامَتِ", "السَّمَاوَاتُ"]}, {(1, 1): theirs}) == {"1:1": "000"}
 
 
+def test_an_object_of_an_earlier_verb_is_taken_out_by_hand() -> None:
+    """ "into the hearts of those who disbelieve" / "terror" """
+    words = [[part(n, "PV", text=chr(0x628 + n))] for n in range(1, 6)] + [
+        [part(6, "NOUN_ABSTRACT", "OBJ", "ACCUSATIVE", text="الرعب")]
+    ]
+    spelling = [word[0]["Word"] for word in words]
+    assert bound({"3:151": spelling, "1:1": spelling}, {(3, 151): words, (1, 1): words}) == {
+        "3:151": "000000",
+        "1:1": "000010",
+    }
+
+
 def test_what_masaq_misses_is_set_by_hand() -> None:
     words = [[part(n, "PREP", "PREP", text=chr(0x628 + n))] for n in range(1, 10)]
     spelling = [word[0]["Word"] for word in words]
@@ -158,10 +188,14 @@ def test_the_kept_marks_fit_the_text(quran: Quran) -> None:
     assert {verse: len(marks) for verse, marks in kept.items()} == {
         f"{surah}:{ayah}": count for (surah, ayah), count in quran.length.items()
     }
-    assert sum(marks.count("1") for marks in kept.values()) == 2118
+    assert sum(marks.count("1") for marks in kept.values()) == 5152
     # Without the mark these two were torn: "let a party stand", "let every soul look" (docs/licences.md).
     assert kept["4:102"][6] == kept["59:18"][5] == "1"
-    assert kept["2:118"][8] == kept["5:11"][8] == kept["11:107"][3] == "1"  # the three set by hand
+    # And without it these, when only subjects had one: "say relief", "shall mortals", "sends back the others".
+    assert kept["2:58"][13] == kept["64:6"][6] == kept["39:42"][15] == "1"
+    assert kept["2:118"][8] == kept["5:11"][8] == kept["11:107"][3] == "1"  # set by hand, as is the next
+    assert kept["12:23"][17] == "1" and kept["3:151"][4] == kept["2:286"][32] == "0"
+    assert kept["26:19"][0] == "1" and kept["7:137"][4] == kept["16:81"][4] == "0"
     assert kept["2:212"][2] == kept["8:50"][5] == "0"  # "those who disbelieve" / "the angels"
 
 
